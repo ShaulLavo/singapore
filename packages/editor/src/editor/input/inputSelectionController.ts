@@ -1,3 +1,4 @@
+import type { HistoryCommand } from './inputCommands'
 import {
   EditorWorkScheduler,
   resolveSelection,
@@ -46,7 +47,7 @@ import { InputEditing } from './inputEditing'
 import { InputClipboard } from './inputClipboard'
 import {
   TouchSelectionActions,
-  type TouchInputCommand,
+  TouchInputCommand,
   type TouchInputCommandState,
 } from './touchSelectionActions'
 import {
@@ -150,7 +151,7 @@ export class InputSelectionController {
     return this.#clipboard.applyClipboardCommand(command, context)
   }
 
-  applyHistoryCommand(command: 'undo' | 'redo', context: EditorCommandContext): boolean {
+  applyHistoryCommand(command: HistoryCommand, context: EditorCommandContext): boolean {
     return this.#editing.applyHistoryCommand(command, context)
   }
 
@@ -557,10 +558,14 @@ export class InputSelectionController {
   }
 
   #runTouchInputCommand(command: TouchInputCommand): void | Promise<void> {
-    if (command === 'copy' || command === 'cut' || command === 'paste')
+    if (
+      command === TouchInputCommand.copy ||
+      command === TouchInputCommand.cut ||
+      command === TouchInputCommand.paste
+    )
       return this.#clipboard.applyClipboardAction(command)
     this.options.runInOperation(() => {
-      if (command === 'selectAll') this.applySelectAllCommand({})
+      if (command === TouchInputCommand.selectAll) this.applySelectAllCommand({})
       else this.#editing.applyHistoryCommand(command, {})
     })
   }

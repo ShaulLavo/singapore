@@ -5,6 +5,7 @@ import {
   previousGraphemeBoundary,
   segmentGraphemes,
   type TextContent,
+  TransformBias,
 } from '@singapore-editor/core'
 import {
   type MeasuredText,
@@ -32,7 +33,6 @@ import type {
   SameLineEditPatch,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
-  VirtualizedTextRenderMode,
 } from '../../virtualizedTextViewTypes'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import {
@@ -66,6 +66,10 @@ import {
   measureUnobservedInlineWidgets,
 } from './inlineWidgetHosts'
 import { characterWidth, gutterWidth, shouldChunkLine, visibleGutterWidth } from './viewportRows'
+import {
+  VirtualizedTextRenderMode,
+  VirtualizedTextViewScrollMode,
+} from '../../virtualizedTextViewTypes'
 
 const MAX_ROW_TEXT_NODE_LENGTH = 50
 
@@ -131,7 +135,7 @@ export function updateRowTextForSameLineEdit(
   }
 
   row.textNode.replaceData(patch.localFrom, patch.deleteLength, patch.text)
-  if (row.textRenderMode === 'simple') {
+  if (row.textRenderMode === VirtualizedTextRenderMode.simple) {
     syncSimpleDirectRowChunk(row, text, startOffset, mapping)
     return true
   }
@@ -147,8 +151,8 @@ export function syncRowChunkOffsets(
 ): void {
   const chunks = row.chunks.map((chunk) => ({
     ...chunk,
-    startOffset: offsetForLocalIndex(mapping, startOffset, chunk.localStart, 'before'),
-    endOffset: offsetForLocalIndex(mapping, startOffset, chunk.localEnd, 'after'),
+    startOffset: offsetForLocalIndex(mapping, startOffset, chunk.localStart, TransformBias.before),
+    endOffset: offsetForLocalIndex(mapping, startOffset, chunk.localEnd, TransformBias.after),
   }))
   updateMutableRowChunks(row, chunks)
 }
@@ -225,7 +229,11 @@ function setDirectRowText(
     return
   }
 
-  if (row.textRenderMode !== 'simple' || row.hasTokenSpans || rowHasInlineAttachments(row)) {
+  if (
+    row.textRenderMode !== VirtualizedTextRenderMode.simple ||
+    row.hasTokenSpans ||
+    rowHasInlineAttachments(row)
+  ) {
     if (!isSoleRowChild(row, row.textNode)) {
       row.element.replaceChildren(row.textNode)
       markRowBaseDomReplaced(row)
@@ -311,18 +319,22 @@ function reuseDirectRowText(
   mapping: RowInlineMapping | null,
 ): boolean {
   if (row.text !== text) return false
-  if (row.hasTokenSpans && (row.textRenderMode === 'simple' || row.textRenderMode === 'rendered')) {
+  if (
+    row.hasTokenSpans &&
+    (row.textRenderMode === VirtualizedTextRenderMode.simple ||
+      row.textRenderMode === VirtualizedTextRenderMode.rendered)
+  ) {
     const chunk = row.chunks[0]
     if (!isReusableRenderedDirectChunk(row, chunk)) return false
     syncRowChunkOffsets(row, startOffset, mapping)
     return true
   }
-  if (row.textRenderMode === 'simple') {
+  if (row.textRenderMode === VirtualizedTextRenderMode.simple) {
     syncSimpleDirectRowChunk(row, text, startOffset, mapping)
     return true
   }
 
-  if (row.textRenderMode !== 'rendered') return false
+  if (row.textRenderMode !== VirtualizedTextRenderMode.rendered) return false
 
   const chunk = row.chunks[0]
   if (!isReusableRenderedDirectChunk(row, chunk)) return false
@@ -342,7 +354,7 @@ function syncDirectRowChunk(
 ): void {
   const chunk = {
     startOffset,
-    endOffset: offsetForLocalIndex(mapping, startOffset, text.length, 'after'),
+    endOffset: offsetForLocalIndex(mapping, startOffset, text.length, TransformBias.after),
     localStart: 0,
     localEnd: text.length,
     text,
@@ -399,7 +411,12 @@ function syncSimpleDirectRowChunk(
   // Chunk offsets are buffer offsets; with an inline mapping the display text is shorter than the
   // buffer span, and `startOffset + text.length` silently clips every token range to the display
   // length before the boundary math ever maps it.
-  mutableChunk.endOffset = offsetForLocalIndex(mapping, startOffset, text.length, 'after')
+  mutableChunk.endOffset = offsetForLocalIndex(
+    mapping,
+    startOffset,
+    text.length,
+    TransformBias.after,
+  )
   mutableChunk.localEnd = text.length
   mutableChunk.text = text
   mutableChunk.mountedPaint = {
@@ -541,8 +558,8 @@ function setInlineRunRowText(
   setTextRenderMode(row, 'widget')
   updateMutableRowChunks(row, [
     {
-      startOffset: offsetForLocalIndex(mapping, startOffset, window.start, 'before'),
-      endOffset: offsetForLocalIndex(mapping, startOffset, window.end, 'after'),
+      startOffset: offsetForLocalIndex(mapping, startOffset, window.start, TransformBias.before),
+      endOffset: offsetForLocalIndex(mapping, startOffset, window.end, TransformBias.after),
       localStart: window.start,
       localEnd: window.end,
       text: sliceTextContent(text, window.start, window.end),
@@ -581,7 +598,7 @@ function columnBeforeWidgetAdvances(
   content: MeasuredText,
   widgets: readonly InlineWidgetRun[],
   column: number,
-  bias: 'before' | 'after',
+  bias: Exclude<TransformBias, 'nearest'>,
 ): number {
   let delta = 0
   const cellWidth = characterWidth(view)
@@ -591,7 +608,8 @@ function columnBeforeWidgetAdvances(
     const start = estimatedDisplayCellForColumn(content, widget.localStart, view.viewport.tabSize)
     if (column < start + delta) break
     const end = estimatedDisplayCellForColumn(content, widget.localEnd, view.viewport.tabSize)
-    if (column <= start + delta + width / cellWidth) return bias === 'before' ? start : end
+    if (column <= start + delta + width / cellWidth)
+      return bias === TransformBias.before ? start : end
     delta += width / cellWidth - (end - start)
   }
   return column - delta
@@ -753,7 +771,12 @@ function reusesInlineRunRowText(
   classes: readonly InlineClassRun[],
   window: HorizontalChunkWindow,
 ): boolean {
-  if (row.text !== text || row.textRenderMode !== 'widget' || row.chunks.length !== 1) return false
+  if (
+    row.text !== text ||
+    row.textRenderMode !== VirtualizedTextRenderMode.widget ||
+    row.chunks.length !== 1
+  )
+    return false
   if (chunk.localStart !== window.start || chunk.localEnd !== window.end) return false
 
   const mounted = chunk.parts.filter((part) => part.kind === 'widget')
@@ -847,7 +870,7 @@ function reuseRowChunks(
   startOffset: number,
   mapping: RowInlineMapping | null,
 ): boolean {
-  if (row.textRenderMode !== 'chunked') return false
+  if (row.textRenderMode !== VirtualizedTextRenderMode.chunked) return false
   if (row.chunks[0]?.localStart !== window.start) return false
   if (row.chunks.at(-1)?.localEnd !== window.end) return false
 
@@ -884,8 +907,18 @@ function updateRowChunk(
     textNode: Text
     mountedPaint: EditorMountedChunkPaintJSON
   }
-  mutableChunk.startOffset = offsetForLocalIndex(mapping, startOffset, chunk.localStart, 'before')
-  mutableChunk.endOffset = offsetForLocalIndex(mapping, startOffset, chunk.localEnd, 'after')
+  mutableChunk.startOffset = offsetForLocalIndex(
+    mapping,
+    startOffset,
+    chunk.localStart,
+    TransformBias.before,
+  )
+  mutableChunk.endOffset = offsetForLocalIndex(
+    mapping,
+    startOffset,
+    chunk.localEnd,
+    TransformBias.after,
+  )
   const chunkText = text.slice(chunk.localStart, chunk.localEnd)
   if (chunkText === chunk.text) {
     refreshChunkControlWidths(view, chunk)
@@ -986,8 +1019,8 @@ function createRowChunk(
   element.append(...rendered.nodes)
 
   return {
-    startOffset: offsetForLocalIndex(mapping, startOffset, localStart, 'before'),
-    endOffset: offsetForLocalIndex(mapping, startOffset, localEnd, 'after'),
+    startOffset: offsetForLocalIndex(mapping, startOffset, localStart, TransformBias.before),
+    endOffset: offsetForLocalIndex(mapping, startOffset, localEnd, TransformBias.after),
     localStart,
     localEnd,
     text: chunkText,
@@ -1151,7 +1184,8 @@ function horizontalChunkWindow(
   widgets: readonly InlineWidgetRun[] = [],
   layout: InlineRowPixelLayout | null = null,
 ): HorizontalChunkWindow {
-  if (view.viewport.scrollMode === 'content') return { start: 0, end: content.text.length }
+  if (view.viewport.scrollMode === VirtualizedTextViewScrollMode.content)
+    return { start: 0, end: content.text.length }
   const glyphs = layout?.glyphs ?? view.viewport.glyphs
   if (glyphs) return proportionalChunkWindow(view, content, snapshot, glyphs, layout)
   const { text } = content
@@ -1164,14 +1198,14 @@ function horizontalChunkWindow(
   const endColumn = leftColumn + viewportColumns + view.viewport.horizontalOverscanColumns
   const startBufferColumn = bufferColumnForEstimatedColumn(
     content,
-    columnBeforeWidgetAdvances(view, content, widgets, startColumn, 'before'),
-    'before',
+    columnBeforeWidgetAdvances(view, content, widgets, startColumn, TransformBias.before),
+    TransformBias.before,
     view.viewport.tabSize,
   )
   const endBufferColumn = bufferColumnForEstimatedColumn(
     content,
-    columnBeforeWidgetAdvances(view, content, widgets, endColumn, 'after'),
-    'after',
+    columnBeforeWidgetAdvances(view, content, widgets, endColumn, TransformBias.after),
+    TransformBias.after,
     view.viewport.tabSize,
   )
   const start = alignChunkStart(startBufferColumn, view.viewport.longLineChunkSize)
@@ -1203,12 +1237,12 @@ function proportionalChunkWindow(
     left +
     Math.max(0, snapshot.viewportWidth - visibleGutterWidth(view, snapshot.scrollLeft)) +
     overscan
-  const columnAt = (pixels: number, bias: 'before' | 'after') =>
+  const columnAt = (pixels: number, bias: Exclude<TransformBias, 'nearest'>) =>
     layout
       ? layout.widths.columnAt(pixels, bias)
       : columnAtPixels(text, pixels, glyphs, view.viewport.tabSize, bias)
-  const startColumn = columnAt(left - overscan, 'before')
-  const endColumn = columnAt(right, 'after')
+  const startColumn = columnAt(left - overscan, TransformBias.before)
+  const endColumn = columnAt(right, TransformBias.after)
   const start = alignChunkStart(startColumn, view.viewport.longLineChunkSize)
   const end = clamp(alignChunkEnd(endColumn, view.viewport.longLineChunkSize), start, text.length)
   if (isSimpleRowText(content)) return { start, end }
@@ -1221,7 +1255,7 @@ function proportionalChunkWindow(
 function bufferColumnForEstimatedColumn(
   content: MeasuredText,
   visualColumn: number,
-  bias: 'before' | 'after',
+  bias: Exclude<TransformBias, 'nearest'>,
   tabSize: number,
 ): number {
   if (isSimpleRowText(content))
@@ -1275,10 +1309,10 @@ function setTextRenderMode(
   row: MountedVirtualizedTextRow,
   textRenderMode: VirtualizedTextRenderMode,
 ): void {
-  const wasChunked = row.textRenderMode === 'chunked'
+  const wasChunked = row.textRenderMode === VirtualizedTextRenderMode.chunked
   const mutable = row as { textRenderMode: VirtualizedTextRenderMode }
   mutable.textRenderMode = textRenderMode
-  if (!wasChunked || textRenderMode === 'chunked') return
+  if (!wasChunked || textRenderMode === VirtualizedTextRenderMode.chunked) return
   delete row.element.dataset.editorVirtualWindowStart
   delete row.element.dataset.editorVirtualWindowEnd
 }

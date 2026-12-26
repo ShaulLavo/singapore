@@ -4,9 +4,8 @@ import {
   type BracketInfo,
   type EditorTokenStore,
   recordEditorPerformanceDiagnostic,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
-
-import { type EditorInitialHighlightStatus } from '../../plugins'
 
 import type {
   EditorPreparedDocumentMatch,
@@ -23,7 +22,11 @@ import type {
   EditorSyntaxRefreshOptions,
 } from './syntaxController'
 
-import { EditorSyntaxPublication, type SyntaxPublication } from './syntaxPublication'
+import {
+  EditorSyntaxPublication,
+  type SyntaxPublication,
+  EditorInitialHighlightStatus,
+} from './syntaxPublication'
 
 export type EditorSyntaxPipeline = Pick<EditorSyntaxController, keyof EditorSyntaxController>
 
@@ -99,7 +102,9 @@ const NO_BRACKETS: readonly BracketInfo[] = []
 const NO_INJECTIONS: readonly EditorSyntaxInjection[] = []
 
 const ignoresChange = (change: DocumentSessionChange): boolean =>
-  change.kind === 'none' || change.kind === 'selection' || change.kind === 'synchronize'
+  change.kind === DocumentSessionChangeKind.none ||
+  change.kind === DocumentSessionChangeKind.selection ||
+  change.kind === DocumentSessionChangeKind.synchronize
 
 /**
  * The syntax controller of an editor with no syntax or highlighter provider. It does exactly what
@@ -143,7 +148,7 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
   }
 
   get renderDataReady(): boolean {
-    return this.#publication.initialHighlightStatus !== 'loading'
+    return this.#publication.initialHighlightStatus !== EditorInitialHighlightStatus.loading
   }
 
   get initialHighlightStatus(): EditorInitialHighlightStatus {

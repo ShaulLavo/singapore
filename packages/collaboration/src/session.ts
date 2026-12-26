@@ -19,9 +19,11 @@ import {
   type Offer,
   type Payloads,
   type Round,
+  MessageType,
 } from './protocol'
 import { ReplayWindow } from './replay-window'
 import { MESSAGE_LIMIT } from './framing'
+import { SessionPhase } from './sessionPhase'
 
 // Reserve space for session headers and transport wrappers around the opaque records.
 const BATCH_BYTES = MESSAGE_LIMIT / 2
@@ -47,7 +49,7 @@ export interface SessionOptions<E extends EditEnvelope> {
   readonly dependencyTimeout: number
   readonly historyChunkRecords: number
   readonly replayWindowSize?: number
-  readonly onPresence?: (peer: string, payload: Payloads<E>['PRESENCE']) => void
+  readonly onPresence?: (peer: string, payload: Payloads<E>[typeof MessageType.PRESENCE]) => void
 }
 
 type HistoryTransfer<E extends EditEnvelope> = {
@@ -107,10 +109,10 @@ export class Session<E extends EditEnvelope> {
   private readonly encoder = new TextEncoder()
   private commitWaiting: Commit<E> | undefined
   private lastCommit: Commit<E> | undefined
-  private incomingHandoff: Payloads<E>['HANDOFF'] | undefined
+  private incomingHandoff: Payloads<E>[typeof MessageType.HANDOFF] | undefined
   private departure: string | undefined
   private readonly departed = new Set<string>()
-  private lastHandoff: Payloads<E>['HANDOFF'] | undefined
+  private lastHandoff: Payloads<E>[typeof MessageType.HANDOFF] | undefined
   private readonly blockedSince = new Map<string, number>()
   private readonly observed = new Map<
     string,
@@ -146,7 +148,7 @@ export class Session<E extends EditEnvelope> {
     return this.phase.kind
   }
   get host(): string | undefined {
-    return this.phase.kind === 'stable' && this.compatibleMembership()
+    return this.phase.kind === SessionPhase.stable && this.compatibleMembership()
       ? this.authority.host
       : undefined
   }
@@ -162,12 +164,12 @@ export class Session<E extends EditEnvelope> {
   }
 
   sendPresence(payload: PresenceMessage): void {
-    if (this.phase.kind !== 'left') this.broadcast('PRESENCE', payload)
+    if (this.phase.kind !== SessionPhase.left) this.broadcast(MessageType.PRESENCE, payload)
   }
 
   subscribePresence(observer: PresenceObserver): () => void {
     this.presenceObservers.add(observer)
-    if (this.phase.kind === 'left') observer.departed()
+    if (this.phase.kind === SessionPhase.left) observer.departed()
     return () => this.presenceObservers.delete(observer)
   }
 
@@ -177,7 +179,8 @@ export class Session<E extends EditEnvelope> {
   }
 
   connect(peer: string): void {
-    if (this.phase.kind === 'left' || peer === this.peer || this.departed.has(peer)) return
+    if (this.phase.kind === SessionPhase.left || peer === this.peer || this.departed.has(peer))
+      return
     const known = this.members.has(peer)
     if (known && !this.unreachable.delete(peer)) return
     if (!known) {
@@ -186,21 +189,26 @@ export class Session<E extends EditEnvelope> {
       this.observed.delete(peer)
       this.negotiate()
     }
-    this.send(peer, 'HELLO', { ...this.advertisement(this.branch), term: this.maxTerm })
+    this.send(peer, MessageType.HELLO, { ...this.advertisement(this.branch), term: this.maxTerm })
     for (const observer of this.presenceObservers) observer.connected()
   }
 
   disconnect(peer: string): void {
-    if (this.phase.kind === 'left' || !this.members.has(peer) || this.unreachable.has(peer)) return
+    if (
+      this.phase.kind === SessionPhase.left ||
+      !this.members.has(peer) ||
+      this.unreachable.has(peer)
+    )
+      return
     this.unreachable.set(peer, this.now)
   }
 
   private removeMember(peer: string): void {
     this.unreachable.delete(peer)
-    if (!this.members.delete(peer) || this.phase.kind === 'left') return
+    if (!this.members.delete(peer) || this.phase.kind === SessionPhase.left) return
     this.observed.delete(peer)
     for (const observer of this.presenceObservers) observer.leave(peer)
-    if (this.phase.kind === 'stable' && peer !== this.authority.host) return
+    if (this.phase.kind === SessionPhase.stable && peer !== this.authority.host) return
     this.negotiate()
   }
 
@@ -213,7 +221,7 @@ export class Session<E extends EditEnvelope> {
   }
 
   submit(edit: E): void {
-    if (this.phase.kind === 'left') throw new TypeError('The session has left the room')
+    if (this.phase.kind === SessionPhase.left) throw new TypeError('The session has left the room')
     if (edit.document !== this.options.document)
       throw new TypeError('The edit belongs to another document')
     if (this.options.engine.outcome(edit.id) || this.pending.has(editKey(edit.id))) return
@@ -225,17 +233,18 @@ export class Session<E extends EditEnvelope> {
     for (const [peer, since] of this.unreachable)
       if (now - since >= this.options.suspicionTimeout) this.removeMember(peer)
     for (const listener of this.presenceClocks) listener(now)
-    if (this.phase.kind === 'left' || now - this.lastTick < this.options.pulseInterval) return
+    if (this.phase.kind === SessionPhase.left || now - this.lastTick < this.options.pulseInterval)
+      return
     this.lastTick = now
     if (
-      this.phase.kind === 'stable' &&
+      this.phase.kind === SessionPhase.stable &&
       now - this.lastHostPulse > this.options.suspicionTimeout &&
       this.authority.host !== this.peer &&
       !this.unreachable.has(this.authority.host)
     )
       this.negotiate()
-    if (!this.isHost && this.phase.kind !== 'handoff')
-      this.broadcast('HELLO', { ...this.advertisement(this.branch), term: this.maxTerm })
+    if (!this.isHost && this.phase.kind !== SessionPhase.handoff)
+      this.broadcast(MessageType.HELLO, { ...this.advertisement(this.branch), term: this.maxTerm })
     this.retryPhase()
     this.flushPending()
     this.resumeDeparture()
@@ -243,7 +252,7 @@ export class Session<E extends EditEnvelope> {
 
   receive(message: Message<E>): boolean {
     if (
-      this.phase.kind === 'left' ||
+      this.phase.kind === SessionPhase.left ||
       message.version !== 1 ||
       message.room !== this.options.room ||
       message.document !== this.options.document ||
@@ -256,7 +265,7 @@ export class Session<E extends EditEnvelope> {
     if (!seen.accept(message.messageId)) return false
     this.seen.set(message.sender, seen)
     switch (message.type) {
-      case 'HELLO':
+      case MessageType.HELLO:
         this.maxTerm = Math.max(this.maxTerm, message.payload.term)
         this.observe(
           message.sender,
@@ -266,7 +275,7 @@ export class Session<E extends EditEnvelope> {
           message.payload.handoff,
         )
         break
-      case 'HOST_PULSE':
+      case MessageType.HOST_PULSE:
         if (message.sender !== message.payload.branch.authority.host) break
         this.observe(
           message.sender,
@@ -281,36 +290,36 @@ export class Session<E extends EditEnvelope> {
           this.observe(message.sender, message.payload.branch)
         }
         break
-      case 'ELECTION_OFFER':
-      case 'RECONCILE_OFFER':
+      case MessageType.ELECTION_OFFER:
+      case MessageType.RECONCILE_OFFER:
         this.offer(message.sender, message.payload)
         break
-      case 'RECONCILE_COMMIT':
+      case MessageType.RECONCILE_COMMIT:
         this.prepareCommit(message.sender, message.payload)
         break
-      case 'HOST_CLAIM':
+      case MessageType.HOST_CLAIM:
         this.claim(message.sender, message.payload)
         break
-      case 'SUBMIT':
+      case MessageType.SUBMIT:
         if (this.isHost && sameAuthority(this.authority, message.payload.authority))
           for (const edit of message.payload.edits) this.submit(edit)
         break
-      case 'CONFIRM':
+      case MessageType.CONFIRM:
         this.confirm(message.sender, message.payload)
         break
-      case 'HAVE':
+      case MessageType.HAVE:
         this.have(message.sender, message.payload)
         break
-      case 'HISTORY_REQUEST':
+      case MessageType.HISTORY_REQUEST:
         this.exportTo(message.sender, message.payload)
         break
-      case 'HISTORY_CHUNK':
+      case MessageType.HISTORY_CHUNK:
         this.importFrom(message.sender, message.payload)
         break
-      case 'HANDOFF':
+      case MessageType.HANDOFF:
         this.handoff(message.sender, message.payload)
         break
-      case 'LEAVE':
+      case MessageType.LEAVE:
         for (const observer of this.presenceObservers) observer.leave(message.sender)
         this.departed.add(message.sender)
         this.unreachable.delete(message.sender)
@@ -320,12 +329,12 @@ export class Session<E extends EditEnvelope> {
         this.transfers.delete(message.sender)
         if (
           this.authority.host === message.sender ||
-          this.phase.kind === 'collecting' ||
-          this.phase.kind === 'activating'
+          this.phase.kind === SessionPhase.collecting ||
+          this.phase.kind === SessionPhase.activating
         )
           this.negotiate()
         break
-      case 'PRESENCE':
+      case MessageType.PRESENCE:
         for (const observer of this.presenceObservers)
           observer.receive(message.sender, message.payload)
         this.options.onPresence?.(message.sender, message.payload)
@@ -335,12 +344,12 @@ export class Session<E extends EditEnvelope> {
   }
 
   leave(successor?: string): void {
-    if (this.status === 'left') return
+    if (this.status === SessionPhase.left) return
     if (successor === undefined) {
       for (const observer of this.presenceObservers) observer.leave(this.peer)
       this.departure = this.peer
       if (this.pending.size === 0) {
-        this.broadcast('LEAVE', { successor: null })
+        this.broadcast(MessageType.LEAVE, { successor: null })
         this.completeDeparture()
       }
       return
@@ -354,9 +363,9 @@ export class Session<E extends EditEnvelope> {
 
   /** Stop immediately, including when a graceful departure cannot finish. */
   close(): void {
-    if (this.status === 'left') return
+    if (this.status === SessionPhase.left) return
     try {
-      this.broadcast('LEAVE', { successor: null })
+      this.broadcast(MessageType.LEAVE, { successor: null })
     } finally {
       this.completeDeparture()
     }
@@ -380,7 +389,7 @@ export class Session<E extends EditEnvelope> {
     this.retryPhase()
   }
 
-  private advertisement(branch: Branch): Payloads<E>['HOST_PULSE'] {
+  private advertisement(branch: Branch): Payloads<E>[typeof MessageType.HOST_PULSE] {
     return { branch, members: this.roster(), handoff: this.lastHandoff }
   }
 
@@ -411,10 +420,10 @@ export class Session<E extends EditEnvelope> {
   }
 
   private resumeDeparture(): void {
-    if (!this.departure || this.phase.kind !== 'stable' || !this.host) return
+    if (!this.departure || this.phase.kind !== SessionPhase.stable || !this.host) return
     if (this.departure === this.peer) {
       if (this.pending.size) return
-      this.broadcast('LEAVE', { successor: null })
+      this.broadcast(MessageType.LEAVE, { successor: null })
       this.completeDeparture()
       return
     }
@@ -426,7 +435,7 @@ export class Session<E extends EditEnvelope> {
       return
     }
     if (this.pending.size) return
-    this.broadcast('LEAVE', { successor: this.departure })
+    this.broadcast(MessageType.LEAVE, { successor: this.departure })
     this.completeDeparture()
   }
   private coordinator(): string {
@@ -446,7 +455,7 @@ export class Session<E extends EditEnvelope> {
     this.incomingHandoff = undefined
     this.phase = { kind: 'waiting' }
     if (this.coordinator() !== this.peer) {
-      this.send(this.coordinator(), 'ELECTION_OFFER', {
+      this.send(this.coordinator(), MessageType.ELECTION_OFFER, {
         round: null,
         branch: this.branch,
         term: this.maxTerm,
@@ -465,7 +474,7 @@ export class Session<E extends EditEnvelope> {
     this.latestRounds.set(round.coordinator, round.serial)
     const own = { round, branch: this.branch, term: this.maxTerm }
     this.phase = { kind: 'collecting', round, offers: new Map([[this.peer, own]]) }
-    this.broadcast('ELECTION_OFFER', own)
+    this.broadcast(MessageType.ELECTION_OFFER, own)
     this.finishRound()
   }
 
@@ -473,9 +482,9 @@ export class Session<E extends EditEnvelope> {
     this.maxTerm = Math.max(this.maxTerm, offer.term)
     if (!offer.round) {
       if (this.coordinator() !== this.peer) return
-      if (this.phase.kind === 'waiting') this.negotiate()
+      if (this.phase.kind === SessionPhase.waiting) this.negotiate()
       if (
-        (this.phase.kind === 'stable' || this.phase.kind === 'activating') &&
+        (this.phase.kind === SessionPhase.stable || this.phase.kind === SessionPhase.activating) &&
         sameAuthority(offer.branch.authority, this.authority)
       )
         this.negotiate()
@@ -484,12 +493,15 @@ export class Session<E extends EditEnvelope> {
     const round = offer.round
     if (!this.validRound(round)) return
     if (round.serial < (this.latestRounds.get(round.coordinator) ?? 0)) return
-    if (this.phase.kind !== 'collecting' || roundKey(this.phase.round) !== roundKey(round)) {
+    if (
+      this.phase.kind !== SessionPhase.collecting ||
+      roundKey(this.phase.round) !== roundKey(round)
+    ) {
       if (round.serial === this.latestRounds.get(round.coordinator)) return
       if (peer !== round.coordinator) return
       this.beginRound(round)
     }
-    if (this.phase.kind !== 'collecting') return
+    if (this.phase.kind !== SessionPhase.collecting) return
     this.phase.offers.set(peer, offer)
     if (this.coordinator() === this.peer) this.request(peer, offer.branch.tip)
     this.finishRound()
@@ -497,7 +509,7 @@ export class Session<E extends EditEnvelope> {
 
   private finishRound(): void {
     if (
-      this.phase.kind !== 'collecting' ||
+      this.phase.kind !== SessionPhase.collecting ||
       this.coordinator() !== this.peer ||
       !this.compatibleMembership()
     )
@@ -531,13 +543,13 @@ export class Session<E extends EditEnvelope> {
       replay: [...replay.values()],
     }
     this.installCommit(commit)
-    this.broadcast('RECONCILE_COMMIT', commit)
+    this.broadcast(MessageType.RECONCILE_COMMIT, commit)
   }
 
   private prepareCommit(peer: string, commit: Commit<E>): void {
     if (peer !== commit.round.coordinator || !this.validCommit(commit)) return
     if (this.lastCommit?.authority.epoch === commit.authority.epoch) {
-      this.broadcast('HAVE', { tip: commit.base.tip, epoch: commit.authority.epoch })
+      this.broadcast(MessageType.HAVE, { tip: commit.base.tip, epoch: commit.authority.epoch })
       return
     }
     this.commitWaiting = commit
@@ -548,7 +560,7 @@ export class Session<E extends EditEnvelope> {
   private validCommit(commit: Commit<E>): boolean {
     if (!this.validRound(commit.round)) return false
     if (commit.round.serial !== this.latestRounds.get(commit.round.coordinator)) return false
-    if (this.phase.kind !== 'collecting')
+    if (this.phase.kind !== SessionPhase.collecting)
       return this.lastCommit?.authority.epoch === commit.authority.epoch
     const own = commit.offers.find((offer) => offer.peer === this.peer)
     return own !== undefined && sameTip(own.branch.tip, this.branch.tip)
@@ -578,17 +590,17 @@ export class Session<E extends EditEnvelope> {
     this.maxTerm = Math.max(this.maxTerm, commit.authority.term)
     this.lastCommit = commit
     this.phase = { kind: 'activating', commit, acknowledgements: new Set([this.peer]) }
-    this.broadcast('HAVE', { tip: commit.base.tip, epoch: commit.authority.epoch })
+    this.broadcast(MessageType.HAVE, { tip: commit.base.tip, epoch: commit.authority.epoch })
     this.activate()
   }
 
-  private have(peer: string, payload: Payloads<E>['HAVE']): void {
-    if (this.phase.kind === 'handoff') {
+  private have(peer: string, payload: Payloads<E>[typeof MessageType.HAVE]): void {
+    if (this.phase.kind === SessionPhase.handoff) {
       this.haveHandoff(peer, payload)
       return
     }
     if (
-      this.phase.kind !== 'activating' ||
+      this.phase.kind !== SessionPhase.activating ||
       payload.epoch !== this.authority.epoch ||
       !sameTip(payload.tip, this.phase.commit.base.tip)
     )
@@ -597,8 +609,8 @@ export class Session<E extends EditEnvelope> {
     this.activate()
   }
 
-  private haveHandoff(peer: string, payload: Payloads<E>['HAVE']): void {
-    if (this.phase.kind !== 'handoff' || !payload.handoffStage) return
+  private haveHandoff(peer: string, payload: Payloads<E>[typeof MessageType.HAVE]): void {
+    if (this.phase.kind !== SessionPhase.handoff || !payload.handoffStage) return
     if (!sameTip(payload.tip, this.phase.branch.tip) || payload.epoch !== this.phase.next.epoch)
       return
     const { transferred, acknowledgements, successor } = this.phase
@@ -612,14 +624,14 @@ export class Session<E extends EditEnvelope> {
     if ([...this.pending.keys()].some((id) => !transferred.has(id))) return
     if (this.roster().some((member) => member !== this.peer && !acknowledgements.has(member)))
       return
-    this.broadcast('LEAVE', { successor })
+    this.broadcast(MessageType.LEAVE, { successor })
     this.pending.clear()
     this.completeDeparture()
   }
 
   private activate(): void {
     if (
-      this.phase.kind !== 'activating' ||
+      this.phase.kind !== SessionPhase.activating ||
       this.authority.host !== this.peer ||
       !this.compatibleMembership()
     )
@@ -628,7 +640,7 @@ export class Session<E extends EditEnvelope> {
     if (commit.round.roster.some((peer) => !acknowledgements.has(peer))) return
     this.phase = { kind: 'stable' }
     this.lastHostPulse = this.now
-    this.broadcast('HOST_CLAIM', commit)
+    this.broadcast(MessageType.HOST_CLAIM, commit)
   }
 
   private claim(peer: string, commit: Commit<E>): void {
@@ -638,7 +650,7 @@ export class Session<E extends EditEnvelope> {
     )
       return
     if (
-      (this.phase.kind !== 'activating' && this.phase.kind !== 'stable') ||
+      (this.phase.kind !== SessionPhase.activating && this.phase.kind !== SessionPhase.stable) ||
       !this.compatibleMembership()
     )
       return
@@ -651,7 +663,7 @@ export class Session<E extends EditEnvelope> {
     branch: Branch,
     messageId?: number,
     members?: readonly string[],
-    handoff?: Payloads<E>['HANDOFF'],
+    handoff?: Payloads<E>[typeof MessageType.HANDOFF],
   ): void {
     const previous = this.observed.get(peer)
     if (messageId !== undefined && messageId < (previous?.messageId ?? 0)) return
@@ -660,7 +672,7 @@ export class Session<E extends EditEnvelope> {
     this.finishRound()
     this.activate()
     this.maxTerm = Math.max(this.maxTerm, branch.authority.term)
-    if (this.phase.kind !== 'stable' || !this.compatibleMembership()) return
+    if (this.phase.kind !== SessionPhase.stable || !this.compatibleMembership()) return
     if (this.lastHandoff?.branch.authority.host === peer) return
     this.request(
       peer,
@@ -704,9 +716,9 @@ export class Session<E extends EditEnvelope> {
     this.rememberLocal()
   }
 
-  private confirm(peer: string, payload: Payloads<E>['CONFIRM']): void {
+  private confirm(peer: string, payload: Payloads<E>[typeof MessageType.CONFIRM]): void {
     if (
-      this.phase.kind !== 'stable' ||
+      this.phase.kind !== SessionPhase.stable ||
       peer !== this.authority.host ||
       !sameAuthority(payload.authority, this.authority)
     )
@@ -738,11 +750,11 @@ export class Session<E extends EditEnvelope> {
     }
     for (const record of records) this.pending.delete(editKey(record.id))
     this.rememberLocal()
-    this.send(peer, 'HAVE', { tip: this.branch.tip, epoch: this.authority.epoch })
+    this.send(peer, MessageType.HAVE, { tip: this.branch.tip, epoch: this.authority.epoch })
   }
 
   private flushPending(): void {
-    if (this.phase.kind !== 'stable' || !this.compatibleMembership()) return
+    if (this.phase.kind !== SessionPhase.stable || !this.compatibleMembership()) return
     const count = Math.min(
       this.pending.size,
       Math.max(1, Math.floor(this.replayWindowSize / this.members.size)),
@@ -756,7 +768,10 @@ export class Session<E extends EditEnvelope> {
         edits.push(edit)
       }
       for (const batch of this.batches(edits))
-        this.send(this.authority.host, 'SUBMIT', { authority: this.authority, edits: batch })
+        this.send(this.authority.host, MessageType.SUBMIT, {
+          authority: this.authority,
+          edits: batch,
+        })
       return
     }
     const ready = [...this.pending.values()]
@@ -784,7 +799,7 @@ export class Session<E extends EditEnvelope> {
     }
     this.rememberLocal()
     for (const batch of this.batches(records))
-      this.broadcast('CONFIRM', { authority: this.authority, records: batch })
+      this.broadcast(MessageType.CONFIRM, { authority: this.authority, records: batch })
   }
 
   private batches<T extends object>(values: readonly T[]): readonly (readonly T[])[] {
@@ -823,7 +838,7 @@ export class Session<E extends EditEnvelope> {
   }
 
   private retryPhase(): void {
-    if (this.phase.kind === 'waiting') {
+    if (this.phase.kind === SessionPhase.waiting) {
       if (this.incomingHandoff) {
         this.request(this.incomingHandoff.branch.authority.host, this.incomingHandoff.branch.tip)
         this.tryHandoff()
@@ -831,42 +846,46 @@ export class Session<E extends EditEnvelope> {
       }
       if (this.coordinator() === this.peer) this.negotiate()
       else
-        this.send(this.coordinator(), 'ELECTION_OFFER', {
+        this.send(this.coordinator(), MessageType.ELECTION_OFFER, {
           round: null,
           branch: this.branch,
           term: this.maxTerm,
         })
       return
     }
-    if (this.phase.kind === 'collecting') {
-      this.broadcast('RECONCILE_OFFER', this.phase.offers.get(this.peer)!)
+    if (this.phase.kind === SessionPhase.collecting) {
+      this.broadcast(MessageType.RECONCILE_OFFER, this.phase.offers.get(this.peer)!)
       if (this.coordinator() === this.peer)
         for (const [peer, offer] of this.phase.offers) this.request(peer, offer.branch.tip)
       this.finishRound()
       return
     }
-    if (this.phase.kind === 'activating') {
-      if (this.coordinator() === this.peer) this.broadcast('RECONCILE_COMMIT', this.phase.commit)
-      this.broadcast('HAVE', { tip: this.phase.commit.base.tip, epoch: this.authority.epoch })
+    if (this.phase.kind === SessionPhase.activating) {
+      if (this.coordinator() === this.peer)
+        this.broadcast(MessageType.RECONCILE_COMMIT, this.phase.commit)
+      this.broadcast(MessageType.HAVE, {
+        tip: this.phase.commit.base.tip,
+        epoch: this.authority.epoch,
+      })
       return
     }
-    if (this.phase.kind === 'handoff') {
-      if (this.lastHandoff) this.broadcast('HANDOFF', this.lastHandoff)
-      this.broadcast('HOST_PULSE', this.advertisement(this.phase.branch))
-      const handoff: Payloads<E>['HANDOFF'] = {
+    if (this.phase.kind === SessionPhase.handoff) {
+      if (this.lastHandoff) this.broadcast(MessageType.HANDOFF, this.lastHandoff)
+      this.broadcast(MessageType.HOST_PULSE, this.advertisement(this.phase.branch))
+      const handoff: Payloads<E>[typeof MessageType.HANDOFF] = {
         stage: this.phase.committed ? 'commit' : 'prepare',
         successor: this.phase.successor,
         branch: this.phase.branch,
         authority: this.phase.next,
         pending: [...this.pending.values()],
       }
-      this.broadcast('HANDOFF', handoff)
+      this.broadcast(MessageType.HANDOFF, handoff)
       return
     }
     // Roster discovery pauses sequencing while the installed host keeps renewing its authority.
     if (this.authority.host !== this.peer) return
-    if (this.lastHandoff) this.broadcast('HANDOFF', this.lastHandoff)
-    this.broadcast('HOST_PULSE', this.advertisement(this.branch))
+    if (this.lastHandoff) this.broadcast(MessageType.HANDOFF, this.lastHandoff)
+    this.broadcast(MessageType.HOST_PULSE, this.advertisement(this.branch))
   }
 
   private rememberLocal(): void {
@@ -932,7 +951,7 @@ export class Session<E extends EditEnvelope> {
     for (const [index, requestedAt] of transfer.requested) {
       if (this.now - requestedAt < this.options.pulseInterval) continue
       transfer.requested.set(index, this.now)
-      this.send(peer, 'HISTORY_REQUEST', { tip, from: transfer.from, index })
+      this.send(peer, MessageType.HISTORY_REQUEST, { tip, from: transfer.from, index })
     }
     const limit = Math.max(1, Math.floor(this.replayWindowSize / 2))
     const count = transfer.count ?? 1
@@ -940,7 +959,7 @@ export class Session<E extends EditEnvelope> {
       const index = transfer.nextRequest++
       if (transfer.chunks.has(index)) continue
       transfer.requested.set(index, this.now)
-      this.send(peer, 'HISTORY_REQUEST', { tip, from: transfer.from, index })
+      this.send(peer, MessageType.HISTORY_REQUEST, { tip, from: transfer.from, index })
     }
   }
 
@@ -962,14 +981,14 @@ export class Session<E extends EditEnvelope> {
     return tip
   }
 
-  private exportTo(peer: string, payload: Payloads<E>['HISTORY_REQUEST']): void {
+  private exportTo(peer: string, payload: Payloads<E>[typeof MessageType.HISTORY_REQUEST]): void {
     const plan = this.exportPlan(payload.tip, payload.from)
     if (!plan) return
     const { bounds } = plan
     const count = bounds.length - 1
     const { index } = payload
     if (!Number.isSafeInteger(index) || index < 0 || index >= count) return
-    this.send(peer, 'HISTORY_CHUNK', {
+    this.send(peer, MessageType.HISTORY_CHUNK, {
       ...payload,
       from: plan.from,
       count,
@@ -1002,7 +1021,7 @@ export class Session<E extends EditEnvelope> {
     return plan
   }
 
-  private importFrom(peer: string, payload: Payloads<E>['HISTORY_CHUNK']): void {
+  private importFrom(peer: string, payload: Payloads<E>[typeof MessageType.HISTORY_CHUNK]): void {
     if (
       !Number.isSafeInteger(payload.count) ||
       payload.count < 1 ||
@@ -1031,7 +1050,7 @@ export class Session<E extends EditEnvelope> {
     if (transfer.next !== payload.count) {
       if (
         transfer.next > previousNext &&
-        this.phase.kind === 'stable' &&
+        this.phase.kind === SessionPhase.stable &&
         transfer.scope === this.authority.epoch
       ) {
         const tip = this.transferPrefix(transfer, this.branch.tip)
@@ -1044,7 +1063,7 @@ export class Session<E extends EditEnvelope> {
     this.transfers.delete(peer)
     if (!this.options.engine.verify(history, payload.tip)) return
     this.rememberHistory(payload.tip, history)
-    if (this.phase.kind === 'stable' && transfer.scope === this.authority.epoch)
+    if (this.phase.kind === SessionPhase.stable && transfer.scope === this.authority.epoch)
       this.sync({ tip: payload.tip, authority: this.authority })
     this.finishRound()
     this.tryCommit()
@@ -1058,11 +1077,11 @@ export class Session<E extends EditEnvelope> {
       this.observe(peer, advertised)
   }
 
-  private handoff(peer: string, payload: Payloads<E>['HANDOFF']): void {
+  private handoff(peer: string, payload: Payloads<E>[typeof MessageType.HANDOFF]): void {
     if (
-      this.phase.kind === 'handoff' ||
-      this.phase.kind === 'collecting' ||
-      this.phase.kind === 'activating'
+      this.phase.kind === SessionPhase.handoff ||
+      this.phase.kind === SessionPhase.collecting ||
+      this.phase.kind === SessionPhase.activating
     )
       return
     if (payload.authority.epoch === this.authority.epoch) {
@@ -1074,9 +1093,10 @@ export class Session<E extends EditEnvelope> {
       this.lastHandoff = { ...payload, pending: [...edits.values()] }
       for (const edit of payload.pending) this.submit(edit)
       this.acknowledgeHandoff(payload)
-      if (added && this.peer === payload.successor) this.broadcast('HANDOFF', this.lastHandoff)
+      if (added && this.peer === payload.successor)
+        this.broadcast(MessageType.HANDOFF, this.lastHandoff)
       if (peer !== payload.successor && this.peer !== payload.successor)
-        this.send(payload.successor, 'HANDOFF', this.lastHandoff)
+        this.send(payload.successor, MessageType.HANDOFF, this.lastHandoff)
       return
     }
     const relayed = sameAuthority(payload.branch.authority, this.authority)
@@ -1084,7 +1104,7 @@ export class Session<E extends EditEnvelope> {
     if (payload.authority.term <= this.authority.term) return
     if (payload.stage === 'prepare' && payload.successor !== this.peer) {
       this.lastHostPulse = this.now
-      this.send(payload.successor, 'HANDOFF', payload)
+      this.send(payload.successor, MessageType.HANDOFF, payload)
       return
     }
     this.phase = { kind: 'waiting' }
@@ -1116,8 +1136,8 @@ export class Session<E extends EditEnvelope> {
     this.lastCommit = undefined
     this.lastHandoff = handoff
     this.acknowledgeHandoff(handoff)
-    if (this.peer === handoff.successor) this.broadcast('HANDOFF', handoff)
-    else this.send(handoff.successor, 'HANDOFF', handoff)
+    if (this.peer === handoff.successor) this.broadcast(MessageType.HANDOFF, handoff)
+    else this.send(handoff.successor, MessageType.HANDOFF, handoff)
   }
 
   private settlePending(): void {
@@ -1128,7 +1148,7 @@ export class Session<E extends EditEnvelope> {
     }
   }
 
-  private acknowledgeHandoff(handoff: Payloads<E>['HANDOFF']): void {
+  private acknowledgeHandoff(handoff: Payloads<E>[typeof MessageType.HANDOFF]): void {
     const peer = handoff.branch.authority.host
     if (!this.members.has(peer)) return
     const acknowledgement = {
@@ -1137,7 +1157,7 @@ export class Session<E extends EditEnvelope> {
       handoffStage: handoff.stage,
       pending: handoff.pending.map((edit) => edit.id),
     }
-    this.send(peer, 'HAVE', acknowledgement)
+    this.send(peer, MessageType.HAVE, acknowledgement)
   }
 
   private send<K extends keyof Payloads<E>>(peer: string, type: K, payload: Payloads<E>[K]): void {

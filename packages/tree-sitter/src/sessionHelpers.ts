@@ -1,4 +1,6 @@
+import { ParseResultMode, ParseAckStatus } from './treeSitter/types'
 import {
+  EditorSyntaxAnalysisKind,
   type TextEdit,
   type TextReadSnapshot,
   type EditorSyntaxDegradedState,
@@ -14,9 +16,10 @@ import type {
   DocumentWorkerReadReference,
 } from '@singapore-editor/core/internals'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
-import type {
-  TreeSitterColorSnapshot,
-  TreeSitterSessionThemeController,
+import {
+  ThemeFormat,
+  type TreeSitterColorSnapshot,
+  type TreeSitterSessionThemeController,
 } from './treeSitter/themeController'
 import type {
   TreeSitterDegradedState,
@@ -88,11 +91,11 @@ type TreeSitterBaseEditPayloadOptions = {
 }
 
 type TreeSitterEditPayloadOptions = TreeSitterBaseEditPayloadOptions & {
-  readonly resultMode?: 'full'
+  readonly resultMode?: typeof ParseResultMode.full
 }
 
 type TreeSitterParseOnlyEditPayloadOptions = TreeSitterBaseEditPayloadOptions & {
-  readonly resultMode: 'parseOnly'
+  readonly resultMode: typeof ParseResultMode.parseOnly
 }
 
 export function createTreeSitterEditPayload(
@@ -114,7 +117,7 @@ export function createTreeSitterEditPayload(
     languageId: options.languageId,
     includeHighlights: options.includeHighlights ?? true,
     includeCaptures: options.includeCaptures,
-    theme: options.resultMode === 'parseOnly' ? undefined : options.theme,
+    theme: options.resultMode === ParseResultMode.parseOnly ? undefined : options.theme,
     invalidationPolicy: options.invalidationPolicy,
     resultMode: options.resultMode,
     source: options.source,
@@ -159,7 +162,7 @@ const treeSitterParseResultToEditorSyntaxResultInner = (
   projection: {
     source: result.source,
     analysis: result.analysis ?? {
-      kind: 'full',
+      kind: EditorSyntaxAnalysisKind.full,
       coveredRange: { startIndex: 0, endIndex: context.snapshotLength },
     },
     language: {
@@ -228,21 +231,26 @@ export const treeSitterDegradedStateToEditorSyntaxState = (
 export const isTreeSitterParseAckResult = (
   result: TreeSitterParseResult | TreeSitterParseAckResult,
 ): result is TreeSitterParseAckResult =>
-  'status' in result && (result.status === 'parsed' || result.status === 'cancelled')
+  'status' in result &&
+  (result.status === ParseAckStatus.parsed || result.status === ParseAckStatus.cancelled)
 
 export const isCancelledWorkerReply = (
   result: TreeSitterParseResult | TreeSitterParseAckResult,
 ): boolean =>
-  ('status' in result && result.status === 'cancelled') || result.analysis?.kind === 'cancelled'
+  ('status' in result && result.status === ParseAckStatus.cancelled) ||
+  result.analysis?.kind === EditorSyntaxAnalysisKind.cancelled
 
 export const sameSyntaxRange = (left: EditorSyntaxRange, right: EditorSyntaxRange): boolean =>
   left.startIndex === right.startIndex && left.endIndex === right.endIndex
 
 export const isTerminalIncompleteSyntaxResult = (result: EditorSyntaxResult): boolean => {
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled') return true
-  if (analysis?.kind === 'partial') {
-    return analysis.background?.kind === 'cancelled' || result.degraded?.kind === 'request-failed'
+  if (analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return true
+  if (analysis?.kind === EditorSyntaxAnalysisKind.partial) {
+    return (
+      analysis.background?.kind === EditorSyntaxAnalysisKind.cancelled ||
+      result.degraded?.kind === 'request-failed'
+    )
   }
   return false
 }
@@ -260,7 +268,7 @@ export const resolveThemeMetadataForResult = (
   if (themeController && themeController.colorKey() !== colorSnapshot.colorKey) {
     return { colorKey: null, theme: undefined, themeId: null }
   }
-  if (colorSnapshot.format === 'editor') {
+  if (colorSnapshot.format === ThemeFormat.editor) {
     return { colorKey: colorSnapshot.colorKey, theme: null, themeId: null }
   }
   if (!themedRequest) {

@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import parserWasmUrl from 'web-tree-sitter/web-tree-sitter.wasm?url'
 import type * as MarkdownSupportModule from './markdown'
 import type * as ScopeCompatSupportModule from './scopeCompat'
@@ -137,10 +138,10 @@ export const loadMarkdown = async (): Promise<MarkdownSupport> => {
 // The Markdown and MDX registrations carry tree-sitter-md's grammars, so the worker itself
 // references none and apps without either never emit them.
 const markdownGrammarUrls = (): MarkdownSupportModule.MarkdownGrammarUrls => {
-  const markdown = languageDescriptors.get('markdown')
+  const markdown = languageDescriptors.get(MarkdownLanguage.markdown)
   const urls = markdown
     ? { markdown: markdown.wasmUrl, ...markdown.extraWasmUrls }
-    : languageDescriptors.get('mdx')?.extraWasmUrls
+    : languageDescriptors.get(MarkdownLanguage.mdx)?.extraWasmUrls
   const grammar = urls?.['markdown']
   const resolver = urls?.['resolver']
   if (!grammar || !resolver)
@@ -156,10 +157,10 @@ export const loadedMarkdown = (): MarkdownSupport => {
 
 // A failure stays in `runtimePromises`, so the language's first document reports it.
 const warmLanguage = async (languageId: TreeSitterLanguageId): Promise<void> => {
-  if (languageId === 'markdown' || languageId === 'mdx') {
+  if (languageId === MarkdownLanguage.markdown || languageId === MarkdownLanguage.mdx) {
     await ensureParserRuntime()
     await loadMarkdown()
-    if (languageId === 'markdown') return
+    if (languageId === MarkdownLanguage.markdown) return
   }
   const runtime = await ensureRuntime(languageId)
   ensureQuery(runtime, 'highlight')

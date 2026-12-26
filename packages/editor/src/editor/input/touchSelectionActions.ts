@@ -1,12 +1,20 @@
 import type { ResolvedSelection } from '@singapore-editor/core/internals'
 import type { TouchMenuItem, TouchSelectionMenuOptions } from '../types'
-import type { TouchSelectionAnchor, TouchSelectionPhase } from './touchSelection'
+import type { TouchSelectionAnchor } from './touchSelection'
 import { TouchSelectionMenu } from './touchSelectionMenu'
+import { TouchSelectionPhase } from './touchSelection'
 
 type SelectionOffsets = Pick<ResolvedSelection, 'anchorOffset' | 'headOffset'>
 
-export type TouchInputCommand = 'cut' | 'copy' | 'paste' | 'selectAll' | 'undo' | 'redo'
-
+export const TouchInputCommand = {
+  cut: 'cut',
+  copy: 'copy',
+  paste: 'paste',
+  selectAll: 'selectAll',
+  undo: 'undo',
+  redo: 'redo',
+} as const
+export type TouchInputCommand = (typeof TouchInputCommand)[keyof typeof TouchInputCommand]
 export type TouchInputCommandState = {
   readonly editable: boolean
   readonly canUndo: boolean
@@ -42,12 +50,12 @@ export class TouchSelectionActions {
   }
 
   gesture(phase: TouchSelectionPhase, point?: TouchSelectionAnchor): void {
-    if (phase === 'cancel') {
+    if (phase === TouchSelectionPhase.cancel) {
       this.#menu.hide()
       this.#snap = null
       return
     }
-    if (phase === 'end') {
+    if (phase === TouchSelectionPhase.end) {
       this.#show(point)
       return
     }
@@ -56,7 +64,7 @@ export class TouchSelectionActions {
     const next = this.context.selectionOffsets()
     this.#snap = next
     if (
-      phase === 'start' ||
+      phase === TouchSelectionPhase.start ||
       previous?.anchorOffset !== next?.anchorOffset ||
       previous?.headOffset !== next?.headOffset
     ) {

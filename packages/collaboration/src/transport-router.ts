@@ -1,3 +1,4 @@
+import { MessageType } from './protocol'
 import type { EditEnvelope, Message } from './protocol'
 import { prunePeerHistory } from './peer-history'
 
@@ -85,22 +86,7 @@ export class TransportRouter<E extends EditEnvelope = EditEnvelope> {
   }
 }
 
-const MESSAGE_TYPES = new Set([
-  'HELLO',
-  'HOST_PULSE',
-  'ELECTION_OFFER',
-  'HOST_CLAIM',
-  'SUBMIT',
-  'CONFIRM',
-  'HAVE',
-  'HISTORY_REQUEST',
-  'HISTORY_CHUNK',
-  'RECONCILE_OFFER',
-  'RECONCILE_COMMIT',
-  'PRESENCE',
-  'LEAVE',
-  'HANDOFF',
-])
+const MESSAGE_TYPES: ReadonlySet<string> = new Set(Object.values(MessageType))
 
 function isMessage<E extends EditEnvelope>(
   value: unknown,

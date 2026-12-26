@@ -1,3 +1,4 @@
+import type { EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import type {
   DocumentSessionChange,
   DocumentTextSnapshot,
@@ -27,12 +28,16 @@ import type {
 import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
 
 export type EditorPreparedTagValue = string | number | boolean | null
+/** Whether a document parses whole or only the ranges in view. */
+export const EditorSyntaxMode = { full: 'full', range: 'range' } as const
+export type EditorSyntaxMode = (typeof EditorSyntaxMode)[keyof typeof EditorSyntaxMode]
+
 export type EditorPreparedTabSizePolicy = 'detect-indentation' | 'fixed'
 
 export type EditorPreparedStructuralConfiguration = {
   readonly includeCaptures: boolean
   readonly includeHighlights: boolean
-  readonly syntaxMode: 'full' | 'range'
+  readonly syntaxMode: EditorSyntaxMode
 }
 
 export type EditorPreparedStructuralBorrow = {
@@ -60,8 +65,14 @@ export type EditorPreparedHighlighterBorrow = {
   dispose(): void
 }
 
-export type EditorSyntaxStatus = 'plain' | 'loading' | 'ready' | 'degraded' | 'error'
-
+export const EditorSyntaxStatus = {
+  plain: 'plain',
+  loading: 'loading',
+  ready: 'ready',
+  degraded: 'degraded',
+  error: 'error',
+} as const
+export type EditorSyntaxStatus = (typeof EditorSyntaxStatus)[keyof typeof EditorSyntaxStatus]
 export type EditorThemeCommitEvent = {
   readonly theme: EditorTheme | null
   readonly colorKey: string | null
@@ -154,8 +165,6 @@ export type RequestGuard = {
   readonly parseGeneration: number
   readonly replacementEpoch: number
 }
-
-export type EditorSyntaxLoadSource = 'full' | 'visible' | 'prefetch' | 'warm'
 
 export type EditorSyntaxLoadResult = {
   readonly contentVersion: number

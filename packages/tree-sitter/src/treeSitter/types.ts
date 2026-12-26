@@ -21,6 +21,24 @@ import type {
 
 export type { TreeSitterLanguageId } from './registry'
 
+export const MarkdownLanguage = { markdown: 'markdown', mdx: 'mdx' } as const
+
+export const ParseResultMode = {
+  full: 'full',
+  parseOnly: 'parseOnly',
+  bootstrap: 'bootstrap',
+} as const
+export type ParseResultMode = (typeof ParseResultMode)[keyof typeof ParseResultMode]
+
+export const ParseAckStatus = { parsed: 'parsed', cancelled: 'cancelled' } as const
+
+export const ReviewRequest = {
+  mergeUnit: 'mergeUnit',
+  mergeUnits: 'mergeUnits',
+  reviewBatch: 'reviewBatch',
+  projectMergeUnits: 'projectMergeUnits',
+} as const
+
 export type TreeSitterCapture = {
   readonly startIndex: number
   readonly endIndex: number
@@ -155,11 +173,11 @@ export type TreeSitterParseAckResult = {
   readonly timings: readonly TreeSitterTimingMeasurement[]
 } & (
   | {
-      readonly status: 'parsed'
+      readonly status: typeof ParseAckStatus.parsed
       readonly analysis?: Exclude<EditorSyntaxAnalysis, { kind: 'cancelled' }>
     }
   | {
-      readonly status: 'cancelled'
+      readonly status: typeof ParseAckStatus.cancelled
       readonly analysis: Extract<EditorSyntaxAnalysis, { kind: 'cancelled' }>
     }
 )
@@ -179,7 +197,7 @@ export type TreeSitterMergeUnit = TreeSitterSyntaxRange & {
 }
 
 export type TreeSitterMergeUnitRequest = {
-  readonly type: 'mergeUnit'
+  readonly type: typeof ReviewRequest.mergeUnit
   readonly selection?: 'enclosing' | 'touching'
   readonly analysis?: true
   readonly contentKey?: true
@@ -205,12 +223,12 @@ export type TreeSitterMergeUnitResult = {
 )
 
 export type TreeSitterReviewBatchRequest = {
-  readonly type: 'reviewBatch'
+  readonly type: typeof ReviewRequest.reviewBatch
   readonly cancellationBuffer?: SharedArrayBuffer
   readonly runtimeSessionId: string
   readonly queries: readonly (
     | (Omit<TreeSitterMergeUnitRequest, 'type' | 'range'> & {
-        readonly type: 'mergeUnits'
+        readonly type: typeof ReviewRequest.mergeUnits
         readonly ranges: readonly TreeSitterSyntaxRange[]
       })
     | TreeSitterProjectedMergeUnitsRequest
@@ -222,7 +240,7 @@ export type TreeSitterReviewBatchResult = {
 }
 
 export type TreeSitterProjectedMergeUnitsRequest = {
-  readonly type: 'projectMergeUnits'
+  readonly type: typeof ReviewRequest.projectMergeUnits
   readonly documentId: string
   readonly runtimeSessionId: string
   readonly baseSnapshotVersion: number
@@ -315,7 +333,7 @@ export type TreeSitterParseRequest = {
   readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
-  readonly resultMode?: 'full' | 'parseOnly' | 'bootstrap'
+  readonly resultMode?: ParseResultMode
   /** Full mode with includeHighlights: true only. */
   readonly theme?: TreeSitterRequestTheme
   /** Immutable snapshots need no background warm-up for a later edit. */
@@ -334,7 +352,7 @@ export type TreeSitterEditRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
-  readonly resultMode?: 'full' | 'parseOnly'
+  readonly resultMode?: typeof ParseResultMode.full | typeof ParseResultMode.parseOnly
   readonly invalidationPolicy?: 'narrow' | 'all'
   /** Full mode with includeHighlights: true only. */
   readonly theme?: TreeSitterRequestTheme

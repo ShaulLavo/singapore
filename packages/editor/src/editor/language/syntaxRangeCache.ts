@@ -1,3 +1,8 @@
+import {
+  SyntaxRangeCoverage,
+  type EditorSyntaxLoadSource,
+  type HistorySource,
+} from './syntaxRangeKinds'
 import type {
   DocumentTextSnapshot,
   BracketInfo,
@@ -32,7 +37,7 @@ export type CachedSyntaxRangeEntry = {
   /** A partial answer, first rows or saved colors provide token coverage only. */
   readonly tokensOnly: boolean
   readonly firstRows: boolean
-  readonly source: 'visible' | 'prefetch' | 'warm' | 'history'
+  readonly source: Exclude<EditorSyntaxLoadSource, 'full'> | typeof HistorySource
   /** Whether this entry's tokens are eligible to populate `copyTokens`. */
   readonly copyEligible: boolean
   /** Pairwise-disjoint sub-ranges of `range` for which this entry owns tokens. */
@@ -45,6 +50,11 @@ export type CachedSyntaxRangeEntry = {
   readonly captures: readonly EditorSyntaxCapture[]
   readonly tokens: EditorTokenStore
 }
+
+export const ViewportCompositionKind = {
+  composed: 'composed',
+  needsAuthoritativeRecordsQuery: 'needs-authoritative-records-query',
+} as const
 
 type ViewportCompositionResult =
   | {
@@ -180,7 +190,7 @@ export function entriesNeedAuthoritativeRecordsQuery(
   if (!sole) return false
   if (isEmpty) return !sameSyntaxRange(sole.range, visibleRange)
   if (!sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range])) return true
-  return syntaxRangeCoverage(visibleRange, [sole.range]) !== 'full'
+  return syntaxRangeCoverage(visibleRange, [sole.range]) !== SyntaxRangeCoverage.full
 }
 
 function viewportScopeContributors(
@@ -282,7 +292,7 @@ const isUncachedSyntaxWarmRange = (
 ): range is EditorSyntaxRange => {
   if (!range) return false
   if (syntaxRangesIntersect(range, seedRange)) return false
-  return syntaxRangeCoverage(range, cachedRanges) !== 'full'
+  return syntaxRangeCoverage(range, cachedRanges) !== SyntaxRangeCoverage.full
 }
 
 const boundedIndex = (index: number, documentLength: number): number =>

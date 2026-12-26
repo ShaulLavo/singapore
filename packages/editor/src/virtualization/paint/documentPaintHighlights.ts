@@ -4,6 +4,7 @@ import {
   type DocumentPaintStyle,
   type SavedDocumentPaint,
 } from '../../paint/documentPaint'
+import { DocumentReadiness } from '../../runtime/documentStates'
 
 export type ActivatedPaintSnapshotHighlights = { dispose(): void }
 
@@ -34,7 +35,8 @@ let nextHighlightId = 0
 /** Run in the head before streamed snapshot markup becomes available. */
 export function prepareDocumentPaintHighlights(document: Document): void {
   const html = document.documentElement
-  if (document.readyState !== 'loading' || html.dataset.editorDocumentPaintKey) return
+  if (document.readyState !== DocumentReadiness.loading || html.dataset.editorDocumentPaintKey)
+    return
   // A document-local key prevents serialized readiness from bypassing a fresh gate.
   const key = document.defaultView!.crypto.randomUUID()
   const selector = `html.${PENDING_CLASS} [data-editor-document-paint]:not([data-editor-document-paint-ready="${key}"])`
@@ -45,7 +47,7 @@ export function prepareDocumentPaintHighlights(document: Document): void {
   html.classList.add(PENDING_CLASS)
   // Interactive marks parsing completion before deferred scripts finish loading.
   const reveal = () => {
-    if (document.readyState === 'loading') return
+    if (document.readyState === DocumentReadiness.loading) return
     html.classList.remove(PENDING_CLASS)
     delete html.dataset.editorDocumentPaintKey
     stylesheet.remove()

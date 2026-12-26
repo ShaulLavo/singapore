@@ -3,7 +3,6 @@ import type {
   EditorContributionChange,
   EditorCapabilityToken,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
@@ -34,6 +33,7 @@ import type {
   EditorCompletionSourceSet,
 } from './completionProviders'
 import type { ActiveDocument } from './pluginTypes'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 /**
  * A list on screen and the document frame its items were measured in.
@@ -146,12 +146,15 @@ export class CompletionController {
     // Which sources answer is the document's language to decide, and a request outlives the update
     // that scheduled it.
     this.languageId = snapshot.languageId
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.hide()
       return
     }
-    if (kind === 'tokens') return
-    if (kind !== 'content') {
+    if (kind === EditorViewContributionUpdateKind.tokens) return
+    if (kind !== EditorViewContributionUpdateKind.content) {
       if (this.reanchorSession()) return
       // Nothing drawn yet to move, but the reader has already asked: a request still on its way was
       // measured against a caret the view moving does not touch, so cancelling it here is how a

@@ -32,6 +32,8 @@ import type { Presence, CharacterGap } from './presence'
 import { PresenceView } from './presence-view'
 import { MergeReview, type MergeReviewOptions } from './review'
 import { ReviewView, reviewGutter } from './review-view'
+import { SessionPhase } from './sessionPhase'
+import { GapBias } from './presence'
 
 export interface CollaborationConnection {
   readonly document: CollaborationDocument
@@ -86,7 +88,7 @@ export function createCollaborationPlugin(options: CollaborationPluginOptions): 
 
 function bindView(scope: EditorViewScope, options: CollaborationPluginOptions): void {
   const { host } = options
-  if (host.session.status === 'left') return
+  if (host.session.status === SessionPhase.left) return
   if (!scope.view.hasDocument()) scope.editor.setText('')
   const buffer = scope.editor.getBufferSession()?.buffer
   if (!buffer) throw new TypeError('edit author requires a document')
@@ -309,13 +311,15 @@ function bindPresence(
         const right =
           gap.right === 'end' ? { offset: buffer.length } : locateCharId(buffer, gap.right)
         if (!left || !right) return
-        return gap.bias === 'left' ? left.offset + Number(left.liveness === 'live') : right.offset
+        return gap.bias === GapBias.left
+          ? left.offset + Number(left.liveness === 'live')
+          : right.offset
       },
     },
   })
   const container = scope.view.container
   const publish = () => {
-    if (host.session.status === 'left') return
+    if (host.session.status === SessionPhase.left) return
     const focused = container.contains(container.ownerDocument.activeElement)
     if (!focused && bindings.presencePublisher && bindings.presencePublisher !== id) return
     bindings.presencePublisher = id

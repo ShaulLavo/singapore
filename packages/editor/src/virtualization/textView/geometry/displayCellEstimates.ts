@@ -2,7 +2,7 @@ import type { ReadonlyMountedVirtualizedTextRow } from '../../virtualizedTextVie
 import {
   type TextContent,
   visualColumnToBufferColumn,
-  type TransformBias,
+  TransformBias,
   codePointLength,
 } from '@singapore-editor/core'
 import {
@@ -177,7 +177,7 @@ function columnForVisualTarget(
   if (target < visual || target > next) return null
   if (target === visual) return startIndex
   if (target === next) return endIndex
-  if (bias === 'before') return startIndex
-  if (bias === 'after') return endIndex
+  if (bias === TransformBias.before) return startIndex
+  if (bias === TransformBias.after) return endIndex
   return target - visual <= next - target ? startIndex : endIndex
 }

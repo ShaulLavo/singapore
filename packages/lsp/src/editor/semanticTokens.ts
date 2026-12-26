@@ -1,7 +1,7 @@
 import type { EditorDisposable } from '@singapore-editor/core'
 import {
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
   type SemanticTokenLayer,
   type SemanticTokenLayerController,
@@ -73,7 +73,7 @@ export class SemanticTokenLayerOwner {
     if (this.#disposed) return
 
     const documentId = snapshot.documentId
-    if (documentId === null || kind === 'clear') {
+    if (documentId === null || kind === EditorViewContributionUpdateKind.clear) {
       this.#tearDown()
       return
     }

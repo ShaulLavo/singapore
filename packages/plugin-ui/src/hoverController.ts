@@ -1,6 +1,6 @@
 import {
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
   EDITOR_SNIPPET_TOKENS_FEATURE,
 } from '@singapore-editor/dom'
@@ -650,5 +650,9 @@ function sameNullableRange(left: OffsetRange | null, right: OffsetRange | null):
 
 function shouldHideOnUpdate(kind: EditorViewContributionUpdateKind): boolean {
   if (anchoredSurfaceFollowsUpdate(kind)) return true
-  return kind === 'content' || kind === 'document' || kind === 'clear'
+  return (
+    kind === EditorViewContributionUpdateKind.content ||
+    kind === EditorViewContributionUpdateKind.document ||
+    kind === EditorViewContributionUpdateKind.clear
+  )
 }

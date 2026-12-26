@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import { CAPTURES, init, Kind, MarkdownDocument } from 'tree-sitter-md'
 import { Language, type Node, type Range } from 'web-tree-sitter'
 import type { TextEdit } from '@singapore-editor/core'
@@ -69,7 +70,7 @@ export function markdownCaptures(
       startIndex: packed[index]!,
       endIndex: packed[index + 1]!,
       captureName,
-      languageId: 'markdown',
+      languageId: MarkdownLanguage.markdown,
     })
   }
   const records = document.decorations(range.startIndex, range.endIndex)
@@ -78,7 +79,12 @@ export function markdownCaptures(
     const startIndex = records[index]!,
       endIndex = records[index + 1]!
     if (startIndex >= range.endIndex || endIndex <= range.startIndex) continue
-    captures.push({ startIndex, endIndex, captureName: 'none', languageId: 'markdown' })
+    captures.push({
+      startIndex,
+      endIndex,
+      captureName: 'none',
+      languageId: MarkdownLanguage.markdown,
+    })
   }
   return captures
 }
@@ -101,7 +107,7 @@ export function markdownFolds(
       startLine,
       endLine,
       type: 'markdown',
-      languageId: 'markdown',
+      languageId: MarkdownLanguage.markdown,
     })
   }
   return folds

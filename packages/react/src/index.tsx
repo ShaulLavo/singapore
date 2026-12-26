@@ -25,7 +25,7 @@ import {
   type EditorContributionChange,
   type EditorInitialPaintEvent,
   type EditorPlugin,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
@@ -418,7 +418,9 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       textSnapshot: snapshot.textSnapshot,
       lastChange: change,
       updateKind: kind,
-      ...(kind === 'selection' ? { state: this.getEditor()?.getState() ?? null } : {}),
+      ...(kind === EditorViewContributionUpdateKind.selection
+        ? { state: this.getEditor()?.getState() ?? null }
+        : {}),
     } satisfies ReactEditorStorePatch
 
     this.store.update(patch)

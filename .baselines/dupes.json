@@ -1,11 +1,6 @@
 {
   "entries": [
     {
-      "key": "2a8b6e11fce5cd5c",
-      "allowance": 1,
-      "reason": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself."
-    },
-    {
       "key": "32076324d044e7e9",
       "allowance": 1,
       "reason": "packages/editor/test/oracles/foldRanges.ts is an intentionally independent reference implementation of fold-range computation that tests compare production output against; sharing code would make the check compare the implementation with itself."
@@ -34,11 +29,6 @@
       "key": "cd40f933dce6e61f",
       "allowance": 1,
       "reason": "Kept: the tree-sitter worker's parse and edit handlers repeat this flatten step and result copy inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile"
-    },
-    {
-      "key": "cffa87ec0e928858",
-      "allowance": 1,
-      "reason": "Kept: the tree-sitter worker's parse and edit handlers repeat this theme, Markdown and runtime prelude inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile"
     },
     {
       "key": "e8c3e8a3117f8d3c",

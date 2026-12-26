@@ -1,3 +1,4 @@
+import { MarkdownLanguage, ParseResultMode, ParseAckStatus, ReviewRequest } from './types'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import {
   type ParsedDocument,
@@ -254,7 +255,7 @@ const parseMarkdownDocument = async (
   const timings = [{ name: 'treeSitter.parse', durationMs: nowMs() - start }].concat(
     phaseTimings(context),
   )
-  if (request.resultMode === 'parseOnly') {
+  if (request.resultMode === ParseResultMode.parseOnly) {
     return parseAckResult(
       request,
       [{ startIndex: 0, endIndex: source.length }],
@@ -310,6 +311,26 @@ const parseDocument = async (
     requestId,
   )
 
+function prepareDocumentTheme(
+  request: TreeSitterParseRequest | TreeSitterEditRequest,
+  context: CancellationContext,
+): Promise<ResolvedRequestTheme> {
+  return prepareRequestTheme(
+    request.theme,
+    request.includeHighlights,
+    request.resultMode,
+    true,
+    context,
+  )
+}
+
+function isStaleMdxRequest(request: TreeSitterParseRequest | TreeSitterEditRequest): boolean {
+  return (
+    request.languageId === MarkdownLanguage.mdx &&
+    (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) > request.snapshotVersion
+  )
+}
+
 const parseRequestedDocument = async (
   request: TreeSitterParseRequest,
   source: TreeSitterPieceTableInput,
@@ -317,7 +338,7 @@ const parseRequestedDocument = async (
 ): Promise<
   TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
 > => {
-  if (request.resultMode === 'bootstrap') {
+  if (request.resultMode === ParseResultMode.bootstrap) {
     viewportFirstSessions.add(request.runtimeSessionId)
     disposeBootstrap(request.runtimeSessionId)
     bootstrapDocuments.set(request.runtimeSessionId, {
@@ -333,26 +354,15 @@ const parseRequestedDocument = async (
       analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: 0 } },
     }
   }
-  const resolvedTheme = await prepareRequestTheme(
-    request.theme,
-    request.includeHighlights,
-    request.resultMode,
-    true,
-    context,
-  )
+  const resolvedTheme = await prepareDocumentTheme(request, context)
   if (resolvedTheme.kind === 'missing') {
     return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
   }
   try {
-    if (request.languageId === 'markdown') {
+    if (request.languageId === MarkdownLanguage.markdown) {
       return await parseMarkdownDocument(request, source, context, resolvedTheme)
     }
-    if (
-      request.languageId === 'mdx' &&
-      (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
-        request.snapshotVersion
-    )
-      return undefined
+    if (isStaleMdxRequest(request)) return undefined
     const runtime = await runAsyncWorkerPhase('load runtime', () =>
       ensureRuntime(request.languageId),
     )
@@ -368,7 +378,7 @@ const parseRequestedDocument = async (
       releaseRuntime()
     }
     const parseMs = nowMs() - parseStart
-    if (request.resultMode === 'parseOnly') {
+    if (request.resultMode === ParseResultMode.parseOnly) {
       assertNotCancelled(context)
       return {
         ...parseAckResult(
@@ -592,26 +602,15 @@ const editDocument = async (
   runCancellableRequest(
     request,
     async (context) => {
-      const resolvedTheme = await prepareRequestTheme(
-        request.theme,
-        request.includeHighlights,
-        request.resultMode,
-        true,
-        context,
-      )
+      const resolvedTheme = await prepareDocumentTheme(request, context)
       if (resolvedTheme.kind === 'missing') {
         return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
       }
       try {
-        if (request.languageId === 'markdown') {
+        if (request.languageId === MarkdownLanguage.markdown) {
           return await parseMarkdownDocument(request, source, context, resolvedTheme)
         }
-        if (
-          request.languageId === 'mdx' &&
-          (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
-            request.snapshotVersion
-        )
-          return undefined
+        if (isStaleMdxRequest(request)) return undefined
         const runtime = await runAsyncWorkerPhase('load runtime', () =>
           ensureRuntime(request.languageId),
         )
@@ -707,7 +706,7 @@ const editDocument = async (
           releaseRuntime()
           if (ownsReusableTree) reusableTree.delete()
         }
-        if (request.resultMode === 'parseOnly') {
+        if (request.resultMode === ParseResultMode.parseOnly) {
           return {
             ...parseAckResult(
               request,
@@ -859,11 +858,11 @@ const parseEditedDocument = async (
   }
   const canEmitNarrowInvalidation =
     request.type === 'edit' &&
-    request.resultMode === 'parseOnly' &&
+    request.resultMode === ParseResultMode.parseOnly &&
     request.invalidationPolicy !== 'all' &&
     oldDocument !== null &&
-    request.languageId !== 'markdown' &&
-    request.languageId !== 'mdx' &&
+    request.languageId !== MarkdownLanguage.markdown &&
+    request.languageId !== MarkdownLanguage.mdx &&
     parsedDocument.missingLanguages.length === 0 &&
     sameDegradedStates(oldDocument.degraded, parsedDocument.degraded) &&
     runtimeQueriesStayInRootChildren(runtime, rootLayer.tree.rootNode) &&
@@ -891,7 +890,7 @@ const parseEditedDocument = async (
  * only add a round trip before the complete analysis.
  */
 const stagesSlowEdit = (request: TreeSitterEditRequest): boolean =>
-  request.resultMode === 'parseOnly' &&
+  request.resultMode === ParseResultMode.parseOnly &&
   viewportFirstSessions.has(request.runtimeSessionId) &&
   request.inputEdits.some((edit) => edit.startIndex < TREE_SITTER_BOOTSTRAP_UNITS)
 
@@ -1207,7 +1206,7 @@ const runCancellableRequest = async <
     if (isWorkerCancellationError(error))
       return {
         ...parseAckResult(request, [], phaseTimings(context)),
-        status: 'cancelled',
+        status: ParseAckStatus.cancelled,
         analysis: cancellationAnalysis(context),
         statistics: { parseSlices: context.counts?.get('parseSlices') ?? 0 },
       }
@@ -1349,10 +1348,12 @@ const handleRequest = async (
   if (payload.type === 'edit') return editDocument(payload, source!, request.id)
   if (payload.type === 'queryRange') return queryDocumentRange(payload, request.id)
   if (payload.type === 'selection') return selectDocument(payload)
-  if (payload.type === 'reviewBatch')
+  if (payload.type === ReviewRequest.reviewBatch)
     return queryReviewBatch(payload, resolveRequestSource, assertRuntimeSessionActive)
-  if (payload.type === 'mergeUnit') return queryMergeUnit(payload, assertRuntimeSessionActive)
-  if (payload.type === 'projectMergeUnits') return queryProjectedMergeUnits(payload, source!)
+  if (payload.type === ReviewRequest.mergeUnit)
+    return queryMergeUnit(payload, assertRuntimeSessionActive)
+  if (payload.type === ReviewRequest.projectMergeUnits)
+    return queryProjectedMergeUnits(payload, source!)
 
   disposeAll()
   return undefined
@@ -1399,7 +1400,9 @@ const executeRequest = async (
 
   const runtimeSessionId = runtimeSessionIdForRequest(payload)
   const source =
-    payload.type === 'parse' || payload.type === 'edit' || payload.type === 'projectMergeUnits'
+    payload.type === 'parse' ||
+    payload.type === 'edit' ||
+    payload.type === ReviewRequest.projectMergeUnits
       ? resolveRequestSource(payload)
       : undefined
   const isDocumentRequest = payload.type === 'parse' || payload.type === 'edit'
@@ -1413,9 +1416,13 @@ const executeRequest = async (
     )
   }
   const markdown =
-    'languageId' in payload && (payload.languageId === 'markdown' || payload.languageId === 'mdx')
+    'languageId' in payload &&
+    (payload.languageId === MarkdownLanguage.markdown ||
+      payload.languageId === MarkdownLanguage.mdx)
   const task =
-    (markdown || payload.type === 'projectMergeUnits' || payload.type === 'reviewBatch') &&
+    (markdown ||
+      payload.type === ReviewRequest.projectMergeUnits ||
+      payload.type === ReviewRequest.reviewBatch) &&
     runtimeSessionId
       ? awaitRuntimeTasks(runtimeSessionId).then(() => handleRequest(request, source))
       : handleRequest(request, source)

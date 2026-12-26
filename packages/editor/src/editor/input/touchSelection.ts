@@ -14,7 +14,13 @@ const MOVE_SLOP = 10
 const FINGER_LIFT = 12
 
 export type TouchSelectionGranularity = 'word' | 'line' | 'document'
-export type TouchSelectionPhase = 'start' | 'update' | 'end' | 'cancel'
+export const TouchSelectionPhase = {
+  start: 'start',
+  update: 'update',
+  end: 'end',
+  cancel: 'cancel',
+} as const
+export type TouchSelectionPhase = (typeof TouchSelectionPhase)[keyof typeof TouchSelectionPhase]
 export type TouchSelectionAnchor = {
   readonly x: number
   readonly y: number

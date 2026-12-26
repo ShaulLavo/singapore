@@ -8,6 +8,7 @@ import {
   type TextEdit,
   type DocumentChangesSinceSyncPoint,
   type DocumentSyncPoint,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import { carryMergeConflicts } from '@singapore-editor/core/internals'
 
@@ -22,7 +23,6 @@ import type {
   EditorResolvedSelection,
   EditorViewContribution,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
 
@@ -30,6 +30,7 @@ import { createEditorCapabilityToken, EDITOR_MINIMAP_FEATURE } from './plugins'
 
 import type { VirtualizedTextRowDecoration } from './virtualization'
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
+import { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 
 export const EDITOR_MERGE_CONFLICT_FEATURE_ID = 'editor.mergeConflicts'
 
@@ -257,7 +258,11 @@ class EditorMergeConflictController {
 
   public handleEditorChange(change: EditorContributionChange | null): void {
     if (!change) return
-    if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
+    if (
+      change.kind === DocumentSessionChangeKind.selection ||
+      change.kind === DocumentSessionChangeKind.synchronize ||
+      change.kind === DocumentSessionChangeKind.none
+    ) {
       return
     }
 
@@ -288,7 +293,11 @@ class EditorMergeConflictController {
     snapshot: EditorViewSnapshot,
     kind: EditorViewContributionUpdateKind,
   ): void {
-    if (kind === 'document' || kind === 'clear') this.#setConflicts([], null, null)
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    )
+      this.#setConflicts([], null, null)
     if (this.#conflicts.length > 0) return
     if (!snapshotMayContainMergeConflict(snapshot)) return
 

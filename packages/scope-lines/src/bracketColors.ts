@@ -10,7 +10,7 @@ import {
   type EditorPlugin,
   type EditorViewContribution,
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
@@ -149,7 +149,7 @@ class BracketColorsContribution implements EditorViewContribution {
   // reaches the first update published after it, whichever kind that happens to be, and a bracket
   // list that only shows up on a scroll would otherwise stay unpainted until the next keystroke.
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind === 'clear') {
+    if (kind === EditorViewContributionUpdateKind.clear) {
       this.clear()
       return
     }

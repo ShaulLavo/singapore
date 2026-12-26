@@ -21,6 +21,9 @@ import type {
 } from './types'
 import type { EditorTheme } from '@singapore-editor/core'
 import type { HiddenCharactersMode } from '../virtualization/virtualizedTextViewTypes'
+import { RevealBlock } from '../virtualization/revealBlock'
+import { GutterScrollMode } from '../virtualization/virtualizedTextViewTypes'
+import { SelectionAffinity } from '@singapore-editor/core'
 
 /** Selection driven from outside the editor, in the shape `setSelection` consumes. */
 export type EditorControlledSelection = EditorSetSelectionOptions & {
@@ -203,7 +206,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
   defineOption({
     name: 'gutterScroll',
     defaultValue: 'fixed',
-    validate: (input) => (input === 'content' ? 'content' : 'fixed'),
+    validate: (input) => (input === GutterScrollMode.content ? 'content' : 'fixed'),
     equals: Object.is,
     applyTo: (editor, mode) => {
       editor.setGutterScroll(mode ?? 'fixed')
@@ -453,13 +456,14 @@ function selectionsEqual(
 }
 
 function validateRevealBlock(input: unknown): EditorControlledSelection['revealBlock'] {
-  if (input === 'nearest' || input === 'center' || input === 'end') return input
-  if (input === 'center-if-outside') return input
+  if (input === RevealBlock.nearest || input === RevealBlock.center || input === RevealBlock.end)
+    return input
+  if (input === RevealBlock.centerIfOutside) return input
   return undefined
 }
 
 function validateSelectionAffinity(input: unknown): EditorControlledSelection['affinity'] {
-  if (input === 'before' || input === 'after') return input
+  if (input === SelectionAffinity.before || input === SelectionAffinity.after) return input
   return undefined
 }
 

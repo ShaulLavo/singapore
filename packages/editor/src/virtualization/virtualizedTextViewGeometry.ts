@@ -1,7 +1,7 @@
 import { PROPORTIONAL_INTACT_NODE_CEILING } from './nativeCarets'
 import {
   type TextContent,
-  type SelectionAffinity,
+  SelectionAffinity,
   bufferColumnToVisualColumn,
   visualColumnToBufferColumn,
   codePointLength,
@@ -52,6 +52,8 @@ import {
 } from './textView/geometry/rowMeasurement'
 import { estimatedRowContentWidth } from './textView/geometry/displayCellEstimates'
 import { createDomRangeForChunkRange } from './textView/geometry/chunkDom'
+import { VirtualizedTextRenderMode } from './virtualizedTextViewTypes'
+import { HorizontalDirection } from '../text/horizontalDirection'
 export {
   type RenderedChunkParts,
   type InlineWidgetPlacement,
@@ -283,7 +285,7 @@ export function knownRowScrollWidth(
 }
 
 export function rowHasFullWidthDom(row: ReadonlyMountedVirtualizedTextRow): boolean {
-  if (row.textRenderMode === 'chunked') return false
+  if (row.textRenderMode === VirtualizedTextRenderMode.chunked) return false
   const first = row.chunks[0]
   return (
     first !== undefined && first.localStart === 0 && row.chunks.at(-1)?.localEnd === row.text.length
@@ -510,7 +512,7 @@ export function homogeneousRtlCaretAtRowEdge(
   if (!rowMightContainRTL(view, row)) return null
   if (isBidiMeasurementRefusalRow(view, row)) return null
   if (!homogeneousRtlRun(row)) return null
-  if (edge === 'left') return { offset: row.endOffset, affinity: 'before' }
+  if (edge === HorizontalDirection.left) return { offset: row.endOffset, affinity: 'before' }
   return { offset: row.startOffset, affinity: 'after' }
 }
 
@@ -520,7 +522,7 @@ function homogeneousRtlCaretMove(
   direction: 'left' | 'right',
 ): VisualRowCaretMove {
   const clamped = clamp(offset, row.startOffset, row.endOffset)
-  const logicalDirection = direction === 'right' ? 'backward' : 'forward'
+  const logicalDirection = direction === HorizontalDirection.right ? 'backward' : 'forward'
   const target = rowUnitOffset(row, clamped, logicalDirection)
   if (target === clamped) return { kind: 'row-edge' }
 
@@ -539,7 +541,7 @@ function plainCaretMoveInRow(
   if (rowMightContainRTL(view, row)) return null
 
   const clamped = clamp(offset, row.startOffset, row.endOffset)
-  const logicalDirection = direction === 'left' ? 'backward' : 'forward'
+  const logicalDirection = direction === HorizontalDirection.left ? 'backward' : 'forward'
   const target = rowUnitOffset(row, clamped, logicalDirection)
   if (target === clamped) return { kind: 'row-edge' }
 
@@ -562,11 +564,11 @@ function nextBidiCaretMove(
   const target = moveOneBidiUnit(row, run, current.offset, direction)
   if (target) return target
 
-  const adjacentIndex = runIndex + (direction === 'left' ? -1 : 1)
+  const adjacentIndex = runIndex + (direction === HorizontalDirection.left ? -1 : 1)
   const adjacent = runs[adjacentIndex]
   if (!adjacent) return { kind: 'row-edge' }
 
-  const entryEdge = direction === 'left' ? 'right' : 'left'
+  const entryEdge = direction === HorizontalDirection.left ? 'right' : 'left'
   const entry = visualRunEdgeTarget(adjacent, entryEdge)
   return moveOneBidiUnit(row, adjacent, entry.offset, direction) ?? entry
 }
@@ -587,7 +589,7 @@ export function visualCaretAtRowEdge(
   const runs = bidiRunsForRow(view, row)
   if (!runs) return plainCaretAtRowEdge(view, row, edge)
 
-  const run = edge === 'left' ? runs[0] : runs.at(-1)
+  const run = edge === HorizontalDirection.left ? runs[0] : runs.at(-1)
   return run ? visualRunEdgeTarget(run, edge) : null
 }
 
@@ -597,7 +599,7 @@ function plainCaretAtRowEdge(
   edge: 'left' | 'right',
 ): VisualCaretTarget | null {
   if (rowMightContainRTL(view, row)) return null
-  if (edge === 'left') return { offset: row.startOffset, affinity: 'after' }
+  if (edge === HorizontalDirection.left) return { offset: row.startOffset, affinity: 'after' }
   return { offset: row.endOffset, affinity: 'before' }
 }
 
@@ -622,15 +624,16 @@ function logicalDirectionForVisualMove(
   runDirection: VirtualizedBidiRun['direction'],
   direction: 'left' | 'right',
 ): 'backward' | 'forward' {
-  if (direction === 'right') return runDirection === 'ltr' ? 'forward' : 'backward'
+  if (direction === HorizontalDirection.right)
+    return runDirection === 'ltr' ? 'forward' : 'backward'
   return runDirection === 'ltr' ? 'backward' : 'forward'
 }
 
 function visualRunEdgeTarget(run: VirtualizedBidiRun, edge: 'left' | 'right'): VisualCaretTarget {
-  if (edge === 'left' && run.direction === 'ltr') {
+  if (edge === HorizontalDirection.left && run.direction === 'ltr') {
     return { offset: run.startOffset, affinity: 'after' }
   }
-  if (edge === 'left') return { offset: run.endOffset, affinity: 'before' }
+  if (edge === HorizontalDirection.left) return { offset: run.endOffset, affinity: 'before' }
   if (run.direction === 'ltr') return { offset: run.endOffset, affinity: 'before' }
   return { offset: run.startOffset, affinity: 'after' }
 }
@@ -909,10 +912,10 @@ function orderBoundaryPositionsForAffinity(
   before: number | null,
   after: number | null,
 ): readonly number[] {
-  const preferred = affinity === 'before' ? before : after
+  const preferred = affinity === SelectionAffinity.before ? before : after
   if (preferred !== null) return [positions[preferred]!, positions[1 - preferred]!]
 
-  const other = affinity === 'before' ? after : before
+  const other = affinity === SelectionAffinity.before ? after : before
   if (other !== null) return [positions[1 - other]!, positions[other]!]
   return positions
 }
@@ -927,7 +930,8 @@ function preferredBoundaryPositionIndex(
   const coincident = coincidentUnitBoundaryIndex(view, row, offset, positions, affinity)
   if (coincident !== null) return coincident
 
-  const unitOffset = affinity === 'before' ? previousRowUnitOffset(row, offset) : offset
+  const unitOffset =
+    affinity === SelectionAffinity.before ? previousRowUnitOffset(row, offset) : offset
   const rect = unitRectForOffset(view, row, unitOffset)
   if (!rect) return null
 
@@ -944,13 +948,16 @@ function coincidentUnitBoundaryIndex(
   positions: readonly number[],
   affinity: SelectionAffinity,
 ): number | null {
-  const unitOffset = affinity === 'before' ? previousRowUnitOffset(row, offset) : offset
+  const unitOffset =
+    affinity === SelectionAffinity.before ? previousRowUnitOffset(row, offset) : offset
   if (!isBidiControlAtOffset(row, unitOffset)) return null
 
   // Chromium gives an invisible BiDi control's nonempty range a neighbor's box. Its collapsed far
   // boundary is the trustworthy zero-advance signal.
   const adjacentOffset =
-    affinity === 'before' ? previousRowUnitOffset(row, offset) : nextRowUnitOffset(row, offset)
+    affinity === SelectionAffinity.before
+      ? previousRowUnitOffset(row, offset)
+      : nextRowUnitOffset(row, offset)
   if (adjacentOffset === offset) return null
 
   const adjacent = boundaryPositionXs(view, row, adjacentOffset)

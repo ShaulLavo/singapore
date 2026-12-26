@@ -6,6 +6,7 @@ import type {
   EditorLogger,
   EditorPlugin,
 } from '../plugins'
+import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
 export type EditorLoggingPluginOptions = {
   readonly name?: string
@@ -113,7 +114,11 @@ export function editorSessionChangeLog(
 }
 
 function sessionChangeLogLevel(change: DocumentSessionChange): 'debug' | 'info' {
-  if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
+  if (
+    change.kind === DocumentSessionChangeKind.selection ||
+    change.kind === DocumentSessionChangeKind.synchronize ||
+    change.kind === DocumentSessionChangeKind.none
+  ) {
     return 'debug'
   }
   return 'info'

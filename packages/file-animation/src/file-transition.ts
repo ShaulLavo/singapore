@@ -2,7 +2,6 @@ import type {
   EditorPlugin,
   EditorViewContribution,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import { TextMeasurer, canvasFont, renderedTabColumns } from './measure'
@@ -21,10 +20,12 @@ import {
   resolveTransitionOptions,
   type FileTransitionPluginOptions,
   type ResolvedTransitionOptions,
+  FileTransitionMode,
 } from './transition-options'
 import { RevealRun } from './reveal-run'
 import { RowCover } from './row-cover'
 import './style.css'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type { FileTransitionMode, FileTransitionPluginOptions } from './transition-options'
 
@@ -120,8 +121,9 @@ class FileTransitionViewContribution implements EditorViewContribution {
   }
 
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind !== 'viewport') this.latestReplaced = this.context.getInlineReplacementRanges()
-    if (kind === 'document') {
+    if (kind !== EditorViewContributionUpdateKind.viewport)
+      this.latestReplaced = this.context.getInlineReplacementRanges()
+    if (kind === EditorViewContributionUpdateKind.document) {
       const previous = this.handoff.last
       const other = previous?.snapshot.documentId === snapshot.documentId ? null : previous
       this.handleDocumentOpen(snapshot, other)
@@ -146,7 +148,7 @@ class FileTransitionViewContribution implements EditorViewContribution {
       return
     }
     this.cover.refresh(snapshot)
-    if (kind === 'tokens' && this.runFrame) {
+    if (kind === EditorViewContributionUpdateKind.tokens && this.runFrame) {
       this.run.recolor(recolorFrame(this.runFrame, snapshot.tokens))
     }
   }
@@ -173,7 +175,7 @@ class FileTransitionViewContribution implements EditorViewContribution {
 
   private remember(snapshot: EditorViewSnapshot): void {
     // Only a magic move starts from the previous file; the reveals keep nothing.
-    if (this.options.mode !== 'magicMove') return
+    if (this.options.mode !== FileTransitionMode.magicMove) return
     this.handoff.last = {
       owner: this,
       snapshot: fileFrame(snapshot),
@@ -189,7 +191,7 @@ class FileTransitionViewContribution implements EditorViewContribution {
     this.finish()
     if (!documentId || snapshot.textSnapshot.length === 0) return
     if (reducedMotion(this.context)) return
-    if (this.options.mode === 'magicMove') {
+    if (this.options.mode === FileTransitionMode.magicMove) {
       this.animatedDocumentId = documentId
       this.magicMove(snapshot, previous)
       return

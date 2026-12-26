@@ -8,13 +8,13 @@ import {
   type DocumentSessionChange,
   type EditorBufferSession,
   type TextSnapshot,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
-
-import type { EditorViewContributionUpdateKind } from '../plugins'
 
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
 import { appendTiming } from './timing'
 import type { EditorChangeHandler, EditorState } from './types'
+import { EditorViewContributionUpdateKind } from '../viewContributionUpdateKind'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
@@ -86,8 +86,10 @@ export class EditorOperation {
     const last = this.changes.at(-1)
     if (!last) return null
     const latest =
-      last.change.kind === 'save-checkpoint'
-        ? (this.changes.findLast(({ change }) => change.kind !== 'save-checkpoint') ?? last)
+      last.change.kind === DocumentSessionChangeKind.saveCheckpoint
+        ? (this.changes.findLast(
+            ({ change }) => change.kind !== DocumentSessionChangeKind.saveCheckpoint,
+          ) ?? last)
         : last
 
     let contributionKind: EditorViewContributionUpdateKind | null = null
@@ -98,14 +100,15 @@ export class EditorOperation {
     let textChanges = 0
     let typedChanges = 0
     for (const { change, options } of this.changes) {
-      if (change.kind === 'save-checkpoint') continue
+      if (change.kind === DocumentSessionChangeKind.saveCheckpoint) continue
       if (options.revealOffset !== undefined) {
         revealOffset = options.revealOffset
         revealAffinity = options.revealAffinity
         revealBlock = options.revealBlock
       }
       if (options.syncDomSelection !== false) syncDomSelection = true
-      if (contributionKind !== 'content') contributionKind = viewContributionKindForChange(change)
+      if (contributionKind !== EditorViewContributionUpdateKind.content)
+        contributionKind = viewContributionKindForChange(change)
       if (change.edits.length === 0) continue
       textChanges += 1
       if (options.typing) typedChanges += 1
@@ -159,7 +162,8 @@ export class EditorOperationFlushScope {
     notify: EditorChangeHandler | undefined,
   ): void {
     if (!notify) return
-    if (change?.kind === 'selection' && this.deferSelection(change, notify)) return
+    if (change?.kind === DocumentSessionChangeKind.selection && this.deferSelection(change, notify))
+      return
     this.enqueue({ state, change, notify })
   }
 
@@ -226,7 +230,9 @@ export function coalescedPassChange(
 ): DocumentSessionChange {
   const last = flush.changes.at(-1)?.change
   const latest =
-    last?.kind === 'save-checkpoint' ? applyCheckpointState(finalChange, last) : finalChange
+    last?.kind === DocumentSessionChangeKind.saveCheckpoint
+      ? applyCheckpointState(finalChange, last)
+      : finalChange
   const edits = flush.changes.flatMap((pending) => pending.change.edits)
   if (edits.length === latest.edits.length) return latest
 
@@ -262,10 +268,10 @@ function applyCheckpointState(
 
 export function isTextSessionChange(change: DocumentSessionChange): boolean {
   return (
-    change.kind === 'edit' ||
-    change.kind === 'undo' ||
-    change.kind === 'redo' ||
-    change.kind === 'checkout' ||
-    change.kind === 'reconcile'
+    change.kind === DocumentSessionChangeKind.edit ||
+    change.kind === DocumentSessionChangeKind.undo ||
+    change.kind === DocumentSessionChangeKind.redo ||
+    change.kind === DocumentSessionChangeKind.checkout ||
+    change.kind === DocumentSessionChangeKind.reconcile
   )
 }

@@ -41,6 +41,7 @@ import {
   type RowRange,
 } from '../lineMap'
 import { rangeInRowWindow } from '../view/rowWindow'
+import { HorizontalDirection } from '../../text/horizontalDirection'
 
 export type EditorEditActionCommandId =
   | 'deleteWordLeft'
@@ -146,6 +147,9 @@ type LineSelectionDescriptor = {
   readonly affinity: SelectionAffinity
   readonly head: RelativePoint
 }
+
+const InsertLineSide = { before: 'before', after: 'after' } as const
+type InsertLineSide = (typeof InsertLineSide)[keyof typeof InsertLineSide]
 
 const TAB = 0x09
 const SPACE = 0x20
@@ -257,9 +261,9 @@ function lineActionForCommand(
     return moveLinesAction(map, selections, 'down')
   }
   if (command === 'editor.action.insertLineBefore') {
-    return insertLineAction(map, selections, 'before')
+    return insertLineAction(map, selections, InsertLineSide.before)
   }
-  return insertLineAction(map, selections, 'after')
+  return insertLineAction(map, selections, InsertLineSide.after)
 }
 
 function deleteWordAction(
@@ -284,7 +288,7 @@ function deleteWordAction(
     edits,
     selections: collapsedSelections,
     revealOffset: collapsedSelections[0]?.head,
-    timingName: `input.delete${scope}${direction === 'left' ? 'Left' : 'Right'}`,
+    timingName: `input.delete${scope}${direction === HorizontalDirection.left ? 'Left' : 'Right'}`,
   }
 }
 
@@ -586,7 +590,7 @@ function moveLinesAction(
 function insertLineAction(
   map: LineMap,
   selections: readonly ResolvedSelection[],
-  direction: 'before' | 'after',
+  direction: InsertLineSide,
 ): EditorEditActionResult {
   const groups = rowGroupsForSelections(map, selections)
   const edits = groups.map((group) => insertLineEdit(map, group, direction))
@@ -597,7 +601,8 @@ function insertLineAction(
     edits,
     selections: nextSelections,
     revealOffset: nextSelections[0]?.head,
-    timingName: direction === 'before' ? 'input.insertLineBefore' : 'input.insertLineAfter',
+    timingName:
+      direction === InsertLineSide.before ? 'input.insertLineBefore' : 'input.insertLineAfter',
   }
 }
 
@@ -796,7 +801,7 @@ function wordDeleteRangeInText(
   separators: string,
 ): OffsetRange {
   const boundary = wordDeleteOffset(text, head, direction, granularity, separators)
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     return { start: boundary === head ? previousCodePointOffset(text, head) : boundary, end: head }
   }
 
@@ -811,7 +816,7 @@ function wordDeleteOffset(
   granularity: WordDeleteGranularity,
   separators: string,
 ): number {
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     const wordStart = previousWordOffset(text, head, separators)
     if (granularity === 'word') return wordStart
 
@@ -1284,22 +1289,23 @@ function moveDownReplacementText(map: LineMap, group: RowGroup, nextRow: number)
   return `${lineContentText(map, nextRow)}\n${blockContentText(map, group)}`
 }
 
-function insertLineEdit(map: LineMap, group: RowGroup, direction: 'before' | 'after'): TextEdit {
-  const offset = direction === 'before' ? map.lineStart(group.startRow) : map.lineEnd(group.endRow)
+function insertLineEdit(map: LineMap, group: RowGroup, direction: InsertLineSide): TextEdit {
+  const offset =
+    direction === InsertLineSide.before ? map.lineStart(group.startRow) : map.lineEnd(group.endRow)
   return { from: offset, to: offset, text: '\n' }
 }
 
 function insertedLineSelections(
   map: LineGeometry,
   groups: readonly RowGroup[],
-  direction: 'before' | 'after',
+  direction: InsertLineSide,
 ): readonly DocumentSessionEditSelection[] {
   let insertedRowsBefore = 0
   const selections: DocumentSessionEditSelection[] = []
 
   for (const group of groups) {
     const targetRow =
-      direction === 'before'
+      direction === InsertLineSide.before
         ? group.startRow + insertedRowsBefore
         : group.endRow + 1 + insertedRowsBefore
     const offset = map.lineStart(targetRow)

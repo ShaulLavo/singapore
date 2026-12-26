@@ -21,6 +21,9 @@ import { rowTop } from '../virtualizedTextViewLayout'
 import type { FixedRowVirtualizerSnapshot } from '../viewport/fixedRowVirtualizer'
 import { documentPaintTokenRanges } from '../virtualizedTextViewHighlights'
 import { glyphAdvancesFor } from '../projection/glyphAdvances'
+import { EditorHeight } from '../viewport/editorHeight'
+import { VirtualizedTextViewScrollMode, RowSnapshotStyle } from '../virtualizedTextViewTypes'
+import { CssKeyword } from '../../runtime/cssKeywords'
 
 const CAPTURE_BATCH_SIZE = 64
 const MARKDOWN_KIND =
@@ -40,7 +43,10 @@ export function captureDocumentPaint(
   headings: ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>>,
 ): DocumentPaintCapture {
   if (view.disposed) return unsupported('document-not-ready')
-  if (view.viewport.sizing?.height !== 'content' && view.viewport.scrollMode !== 'content')
+  if (
+    view.viewport.sizing?.height !== EditorHeight.content &&
+    view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content
+  )
     return unsupported('content-layout-required')
   if (view.rows.model.foldMap?.ranges.length) return unsupported('folded-document')
   if (view.overlays.rangeHighlightGroups.size) return unsupported('range-highlight')
@@ -264,7 +270,10 @@ function unsupportedRowReason(
   if (row.leftSpacerWidth) return 'horizontally-windowed-row'
   if (row.rowDecorationClassName && !supportedRowDecorationPaint(view, row))
     return 'plugin-row-style'
-  if (row.rowDecorationGutterClassName && row.rowDecorationSnapshotStyle !== 'colors')
+  if (
+    row.rowDecorationGutterClassName &&
+    row.rowDecorationSnapshotStyle !== RowSnapshotStyle.colors
+  )
     return 'plugin-gutter-style'
   if (row.inlineKindsClassName.split(/\s+/).some((name) => name && !MARKDOWN_KIND.test(name)))
     return 'plugin-inline-kind'
@@ -323,7 +332,7 @@ function captureStyle(element: HTMLElement): DocumentPaintStyle {
     fontVariationSettings: style.fontVariationSettings,
     fontKerning: style.fontKerning,
     fontVariantLigatures: style.fontVariantLigatures,
-    visibility: style.visibility === 'hidden' ? 'hidden' : 'visible',
+    visibility: style.visibility === CssKeyword.hidden ? 'hidden' : 'visible',
   }
 }
 
@@ -517,7 +526,8 @@ function supportedRowDecorationPaint(
   row: MountedVirtualizedTextRow,
 ): boolean {
   if (!row.rowDecorationSnapshotStyle) return false
-  if (row.rowDecorationSnapshotStyle === 'colors' && row.rowDecorationAffectsMetrics) return false
+  if (row.rowDecorationSnapshotStyle === RowSnapshotStyle.colors && row.rowDecorationAffectsMetrics)
+    return false
   const window = row.element.ownerDocument.defaultView
   if (!window) return false
   const style = window.getComputedStyle(row.element)
@@ -534,16 +544,16 @@ function hasSupportedRowEffects(
   style: CSSStyleDeclaration,
 ): boolean {
   if (style.opacity !== '1') return false
-  if (style.clipPath !== 'none' || style.mixBlendMode !== 'normal') return false
-  if (style.clip && style.clip !== 'auto') return false
+  if (style.clipPath !== CssKeyword.none || style.mixBlendMode !== 'normal') return false
+  if (style.clip && style.clip !== CssKeyword.auto) return false
   if (
     UNREPRESENTED_ROW_NONE_PROPS.some((prop) => {
       const value = style.getPropertyValue(prop)
-      return value !== '' && value !== 'none'
+      return value !== '' && value !== CssKeyword.none
     })
   )
     return false
-  if (style.outlineStyle !== 'none' && style.outlineWidth !== '0px') return false
+  if (style.outlineStyle !== CssKeyword.none && style.outlineWidth !== '0px') return false
   if (!hasSupportedRowTransform(view, row, style)) return false
   return (['::before', '::after'] as const).every((pseudo) =>
     ['none', 'normal'].includes(window.getComputedStyle(row.element, pseudo).content),
@@ -557,11 +567,11 @@ function hasSupportedRowTransform(
 ): boolean {
   for (const key of UNREPRESENTED_ROW_TRANSFORMS) {
     const value = style[key]
-    if (value && value !== 'none') return false
+    if (value && value !== CssKeyword.none) return false
   }
   const expectedY = row.top + view.viewport.scroll.paintOffsetY
-  if (view.viewport.rowPositioning === 'top') return style.transform === 'none'
-  if (style.transform === 'none') return Math.abs(expectedY) <= 0.5
+  if (view.viewport.rowPositioning === 'top') return style.transform === CssKeyword.none
+  if (style.transform === CssKeyword.none) return Math.abs(expectedY) <= 0.5
   const match = /^matrix\(1, 0, 0, 1, 0, (-?\d+(?:\.\d+)?)\)$/.exec(style.transform)
   if (!match) return false
   return Math.abs(Number(match[1]) - expectedY) <= 0.5
@@ -576,11 +586,11 @@ function hasSupportedRowLayout(
   if (style.display !== 'block' || style.position !== 'absolute' || style.whiteSpace !== 'pre')
     return false
   if (style.boxSizing !== 'border-box') return false
-  if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return false
-  if (style.textOverflow !== 'clip') return false
-  if (style.maxWidth !== 'none' || style.maxHeight !== 'none') return false
+  if (style.overflowX !== CssKeyword.visible || style.overflowY !== CssKeyword.visible) return false
+  if (style.textOverflow !== CssKeyword.clip) return false
+  if (style.maxWidth !== CssKeyword.none || style.maxHeight !== CssKeyword.none) return false
   const contentVisibility = style.getPropertyValue('content-visibility')
-  if (contentVisibility && contentVisibility !== 'visible') return false
+  if (contentVisibility && contentVisibility !== CssKeyword.visible) return false
   if (
     view.scrollElement.dataset.editorScrollMode === 'content' &&
     /\b(?:paint|strict|content)\b/.test(style.contain)
@@ -620,7 +630,7 @@ function hasSupportedRowTypography(
   style: CSSStyleDeclaration,
   baseStyle: CSSStyleDeclaration,
 ): boolean {
-  if (style.textTransform !== 'none') return false
+  if (style.textTransform !== CssKeyword.none) return false
   for (const prop of UNREPRESENTED_ROW_TYPOGRAPHY_PROPS) {
     if (style.getPropertyValue(prop) !== baseStyle.getPropertyValue(prop)) return false
   }
@@ -635,7 +645,7 @@ function hasSupportedRowTextDecoration(
   style: CSSStyleDeclaration,
   baseStyle: CSSStyleDeclaration,
 ): boolean {
-  if (style.textDecorationLine === 'none') return true
+  if (style.textDecorationLine === CssKeyword.none) return true
   if (
     style.getPropertyValue('text-decoration-style') !==
     baseStyle.getPropertyValue('text-decoration-style')
@@ -656,7 +666,7 @@ function hasSupportedRowTextDecoration(
 
 function supportedInlinePaint(element: HTMLElement, view: Window): boolean {
   const style = view.getComputedStyle(element)
-  if (style.opacity !== '1' || UNREPRESENTED_EFFECTS.some((key) => style[key] !== 'none'))
+  if (style.opacity !== '1' || UNREPRESENTED_EFFECTS.some((key) => style[key] !== CssKeyword.none))
     return false
   return (['::before', '::after'] as const).every((pseudo) =>
     ['none', 'normal'].includes(view.getComputedStyle(element, pseudo).content),

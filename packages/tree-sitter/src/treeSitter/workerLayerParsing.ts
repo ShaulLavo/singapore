@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import {
   type LayerKey,
   type LayerKind,
@@ -107,13 +108,13 @@ export const parseMarkdownFences = async (
         missingLanguages.add(languageId ?? name)
         continue
       }
-      if (languageId === 'markdown') continue
+      if (languageId === MarkdownLanguage.markdown) continue
       const plan: InjectionPlan = {
         id: `fence:${offset}`,
         key: `fence:${offset}`,
         kind: 'injection',
         parentId: 'markdown',
-        parentLanguageId: 'markdown',
+        parentLanguageId: MarkdownLanguage.markdown,
         languageId,
         depth: 1,
         ranges: [loadedMarkdown().markdownRange(markdown, fences[offset]!, fences[offset + 1]!)],
@@ -143,7 +144,7 @@ export const parseMarkdownFences = async (
         readOnly: document.readOnly,
         documentId: '',
         snapshotVersion: document.snapshotVersion,
-        languageId: 'markdown',
+        languageId: MarkdownLanguage.markdown,
         languageScope: document.languageScope,
         source: document.source,
         rootLayer: layer,

@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import type {
   TreeSitterCapture,
@@ -80,7 +81,7 @@ export const prepareMdxMarkdown = async (
   root: ParsedLayer,
   context: CancellationContext,
 ): Promise<MarkdownDocument | undefined> => {
-  if (request.languageId !== 'mdx') return undefined
+  if (request.languageId !== MarkdownLanguage.mdx) return undefined
   const support = await loadMarkdown()
   assertNotCancelled(context)
   const document = new support.MarkdownDocument()
@@ -103,7 +104,12 @@ export const prebuildInjectedMarkdown = async (
   context: CancellationContext,
 ): Promise<void> => {
   for (const layer of layers) {
-    if (layer.kind === 'root' || layer.languageId !== 'mdx' || layer.injectedMarkdown) continue
+    if (
+      layer.kind === 'root' ||
+      layer.languageId !== MarkdownLanguage.mdx ||
+      layer.injectedMarkdown
+    )
+      continue
     const root = layer.tree.rootNode
     if (root.endIndex - root.startIndex > MAX_INJECTED_MDX_PREPARE_UNITS) continue
     const support = await loadMarkdown()
@@ -129,7 +135,7 @@ export const appendMarkdownResult = (
   const markdown = document.markdown
   const support = loadedMarkdown()
   result.records = {
-    languageId: 'markdown',
+    languageId: MarkdownLanguage.markdown,
     data: support.markdownRecords(markdown, range),
     linkTargets: markdown.linkTargets(range.startIndex, range.endIndex),
   }
@@ -180,7 +186,7 @@ export const appendInjectedMarkdown = async (
   assertSnapshotLive?: () => void,
   includeCaptures = true,
 ): Promise<void> => {
-  if (layer.kind === 'root' || layer.languageId !== 'mdx') return
+  if (layer.kind === 'root' || layer.languageId !== MarkdownLanguage.mdx) return
   const shared = await ensureLayerInjectedMarkdown(layer, result.degraded, assertSnapshotLive)
   if (!shared) return
   const support = loadedMarkdown()
@@ -215,7 +221,7 @@ export const collectInjectedMarkdownCaptures = async (
   degraded: TreeSitterDegradedState[],
   assertSnapshotLive?: () => void,
 ): Promise<readonly TreeSitterCapture[]> => {
-  if (layer.kind === 'root' || layer.languageId !== 'mdx') return []
+  if (layer.kind === 'root' || layer.languageId !== MarkdownLanguage.mdx) return []
   const shared = await ensureLayerInjectedMarkdown(layer, degraded, assertSnapshotLive)
   if (!shared) return []
   const support = loadedMarkdown()

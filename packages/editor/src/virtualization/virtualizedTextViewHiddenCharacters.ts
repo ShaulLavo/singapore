@@ -21,12 +21,9 @@ import type {
   RowsDomainView,
   VirtualizedStoredSelection,
 } from './virtualizedTextViewInternals'
-import type {
-  HiddenCharactersMode,
-  MountedVirtualizedTextRow,
-  VirtualizedTextChunk,
-} from './virtualizedTextViewTypes'
+import type { MountedVirtualizedTextRow, VirtualizedTextChunk } from './virtualizedTextViewTypes'
 import { rowOffsetForLocalIndex } from './virtualizedTextViewInlineMapping'
+import { HiddenCharactersMode } from './virtualizedTextViewTypes'
 
 type WhitespaceKind = 'space' | 'tab'
 
@@ -271,7 +268,7 @@ function hiddenCharacterInputKey(
 }
 
 function hiddenCharacterSelectionKey(view: RowsDomainView): string {
-  if (view.rows.hiddenCharacters !== 'show-on-selection') return ''
+  if (view.rows.hiddenCharacters !== HiddenCharactersMode.showOnSelection) return ''
   return view.selection.selections
     .map((selection) => `${selection.start}-${selection.end}`)
     .join(',')
@@ -302,9 +299,9 @@ function appendWhitespaceMarkers(
   row: MountedVirtualizedTextRow,
   pass: HiddenCharacterPass,
 ): void {
-  if (pass.mode === 'hidden') return
+  if (pass.mode === HiddenCharactersMode.hidden) return
   if (
-    pass.mode === 'show-on-selection' &&
+    pass.mode === HiddenCharactersMode.showOnSelection &&
     !view.selection.selections.some(
       (selection) =>
         selection.end > selection.start &&
@@ -449,12 +446,13 @@ function shouldShowHiddenCharacter(
   offset: number,
 ): boolean {
   const { mode } = context.pass
-  if (mode === 'show') return true
+  if (mode === HiddenCharactersMode.show) return true
   // A tab is an indentation decision wherever it sits, so the quieting of interior whitespace does
   // not extend to it.
-  if (mode === 'boundary') return kind === 'tab' || isBoundarySpace(context, localIndex)
-  if (mode === 'trailing') return isTrailingSpace(context, localIndex)
-  if (mode !== 'show-on-selection') return false
+  if (mode === HiddenCharactersMode.boundary)
+    return kind === 'tab' || isBoundarySpace(context, localIndex)
+  if (mode === HiddenCharactersMode.trailing) return isTrailingSpace(context, localIndex)
+  if (mode !== HiddenCharactersMode.showOnSelection) return false
 
   return context.view.selection.selections.some((selection) =>
     selectionContainsOffset(selection, offset),

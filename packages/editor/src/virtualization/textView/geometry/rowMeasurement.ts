@@ -14,6 +14,7 @@ import type {
 } from '../../virtualizedTextViewTypes'
 import type { GlyphAdvances } from '../../projection/glyphAdvances'
 import { renderedPartNode } from './chunkDom'
+import { VirtualizedTextRenderMode } from '../../virtualizedTextViewTypes'
 
 /**
  * Sampled once and carried through every advance a row is read for. `scale` is itself a layout
@@ -73,7 +74,7 @@ export function nativeRowCarets(
 ): NativeCarets | null {
   if (view.monospace || row.inlineMapping || row.text.length >= PROPORTIONAL_INTACT_NODE_CEILING)
     return null
-  if (!isSimpleRowText(row) || row.textRenderMode !== 'simple') return null
+  if (!isSimpleRowText(row) || row.textRenderMode !== VirtualizedTextRenderMode.simple) return null
   const chunk = row.chunks[0]
   if (!chunk || chunk.localStart !== 0 || row.chunks.at(-1)?.localEnd !== row.text.length)
     return null

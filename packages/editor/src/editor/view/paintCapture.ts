@@ -11,6 +11,7 @@ import type { DocumentPaintCapture } from '../../paint/documentPaint'
 import type { EditorDocumentController } from '../documentController'
 import type { EditorPaintSnapshotSupport } from './paintSnapshotSupport'
 import type { EditorViewContributionController } from './viewContributions'
+import { EditorViewContributionUpdateKind } from '../../viewContributionUpdateKind'
 
 export type EditorViewportPaintCapture = {
   paint: string
@@ -103,7 +104,9 @@ export class EditorPaintCapture {
     if (layers === null) return null
     return JSON.stringify({
       font: [
-        scope === 'document' ? normalizePaintFontFamily(style.fontFamily) : style.fontFamily,
+        scope === EditorViewContributionUpdateKind.document
+          ? normalizePaintFontFamily(style.fontFamily)
+          : style.fontFamily,
         style.fontSize,
         style.fontWeight,
         style.fontStyle,
@@ -115,10 +118,14 @@ export class EditorPaintCapture {
         style.color,
         style.backgroundColor,
       ],
-      ...(scope === 'viewport' ? { devicePixelRatio: window.devicePixelRatio } : {}),
+      ...(scope === EditorViewContributionUpdateKind.viewport
+        ? { devicePixelRatio: window.devicePixelRatio }
+        : {}),
       // Merged from three sources, so key order depends on which arrived first; values decide.
       theme: withSortedKeys(
-        scope === 'document' ? normalizePaintTheme(this.getTheme(), el) : this.getTheme(),
+        scope === EditorViewContributionUpdateKind.document
+          ? normalizePaintTheme(this.getTheme(), el)
+          : this.getTheme(),
       ),
       // Row height only. With the font stack equal, a different cell width means a face is still
       // loading, and that must not veto the paint the loaded face is about to match.

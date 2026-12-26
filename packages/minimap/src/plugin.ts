@@ -8,7 +8,7 @@ import {
   type EditorPlugin,
   type EditorViewContribution,
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
   type EditorViewportSnapshot,
   EDITOR_MINIMAP_FEATURE,
@@ -116,7 +116,10 @@ class MinimapContribution implements EditorViewContribution {
 
     this.latestSnapshot = snapshot
     this.latestViewport = snapshot.viewport
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       const contributions = this.context.getDocumentContributions()
       this.client.setDocumentContributions(contributions, snapshot)
       this.host.root.style.display = contributions ? '' : 'none'
@@ -129,8 +132,16 @@ class MinimapContribution implements EditorViewContribution {
       }
     }
     if (snapshot.geometryCommitted === false) return
-    if (kind === 'document' || kind === 'layout') this.scrollBox = null
-    if (kind === 'document' || kind === 'layout' || kind === 'viewport') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.layout
+    )
+      this.scrollBox = null
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.layout ||
+      kind === EditorViewContributionUpdateKind.viewport
+    ) {
       this.synchronizeLayoutReservation()
     }
     this.client.update(snapshot, kind)

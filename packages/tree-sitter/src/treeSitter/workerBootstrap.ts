@@ -1,3 +1,4 @@
+import { ParseAckStatus } from './types'
 import { packedEditorTokenTransfers } from '@singapore-editor/core'
 import type { Parser, Tree } from 'web-tree-sitter'
 import { treeRangeHasErrors } from './mergeUnits'
@@ -80,11 +81,11 @@ export const parseAckResult = (
   degraded: readonly TreeSitterDegradedState[] = [],
   missingLanguages: readonly string[] = [],
   invalidation?: TreeSitterParseInvalidation,
-): Extract<TreeSitterParseAckResult, { status: 'parsed' }> => ({
+): Extract<TreeSitterParseAckResult, { status: typeof ParseAckStatus.parsed }> => ({
   documentId: request.documentId,
   snapshotVersion: request.snapshotVersion,
   languageId: request.languageId,
-  status: 'parsed',
+  status: ParseAckStatus.parsed,
   source: request.source
     ? { identity: request.source.identity, point: request.source.point }
     : undefined,

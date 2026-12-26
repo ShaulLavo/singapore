@@ -1,9 +1,5 @@
 import type { EditorDisposable } from '@singapore-editor/core'
-import type {
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/dom'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { anchoredSurfaceFollowsUpdate } from '@singapore-editor/plugin-ui/anchored-surface'
 import { type OffsetRange, hoverTargetRange } from '@singapore-editor/plugin-ui/offset-range'
 
@@ -27,6 +23,7 @@ import type {
   LanguageServerNavigationOptions,
   LanguageServerReferencesResult,
 } from './types'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type DefinitionLinkControllerOptions = {
   readonly context: EditorViewContributionContext
@@ -351,7 +348,11 @@ function defaultDefinitionOptions(
  */
 function shouldClearLink(kind: EditorViewContributionUpdateKind): boolean {
   if (anchoredSurfaceFollowsUpdate(kind)) return true
-  return kind === 'content' || kind === 'document' || kind === 'clear'
+  return (
+    kind === EditorViewContributionUpdateKind.content ||
+    kind === EditorViewContributionUpdateKind.document ||
+    kind === EditorViewContributionUpdateKind.clear
+  )
 }
 
 function isNavigationModifier(event: {

@@ -1,3 +1,4 @@
+import { MarkdownLanguage, ReviewRequest } from './types'
 import type {
   TreeSitterReviewBatchRequest,
   TreeSitterReviewBatchResult,
@@ -69,7 +70,7 @@ export const queryReviewBatch = async (
       })
       continue
     }
-    if (query.type === 'projectMergeUnits') {
+    if (query.type === ReviewRequest.projectMergeUnits) {
       const source = resolveRequestSource(query)
       try {
         results.push(await queryProjectedMergeUnits(query, source, context))
@@ -90,7 +91,7 @@ export const queryReviewBatch = async (
       if (selections && selections % REVIEW_BATCH_YIELD_RANGES === 0) await yieldWorker()
       selections++
       const result = await queryMergeUnit(
-        { ...query, type: 'mergeUnit', range },
+        { ...query, type: ReviewRequest.mergeUnit, range },
         assertRuntimeSessionActive,
         context,
       )
@@ -245,7 +246,7 @@ const projectedDocument = async (
 const parseProjectedDocument = async (
   options: ParseParsedDocumentOptions,
 ): Promise<ParsedDocument> => {
-  if (options.languageId !== 'markdown') return parseParsedDocument(options)
+  if (options.languageId !== MarkdownLanguage.markdown) return parseParsedDocument(options)
   const support = await loadMarkdown()
   // Native Markdown takes a string; the projection owns this separate document and its fences.
   const markdown = new support.MarkdownDocument({ frontmatter: true })

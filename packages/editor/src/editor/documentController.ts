@@ -18,12 +18,12 @@ import type { EditorPreparedTagValue } from './preparedDocument'
 import { disposableOnce } from '../runtime/disposables'
 import type {
   EditorDocumentConfiguration,
-  EditorDocumentMode,
   EditorEditability,
   EditorOpenDocumentOptions,
   EditorSessionOptions,
   EditorOptions,
 } from './types'
+import { EditorDocumentMode } from './types'
 
 export type EditorDocumentControllerOptions = {
   readonly defaultDocumentMode?: EditorDocumentMode
@@ -37,6 +37,11 @@ export type EditorDocumentAttachment = {
   readonly session: DocumentSession
   readonly textSnapshot: DocumentTextSnapshot
 }
+
+/** What a configuration change invalidated: the whole syntax pipeline or only document metadata. */
+export const DocumentConfigurationChange = { syntax: 'syntax', metadata: 'metadata' } as const
+export type DocumentConfigurationChange =
+  (typeof DocumentConfigurationChange)[keyof typeof DocumentConfigurationChange]
 
 export class EditorDocumentController {
   #defaults: EditorDocumentConfiguration
@@ -137,7 +142,7 @@ export class EditorDocumentController {
     })
   }
 
-  configure(configuration: EditorDocumentConfiguration): 'syntax' | 'metadata' | undefined {
+  configure(configuration: EditorDocumentConfiguration): DocumentConfigurationChange | undefined {
     if (!this.#currentSession) return
     const previous = this.#configuration
     this.#configuration = { ...previous, ...configuration }
@@ -188,7 +193,9 @@ export class EditorDocumentController {
   }
 
   canEditDocument(): boolean {
-    return this.editability === 'editable' && this.#currentDocumentMode === 'session'
+    return (
+      this.editability === 'editable' && this.#currentDocumentMode === EditorDocumentMode.session
+    )
   }
 
   attachSession(

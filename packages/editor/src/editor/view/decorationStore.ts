@@ -1,8 +1,8 @@
-import type { AnchorBias } from '@singapore-editor/textbuffer'
 import type { EditorMinimapDecoration } from '../../plugins'
 import { type TextEdit, recordEditorPerformanceDiagnostic } from '@singapore-editor/core'
 import type { VirtualizedTextRowDecoration } from '../../virtualization/virtualizedTextViewTypes'
 import type { EditorRangeDecoration } from '../types'
+import { AnchorBias } from '@singapore-editor/textbuffer'
 
 /**
  * Where a decoration draws. Each surface is stored on its own, so asking which decorations put
@@ -304,7 +304,7 @@ function projectDecorationOffset(
   // on the side of the new text its bias names. Where that span is empty — a plain insertion — this
   // is the entire stickiness question: `left` stays put and the text arrives after it, `right` is
   // carried along and the text arrives before it.
-  return bias === 'left' ? from : from + insertedLength
+  return bias === AnchorBias.left ? from : from + insertedLength
 }
 
 function storedDecoration(id: string, spec: EditorDecorationSpec): StoredDecoration {

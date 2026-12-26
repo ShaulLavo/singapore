@@ -1,3 +1,4 @@
+import { ParseAckStatus, ReviewRequest } from './types'
 import type { PortableAbortSignal } from '@singapore-editor/core'
 import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { REVIEW_BATCH_RANGE_LIMIT } from './reviewBatch'
@@ -11,6 +12,7 @@ import {
 } from '@singapore-editor/core/internals'
 
 import type {
+  ParseResultMode,
   TreeSitterEditRequest,
   TreeSitterHighlightSliceResult,
   TreeSitterLanguageId,
@@ -87,14 +89,14 @@ export type TreeSitterParsePayload = {
   readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean
-  readonly resultMode?: 'full'
+  readonly resultMode?: typeof ParseResultMode.full
   readonly theme?: TreeSitterRequestTheme
   /** Immutable snapshots need no background warm-up for a later edit. */
   readonly readOnly?: boolean
   readonly source: DocumentWorkerReadReference
 }
 export type TreeSitterParseOnlyPayload = Omit<TreeSitterParsePayload, 'resultMode' | 'theme'> & {
-  readonly resultMode: 'parseOnly' | 'bootstrap'
+  readonly resultMode: typeof ParseResultMode.parseOnly | typeof ParseResultMode.bootstrap
 }
 export type TreeSitterBackendParsePayload = TreeSitterParsePayload | TreeSitterParseOnlyPayload
 
@@ -106,7 +108,7 @@ export type TreeSitterEditPayload = {
   readonly languageId: TreeSitterLanguageId
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
-  readonly resultMode?: 'full'
+  readonly resultMode?: typeof ParseResultMode.full
   readonly invalidationPolicy?: 'narrow' | 'all'
   readonly theme?: TreeSitterRequestTheme
   readonly source: DocumentWorkerReadReference
@@ -114,7 +116,7 @@ export type TreeSitterEditPayload = {
   readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
 }
 export type TreeSitterEditOnlyPayload = Omit<TreeSitterEditPayload, 'resultMode' | 'theme'> & {
-  readonly resultMode: 'parseOnly'
+  readonly resultMode: typeof ParseResultMode.parseOnly
 }
 export type TreeSitterBackendEditPayload = TreeSitterEditPayload | TreeSitterEditOnlyPayload
 export type TreeSitterRangePayload = {
@@ -714,7 +716,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     const send = async (): Promise<boolean> => {
       if (!queries.length) return true
       const result = await this.postRequest({
-        type: 'reviewBatch',
+        type: ReviewRequest.reviewBatch,
         runtimeSessionId: payload.runtimeSessionId,
         cancellationBuffer,
         queries,
@@ -768,7 +770,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   ): Promise<TreeSitterMergeUnitResult | undefined> {
     const handle = await this.ensureWorkerReady()
     if (!handle) return undefined
-    const result = await this.postRequest({ type: 'mergeUnit', ...payload })
+    const result = await this.postRequest({ type: ReviewRequest.mergeUnit, ...payload })
     return result && 'unit' in result ? result : undefined
   }
 
@@ -786,7 +788,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   ): Promise<TreeSitterProjectedMergeUnitsResult | undefined> {
     const handle = await this.ensureWorkerReady()
     if (!handle) return undefined
-    const result = await this.postRequest({ type: 'projectMergeUnits', ...payload })
+    const result = await this.postRequest({ type: ReviewRequest.projectMergeUnits, ...payload })
     return result && 'units' in result ? (result as TreeSitterProjectedMergeUnitsResult) : undefined
   }
 
@@ -1390,7 +1392,9 @@ const isTreeSitterParseAckResult = (
   result: TreeSitterWorkerResult,
 ): result is TreeSitterParseAckResult =>
   Boolean(
-    result && 'status' in result && (result.status === 'parsed' || result.status === 'cancelled'),
+    result &&
+    'status' in result &&
+    (result.status === ParseAckStatus.parsed || result.status === ParseAckStatus.cancelled),
   )
 
 const isTreeSitterRangeResult = (result: TreeSitterWorkerResult): result is TreeSitterRangeResult =>

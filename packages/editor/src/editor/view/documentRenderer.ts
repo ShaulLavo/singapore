@@ -15,6 +15,7 @@ import {
   type TextEdit,
   createStringTextSnapshot,
   type TextSnapshot,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
@@ -114,7 +115,11 @@ export class EditorDocumentRenderer {
 
   private renderSessionChange(change: DocumentSessionChange): void {
     const edit = change.edits[0]
-    if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
+    if (
+      change.kind === DocumentSessionChangeKind.selection ||
+      change.kind === DocumentSessionChangeKind.synchronize ||
+      change.kind === DocumentSessionChangeKind.none
+    ) {
       return
     }
 
@@ -122,7 +127,9 @@ export class EditorDocumentRenderer {
     if (renderedSnapshot === change.snapshot) return
     const transaction = change.transaction
     const expectedSnapshot =
-      change.kind === 'undo' ? transaction?.snapshotAfter : transaction?.snapshotBefore
+      change.kind === DocumentSessionChangeKind.undo
+        ? transaction?.snapshotAfter
+        : transaction?.snapshotBefore
     if (renderedSnapshot && expectedSnapshot && renderedSnapshot !== expectedSnapshot) {
       recordEditorPerformanceDiagnostic('editor.document.projectionReset', {
         kind: change.kind,

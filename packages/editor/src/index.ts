@@ -34,6 +34,7 @@ export {
 export { createPaintSnapshotPlugin } from './paintSnapshotPlugin'
 export { EDITOR_PAINT_SNAPSHOT_FEATURE_ID } from './editor/view/paintSnapshotSupport'
 export { createEditorPreparedDocument } from './editor/preparedDocument'
+export { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 export type {
   CreateEditorPreparedDocumentOptions,
   EditorPreparedDocument,
@@ -159,7 +160,6 @@ export type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewContributionProvider,
-  EditorViewContributionUpdateKind,
   EditorViewportSnapshot,
   EditorViewportSnapshotJSON,
   EditorViewSnapshot,

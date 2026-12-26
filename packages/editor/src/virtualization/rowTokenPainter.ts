@@ -13,9 +13,7 @@ import { clearRowGeometryCache, releaseNativeRowGeometry } from './virtualizedTe
 import { rowLocalIndexForOffset } from './virtualizedTextViewInlineMapping'
 import { memoizedContainsRTL } from './virtualizedTextViewBidi'
 import type {
-  EditorTokenPainting,
   HighlightRegistry,
-  RowTokenPainterKind,
   TokenGroup,
   TokenRowSegment,
   VirtualizedTextChunk,
@@ -26,6 +24,12 @@ import type {
   OverlaysDomainView,
   ReadonlyVirtualizedView,
 } from './virtualizedTextViewInternals'
+import {
+  EditorTokenPainting,
+  VirtualizedTextViewScrollMode,
+  RowTokenPainterKind,
+  VirtualizedTextRenderMode,
+} from './virtualizedTextViewTypes'
 
 export type RowTokenPaintResult = {
   readonly addedRangeCount: number
@@ -76,7 +80,7 @@ const NO_PAINT_RESULT: RowTokenPaintResult = {
 }
 
 export function normalizeTokenPainting(mode: EditorTokenPainting | undefined): EditorTokenPainting {
-  if (mode === 'css-highlight' || mode === 'spans') return mode
+  if (mode === EditorTokenPainting.cssHighlight || mode === EditorTokenPainting.spans) return mode
   return 'auto'
 }
 
@@ -91,11 +95,11 @@ export function resolveTokenPainterKindByRowCount(
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
 ): RowTokenPainterKind | null {
-  if (mode === 'css-highlight') return 'css-highlight'
-  if (mode === 'spans') return 'spans'
+  if (mode === EditorTokenPainting.cssHighlight) return 'css-highlight'
+  if (mode === EditorTokenPainting.spans) return 'spans'
   if (!supportsCssHighlights(registry)) return 'spans'
-  if (scrollMode === 'virtualized') return 'css-highlight'
-  if (currentKind === 'spans') {
+  if (scrollMode === VirtualizedTextViewScrollMode.virtualized) return 'css-highlight'
+  if (currentKind === RowTokenPainterKind.spans) {
     return mountedRowCount > AUTO_SPAN_EXIT_ROWS ? 'spans' : null
   }
   return mountedRowCount >= AUTO_SPAN_ENTER_ROWS ? 'spans' : null
@@ -117,7 +121,7 @@ export function resolveTokenPainterKind(
     mountedRowCount,
   )
   if (byRowCount !== null) return byRowCount
-  if (currentKind === 'spans') {
+  if (currentKind === RowTokenPainterKind.spans) {
     return segmentCount <= AUTO_SPAN_EXIT_SEGMENTS ? 'css-highlight' : 'spans'
   }
   return segmentCount >= AUTO_SPAN_ENTER_SEGMENTS ? 'spans' : 'css-highlight'
@@ -136,7 +140,9 @@ export function createRowTokenPainter(
   view: OverlaysDomainView,
   kind: RowTokenPainterKind,
 ): RowTokenPainter {
-  return kind === 'spans' ? new SpanRowTokenPainter(view) : new CssHighlightRowTokenPainter(view)
+  return kind === RowTokenPainterKind.spans
+    ? new SpanRowTokenPainter(view)
+    : new CssHighlightRowTokenPainter(view)
 }
 
 class CssHighlightRowTokenPainter implements RowTokenPainter {
@@ -828,7 +834,11 @@ function spanTextNodeLimit(
   row: ReadonlyMountedVirtualizedTextRow,
 ): number {
   if (memoizedContainsRTL(view, row)) return MAX_SPLIT_TEXT_NODE_LENGTH
-  if (row.textRenderMode === 'rendered' && view.viewport.monospace && row.text.length > 512) {
+  if (
+    row.textRenderMode === VirtualizedTextRenderMode.rendered &&
+    view.viewport.monospace &&
+    row.text.length > 512
+  ) {
     return MAX_SPLIT_TEXT_NODE_LENGTH
   }
   return Number.POSITIVE_INFINITY

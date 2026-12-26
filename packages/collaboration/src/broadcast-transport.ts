@@ -3,6 +3,7 @@ import { MESSAGE_LIMIT } from './framing'
 import type { RoomCrypto } from './room-crypto'
 import { DuplicatePeerSessionError, sealedPacketSize } from './room-crypto'
 import type { TransportRouter } from './transport-router'
+import { DiscoverySignal } from './protocol'
 
 export interface BroadcastTransportOptions<E extends EditEnvelope> {
   readonly router: TransportRouter<E>
@@ -123,7 +124,7 @@ export class BroadcastTransport<E extends EditEnvelope = EditEnvelope> {
     const previous = this.peers.get(sender)
     if (previous && sequence <= previous.sequence) return
     const payload = opened.payload
-    if (payload.type === 'leave') {
+    if (payload.type === DiscoverySignal.leave) {
       if (previous?.generation !== generation) return
       this.remove(sender)
       return
@@ -158,8 +159,8 @@ function isPayload(value: unknown): value is BroadcastPayload {
   const payload = value as Partial<BroadcastPayload>
   return (
     typeof payload.document === 'string' &&
-    (payload.type === 'announce' ||
-      payload.type === 'leave' ||
+    (payload.type === DiscoverySignal.announce ||
+      payload.type === DiscoverySignal.leave ||
       (payload.type === 'message' && typeof payload.to === 'string' && 'message' in payload))
   )
 }

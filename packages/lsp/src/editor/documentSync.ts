@@ -3,7 +3,6 @@ import type {
   DocumentLogicalRevisionScope,
   DocumentSyncSegment,
 } from '@singapore-editor/core/internals'
-import type { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 import type { LspTextDocumentSnapshot, LspWorkspace } from '../index'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { projectDiagnosticsInSnapshot } from './diagnosticProjection'
@@ -18,6 +17,7 @@ import {
   type LanguageServerSourceOwner,
   type LanguageServerSourcePublication,
 } from './document/retainedSource'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type DocumentSyncSummaryKind = 'result' | 'reset'
 export type DocumentSyncDiagnosticsPresenter = {
@@ -81,7 +81,12 @@ export class DocumentSync {
     kind: EditorViewContributionUpdateKind,
     snapshot: LanguageServerDocumentSnapshot,
   ): boolean {
-    if (kind === 'document' || kind === 'content' || kind === 'clear') return true
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.content ||
+      kind === EditorViewContributionUpdateKind.clear
+    )
+      return true
     const descriptor = this.descriptor(snapshot)
     return (
       descriptor?.uri !== this.binding?.uri || descriptor?.languageId !== this.binding?.languageId

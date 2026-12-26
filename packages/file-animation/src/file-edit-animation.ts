@@ -3,7 +3,6 @@ import type {
   EditorPlugin,
   EditorViewContribution,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import { EditorTokenStore } from '@singapore-editor/core'
@@ -15,6 +14,7 @@ import { RowCover } from './row-cover'
 import { RowMoves, rowMoves } from './row-moves'
 import { drawableRows, reducedMotion, supportsLinearEasing, type TextOffsetRange } from './motion'
 import './style.css'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type FileEditAnimationPluginOptions = {
   /** Length of one morph in milliseconds. Defaults to `520`. */
@@ -167,13 +167,16 @@ class FileEditAnimationViewContribution implements EditorViewContribution {
     kind: EditorViewContributionUpdateKind,
     change?: EditorContributionChange | null,
   ): void {
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.finish()
       this.before = null
       this.beforeReplaced = []
-      this.latest = kind === 'clear' ? null : editFrame(snapshot)
+      this.latest = kind === EditorViewContributionUpdateKind.clear ? null : editFrame(snapshot)
       this.latestReplaced =
-        kind === 'clear'
+        kind === EditorViewContributionUpdateKind.clear
           ? []
           : mountedReplacements(
               this.context.getInlineReplacementRanges(),
@@ -197,14 +200,17 @@ class FileEditAnimationViewContribution implements EditorViewContribution {
     }
     this.latest = captured
     // Read while each snapshot is current: once the text changes, the old replacements are gone.
-    if (kind !== 'viewport')
+    if (kind !== EditorViewContributionUpdateKind.viewport)
       this.latestReplaced = mountedReplacements(
         this.context.getInlineReplacementRanges(),
         captured.visibleRows,
       )
     const previous = this.before
-    if (kind === 'layout') this.measurer = null
-    if (kind !== 'content' || (change && !TEXT_CHANGES.has(change.kind))) {
+    if (kind === EditorViewContributionUpdateKind.layout) this.measurer = null
+    if (
+      kind !== EditorViewContributionUpdateKind.content ||
+      (change && !TEXT_CHANGES.has(change.kind))
+    ) {
       this.keepCovering(snapshot, kind)
       return
     }
@@ -223,7 +229,7 @@ class FileEditAnimationViewContribution implements EditorViewContribution {
     if (!this.run || !started) return
     if (snapshot.textVersion !== started.textVersion) {
       // A text change that is not a morph (a save sync) repaints rows the overlay no longer matches.
-      if (kind === 'content') this.finish()
+      if (kind === EditorViewContributionUpdateKind.content) this.finish()
       return
     }
     if (frameMoved(started, snapshot, this.runRows)) {
@@ -231,7 +237,8 @@ class FileEditAnimationViewContribution implements EditorViewContribution {
       return
     }
     this.cover.refresh(snapshot)
-    if (kind === 'tokens') this.run.recolor(recolorFrame(this.run.targetFrame, snapshot.tokens))
+    if (kind === EditorViewContributionUpdateKind.tokens)
+      this.run.recolor(recolorFrame(this.run.targetFrame, snapshot.tokens))
   }
 
   public dispose(): void {

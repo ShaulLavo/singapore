@@ -238,25 +238,25 @@ function completionEntryDetail(entry: ts.CompletionEntry): string | undefined {
 }
 
 function completionItemKind(kind: string): lsp.CompletionItemKind {
-  if (kind === 'method') return 2
-  if (kind === 'function') return 3
-  if (kind === 'constructor') return 4
+  if (kind === ts.ScriptElementKind.memberFunctionElement) return 2
+  if (kind === ts.ScriptElementKind.functionElement) return 3
+  if (kind === ts.ScriptElementKind.constructorImplementationElement) return 4
   if (kind === 'member variable') return 5
   if (kind === 'member get accessor') return 5
   if (kind === 'member set accessor') return 5
-  if (kind === 'var') return 6
-  if (kind === 'let') return 6
-  if (kind === 'const') return 6
-  if (kind === 'local var') return 6
-  if (kind === 'parameter') return 6
-  if (kind === 'class') return 7
-  if (kind === 'interface') return 8
-  if (kind === 'module') return 9
-  if (kind === 'property') return 10
-  if (kind === 'enum') return 13
-  if (kind === 'keyword') return 14
-  if (kind === 'enum member') return 20
-  if (kind === 'alias') return 18
-  if (kind === 'type') return 25
+  if (kind === ts.ScriptElementKind.variableElement) return 6
+  if (kind === ts.ScriptElementKind.letElement) return 6
+  if (kind === ts.ScriptElementKind.constElement) return 6
+  if (kind === ts.ScriptElementKind.localVariableElement) return 6
+  if (kind === ts.ScriptElementKind.parameterElement) return 6
+  if (kind === ts.ScriptElementKind.classElement) return 7
+  if (kind === ts.ScriptElementKind.interfaceElement) return 8
+  if (kind === ts.ScriptElementKind.moduleElement) return 9
+  if (kind === ts.ScriptElementKind.memberVariableElement) return 10
+  if (kind === ts.ScriptElementKind.enumElement) return 13
+  if (kind === ts.ScriptElementKind.keyword) return 14
+  if (kind === ts.ScriptElementKind.enumMemberElement) return 20
+  if (kind === ts.ScriptElementKind.alias) return 18
+  if (kind === ts.ScriptElementKind.typeElement) return 25
   return 1
 }

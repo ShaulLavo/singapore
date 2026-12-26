@@ -1,10 +1,10 @@
 import { type DisplayRow } from '../../text/displayTransforms'
 import {
-  type TransformBias,
   createStringTextSnapshot,
   type TextSnapshot,
   RangeText,
   type TextContent,
+  TransformBias,
 } from '@singapore-editor/core'
 import {
   getPieceTreeSnapshot,
@@ -593,11 +593,11 @@ function mapLineRange(range: SourceLineRange, transition?: ProjectionTransition)
   if (!transition) return range
   const { before, after } = transition
   return {
-    start: after.lineAt(mapOffset(before.lineStart(range.start), transition, 'before')),
+    start: after.lineAt(mapOffset(before.lineStart(range.start), transition, TransformBias.before)),
     end:
       range.end >= before.lineCount
         ? after.lineCount
-        : after.lineAt(mapOffset(before.lineStart(range.end), transition, 'after')),
+        : after.lineAt(mapOffset(before.lineStart(range.end), transition, TransformBias.after)),
   }
 }
 
@@ -633,11 +633,11 @@ function editRanges(transition: ProjectionTransition): EditLineRange[] {
     edits.map((edit) => ({ start: before.lineAt(edit.from), end: before.lineAt(edit.to) + 1 })),
   )
   return ranges.map((range) => {
-    const from = mapOffset(before.lineStart(range.start), transition, 'before')
+    const from = mapOffset(before.lineStart(range.start), transition, TransformBias.before)
     const newStart = after.lineAt(from)
     if (range.end >= before.lineCount)
       return { oldStart: range.start, oldEnd: range.end, newStart, newEnd: after.lineCount }
-    const end = mapOffset(before.lineStart(range.end), transition, 'after')
+    const end = mapOffset(before.lineStart(range.end), transition, TransformBias.after)
     return { oldStart: range.start, oldEnd: range.end, newStart, newEnd: after.lineAt(end) }
   })
 }
@@ -645,14 +645,15 @@ function editRanges(transition: ProjectionTransition): EditLineRange[] {
 function mapOffset(
   offset: number,
   transition: ProjectionTransition,
-  bias: 'before' | 'after',
+  bias: Exclude<TransformBias, 'nearest'>,
 ): number {
   if ('changes' in transition) return mapTextEditBatchOffset(transition, offset, bias)
 
   let delta = 0
   for (const edit of transition.edits) {
-    if (offset < edit.from || (offset === edit.from && bias === 'before')) break
-    if (offset <= edit.to) return edit.from + delta + (bias === 'after' ? edit.text.length : 0)
+    if (offset < edit.from || (offset === edit.from && bias === TransformBias.before)) break
+    if (offset <= edit.to)
+      return edit.from + delta + (bias === TransformBias.after ? edit.text.length : 0)
     delta += edit.text.length - (edit.to - edit.from)
   }
   return offset + delta

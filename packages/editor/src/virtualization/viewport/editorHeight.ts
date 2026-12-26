@@ -1,5 +1,5 @@
-export type EditorHeight = 'container' | 'content'
-
+export const EditorHeight = { container: 'container', content: 'content' } as const
+export type EditorHeight = (typeof EditorHeight)[keyof typeof EditorHeight]
 export type EditorSizing = {
   readonly height: EditorHeight
   readonly maxHeight?: number
