@@ -810,7 +810,7 @@ export const projectResultThroughIncrementalStep = <TResult extends SyntaxResult
       ...result.projection,
       source: baseResult.projection.source ?? result.projection.source,
       analysis: {
-        kind: 'full' as const,
+        kind: EditorSyntaxAnalysisKind.full,
         coveredRange: { startIndex: 0, endIndex: afterSnapshot.length },
       },
       invalidation: undefined,

@@ -354,7 +354,7 @@ function expandedSideRow(
       text,
       type: DiffRenderRowType.context,
     },
-    'context',
+    DiffRenderRowType.context,
     side,
     hunkIndex,
   )
@@ -373,7 +373,7 @@ function expandedBothRow(
       text: lines[newLineNumber - 1] ?? '',
       type: DiffRenderRowType.context,
     },
-    'context',
+    DiffRenderRowType.context,
     'both',
     hunkIndex,
   )
