@@ -114,7 +114,10 @@ function sameInlineReplacements(
       a.passthrough !== b.passthrough ||
       a.hiddenForNavigation !== b.hiddenForNavigation ||
       a.kind !== b.kind ||
-      a.className !== b.className ||
+      a.className !== b.className
+    )
+      return false
+    if (
       a.cursorStops !== b.cursorStops ||
       a.wrap !== b.wrap ||
       a.wrapStyleRuns !== b.wrapStyleRuns ||

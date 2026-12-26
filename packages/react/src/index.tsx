@@ -199,6 +199,7 @@ export function useEditor(options: ReactEditorOptions = {}): ReactEditorControll
   useEffect(() => {
     controller.retainReactOwner()
     return () => controller.scheduleReactDispose()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new controller is made only when hot reload replaces the class, and setHeld keeps it from then on
   }, [controller])
 
   return controller
@@ -228,6 +229,24 @@ export function useEditorSelector<T>(
   const getSnapshot = useCallback(() => subscription.value, [subscription])
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** A controller hook bound to one selector, for the controller's `use*` members. */
+function selectorHook<T>(
+  controller: ReactEditorController,
+  selector: ReactEditorSelector<T>,
+): () => T {
+  return function useControllerSelector() {
+    return useEditorSelector(controller, selector)
+  }
+}
+
+function fullTextHook(controller: ReactEditorController): () => string {
+  return function useControllerFullText() {
+    // Per hook, so the string is retained by this subscriber alone and released on unmount.
+    const [selectFullText] = useState(createFullTextSelector)
+    return useEditorSelector(controller, selectFullText)
+  }
 }
 
 class ReactEditorControllerImplementation implements ReactEditorController {
@@ -364,21 +383,22 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     return this.store.read().updateKind
   }
 
-  public readonly useEditorInstance = (): Editor | null => useEditorSelector(this, selectEditor)
-  public readonly useState = (): EditorState | null => useEditorSelector(this, selectState)
-  public readonly useSnapshot = (): EditorViewSnapshot | null =>
-    useEditorSelector(this, selectSnapshot)
-  public readonly useTextSnapshot = (): TextReadSnapshot | null =>
-    useEditorSelector(this, selectTextSnapshot)
-  public readonly useFullText = (): string => {
-    // Per hook, so the string is retained by this subscriber alone and released on unmount.
-    const [selectFullText] = useState(createFullTextSelector)
-    return useEditorSelector(this, selectFullText)
-  }
-  public readonly useLastChange = (): EditorContributionChange | null =>
-    useEditorSelector(this, selectLastChange)
-  public readonly useUpdateKind = (): EditorViewContributionUpdateKind | null =>
-    useEditorSelector(this, selectUpdateKind)
+  public readonly useEditorInstance: () => Editor | null = selectorHook(this, selectEditor)
+  public readonly useState: () => EditorState | null = selectorHook(this, selectState)
+  public readonly useSnapshot: () => EditorViewSnapshot | null = selectorHook(this, selectSnapshot)
+  public readonly useTextSnapshot: () => TextReadSnapshot | null = selectorHook(
+    this,
+    selectTextSnapshot,
+  )
+  public readonly useFullText: () => string = fullTextHook(this)
+  public readonly useLastChange: () => EditorContributionChange | null = selectorHook(
+    this,
+    selectLastChange,
+  )
+  public readonly useUpdateKind: () => EditorViewContributionUpdateKind | null = selectorHook(
+    this,
+    selectUpdateKind,
+  )
 
   public syncDocumentOption(): void {
     const editor = this.getEditor()

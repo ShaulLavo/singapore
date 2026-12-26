@@ -10,10 +10,10 @@ import type { EditorViewSnapshot } from '../src/plugins'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { fallbackFoldRanges } from './oracles/foldRanges'
 import { createEditorSecondaryViewProjection } from '../src/public/secondaryViews'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 import { snapshotRecorder } from './factories/snapshotRecorder'
 
-const { editors } = useEditorTestEnvironment({ fakeTimers: true })
+const { editors } = setupEditorTestEnvironment({ fakeTimers: true })
 const TEXT = 'root\n  child\n    grandchild\nnext\n  tail\nend'
 
 describe('snapshot folds in shared buffer views', () => {

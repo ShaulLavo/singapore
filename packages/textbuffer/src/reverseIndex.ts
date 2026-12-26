@@ -320,6 +320,7 @@ const collectEntries = (node: PieceTreeNode | null, buffers: (number[] | undefin
   collectEntries(node.left, buffers)
   const piece = node.piece
   if (piece.buffer !== ORIGINAL_BUFFER && !isStandIn(piece)) {
+    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- groups pieces by buffer; most buffers never get a list
     const entries = (buffers[piece.buffer - 1] ??= [])
     entries.push(piece.start, piece.order)
   }

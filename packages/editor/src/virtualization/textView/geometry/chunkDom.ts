@@ -437,6 +437,11 @@ function hasOnlyStandaloneGraphemes(text: TextContent): boolean {
   return true
 }
 
+const HEBREW_MAQAF = 0x05be
+const HEBREW_PASEQ = 0x05c0
+const HEBREW_SOF_PASUQ = 0x05c3
+const HEBREW_NUN_HAFUKHA = 0x05c6
+
 /**
  * This intentionally narrow whitelist covers the editor's common Latin/Hebrew BiDi rows. Every
  * accepted UTF-16 unit is independently a grapheme; marks, joiners, surrogates, Jamo, and other
@@ -444,7 +449,13 @@ function hasOnlyStandaloneGraphemes(text: TextContent): boolean {
  */
 function isStandaloneGraphemeCodeUnit(code: number): boolean {
   if (code === 9 || (code >= 32 && code <= 126)) return true
-  if (code === 0x05be || code === 0x05c0 || code === 0x05c3 || code === 0x05c6) return true
+  if (
+    code === HEBREW_MAQAF ||
+    code === HEBREW_PASEQ ||
+    code === HEBREW_SOF_PASUQ ||
+    code === HEBREW_NUN_HAFUKHA
+  )
+    return true
   return code >= 0x05d0 && code <= 0x05f4
 }
 

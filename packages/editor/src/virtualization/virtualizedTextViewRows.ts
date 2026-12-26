@@ -437,7 +437,10 @@ function sameInlineRow(left: InlineRow | undefined, right: InlineRow | undefined
       a.id !== b.id ||
       a.replacementKind !== b.replacementKind ||
       a.passthrough !== b.passthrough ||
-      a.className !== b.className ||
+      a.className !== b.className
+    )
+      return false
+    if (
       a.cursorStops !== b.cursorStops ||
       a.wrap !== b.wrap ||
       a.wrapStyleRuns !== b.wrapStyleRuns ||

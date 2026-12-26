@@ -516,6 +516,26 @@ test('GitHub Latest can advance past an earlier release even when the branch has
   })
 }, 30_000)
 
+test('release discovery ignores tooling directories and rejects unlisted packages', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'singapore-release-dirs-'))
+  try {
+    for (const directory of PUBLICATION_ORDER) {
+      await mkdir(path.join(root, directory), { recursive: true })
+      await writeFile(
+        path.join(root, directory, 'package.json'),
+        JSON.stringify({ name: directory, version: '0.0.1' }),
+      )
+    }
+    await mkdir(path.join(root, 'packages/.baselines'))
+    const packages = await readPackageInfos(root)
+    expect(packages.map(({ directory }) => directory)).toEqual(PUBLICATION_ORDER.toSorted())
+    await mkdir(path.join(root, 'packages/unlisted'))
+    await expect(readPackageInfos(root)).rejects.toThrow('package directories mismatch')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('PUBLICATION_ORDER publishes every runtime workspace dependency before its dependents', async () => {
   const infos = await readPackageInfos()
   const orderByName = new Map(

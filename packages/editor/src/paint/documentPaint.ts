@@ -95,7 +95,7 @@ export function decodeDocumentPaint(serialized: string): SavedDocumentPaint | nu
 
 export function safePaintLink(href: string): boolean {
   // Browsers strip URL controls before protocol detection; refuse them before normalization.
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex -- link targets with control characters are rejected on purpose
   if (!href || href.length > 4096 || /[\u0000-\u0020\u007f\\]/.test(href)) return false
   if (href.startsWith('//') || href === '#') return false
   try {
@@ -141,14 +141,16 @@ function color(value: unknown): value is string {
 
 function style(value: unknown): value is DocumentPaintStyle {
   if (!record(value)) return false
-  return (
+  const validDecoration =
     color(value.color) &&
     color(value.backgroundColor) &&
     text(value.fontWeight, 8) &&
     /^(?:normal|bold|[1-9]\d{0,2}|1000)$/.test(value.fontWeight) &&
     ['normal', 'italic', 'oblique'].includes(String(value.fontStyle)) &&
     text(value.textDecoration, 32) &&
-    /^(?:none|underline|line-through|underline line-through)$/.test(value.textDecoration) &&
+    /^(?:none|underline|line-through|underline line-through)$/.test(value.textDecoration)
+  if (!validDecoration) return false
+  const validFont =
     text(value.fontSize, 32) &&
     /^\d+(?:\.\d+)?px$/.test(value.fontSize) &&
     Number.parseFloat(value.fontSize) > 0 &&
@@ -157,7 +159,9 @@ function style(value: unknown): value is DocumentPaintStyle {
     /^[\w\s,'"-]+$/.test(value.fontFamily) &&
     ['visible', 'hidden'].includes(String(value.visibility)) &&
     text(value.letterSpacing, 32) &&
-    /^(?:normal|-?\d+(?:\.\d+)?px)$/.test(value.letterSpacing) &&
+    /^(?:normal|-?\d+(?:\.\d+)?px)$/.test(value.letterSpacing)
+  return (
+    validFont &&
     fontSettings(value.fontFeatureSettings) &&
     fontSettings(value.fontVariationSettings) &&
     text(value.fontKerning, 6) &&
@@ -213,7 +217,7 @@ function gutter(value: unknown): value is DocumentPaintRow['gutter'][number] {
 }
 
 function row(value: unknown): value is DocumentPaintRow {
-  return (
+  const validLayout =
     record(value) &&
     finite(value.height, 1024) &&
     value.height > 0 &&
@@ -222,7 +226,9 @@ function row(value: unknown): value is DocumentPaintRow {
     style(value.style) &&
     heading(value.heading) &&
     color(value.gutterBackgroundColor) &&
-    color(value.gutterInsetBackgroundColor) &&
+    color(value.gutterInsetBackgroundColor)
+  if (!validLayout) return false
+  return (
     Array.isArray(value.runs) &&
     value.runs.length <= 16_384 &&
     value.runs.every(run) &&
@@ -242,7 +248,10 @@ function documentPaint(value: unknown): value is SavedDocumentPaint {
     value.characterWidth <= 0 ||
     typeof value.monospace !== 'boolean' ||
     !finite(value.gutterWidth, 4096) ||
-    !color(value.gutterBackgroundColor) ||
+    !color(value.gutterBackgroundColor)
+  )
+    return false
+  if (
     !finite(value.tabSize, 64) ||
     !Number.isInteger(value.tabSize) ||
     value.tabSize < 1 ||

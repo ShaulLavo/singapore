@@ -240,9 +240,13 @@ function isExcusedByItsWord(
  * return out of the invisible family: where a line ends is the buffer's business, decided when the
  * text was read in, and a stray one is left over from that rather than hidden by anyone.
  */
+const TAB = 0x09
+const LINE_FEED = 0x0a
+const CARRIAGE_RETURN = 0x0d
+
 function isPlainAsciiCodePoint(codePoint: number): boolean {
   if (codePoint >= 0x20 && codePoint <= 0x7e) return true
-  return codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d
+  return codePoint === TAB || codePoint === LINE_FEED || codePoint === CARRIAGE_RETURN
 }
 
 /** Back up onto the high surrogate a range edge landed after, so the pair is read as one. */

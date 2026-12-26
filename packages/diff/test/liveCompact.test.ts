@@ -737,9 +737,8 @@ describe('LiveDiffWorkerClient protocol', () => {
       const workers: ControllableMockWorker[] = []
       const published: string[] = []
       const doc = setupChain('a\nb\n')
-      let client!: LiveDiffWorkerClient
       let reentered = false
-      client = new LiveDiffWorkerClient({
+      const client = new LiveDiffWorkerClient({
         createWorker: () => {
           const worker = new ControllableMockWorker()
           workers.push(worker)

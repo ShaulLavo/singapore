@@ -13,7 +13,7 @@ import { resetEditorInstanceCount } from '../src/public/testing'
 
 import { editorElement } from './editorElement'
 import { insertTextEvent } from './factories/beforeInput'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * Renaming a tag, driven through the real input path: beforeinput events on the editor, the
@@ -21,7 +21,7 @@ import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
  * no keystroke can reach is exactly the failure this is guarding against.
  */
 
-const { editors } = useEditorTestEnvironment()
+const { editors } = setupEditorTestEnvironment()
 
 describe('linked editing', () => {
   let container: HTMLElement

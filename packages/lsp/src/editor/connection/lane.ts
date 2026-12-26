@@ -71,7 +71,6 @@ export function acquireResolvedLanguageServerLane(
   const connectionOptions = resolveConnectionOptions(options)
   const ready = readyPromise()
   let connectionLease: LspConnectionLease | null = null
-  let connection: LspConnection
   let registration: { dispose(): void } | null = null
   let released = false
   let usable = false
@@ -99,7 +98,7 @@ export function acquireResolvedLanguageServerLane(
 
   connectionLease =
     options.connectionProvider?.acquire(connectionOptions, connectionCallbacks) ?? null
-  connection =
+  const connection =
     connectionLease?.connection ?? new LspConnection(connectionOptions, connectionCallbacks)
   const context = connectionContext(connection)
   const logicalRevisionScope = logicalRevisionScopeFor(connection.workspace)

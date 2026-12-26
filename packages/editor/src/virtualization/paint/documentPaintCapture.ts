@@ -120,24 +120,29 @@ function captureDocumentRowBatches(
   const startStyleText = view.styleEl.textContent
   const startScrollCss = view.scrollElement.style.cssText
   const startGutterCss = view.gutterElement.style.cssText
-  const captureUnchanged = () =>
-    !view.disposed &&
-    view.rows.textRevision === startTextRevision &&
-    view.rows.displayProjectionRevision === startProjectionRevision &&
-    view.rows.model.textSnapshot === startSnapshot &&
-    view.viewport.tabSize === startTabSize &&
-    view.viewport.wrapEnabled === startWrapEnabled &&
-    view.viewport.wrapBreak === startWrapBreak &&
-    view.viewport.monospace === startMonospace &&
-    view.viewport.currentGutterWidth === startGutterWidth &&
-    view.viewport.rowGap === startRowGap &&
-    view.viewport.lineHeightOverride === startLineHeightOverride &&
-    view.viewport.metrics.rowHeight === startRowHeight &&
-    view.viewport.metrics.characterWidth === startCharacterWidth &&
-    view.overlays.tokens.revision === startTokensRevision &&
-    view.overlays.rangeHighlightRuleVersion === startRangeHighlightRuleVersion &&
-    view.overlays.rangeHighlightGroups.size === startRangeHighlightSize &&
-    (view.rows.model.foldMap?.ranges.length ?? 0) === startFoldRangeCount
+  const captureUnchanged = () => {
+    const layoutUnchanged =
+      !view.disposed &&
+      view.rows.textRevision === startTextRevision &&
+      view.rows.displayProjectionRevision === startProjectionRevision &&
+      view.rows.model.textSnapshot === startSnapshot &&
+      view.viewport.tabSize === startTabSize &&
+      view.viewport.wrapEnabled === startWrapEnabled &&
+      view.viewport.wrapBreak === startWrapBreak &&
+      view.viewport.monospace === startMonospace &&
+      view.viewport.currentGutterWidth === startGutterWidth &&
+      view.viewport.rowGap === startRowGap
+    return (
+      layoutUnchanged &&
+      view.viewport.lineHeightOverride === startLineHeightOverride &&
+      view.viewport.metrics.rowHeight === startRowHeight &&
+      view.viewport.metrics.characterWidth === startCharacterWidth &&
+      view.overlays.tokens.revision === startTokensRevision &&
+      view.overlays.rangeHighlightRuleVersion === startRangeHighlightRuleVersion &&
+      view.overlays.rangeHighlightGroups.size === startRangeHighlightSize &&
+      (view.rows.model.foldMap?.ranges.length ?? 0) === startFoldRangeCount
+    )
+  }
   const capturePaintStable = () =>
     captureUnchanged() &&
     view.styleEl.textContent === startStyleText &&

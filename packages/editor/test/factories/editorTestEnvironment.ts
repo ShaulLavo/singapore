@@ -9,7 +9,7 @@ import { createVisibleEditor } from './visibleEditor'
  * clears the page and restores the globals. With `fakeTimers`, the test also runs on fake timers.
  * Call once at module scope.
  */
-export function useEditorTestEnvironment(options: { readonly fakeTimers?: boolean } = {}) {
+export function setupEditorTestEnvironment(options: { readonly fakeTimers?: boolean } = {}) {
   const editors: Editor[] = []
   beforeEach(() => {
     if (options.fakeTimers) vi.useFakeTimers()

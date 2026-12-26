@@ -188,11 +188,10 @@ export async function validateArtifacts(
   return manifest
 }
 
-export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
-  const actualDirectories = (
-    await readdir(path.join(repositoryRoot, 'packages'), { withFileTypes: true })
-  )
-    .filter((entry) => entry.isDirectory())
+export async function readPackageInfos(root = repositoryRoot): Promise<readonly PackageInfo[]> {
+  const actualDirectories = (await readdir(path.join(root, 'packages'), { withFileTypes: true }))
+    // Tools write state under packages/.baselines and other dot directories.
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
     .map((entry) => `packages/${entry.name}`)
     .toSorted()
   const expectedDirectories = PUBLICATION_ORDER.toSorted()
@@ -201,7 +200,7 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
 
   const packages: PackageInfo[] = []
   for (const directory of expectedDirectories) {
-    const manifestPath = path.join(repositoryRoot, directory, 'package.json')
+    const manifestPath = path.join(root, directory, 'package.json')
     const manifest = parsePackageJson(await readFile(manifestPath, 'utf8'), manifestPath)
     packages.push({ directory, manifest })
   }
@@ -228,7 +227,7 @@ export async function stagedReleaseWorkspaces(): Promise<string[]> {
 async function packageManifestsAt(revision: 'HEAD' | 'HEAD^'): Promise<PackageJson[]> {
   const paths = (await git(['ls-tree', '-r', '--name-only', revision, '--', 'packages']))
     .split('\n')
-    .filter((filename) => /^packages\/[^/]+\/package\.json$/.test(filename))
+    .filter((filename) => /^packages\/[^./][^/]*\/package\.json$/.test(filename))
   return Promise.all(
     paths.map(async (filename) =>
       parsePackageJson(await git(['show', `${revision}:${filename}`]), filename),

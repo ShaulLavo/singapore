@@ -51,6 +51,7 @@ import {
   LARGE_FILE_PATH,
   languageIdForDemoPath,
 } from './workspace.ts'
+import { useStableCallback } from './useStableCallback'
 
 function initialThemeId(): DemoThemeId {
   if (typeof window === 'undefined') return DEFAULT_DARK_THEME_ID
@@ -111,7 +112,8 @@ export function DemoApp() {
 
   const [isPhone, setIsPhone] = useState<boolean>(() => readIsPhone())
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [pendingFindSeq, setPendingFindSeq] = useState(0)
+  // Find waits for the palette to close or the editor pane to show; both re-run the effect below.
+  const pendingFindRef = useRef(false)
   const [wordWrap, setWordWrap] = useState(true)
   const [showMinimap, setShowMinimap] = useState(true)
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('reveal')
@@ -215,25 +217,6 @@ export function DemoApp() {
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const mod = event.metaKey || event.ctrlKey
-      if (!mod) return
-      const key = event.key.toLowerCase()
-      if (key === 'k' || (event.shiftKey && key === 'p')) {
-        event.preventDefault()
-        setPaletteOpen((open) => !open)
-        return
-      }
-      if (key === '\\' && !isPhone) {
-        event.preventDefault()
-        toggleSplitPane()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isPhone, secondaryGroup, primaryGroup.activePath])
-
   function recordTypeScriptStatus(
     groupId: 'primary' | 'secondary',
     path: string,
@@ -285,43 +268,41 @@ export function DemoApp() {
     return false
   }
 
-  function openFileInGroup(
-    path: string,
-    targetGroupId: 'primary' | 'secondary',
-    line?: number,
-  ): void {
-    const resolvedGroupId: 'primary' | 'secondary' =
-      isPhone || !secondaryGroup ? 'primary' : targetGroupId
-    if (reconcileSingletonOtherGroup(path, resolvedGroupId)) return
+  const openFileInGroup = useStableCallback(
+    (path: string, targetGroupId: 'primary' | 'secondary', line?: number): void => {
+      const resolvedGroupId: 'primary' | 'secondary' =
+        isPhone || !secondaryGroup ? 'primary' : targetGroupId
+      if (reconcileSingletonOtherGroup(path, resolvedGroupId)) return
 
-    const updateGroup = (group: DemoEditorGroup): DemoEditorGroup => ({
-      ...group,
-      tabs: group.tabs.includes(path) ? group.tabs : group.tabs.concat([path]),
-      activePath: path,
-    })
-
-    if (resolvedGroupId === 'secondary' && secondaryGroup) {
-      setSecondaryGroup((prev) => (prev ? updateGroup(prev) : prev))
-      setActiveGroupId('secondary')
-    } else {
-      setPrimaryGroup(updateGroup)
-      setActiveGroupId('primary')
-    }
-
-    if (isPhone) {
-      layout.setMobileActivePane('editor')
-    }
-    if (line !== undefined) {
-      nextJumpSeqRef.current += 1
-      const seq = nextJumpSeqRef.current
-      setJumpRequest({
-        groupId: resolvedGroupId,
-        path,
-        line,
-        seq,
+      const updateGroup = (group: DemoEditorGroup): DemoEditorGroup => ({
+        ...group,
+        tabs: group.tabs.includes(path) ? group.tabs : group.tabs.concat([path]),
+        activePath: path,
       })
-    }
-  }
+
+      if (resolvedGroupId === 'secondary' && secondaryGroup) {
+        setSecondaryGroup((prev) => (prev ? updateGroup(prev) : prev))
+        setActiveGroupId('secondary')
+      } else {
+        setPrimaryGroup(updateGroup)
+        setActiveGroupId('primary')
+      }
+
+      if (isPhone) {
+        layout.setMobileActivePane('editor')
+      }
+      if (line !== undefined) {
+        nextJumpSeqRef.current += 1
+        const seq = nextJumpSeqRef.current
+        setJumpRequest({
+          groupId: resolvedGroupId,
+          path,
+          line,
+          seq,
+        })
+      }
+    },
+  )
 
   function consumeJumpRequest(seq: number): void {
     setJumpRequest((prev) => (prev?.seq === seq ? null : prev))
@@ -349,7 +330,7 @@ export function DemoApp() {
     })
   }
 
-  function toggleSplitPane(): void {
+  const toggleSplitPane = useStableCallback((): void => {
     if (secondaryGroup) {
       setSecondaryGroup(null)
       setActiveGroupId('primary')
@@ -364,25 +345,44 @@ export function DemoApp() {
       activePath: splitPath,
     })
     setActiveGroupId('secondary')
-  }
+  })
 
   useEffect(() => {
-    if (pendingFindSeq === 0 || paletteOpen) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const mod = event.metaKey || event.ctrlKey
+      if (!mod) return
+      const key = event.key.toLowerCase()
+      if (key === 'k' || (event.shiftKey && key === 'p')) {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+        return
+      }
+      if (key === '\\' && !isPhone) {
+        event.preventDefault()
+        toggleSplitPane()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isPhone, toggleSplitPane])
+
+  useEffect(() => {
+    if (!pendingFindRef.current || paletteOpen) return
     if (isPhone && mobilePane !== 'editor') return
     const editor =
       effectiveGroupId === 'secondary' && secondaryGroup
         ? secondaryEditorRef.current
         : primaryEditorRef.current
     editor?.openFind()
-    setPendingFindSeq(0)
-  }, [pendingFindSeq, paletteOpen, isPhone, mobilePane, effectiveGroupId, secondaryGroup])
+    pendingFindRef.current = false
+  }, [paletteOpen, isPhone, mobilePane, effectiveGroupId, secondaryGroup])
 
-  function triggerActiveFind(): void {
+  const triggerActiveFind = useStableCallback((): void => {
     if (isPhone) {
       layout.setMobileActivePane('editor')
     }
     if (paletteOpen || (isPhone && mobilePane !== 'editor')) {
-      setPendingFindSeq((seq) => seq + 1)
+      pendingFindRef.current = true
       return
     }
     const editor =
@@ -390,11 +390,11 @@ export function DemoApp() {
         ? secondaryEditorRef.current
         : primaryEditorRef.current
     editor?.openFind()
-  }
+  })
 
-  function jumpToLargeLine(line: number): void {
+  const jumpToLargeLine = useStableCallback((line: number): void => {
     openFileInGroup(LARGE_FILE_PATH, effectiveGroupId, line)
-  }
+  })
 
   const paletteItems = useMemo<readonly CommandPaletteItem[]>(() => {
     const fileItems: CommandPaletteItem[] = fileList.map((filePath) => {
@@ -473,15 +473,16 @@ export function DemoApp() {
   }, [
     fileList,
     effectiveGroupId,
-    primaryGroup,
     secondaryGroup,
     themeId,
     themePreset,
-    paletteOpen,
-    mobilePane,
     isPhone,
     wordWrap,
     showMinimap,
+    openFileInGroup,
+    toggleSplitPane,
+    triggerActiveFind,
+    jumpToLargeLine,
   ])
 
   const explorerPane = (

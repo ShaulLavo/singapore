@@ -38,6 +38,7 @@ import type {
   TreeSitterWorkerResult,
   TreeSitterWorkerRetentionSnapshot,
 } from './types'
+import { CancellationFlag } from './cancellationFlag'
 
 type PendingRequest = {
   readonly cleanup: () => void
@@ -474,7 +475,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     const cancellationBuffer = supportsSharedCancellation() ? new SharedArrayBuffer(4) : undefined
     const flag = cancellationBuffer ? new Int32Array(cancellationBuffer) : null
     const cancel = () => {
-      if (flag) Atomics.store(flag, 0, 1)
+      if (flag) Atomics.store(flag, 0, CancellationFlag.cancelled)
     }
     signal.addEventListener('abort', cancel, { once: true })
     try {
@@ -740,7 +741,11 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     for (let index = 0; index < payload.queries.length; index++) {
       const query = payload.queries[index]!
       for (let start = 0; start < Math.max(1, query.ranges.length);) {
-        if (sent && cancellationFlag && Atomics.load(cancellationFlag, 0) === 1) {
+        if (
+          sent &&
+          cancellationFlag &&
+          Atomics.load(cancellationFlag, 0) === CancellationFlag.cancelled
+        ) {
           cancelRemaining(Math.min(index, indices[0] ?? index))
           return { results }
         }
@@ -992,7 +997,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       })
     }
     if (pending.cancellationFlag) {
-      Atomics.store(pending.cancellationFlag, 0, 1)
+      Atomics.store(pending.cancellationFlag, 0, CancellationFlag.cancelled)
       return
     }
     if (pending.payload.type === 'queryRange') {
@@ -1105,7 +1110,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       ) {
         continue
       }
-      if (pending.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
+      if (pending.cancellationFlag)
+        Atomics.store(pending.cancellationFlag, 0, CancellationFlag.cancelled)
     }
 
     return cancellationFlag
@@ -1116,7 +1122,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     for (const pending of this.pendingRequests.values()) {
       if (pending.runtimeSessionId !== runtimeSessionId) continue
       if (pending.payload.type !== 'queryRange' || pending.owned) continue
-      if (pending.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
+      if (pending.cancellationFlag)
+        Atomics.store(pending.cancellationFlag, 0, CancellationFlag.cancelled)
     }
 
     return cancellationFlag
@@ -1125,7 +1132,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private cancelRuntimeRequests(runtimeSessionId: string): void {
     for (const pending of this.pendingRequests.values()) {
       if (pending.runtimeSessionId !== runtimeSessionId) continue
-      if (pending.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
+      if (pending.cancellationFlag)
+        Atomics.store(pending.cancellationFlag, 0, CancellationFlag.cancelled)
     }
   }
 

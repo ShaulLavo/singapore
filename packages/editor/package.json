@@ -71,9 +71,9 @@
     "bidi:generate": "bun scripts/generateBidiClass.mjs",
     "test": "bun run bidi:check && vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test/types/tsconfig.json",
-    "lint": "oxlint --type-aware .",
-    "format": "oxfmt --write .",
-    "format:check": "oxfmt --check ."
+    "lint": "standards oxlint .",
+    "format": "standards oxfmt --write .",
+    "format:check": "standards oxfmt --check ."
   },
   "dependencies": {
     "@shaulavo/hotkeys": "catalog:",
@@ -87,9 +87,6 @@
     "@vitest/browser-playwright": "5.0.2",
     "diff": "^9.0.0",
     "happy-dom": "^20.14.5",
-    "oxfmt": "0.70.0",
-    "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#282e95207f6764e762a27b307156c6e81d635341",
     "typescript": "7.0.2",
     "typescript-api": "npm:typescript@6.0.3",

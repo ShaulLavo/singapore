@@ -48,8 +48,7 @@ describe('definition link caller lifetime', () => {
     const secondEntered = new Promise<void>((resolve) => {
       resolveSecondEntered = resolve
     })
-    let editor: ConnectedEditor
-    editor = await connectedEditor('const value = other', 6, {
+    const editor = await connectedEditor('const value = other', 6, {
       onDefinitionLinkHover: (target) => {
         events.push(`enter:${target.path}`)
         if (target.path === 'second.ts') resolveSecondEntered()

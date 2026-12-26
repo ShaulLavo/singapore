@@ -2,8 +2,8 @@ import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { resolve, dirname, posix, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { formatGenerated } from '../../../scripts/format-generated.ts'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { Language, Parser } from 'web-tree-sitter'
 import { mapQueryCaptures } from '../src/query-captures.ts'
 
@@ -210,7 +210,7 @@ const outputs = new Map([
 ])
 // Validate every input before writing any generated output.
 for (const [file, content] of outputs) {
-  if (/\.(ts|json)$/.test(file)) outputs.set(file, formatTypeScript(file, content))
+  if (/\.(ts|json)$/.test(file)) outputs.set(file, await formatGenerated(file, content))
 }
 for (const [file, content] of outputs) {
   const path = resolve(root, file)
@@ -234,16 +234,6 @@ for (const entry of await readdir(resolve(root, 'src/languages'), {
   await rm(path)
 }
 console.log(`${check ? 'Checked' : 'Generated'} ${manifest.languages.length} lazy languages`)
-
-function formatTypeScript(file, input) {
-  const result = spawnSync(resolve(root, 'node_modules/.bin/oxfmt'), ['--stdin-filepath', file], {
-    cwd: root,
-    input,
-    encoding: 'utf8',
-  })
-  assert.equal(result.status, 0, result.stderr)
-  return result.stdout
-}
 
 async function hashSourceFiles(directory, relative = '') {
   const entries = await readdir(resolve(directory, relative), { withFileTypes: true })

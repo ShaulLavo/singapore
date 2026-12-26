@@ -2,12 +2,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Locator, Page } from '@playwright/test'
-import { build, serve } from 'bun'
 
 const paintSource = join(import.meta.dirname, '../../src/paint.ts')
 
 export function buildDocumentPaintEntry() {
-  return build({
+  return Bun.build({
     entrypoints: [paintSource],
     target: 'browser',
     format: 'esm',
@@ -39,7 +38,7 @@ export async function proveDocumentPaintFirstFrame(
     entry,
     `import { decodePaintSnapshot, activatePaintSnapshotHighlights, preparePaintSnapshotHighlights } from ${JSON.stringify(paintSource)}; window.__paintProof = { decodePaintSnapshot, activatePaintSnapshotHighlights }; preparePaintSnapshotHighlights(document);`,
   )
-  const activation = await build({
+  const activation = await Bun.build({
     entrypoints: [entry],
     target: 'browser',
     format: 'iife',
@@ -100,7 +99,7 @@ export async function proveDocumentPaintFirstFrame(
   const tail = `${activationMode.startsWith('missing') ? '' : `<script>${activationCall}</script>`}</body></html>`
   let finishStream: (() => Promise<void>) | undefined
   const encoder = new TextEncoder()
-  const server = serve({
+  const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
@@ -171,7 +170,7 @@ export async function proveDocumentPaintFirstFrame(
     if (javaScriptEnabled)
       await fresh.waitForFunction(
         () =>
-          (window as unknown as { __paintFirstFrameCaptured: boolean })
+          (window as unknown as { __paintFirstFrameCaptured?: boolean })
             .__paintFirstFrameCaptured === true,
       )
     const settledImage = await fresh
