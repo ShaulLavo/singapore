@@ -58,7 +58,7 @@ export const ViewportCompositionKind = {
 
 type ViewportCompositionResult =
   | {
-      readonly kind: 'composed'
+      readonly kind: typeof ViewportCompositionKind.composed
       readonly contributors: readonly CachedSyntaxRangeEntry[]
       readonly folds: readonly FoldRange[]
       readonly brackets: readonly BracketInfo[]
@@ -67,7 +67,7 @@ type ViewportCompositionResult =
       readonly records: EditorSyntaxResult['records']
       readonly degraded: boolean
     }
-  | { readonly kind: 'needs-authoritative-records-query' }
+  | { readonly kind: typeof ViewportCompositionKind.needsAuthoritativeRecordsQuery }
 
 export function composeViewportScope(
   entries: readonly CachedSyntaxRangeEntry[],
@@ -88,7 +88,7 @@ export function composeViewportScope(
     (isEmpty || sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range]))
   ) {
     return {
-      kind: 'composed',
+      kind: ViewportCompositionKind.composed,
       contributors,
       folds: sole.folds,
       brackets: sole.brackets,
@@ -102,7 +102,7 @@ export function composeViewportScope(
   // Multi-entry or partially superseded entry: records-bearing providers require one authoritative
   // answer when a downstream consumer reads syntax records/captures.
   if (options.consumesRecords && contributors.some((entry) => entry.result.records !== undefined)) {
-    return { kind: 'needs-authoritative-records-query' }
+    return { kind: ViewportCompositionKind.needsAuthoritativeRecordsQuery }
   }
 
   const mergedOwned = mergeSyntaxRanges(contributors.flatMap((entry) => entry.scopeOwnedRanges))
@@ -167,7 +167,7 @@ export function composeViewportScope(
       left.captureName.localeCompare(right.captureName),
   )
   return {
-    kind: 'composed',
+    kind: ViewportCompositionKind.composed,
     contributors,
     folds,
     brackets,

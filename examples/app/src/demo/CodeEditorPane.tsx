@@ -30,6 +30,7 @@ import {
 import { createFoldChevronIcon } from '../foldGutterIcon.ts'
 import { LARGE_FILE_PATH, languageIdForDemoPath, type DemoWorkspaceStore } from './workspace.ts'
 import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
+import { useStableCallback } from './useStableCallback'
 
 export type EditorCursorInfo = {
   readonly line: number
@@ -107,39 +108,39 @@ export function CodeEditorPane({
   const lspEligible = isLspEligiblePath(path)
   const measuredOpenRef = useRef<string | null>(null)
   const handledJumpSeqRef = useRef<number>(0)
-  const statusRef = useRef<TypeScriptLspStatus>('idle')
-  const diagnosticsRef = useRef<TypeScriptLspDiagnosticSummary | null>(null)
 
-  const emitCursor = useEffectEvent((info: EditorCursorInfo) => {
+  const emitCursor = useStableCallback((info: EditorCursorInfo) => {
     onCursorChange(info)
   })
-  const emitLargeMeasured = useEffectEvent((ms: number, lineCount: number) => {
+  const emitLargeMeasured = useStableCallback((ms: number, lineCount: number) => {
     onLargeOpenMeasured?.(ms, lineCount)
   })
   const emitConsumeJump = useEffectEvent((seq: number) => {
     onConsumeJumpRequest?.(seq)
   })
-  const emitTypeScript = useEffectEvent(
+  const emitTypeScript = useStableCallback(
     (status: TypeScriptLspStatus, diagnostics: TypeScriptLspDiagnosticSummary | null) => {
       onTypeScriptStatus?.(path, status, diagnostics)
     },
   )
-  const emitOpenDefinition = useEffectEvent((targetPath: string, line: number) => {
+  const emitOpenDefinition = useStableCallback((targetPath: string, line: number) => {
     onOpenFilePath?.(targetPath, line)
   })
 
   const lspPlugin = useMemo(() => {
     if (!lspEligible) return null
+    let latestStatus: TypeScriptLspStatus = 'idle'
+    let latestDiagnostics: TypeScriptLspDiagnosticSummary | null = null
     return createTypeScriptLspPlugin({
       clientInfo: { name: 'singapore-workbench-demo' },
       diagnosticDelayMs: 180,
       onStatusChange: (status) => {
-        statusRef.current = status
-        emitTypeScript(status, diagnosticsRef.current)
+        latestStatus = status
+        emitTypeScript(status, latestDiagnostics)
       },
       onDiagnostics: (summary) => {
-        diagnosticsRef.current = summary
-        emitTypeScript(statusRef.current, summary)
+        latestDiagnostics = summary
+        emitTypeScript(latestStatus, summary)
       },
       onOpenDefinition: (target) => {
         const targetPath = normalizeLspTargetPath(target.uri, target.path)
@@ -150,7 +151,7 @@ export function CodeEditorPane({
         console.warn('[singapore-demo:ts-lsp]', error)
       },
     })
-  }, [lspEligible])
+  }, [lspEligible, emitTypeScript, emitOpenDefinition])
 
   useEffect(() => {
     if (!lspPlugin) return

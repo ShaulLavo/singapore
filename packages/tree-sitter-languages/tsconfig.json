@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "allowJs": true,
     "target": "ES2023",
     "module": "ESNext",
     "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
@@ -19,5 +20,7 @@
     "noUncheckedIndexedAccess": true,
     "noUncheckedSideEffectImports": true
   },
+  // TypeScript globs prefer the matching .d.mts files over these implementations.
+  "files": ["scripts/tree-sitter-cli.mjs"],
   "include": ["src", "test", "scripts"]
 }

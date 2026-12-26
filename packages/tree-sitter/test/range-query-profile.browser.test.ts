@@ -63,6 +63,7 @@ browserTest(
         expect(result?.tokensPacked?.starts.length).toBeGreaterThan(1_000)
         if (run < 0) continue
         for (const { name, durationMs } of result?.timings ?? [])
+          // oxlint-disable-next-line eslint-js/no-restricted-syntax -- groups samples by query name
           (samples[name] ??= []).push(durationMs)
       }
     }
@@ -82,6 +83,7 @@ browserTest(
         await prepared.dispose()
         if (session === 0) continue
         for (const { name, durationMs } of result?.timings ?? [])
+          // oxlint-disable-next-line eslint-js/no-restricted-syntax -- groups samples by query name
           (fullDocument[name] ??= []).push((durationMs * RANGE_UNITS) / text.length)
       }
 

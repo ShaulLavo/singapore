@@ -121,15 +121,13 @@ export function assertConsumerReadiness(
         continue
       }
     }
-    if (
-      !(
-        receipt.protocol !== 'canonical' &&
-        pendingMinimapSource &&
-        opened &&
-        fixture === 'short-lines' &&
-        scenario === 'undo'
-      )
-    )
+    if (!(
+      receipt.protocol !== 'canonical' &&
+      pendingMinimapSource &&
+      opened &&
+      fixture === 'short-lines' &&
+      scenario === 'undo'
+    ))
       check(receipt.current, `minimap ${index} holds text that differs from the document`)
     check(
       receipt.renderedAfterSource,

@@ -18,7 +18,7 @@ import {
   syntaxRangesIntersect,
 } from '@singapore-editor/core/internals'
 import type { CopyTokenOwner, SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
-import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
+import { type CachedSyntaxRangeEntry, ViewportCompositionKind } from './syntaxRangeCache'
 import type { SyntaxHighlighter } from './syntaxHighlighter'
 import type { SyntaxHostOptions } from './syntaxControllerTypes'
 import { EditorSyntaxMode } from './syntaxControllerTypes'
@@ -32,21 +32,21 @@ export type RangeAdmission = {
 export const ReconcileViewportKind = {
   settled: 'settled',
   settledDegraded: 'settled-degraded',
-  needsAuthoritativeRecordsQuery: 'needs-authoritative-records-query',
+  needsAuthoritativeRecordsQuery: ViewportCompositionKind.needsAuthoritativeRecordsQuery,
   incomplete: 'incomplete',
 } as const
 
 export type ReconcileViewportResult =
   | {
-      readonly kind: 'settled'
+      readonly kind: typeof ReconcileViewportKind.settled
       readonly degraded: boolean
       readonly contributors: readonly CachedSyntaxRangeEntry[]
       readonly promoted: boolean
       readonly scopeChanged: boolean
     }
-  | { readonly kind: 'settled-degraded' }
-  | { readonly kind: 'needs-authoritative-records-query' }
-  | { readonly kind: 'incomplete' }
+  | { readonly kind: typeof ReconcileViewportKind.settledDegraded }
+  | { readonly kind: typeof ReconcileViewportKind.needsAuthoritativeRecordsQuery }
+  | { readonly kind: typeof ReconcileViewportKind.incomplete }
 function tokenStrips(entries: readonly CachedSyntaxRangeEntry[]): readonly EditorSyntaxRange[] {
   const ranges: EditorSyntaxRange[] = []
   for (const entry of entries) {
@@ -214,7 +214,7 @@ export class SyntaxRangePaint {
   }
 
   repaintCachedTokens(
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     entries: readonly CachedSyntaxRangeEntry[],
     configurationGeneration: number,
   ): boolean {
@@ -238,7 +238,7 @@ export class SyntaxRangePaint {
   }
 
   #repaintCachedStructuralTokens(
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     entries: readonly CachedSyntaxRangeEntry[],
     configurationGeneration: number,
   ): boolean {
@@ -585,7 +585,7 @@ export class SyntaxRangePaint {
 
   settleReconciledHighlight(
     entries: readonly CachedSyntaxRangeEntry[],
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     status: SettledHighlightStatus,
     configurationGeneration: number,
   ): void {
@@ -662,7 +662,7 @@ export class SyntaxRangePaint {
 
   publishPromotedTokens(
     entries: readonly CachedSyntaxRangeEntry[],
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     configurationGeneration: number,
   ): void {
     const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'

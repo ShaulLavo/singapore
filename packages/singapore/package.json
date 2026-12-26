@@ -63,9 +63,9 @@
     "build": "bun ../../scripts/build-package.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --type-aware .",
-    "format": "oxfmt --write .",
-    "format:check": "oxfmt --check ."
+    "lint": "standards oxlint .",
+    "format": "standards oxfmt --write .",
+    "format:check": "standards oxfmt --check ."
   },
   "dependencies": {
     "@singapore-editor/core": "workspace:*",
@@ -82,9 +82,6 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@vitest/browser-playwright": "5.0.2",
-    "oxfmt": "0.70.0",
-    "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2",
     "vitest": "5.0.2"
   }

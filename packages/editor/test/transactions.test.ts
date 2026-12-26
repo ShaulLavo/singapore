@@ -14,9 +14,9 @@ import {
 } from '@singapore-editor/core'
 
 import { applyBatchToPieceTable, applyCharIdEdit, charIdAt } from '@singapore-editor/textbuffer'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const { editors } = useEditorTestEnvironment()
+const { editors } = setupEditorTestEnvironment()
 
 function mount(text = 'abc', onChange?: () => void) {
   const transactions: EditorTextTransaction[] = []

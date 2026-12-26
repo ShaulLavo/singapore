@@ -1318,6 +1318,7 @@ function StoreProbeHarness({
   }
 }): ReactElement {
   const controller = useEditor({ document: { defaultText: 'alpha', documentId: 'a.ts' } })
+  // oxlint-disable-next-line oxc-react-compiler/immutability -- the harness records what the hook returned during render
   captured.snapshot = useEditorSelector(controller, (snapshot) => snapshot)
   return createElement('div', { ref: controller.ref })
 }
@@ -1388,6 +1389,7 @@ function LengthProbe({
     length: number
   }
 }): null {
+  // oxlint-disable-next-line oxc-react-compiler/immutability -- the harness records what the hook returned during render
   renders.length += 1
   const length = useEditorSelector(controller, (snapshot) => snapshot.state?.length ?? 0)
   void length
@@ -1403,6 +1405,7 @@ function SelectionProbe({
     selections: number
   }
 }): null {
+  // oxlint-disable-next-line oxc-react-compiler/immutability -- the harness records what the hook returned during render
   renders.selections += 1
   const selections = useEditorSelector(
     controller,

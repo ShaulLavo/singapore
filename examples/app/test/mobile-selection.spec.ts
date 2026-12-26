@@ -107,14 +107,14 @@ async function disposePressRecorder(registration: JSHandle<PressRegistration>): 
 const test = touchTest.extend<{
   installPressRecorder(options: PressRecorderOptions): Promise<void>
 }>({
-  installPressRecorder: async ({ touchEditor }, use) => {
+  installPressRecorder: async ({ touchEditor }, provide) => {
     let registration: JSHandle<PressRegistration> | undefined
     async function install(options: PressRecorderOptions): Promise<void> {
       if (registration) throw new Error('The press recorder is already installed')
       registration = await touchEditor.evaluateHandle(registerPressRecorder, options)
     }
     try {
-      await use(install)
+      await provide(install)
     } finally {
       if (registration) await disposePressRecorder(registration)
     }

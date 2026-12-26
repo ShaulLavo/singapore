@@ -95,11 +95,13 @@ function isMessage<E extends EditEnvelope>(
 ): value is Message<E> {
   if (!value || typeof value !== 'object') return false
   const message = value as Partial<Message<E>>
-  return (
+  const matchesPeer =
     message.version === 1 &&
     message.room === identity.room &&
     message.document === identity.document &&
-    message.sender === peer &&
+    message.sender === peer
+  return (
+    matchesPeer &&
     Number.isSafeInteger(message.messageId) &&
     message.messageId! > 0 &&
     typeof message.epoch === 'string' &&

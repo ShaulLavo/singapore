@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "allowJs": true,
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "Bundler",
@@ -9,5 +10,5 @@
     "lib": ["ES2024", "DOM", "WebWorker"],
     "types": []
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "*.mjs"]
 }

@@ -192,7 +192,7 @@ function validPacket(value: unknown): value is SealedPacket {
   if (fields.length !== PACKET_FIELDS.size || fields.some((field) => !PACKET_FIELDS.has(field)))
     return false
   const packet = value as Partial<SealedPacket>
-  return (
+  const validHeader =
     packet.version === 1 &&
     typeof packet.room === 'string' &&
     packet.room.length <= 256 &&
@@ -202,7 +202,9 @@ function validPacket(value: unknown): value is SealedPacket {
     packet.generation.length <= 256 &&
     Number.isSafeInteger(packet.sequence) &&
     packet.sequence! > 0 &&
-    Number.isSafeInteger(packet.sentAt) &&
+    Number.isSafeInteger(packet.sentAt)
+  return (
+    validHeader &&
     typeof packet.iv === 'string' &&
     packet.iv.length === 16 &&
     typeof packet.ciphertext === 'string' &&

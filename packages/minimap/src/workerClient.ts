@@ -799,12 +799,14 @@ function minimapSelection(selection: EditorResolvedSelection): MinimapSelection 
 
 function sameViewport(previous: MinimapViewport | null, next: MinimapViewport): boolean {
   if (!previous) return false
-  return (
+  const sameScroll =
     previous.scrollTop === next.scrollTop &&
     previous.scrollRow === next.scrollRow &&
     previous.scrollLeft === next.scrollLeft &&
     previous.scrollHeight === next.scrollHeight &&
-    previous.scrollWidth === next.scrollWidth &&
+    previous.scrollWidth === next.scrollWidth
+  return (
+    sameScroll &&
     previous.clientHeight === next.clientHeight &&
     previous.clientWidth === next.clientWidth &&
     previous.minimapHeight === next.minimapHeight &&

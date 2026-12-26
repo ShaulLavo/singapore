@@ -279,6 +279,7 @@ async function collect(
       },
       environment: inputEnvironment(browser, runtimes[side], instrument),
       samples: [],
+      warmupResets: [],
     }
   }
   const schedule = await preserveInputCapture(

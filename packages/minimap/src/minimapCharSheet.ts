@@ -1,4 +1,4 @@
-export const enum Constants {
+export enum Constants {
   START_CH_CODE = 32,
   END_CH_CODE = 126,
   UNKNOWN_CODE = 65533,

@@ -165,7 +165,7 @@ try {
   browser = await chromium.launch({ headless: true, env: { ...process.env, TMPDIR: directory } })
   const result = {
     schemaVersion: 1,
-    ...(inputSuite ? { suite: 'input-latency' } : {}),
+    ...(inputSuite ? { suite: 'input-latency', hostCpuEstimate: [] } : {}),
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     manifest,

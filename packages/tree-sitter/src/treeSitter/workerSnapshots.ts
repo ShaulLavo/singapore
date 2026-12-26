@@ -50,6 +50,7 @@ export const retainProjectedDocument = (entry: ProjectedDocument): void => {
   const existing = entry.entries.get(entry.document.snapshotVersion)
   if (existing) releaseProjectedDocument(existing)
   entry.entries.set(entry.document.snapshotVersion, entry)
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- only documents with projections carry the set; it is cleared when the last one goes
   const dependencies = (entry.base.projections ??= new Set())
   dependencies.add(entry)
   projectedDocuments.set(entry.runtimeSessionId, entry.entries)

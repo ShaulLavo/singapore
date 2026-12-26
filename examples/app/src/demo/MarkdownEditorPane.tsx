@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -12,6 +12,7 @@ import { useEditor } from '@singapore-editor/react'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import type { DemoWorkspaceStore } from './workspace.ts'
 import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
+import { useStableCallback } from './useStableCallback'
 
 export type MarkdownEditorPaneProps = {
   readonly path: string
@@ -38,7 +39,7 @@ export function MarkdownEditorPane({
   onEditorReady,
   onCursorChange,
 }: MarkdownEditorPaneProps) {
-  const emitCursor = useEffectEvent((info: EditorCursorInfo) => {
+  const emitCursor = useStableCallback((info: EditorCursorInfo) => {
     onCursorChange(info)
   })
 

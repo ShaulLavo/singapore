@@ -189,15 +189,19 @@ function isSegment(value: unknown): value is Segment {
 
 function isRow(value: unknown): value is SavedPaintRow {
   if (!record(value)) return false
-  return (
+  const validAppearance =
     color(value.backgroundColor) &&
     color(value.color) &&
     color(value.gutterBackgroundColor) &&
     number(value.top) &&
     number(value.height) &&
     value.height > 0 &&
-    number(value.left) &&
-    (value.fold === null || value.fold === 'collapsed' || value.fold === 'expanded') &&
+    number(value.left)
+  return (
+    validAppearance &&
+    (value.fold === null ||
+      value.fold === PaintRowFold.collapsed ||
+      value.fold === PaintRowFold.expanded) &&
     typeof value.cursor === 'boolean' &&
     strings(value.activeLanes) &&
     array(value.segments, 16_384, isSegment) &&

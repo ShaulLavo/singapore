@@ -403,7 +403,7 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
     }
     if (
       link.channel ||
-      channel.ordered !== true ||
+      !channel.ordered ||
       channel.maxRetransmits !== null ||
       channel.maxPacketLifeTime !== null ||
       channel.label !== 'singapore-collaboration'

@@ -1231,7 +1231,7 @@ const bridgeNewlineRange = (
   startPosition: TreeSitterRange['startPosition'],
 ): TreeSitterRange | null => {
   const text = readTreeSitterInputRange(source, startIndex, endIndex)
-  let row = startPosition.row
+  const row = startPosition.row
   let column = startPosition.column
 
   for (let index = 0; index < text.length; index++) {

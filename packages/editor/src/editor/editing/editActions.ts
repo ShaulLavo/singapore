@@ -169,7 +169,7 @@ const DEFAULT_COMMENT_TOKENS: EditorCommentTokens = {
 export function isEditorEditActionCommand(
   command: EditorCommandId,
 ): command is EditorEditActionCommandId {
-  return (
+  const editsWordCommentOrIndentation =
     command === 'deleteWordLeft' ||
     command === 'deleteWordRight' ||
     command === 'deleteWordPartLeft' ||
@@ -177,7 +177,9 @@ export function isEditorEditActionCommand(
     command === 'editor.action.commentLine' ||
     command === 'editor.action.blockComment' ||
     command === 'editor.action.indentLines' ||
-    command === 'editor.action.outdentLines' ||
+    command === 'editor.action.outdentLines'
+  if (editsWordCommentOrIndentation) return true
+  const transformsText =
     command === 'editor.action.deleteLines' ||
     command === 'editor.action.trimTrailingWhitespace' ||
     command === 'editor.action.sortLinesAscending' ||
@@ -186,7 +188,9 @@ export function isEditorEditActionCommand(
     command === 'editor.action.duplicateSelection' ||
     command === 'editor.action.transformToUppercase' ||
     command === 'editor.action.transformToLowercase' ||
-    command === 'editor.action.transformToTitlecase' ||
+    command === 'editor.action.transformToTitlecase'
+  if (transformsText) return true
+  return (
     command === 'editor.action.copyLinesUpAction' ||
     command === 'editor.action.copyLinesDownAction' ||
     command === 'editor.action.moveLinesUpAction' ||

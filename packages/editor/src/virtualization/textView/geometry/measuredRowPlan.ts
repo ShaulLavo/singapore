@@ -31,6 +31,9 @@ import {
 } from './displayCellEstimates'
 import { RangeEdge } from '../../../text/rangeEdge'
 
+// Core lists the UAX #9 controls in ascending code point order.
+const [ALM, LRM, RLM, LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI] = BIDI_CONTROL_CODE_POINTS
+
 type MeasuredRowView = {
   readonly viewport: DisplayCellMetrics
   readonly rows: { readonly textRevision: number }
@@ -800,8 +803,8 @@ function appendBidiFormattingState(
 ): void {
   const unit = plan.units[unitIndex]!
   const codePoint = measuredUnitCodePoint(plan.row, unit)
-  if (codePoint === 0x202c) popBidiEmbedding(stack)
-  if (codePoint === 0x2069) popBidiIsolate(stack, isolateIndexes)
+  if (codePoint === PDF) popBidiEmbedding(stack)
+  if (codePoint === PDI) popBidiIsolate(stack, isolateIndexes)
 
   const outer = stack.at(-1) ?? baseBidiFormattingState(plan)
   const opener = bidiFormattingOpener(plan, fsiDirections, unitIndex, codePoint)
@@ -822,13 +825,13 @@ function bidiFormattingOpener(
   unitIndex: number,
   codePoint: number | undefined,
 ): BidiFormattingState | null {
-  if (codePoint === 0x202a) return { kind: 'embedding', direction: 'ltr', override: null }
-  if (codePoint === 0x202b) return { kind: 'embedding', direction: 'rtl', override: null }
-  if (codePoint === 0x202d) return { kind: 'embedding', direction: 'ltr', override: 'ltr' }
-  if (codePoint === 0x202e) return { kind: 'embedding', direction: 'rtl', override: 'rtl' }
-  if (codePoint === 0x2066) return { kind: 'isolate', direction: 'ltr', override: null }
-  if (codePoint === 0x2067) return { kind: 'isolate', direction: 'rtl', override: null }
-  if (codePoint !== 0x2068) return null
+  if (codePoint === LRE) return { kind: 'embedding', direction: 'ltr', override: null }
+  if (codePoint === RLE) return { kind: 'embedding', direction: 'rtl', override: null }
+  if (codePoint === LRO) return { kind: 'embedding', direction: 'ltr', override: 'ltr' }
+  if (codePoint === RLO) return { kind: 'embedding', direction: 'rtl', override: 'rtl' }
+  if (codePoint === LRI) return { kind: 'isolate', direction: 'ltr', override: null }
+  if (codePoint === RLI) return { kind: 'isolate', direction: 'rtl', override: null }
+  if (codePoint !== FSI) return null
 
   const direction = fsiDirections[unitIndex] ?? plan.baseDirection
   return { kind: 'isolate', direction, override: null }
@@ -843,12 +846,12 @@ function buildFsiDirections(plan: MeasuredRowPlan): readonly (MeasuredUnitDirect
   for (let unitIndex = 0; unitIndex < plan.units.length; unitIndex += 1) {
     const unit = plan.units[unitIndex]!
     const codePoint = measuredUnitCodePoint(plan.row, unit)
-    if (codePoint === 0x2069) {
+    if (codePoint === PDI) {
       isolates.pop()
       continue
     }
-    if (codePoint === 0x2066 || codePoint === 0x2067 || codePoint === 0x2068) {
-      isolates.push(codePoint === 0x2068 ? unitIndex : null)
+    if (codePoint === LRI || codePoint === RLI || codePoint === FSI) {
+      isolates.push(codePoint === FSI ? unitIndex : null)
       continue
     }
 
@@ -863,7 +866,7 @@ function directStrongDirection(codePoint: number | undefined): MeasuredUnitDirec
   if (codePoint === undefined) return null
   const character = String.fromCodePoint(codePoint)
   if (RTL_BIDI_CHARACTER.test(character)) return 'rtl'
-  if (codePoint === 0x200e || /\p{Letter}/u.test(character)) return 'ltr'
+  if (codePoint === LRM || /\p{Letter}/u.test(character)) return 'ltr'
   return null
 }
 
@@ -889,12 +892,12 @@ function bidiDirectionalControlKind(
   unit: MeasuredUnit,
 ): BidiDirectionalControlKind {
   const codePoint = measuredUnitCodePoint(row, unit)
-  if (codePoint === 0x202c || codePoint === 0x2069) return 'closer'
-  if (codePoint === 0x2066 || codePoint === 0x2067 || codePoint === 0x2068) {
+  if (codePoint === PDF || codePoint === PDI) return 'closer'
+  if (codePoint === LRI || codePoint === RLI || codePoint === FSI) {
     return 'isolate-opener'
   }
-  if (codePoint === 0x202a || codePoint === 0x202b) return 'embedding-opener'
-  if (codePoint === 0x202d || codePoint === 0x202e) return 'embedding-opener'
+  if (codePoint === LRE || codePoint === RLE) return 'embedding-opener'
+  if (codePoint === LRO || codePoint === RLO) return 'embedding-opener'
   return 'none'
 }
 
@@ -985,10 +988,10 @@ function intrinsicMeasuredUnitDirection(
 }
 
 function bidiControlDirection(codePoint: number | undefined): MeasuredUnitDirection | null {
-  if (codePoint === 0x061c || codePoint === 0x200f) return 'rtl'
-  if (codePoint === 0x202b || codePoint === 0x202e || codePoint === 0x2067) return 'rtl'
-  if (codePoint === 0x200e || codePoint === 0x202a) return 'ltr'
-  if (codePoint === 0x202d || codePoint === 0x2066) return 'ltr'
+  if (codePoint === ALM || codePoint === RLM) return 'rtl'
+  if (codePoint === RLE || codePoint === RLO || codePoint === RLI) return 'rtl'
+  if (codePoint === LRM || codePoint === LRE) return 'ltr'
+  if (codePoint === LRO || codePoint === LRI) return 'ltr'
   return null
 }
 

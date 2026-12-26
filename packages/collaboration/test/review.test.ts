@@ -134,8 +134,9 @@ test('an action from a stale hover never changes the document', async () => {
   f.review.dispose()
 })
 
-test('cross-unit effects stay manual and jump locates an edit beyond the marked unit', async () => {
-  const f = fixture(async (snapshot, ranges) =>
+/** Every range reports one 16-character line unit. */
+function singleLineUnitFixture(): ReturnType<typeof fixture> {
+  return fixture(async (_snapshot, ranges) =>
     ranges.map(() => [
       {
         startIndex: 0,
@@ -148,6 +149,10 @@ test('cross-unit effects stay manual and jump locates an edit beyond the marked 
       },
     ]),
   )
+}
+
+test('cross-unit effects stay manual and jump locates an edit beyond the marked unit', async () => {
+  const f = singleLineUnitFixture()
   const left = f.a.participant.local({ offset: 14, deleteCount: 1, text: '1' })
   const right = f.b.participant.local({ offset: 14, deleteCount: 2, text: '2;\n// after' })
   f.a.sequenceBatch([{ edit: left }, { edit: right }])
@@ -439,19 +444,7 @@ for (const author of ['alice', 'bob']) {
 }
 
 test('a causal follow-up in another unit preserves the competing alternatives', async () => {
-  const f = fixture(async (_snapshot, ranges) =>
-    ranges.map(() => [
-      {
-        startIndex: 0,
-        endIndex: 16,
-        type: 'line',
-        languageId: 'text',
-        signature: null,
-        hasErrors: false,
-        parent: null,
-      },
-    ]),
-  )
+  const f = singleLineUnitFixture()
   const left = f.a.participant.local({ offset: 14, deleteCount: 1, text: '1' })
   const right = f.b.participant.local({ offset: 14, deleteCount: 1, text: '2' })
   f.b.applyBatch(f.a.sequenceBatch([{ edit: left }, { edit: right }]))

@@ -101,8 +101,7 @@ it.each(['throw', 'dispose'] as const)(
     const staged = new Set<HTMLElement>()
     const released = vi.fn()
     let arming = false
-    let editor: Editor
-    editor = new Editor(host, {
+    const editor = new Editor(host, {
       height: 'content',
       lineHeight: 20,
       plugins: [
@@ -165,8 +164,7 @@ it('isolates captured selection state when a gutter callback moves the live care
   let capturing = false
   let moved = false
   const capturedActiveRows: number[] = []
-  let editor: Editor
-  editor = new Editor(host, {
+  const editor = new Editor(host, {
     height: 'content',
     lineHeight: 20,
     plugins: [
@@ -309,8 +307,7 @@ async function mountStagingGutterEditor(options: {
   const staged = new Set<HTMLElement>()
   const released = vi.fn<(cell: HTMLElement) => void>()
   let capturing = false
-  let editor: Editor
-  editor = new Editor(host, {
+  const editor = new Editor(host, {
     ...options.editorOptions,
     height: 'content',
     lineHeight: 20,

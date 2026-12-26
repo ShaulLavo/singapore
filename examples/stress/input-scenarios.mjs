@@ -51,7 +51,7 @@ async function runIsolatedScenario(browser, fixture, views, scenario, result, he
   }
   for (const sample of samples)
     result.samples.push({ ...sample, cleanup: { ...sample.cleanup, contextClosed: true } })
-  ;(result.hostCpuEstimate ??= []).push({
+  result.hostCpuEstimate.push({
     fixture: fixture.id,
     views,
     scenario,
@@ -230,7 +230,7 @@ async function runPairedGroup(
       )
       if (repetition >= 0) samples[side].push(sample)
       else
-        (results[side].warmupResets ??= []).push({
+        results[side].warmupResets.push({
           fixture: sample.fixture,
           views: sample.views,
           scenario: sample.scenario,

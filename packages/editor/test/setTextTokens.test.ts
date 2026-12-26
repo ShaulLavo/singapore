@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 import { snapshotRecorder } from './factories/snapshotRecorder'
 
-const { mountVisibleEditor } = useEditorTestEnvironment({ fakeTimers: true })
+const { mountVisibleEditor } = setupEditorTestEnvironment({ fakeTimers: true })
 const red = { color: 'red' }
 
 test('setText paints the tokens it is given, with no uncoloured update in between', () => {

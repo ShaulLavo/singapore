@@ -1,10 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": [
-    ".oxfmtrc.json",
+    "standards.json",
     "examples/app/tsconfig.json",
     "global.d.ts",
     "scripts/build-package.ts",
+    "scripts/format-generated.ts",
     "scripts/browser-test-timeouts.ts",
     "tsconfig.json",
     "scripts/run-temp-dir.ts",
@@ -101,9 +102,7 @@
         "@singapore-editor/tree-sitter-languages#build"
       ]
     },
-    "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"]
-    },
+    "lint": {},
     "format": {
       "cache": false
     },

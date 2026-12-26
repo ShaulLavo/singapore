@@ -64,7 +64,7 @@ const cases = [
   ],
   [
     'IME compose に → にほ, commit 日本',
-    async (page, cdp) => {
+    async (_page, cdp) => {
       await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 })
       await cdp.send('Input.imeSetComposition', {
         text: 'にほ',
@@ -76,14 +76,14 @@ const cases = [
   ],
   [
     'IME compose then cancel (empty composition)',
-    async (page, cdp) => {
+    async (_page, cdp) => {
       await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 })
       await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
     },
   ],
   [
     'replacement composition over "hello" (autocorrect shape)',
-    async (page, cdp) => {
+    async (_page, cdp) => {
       await cdp.send('Input.imeSetComposition', {
         text: 'Hello',
         selectionStart: 5,
@@ -96,7 +96,7 @@ const cases = [
   ],
   [
     'insertText without composition (dictation shape)',
-    async (page, cdp) => cdp.send('Input.insertText', { text: 'spoken words' }),
+    async (_page, cdp) => cdp.send('Input.insertText', { text: 'spoken words' }),
   ],
   [
     'paste',

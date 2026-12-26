@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useLayoutEffect } from 'react'
 import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import { InMemoryTransport } from '@singapore-editor/collaboration/transports'
@@ -48,7 +48,9 @@ export function CollabShowcasePane({
   const hostBRef = useRef<HTMLDivElement | null>(null)
   const mountedRef = useRef<MountedPeers | null>(null)
   const themeRef = useRef(editorTheme)
-  themeRef.current = editorTheme
+  useLayoutEffect(() => {
+    themeRef.current = editorTheme
+  })
   const [syncCount, setSyncCount] = useState(0)
 
   const emitEditorReady = useEffectEvent((editor: Editor | null) => {

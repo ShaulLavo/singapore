@@ -151,9 +151,8 @@ function validPoint(point: unknown): point is DocumentWorkerPoint {
 }
 
 function validIdentity(identity: unknown): identity is DocumentWorkerIdentity {
+  if (typeof identity !== 'object' || identity === null) return false
   return (
-    typeof identity === 'object' &&
-    identity !== null &&
     'documentId' in identity &&
     typeof identity.documentId === 'string' &&
     identity.documentId.length > 0 &&
