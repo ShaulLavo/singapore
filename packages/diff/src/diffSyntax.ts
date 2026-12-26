@@ -21,28 +21,27 @@ import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 import type { DiffGutterSide } from './gutters'
 import { languageIdForPath } from './lines'
-import type { DiffFile, DiffRenderRow, DiffSyntaxBackend } from './types'
+import type { DiffFile, DiffRenderRow, DiffSyntaxBackend, DiffSourceSide } from './types'
+import { DiffRenderRowType, DiffSide } from './types'
 
-type DiffSyntaxSide = 'old' | 'new' | 'stacked'
-type DiffSyntaxSourceSide = 'old' | 'new'
 type DiffSnippetLines = Parameters<typeof createSnippetDocument>[1]
 
 let nextSyntaxControllerId = 0
 
 type DiffSyntaxTokenSource = {
   readonly lineStarts: readonly number[]
-  readonly side: DiffSyntaxSourceSide
+  readonly side: DiffSourceSide
   readonly tokens: EditorTokenInput
 }
 
 export type ProjectDiffSyntaxTokensOptions = {
   readonly rows: readonly DiffRenderRow[]
-  readonly side: DiffSyntaxSide
+  readonly side: DiffSide
   readonly sources: readonly DiffSyntaxTokenSource[]
 }
 
 export type DiffSyntaxControllerOptions = {
-  readonly side: DiffSyntaxSide
+  readonly side: DiffSide
   readonly backend?: DiffSyntaxBackend
   readonly enabled?: boolean
   /** Fires when a *newly parsed* token stream lands; row-driven re-projection is synchronous. */
@@ -51,7 +50,7 @@ export type DiffSyntaxControllerOptions = {
 
 /** A disposable interest in one owned or borrowed immutable source stream. */
 export type DiffSyntaxSourceReader = {
-  readonly side: DiffSyntaxSourceSide
+  readonly side: DiffSourceSide
   readonly lineStarts: readonly number[]
   readonly tokens: EditorTokenStore
   onDidChangeTokens(listener: () => void): () => void
@@ -78,7 +77,7 @@ type BorrowPreparedDiffSyntax = (signal: PortableAbortSignal) => PreparedDiffSyn
 export type PrepareDiffSyntaxOptions = {
   readonly backend?: DiffSyntaxBackend
   /** Which pane the sources are for. `stacked` prepares both source sides. */
-  readonly side?: DiffSyntaxSide
+  readonly side?: DiffSide
   readonly signal?: PortableAbortSignal
 }
 
@@ -99,7 +98,7 @@ export class PreparedDiffSyntaxSource {
   private epochChanged: Promise<void>
 
   constructor(
-    readonly side: DiffSyntaxSourceSide,
+    readonly side: DiffSourceSide,
     readonly lineStarts: readonly number[],
   ) {
     this.epochChanged = this.createEpochWaiter()
@@ -222,7 +221,7 @@ export async function prepareDiffSyntax(
   try {
     const sources = await loadSyntaxSources(
       file,
-      options.side ?? 'stacked',
+      options.side ?? DiffSide.stacked,
       options.backend,
       isCurrent,
       created,
@@ -484,7 +483,7 @@ export class DiffSyntaxController {
 
 async function loadSyntaxSources(
   file: DiffFile,
-  side: DiffSyntaxSide,
+  side: DiffSide,
   backend: DiffSyntaxBackend | undefined,
   isCurrent: () => boolean,
   created: PreparedDiffSyntaxSource[],
@@ -530,9 +529,9 @@ function isPromiseLike(
   return 'then' in value
 }
 
-function coversSide(sources: readonly DiffSyntaxSourceReader[], side: DiffSyntaxSide): boolean {
+function coversSide(sources: readonly DiffSyntaxSourceReader[], side: DiffSide): boolean {
   const sides = new Set(sources.map((source) => source.side))
-  if (side === 'stacked') return sides.size === 2 && sources.length === 2
+  if (side === DiffSide.stacked) return sides.size === 2 && sources.length === 2
   return sides.has(side) && sources.length === 1
 }
 
@@ -560,7 +559,7 @@ export function projectDiffSyntaxTokens({
 
 function projectIndexedTokens(
   rows: readonly DiffRenderRow[],
-  side: DiffSyntaxSide,
+  side: DiffSide,
   sources: readonly IndexedTokenSource[],
 ): readonly EditorToken[] {
   const projectedTokens: EditorToken[] = []
@@ -585,7 +584,7 @@ function projectIndexedTokens(
 
 type DiffSyntaxSource = {
   readonly lineStarts: readonly number[]
-  readonly side: DiffSyntaxSourceSide
+  readonly side: DiffSourceSide
   readonly text: string
 }
 
@@ -729,22 +728,22 @@ function syntaxResultFromTokens(
  */
 function syntaxDocumentsForFile(
   file: DiffFile,
-  side: DiffSyntaxSide,
+  side: DiffSide,
   lines: DiffSnippetLines,
 ): readonly DiffSyntaxDocument[] {
   if (file.isPartial) return []
   return syntaxSourcesForSide(file, side).map((source) => syntaxDocument(file, source, lines))
 }
 
-function syntaxSourcesForSide(file: DiffFile, side: DiffSyntaxSide): readonly DiffSyntaxSource[] {
-  if (side === 'stacked') {
-    return [syntaxSource(file.oldLines, 'old'), syntaxSource(file.newLines, 'new')]
+function syntaxSourcesForSide(file: DiffFile, side: DiffSide): readonly DiffSyntaxSource[] {
+  if (side === DiffSide.stacked) {
+    return [syntaxSource(file.oldLines, DiffSide.old), syntaxSource(file.newLines, DiffSide.new)]
   }
 
-  return [syntaxSource(side === 'old' ? file.oldLines : file.newLines, side)]
+  return [syntaxSource(side === DiffSide.old ? file.oldLines : file.newLines, side)]
 }
 
-function syntaxSource(lines: readonly string[], side: DiffSyntaxSourceSide): DiffSyntaxSource {
+function syntaxSource(lines: readonly string[], side: DiffSourceSide): DiffSyntaxSource {
   const text = lines.join('\n')
   return {
     lineStarts: lineStartsForLines(lines),
@@ -788,7 +787,7 @@ function diffSyntaxLanguageId(file: DiffFile): string | null {
 
 type IndexedTokenSource = {
   readonly lineStarts: readonly number[]
-  readonly side: DiffSyntaxSourceSide
+  readonly side: DiffSourceSide
   readonly tokens: EditorTokenStore
 }
 
@@ -809,7 +808,7 @@ function indexTokenSources(
 function tokenSourceForRow(
   sources: readonly IndexedTokenSource[],
   row: DiffRenderRow,
-  side: DiffSyntaxSide,
+  side: DiffSide,
 ): IndexedTokenSource | null {
   const sourceSide = sourceSideForRow(row, side)
   return sources.find((source) => source.side === sourceSide) ?? null
@@ -827,7 +826,7 @@ function appendRowSyntaxTokens(
     readonly lineStarts: readonly number[]
     readonly row: DiffRenderRow
     readonly rowOffset: number
-    readonly side: DiffSyntaxSourceSide
+    readonly side: DiffSourceSide
     readonly tokens: EditorTokenStore
   },
 ): void {
@@ -871,19 +870,16 @@ function appendProjectedToken(
   })
 }
 
-function sourceLineNumberForRow(
-  row: DiffRenderRow,
-  side: DiffSyntaxSourceSide,
-): number | undefined {
-  if (side === 'old') return row.oldLineNumber
+function sourceLineNumberForRow(row: DiffRenderRow, side: DiffSourceSide): number | undefined {
+  if (side === DiffSide.old) return row.oldLineNumber
   return row.newLineNumber
 }
 
-function sourceSideForRow(row: DiffRenderRow, side: DiffSyntaxSide): DiffSyntaxSourceSide {
-  if (side === 'old' || side === 'new') return side
-  if (row.type === 'deletion') return 'old'
+function sourceSideForRow(row: DiffRenderRow, side: DiffSide): DiffSourceSide {
+  if (side === DiffSide.old || side === DiffSide.new) return side
+  if (row.type === DiffRenderRowType.deletion) return DiffSide.old
 
-  return 'new'
+  return DiffSide.new
 }
 
 function lineStartsForLines(lines: readonly string[]): readonly number[] {

@@ -14,11 +14,13 @@ import type {
   CreateTextDiffOptions,
   DiffFile,
   DiffFileChangeType,
+  DiffSourceSide,
   DiffHunk,
   DiffHunkLine,
   DiffTextFile,
   ParseGitPatchOptions,
 } from './types'
+import { DiffSide } from './types'
 
 type ParsedPatchFile = {
   readonly oldFileName?: string
@@ -140,8 +142,8 @@ function convertParsedPatchFile(
     newObjectId: git?.newObjectId,
     oldMode: git?.oldMode,
     newMode: git?.newMode,
-    oldLines: collectPatchLines(hunks, 'old'),
-    newLines: collectPatchLines(hunks, 'new'),
+    oldLines: collectPatchLines(hunks, DiffSide.old),
+    newLines: collectPatchLines(hunks, DiffSide.new),
     hunks,
     isPartial: true,
     languageId: languageIdForPath(path),
@@ -229,17 +231,17 @@ function hunkHeader(hunk: ParsedPatchHunk): string {
   return `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`
 }
 
-function collectPatchLines(hunks: readonly DiffHunk[], side: 'old' | 'new'): readonly string[] {
+function collectPatchLines(hunks: readonly DiffHunk[], side: DiffSourceSide): readonly string[] {
   const lines: string[] = []
   for (const hunk of hunks) appendPatchLines(lines, hunk, side)
   return lines
 }
 
-function appendPatchLines(lines: string[], hunk: DiffHunk, side: 'old' | 'new'): void {
+function appendPatchLines(lines: string[], hunk: DiffHunk, side: DiffSourceSide): void {
   for (const line of hunk.lines) {
-    if (side === 'old' && line.type === 'addition') continue
-    if (side === 'new' && line.type === 'deletion') continue
-    lines.push(side === 'old' ? (line.oldText ?? line.text) : line.text)
+    if (side === DiffSide.old && line.type === 'addition') continue
+    if (side === DiffSide.new && line.type === 'deletion') continue
+    lines.push(side === DiffSide.old ? (line.oldText ?? line.text) : line.text)
   }
 }
 

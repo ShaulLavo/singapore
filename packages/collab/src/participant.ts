@@ -4,7 +4,7 @@ import { cloneEnvelope } from './host'
 import { UndoManager } from './undo'
 import type { CaptureOptions, UndoOptions } from './undo'
 import type { HostMessage } from './host'
-import { editKey, insertionOf, sameEnvelope } from './types'
+import { editKey, insertionOf, sameEnvelope, ChangeKind } from './types'
 import type { EditId, Effect, EffectiveEdit, Engine, Envelope, OffsetEdit } from './types'
 
 export type ParticipantOptions<Snapshot> = {
@@ -159,7 +159,7 @@ export class Participant<Snapshot = unknown> {
       id,
       lamport: this.lamport + 1,
       deps: this.pendingFrontier(),
-      change: { kind: 'setEffects', command: id, effects },
+      change: { kind: ChangeKind.setEffects, command: id, effects },
     }
     this.options.engine.apply(envelope)
     this.editSequence++

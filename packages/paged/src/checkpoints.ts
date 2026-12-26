@@ -7,6 +7,7 @@ import {
   type PagedIndex,
   type PagedTotals,
   type RangeSource,
+  PagedCoordinateKind,
 } from './types'
 import { decode } from './utf8'
 import { advanceText, origin, type Position } from './window'
@@ -50,7 +51,7 @@ function validateCheckpoint(checkpoint: PagedCheckpoint, totals: PagedTotals) {
 }
 
 function coordinateOf(checkpoint: PagedCheckpoint, kind: PagedCoordinate['kind']) {
-  return kind === 'line' ? checkpoint.line : checkpoint.utf16Offset
+  return kind === PagedCoordinateKind.line ? checkpoint.line : checkpoint.utf16Offset
 }
 
 function upperBound(
@@ -112,7 +113,8 @@ export class TrustedIndex {
     }
     this.#coverage = index.coverage.map((coverage) => {
       if (
-        (coverage.kind !== 'line' && coverage.kind !== 'utf16') ||
+        (coverage.kind !== PagedCoordinateKind.line &&
+          coverage.kind !== PagedCoordinateKind.utf16) ||
         !natural(coverage.start) ||
         !natural(coverage.end) ||
         coverage.start >= coverage.end
@@ -142,7 +144,8 @@ export class TrustedIndex {
       ({ kind, start, end }) => kind === target.kind && target.value >= start && target.value < end,
     )
     if (!covered) return undefined
-    const checkpoints = target.kind === 'line' ? this.#checkpoints : this.#byOffset
+    const checkpoints =
+      target.kind === PagedCoordinateKind.line ? this.#checkpoints : this.#byOffset
     const locate = this.#locate
     const checkpoint = locate
       ? await reader.locate(signal, (active) => locate(target, active))
@@ -240,7 +243,8 @@ export class DiscoveredPrefix {
   }
 
   locate(target: PagedCoordinate) {
-    const through = target.kind === 'line' ? this.#through.line : this.#through.utf16Offset
+    const through =
+      target.kind === PagedCoordinateKind.line ? this.#through.line : this.#through.utf16Offset
     if (target.value > (through ?? 0)) return undefined
     const checkpoint = preceding(this.#checkpoints, target)
     return checkpoint ? { ...checkpoint, lineStart: true } : undefined

@@ -25,9 +25,10 @@ export type PagedCheckpoint = {
   readonly utf16Offset?: number
 }
 
+export const PagedCoordinateKind = { line: 'line', utf16: 'utf16' } as const
 export type PagedCoordinate =
-  | { readonly kind: 'line'; readonly value: number }
-  | { readonly kind: 'utf16'; readonly value: number }
+  | { readonly kind: typeof PagedCoordinateKind.line; readonly value: number }
+  | { readonly kind: typeof PagedCoordinateKind.utf16; readonly value: number }
 
 export type PagedIndexCoverage = {
   readonly kind: PagedCoordinate['kind']

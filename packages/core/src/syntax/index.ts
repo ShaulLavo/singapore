@@ -1,4 +1,5 @@
 export {
+  EditorSyntaxAnalysisKind,
   createEmptySyntaxResult,
   createEmptySyntaxSession,
   createEditorSyntaxSession,

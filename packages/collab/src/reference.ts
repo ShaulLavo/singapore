@@ -3,7 +3,7 @@
 import { CollabFailure } from './failure'
 import { Effects } from './effects'
 import type { EffectsSnapshot } from './effects'
-import { charKey, insertionOf } from './types'
+import { charKey, insertionOf, ChangeKind } from './types'
 import type {
   AuthorContext,
   CharId,
@@ -120,7 +120,8 @@ export class ReferenceEngine implements Engine<ReferenceSnapshot> {
     checkBoundary(text, edit.offset + edit.deleteCount)
     if (edit.deleteCount === 0 && edit.text.length === 0) throw new CollabFailure('empty-edit')
     const spans = this.spans(edit.offset, edit.deleteCount)
-    if (edit.text.length === 0) return { ...metadata(context), change: { kind: 'delete', spans } }
+    if (edit.text.length === 0)
+      return { ...metadata(context), change: { kind: ChangeKind.delete, spans } }
     const origins = this.origins(edit.offset)
     const insert: Insert = {
       ...origins,
@@ -128,21 +129,21 @@ export class ReferenceEngine implements Engine<ReferenceSnapshot> {
       text: edit.text,
     }
     if (edit.deleteCount === 0)
-      return { ...metadata(context), change: { kind: 'insert', ...insert } }
-    return { ...metadata(context), change: { kind: 'replace', spans, insert } }
+      return { ...metadata(context), change: { kind: ChangeKind.insert, ...insert } }
+    return { ...metadata(context), change: { kind: ChangeKind.replace, spans, insert } }
   }
 
   apply(envelope: Envelope): void {
     if (this.effects.applied(envelope.id)) return
     const change = envelope.change
-    if (change.kind === 'setEffects') {
+    if (change.kind === ChangeKind.setEffects) {
       if (change.command.actor !== envelope.id.actor || change.command.seq !== envelope.id.seq)
         throw new CollabFailure('invalid-effect-command')
       this.effects.set(envelope.id, change.effects)
       return
     }
     const insert = insertionOf(change)
-    const spans = change.kind === 'insert' ? [] : change.spans
+    const spans = change.kind === ChangeKind.insert ? [] : change.spans
     // Validate the whole transaction before touching visibility or adding tree nodes.
     this.validateSpans(spans)
     if (insert) this.validateInsert(insert)
@@ -150,7 +151,7 @@ export class ReferenceEngine implements Engine<ReferenceSnapshot> {
       this.insert(insert)
       this.effects.insert(envelope.id, { start: insert.start, count: insert.text.length })
     }
-    if (change.kind !== 'insert') this.effects.delete(envelope.id, spans)
+    if (change.kind !== ChangeKind.insert) this.effects.delete(envelope.id, spans)
   }
 
   snapshot(): ReferenceSnapshot {

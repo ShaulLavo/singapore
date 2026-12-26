@@ -1,5 +1,5 @@
 import { CollabFailure } from './failure'
-import { editKey, insertionOf } from './types'
+import { editKey, insertionOf, ChangeKind } from './types'
 import type { Change, CharId, EditId, Effect, Envelope, IdSpan } from './types'
 
 export type UndoTransaction = {
@@ -210,7 +210,7 @@ export class UndoManager {
   }
 
   record(envelope: Envelope, capture: CaptureOptions = {}): void {
-    if (envelope.id.actor !== this.actor || envelope.change.kind === 'setEffects') return
+    if (envelope.id.actor !== this.actor || envelope.change.kind === ChangeKind.setEffects) return
     this.operations.set(editKey(envelope.id), affectedSpans(envelope.change))
     if (this.paused || capture.history === false) {
       this.seal()
@@ -253,7 +253,7 @@ export class UndoManager {
 
   remote(envelope: Envelope): void {
     const change = envelope.change
-    if (change.kind !== 'setEffects')
+    if (change.kind !== ChangeKind.setEffects)
       this.operations.set(editKey(envelope.id), affectedSpans(change))
     if (envelope.id.actor === this.actor) {
       if (this.emitting) {
@@ -266,7 +266,7 @@ export class UndoManager {
       return
     }
     if (!this.group) return
-    if (change.kind !== 'setEffects') {
+    if (change.kind !== ChangeKind.setEffects) {
       if (intersects(change, this.region)) this.seal()
       return
     }
@@ -455,7 +455,8 @@ export class UndoManager {
 
 function affectedSpans(change: Change): readonly IdSpan[] {
   const insert = insertionOf(change)
-  const spans = change.kind === 'delete' || change.kind === 'replace' ? change.spans : []
+  const spans =
+    change.kind === ChangeKind.delete || change.kind === ChangeKind.replace ? change.spans : []
   return insert ? spans.concat([{ start: insert.start, count: insert.text.length }]) : spans
 }
 function contains(span: IdSpan, id: CharId): boolean {

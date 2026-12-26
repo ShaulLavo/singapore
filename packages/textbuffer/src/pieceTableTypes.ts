@@ -17,8 +17,8 @@ export type Point = {
   readonly column: number
 }
 
-export type AnchorBias = 'left' | 'right'
-
+export const AnchorBias = { left: 'left', right: 'right' } as const
+export type AnchorBias = (typeof AnchorBias)[keyof typeof AnchorBias]
 export type AnchorLiveness = 'live' | 'deleted'
 
 export type RealAnchor = {

@@ -1,11 +1,11 @@
 import type {
   Anchor as AnchorType,
-  AnchorBias,
   Piece,
   PieceTableTreeSnapshot,
   RealAnchor,
   ResolvedAnchor,
 } from './pieceTableTypes'
+import { AnchorBias } from './pieceTableTypes'
 import { bufferLength } from './buffers'
 import { splitsSurrogatePair } from './reads'
 import { anchoredUnit, coversAnchorOffset, lookupReverseIndex } from './reverseIndex'
@@ -60,7 +60,7 @@ const findAnchorLocation = (
   const left = findVisiblePieceEndingAt(snapshot.root, offset)
   const right = findVisiblePieceStartingAt(snapshot.root, offset)
 
-  if (bias === 'left') return left ?? right
+  if (bias === AnchorBias.left) return left ?? right
   return right ?? left
 }
 
@@ -80,7 +80,7 @@ const deletedEdge = (
   location: AnchorLocation,
 ): number => {
   const { order, buffer } = location.piece
-  if (anchor.bias === 'left') {
+  if (anchor.bias === AnchorBias.left) {
     return location.visibleStart - newerVisibleLengthBefore(snapshot.root, order, buffer)
   }
   return location.visibleStart + newerVisibleLengthAfter(snapshot.root, order, buffer)
@@ -96,7 +96,7 @@ const resolveMissingAnchor = (
 
   if (isEmptyOriginalAnchor) {
     return {
-      offset: anchor.bias === 'left' ? 0 : snapshot.length,
+      offset: anchor.bias === AnchorBias.left ? 0 : snapshot.length,
       liveness: 'live',
     }
   }
@@ -156,7 +156,7 @@ const findLinearAnchorIndex = (
   const standIn = findStandInIndex(snapshot, pieces, anchor)
   if (standIn >= 0) return standIn
   const preferred =
-    anchor.bias === 'left'
+    anchor.bias === AnchorBias.left
       ? pieces.findLastIndex((piece) => covers(piece, anchor) && piece.start < anchor.offset)
       : pieces.findIndex((piece) => covers(piece, anchor) && piece.start === anchor.offset)
   if (preferred >= 0) return preferred
@@ -170,7 +170,7 @@ const linearDeletedEdge = (pieces: readonly Piece[], at: number, anchor: RealAnc
   const buffer = pieces[at]!.buffer
   let edge = 0
   for (let index = 0; index < at; index += 1) edge += visibleLength(pieces[index]!)
-  if (anchor.bias === 'left') {
+  if (anchor.bias === AnchorBias.left) {
     for (let index = at - 1; index >= 0 && pieces[index]!.buffer > buffer; index -= 1) {
       edge -= visibleLength(pieces[index]!)
     }
@@ -250,5 +250,5 @@ export const compareAnchors = (
     return leftResolved.offset - rightResolved.offset
   if (left.kind !== 'anchor' || right.kind !== 'anchor') return 0
   if (left.bias === right.bias) return 0
-  return left.bias === 'left' ? -1 : 1
+  return left.bias === AnchorBias.left ? -1 : 1
 }

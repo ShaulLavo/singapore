@@ -1,5 +1,4 @@
 import type {
-  AnchorBias,
   Piece,
   PieceBufferId,
   PieceTableReverseBranch,
@@ -9,6 +8,7 @@ import type {
   PieceTableReverseTail,
   PieceTreeNode,
 } from './pieceTableTypes'
+import { AnchorBias } from './pieceTableTypes'
 import { isStandIn, ORIGINAL_BUFFER } from './node'
 import {
   emptyStandInTable,
@@ -523,7 +523,7 @@ const orderOfPieceStartingAtOrBefore = (
 // The unit an anchor holds on to: the one before it under left bias, which is
 // what puts an anchor on a cut into the piece ending there.
 export const anchoredUnit = (offset: number, bias: AnchorBias): number =>
-  bias === 'left' && offset > 0 ? offset - 1 : offset
+  bias === AnchorBias.left && offset > 0 ? offset - 1 : offset
 
 // Order of the inserted buffer's piece that holds `unit`, if the buffer is
 // indexed. The caller checks the piece it leads to: entries carry no lengths.

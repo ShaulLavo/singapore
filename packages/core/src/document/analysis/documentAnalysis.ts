@@ -12,6 +12,7 @@ import { completeDocumentCleanup } from './documentCleanup'
 import { captureThemeCohort } from '../../syntax/providerTheme'
 import { EditorTokenStore } from '../../syntax/tokenStore'
 import {
+  EditorSyntaxAnalysisKind,
   isTerminalIncompleteSyntaxResult,
   syntaxResultCoversRange,
   type EditorSyntaxRuntime,
@@ -67,6 +68,7 @@ import {
   type PendingRangeQuery,
   type ReadyRange,
   type RetainedRangeContributor,
+  EditorAnalysisDisplayDemandKind,
 } from './entry'
 import { HighlighterEntry, highlighterLease } from './highlighter'
 import { DelegatingDocumentWorkScheduler } from './delegatingScheduler'
@@ -269,7 +271,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   setDisplayDemand(signal: PortableAbortSignal, demand: EditorAnalysisDisplayDemand): void {
     if (signal.aborted) return
     const stored =
-      demand.kind === 'frame' || demand.kind === 'preparation'
+      demand.kind === EditorAnalysisDisplayDemandKind.frame ||
+      demand.kind === EditorAnalysisDisplayDemandKind.preparation
         ? {
             ...demand,
             ranges: demand.ranges.map((range) => boundedRange(range, demand.snapshot.length)),
@@ -330,8 +333,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     let fullyPinned = false
     for (const [signal, demand] of this.displayed) {
       if (
-        demand.kind === 'unknown' ||
-        demand.kind === 'unmanaged' ||
+        demand.kind === EditorAnalysisDisplayDemandKind.unknown ||
+        demand.kind === EditorAnalysisDisplayDemandKind.unmanaged ||
         demand.snapshot !== snapshot
       ) {
         fullyPinned = true
@@ -340,7 +343,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       intervals.push(...demand.ranges)
       const contributors = this.contributors.get(signal)
       if (contributors) this.protectContributors(contributors, protectedSlots)
-      if (!contributors || demand.kind === 'preparation')
+      if (!contributors || demand.kind === EditorAnalysisDisplayDemandKind.preparation)
         this.protectIntersecting(demand.ranges, protectedSlots)
       this.protectLookup(demand.ranges, protectedSlots)
     }
@@ -463,7 +466,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       exact.colorKey === this.currentColorKey &&
       exact.colorEpoch === this.colorEpoch &&
       !isTerminalIncompleteSyntaxResult(exact.result) &&
-      exact.result.projection.analysis?.kind !== 'partial'
+      exact.result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial
     ) {
       return exact
     }
@@ -482,8 +485,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         best = candidate
         continue
       }
-      const bestPartial = best.result.projection.analysis?.kind === 'partial'
-      const candidatePartial = candidate.result.projection.analysis?.kind === 'partial'
+      const bestPartial = best.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
+      const candidatePartial =
+        candidate.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
       if (bestPartial && !candidatePartial) {
         best = candidate
         continue
@@ -510,15 +514,15 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const preparationRanges: EditorSyntaxRange[] = []
     const snapshot = this.buffer.getTextSnapshot()
     for (const demand of this.displayed.values()) {
-      if (demand.kind === 'unmanaged') {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.unmanaged) {
         unmanagedLeases++
         continue
       }
-      if (demand.kind === 'unknown' || demand.snapshot !== snapshot) {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.unknown || demand.snapshot !== snapshot) {
         unknownLeases++
         continue
       }
-      if (demand.kind === 'preparation') {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.preparation) {
         preparationLeases++
         preparationRanges.push(...demand.ranges)
         continue
@@ -637,7 +641,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   clearDegradedOrPartialRanges(): void {
     for (const [key, cached] of this.ranges) {
       if (
-        cached.result.projection.analysis?.kind === 'partial' ||
+        cached.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
         cached.result.degraded !== null
       ) {
         this.ranges.delete(key)
@@ -647,7 +651,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     for (const list of this.contributors.values()) {
       for (const contributor of list) {
         if (
-          contributor.result.projection.analysis?.kind === 'partial' ||
+          contributor.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
           contributor.result.degraded !== null
         ) {
           this.resultOrigins.delete(contributor.result)
@@ -846,7 +850,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       throw new Error('Syntax recolor colorKey mismatch')
     }
     if (
-      result.projection.analysis?.kind !== 'cancelled' &&
+      result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&
       result.degraded?.kind !== 'range-unavailable'
     ) {
       this.fullColored = {
@@ -1147,7 +1151,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
 
     const invalidation = state.result.projection.invalidation
     const isComplete = (result: EditorSyntaxResult): boolean =>
-      result.projection.analysis?.kind !== 'partial' && !isTerminalIncompleteSyntaxResult(result)
+      result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial &&
+      !isTerminalIncompleteSyntaxResult(result)
     const canChain =
       previous !== null &&
       isComplete(previous.result) &&

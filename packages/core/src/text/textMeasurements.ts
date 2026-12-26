@@ -1,5 +1,5 @@
 import { TextPage } from '@singapore-editor/textbuffer/internals'
-import type { TransformBias } from './tabColumns'
+import { TransformBias } from './tabColumns'
 import type { TextContent } from './textContent'
 import { containsRTL, estimatedCodePointWidth, isSimpleRowText } from './textCharacters'
 import {
@@ -488,8 +488,8 @@ function findOffset(
 }
 
 function unitCellOffset(target: number, length: number, bias: TransformBias): number {
-  if (bias === 'before') return Math.min(length, Math.floor(target))
-  if (bias === 'after') return Math.min(length, Math.ceil(target))
+  if (bias === TransformBias.before) return Math.min(length, Math.floor(target))
+  if (bias === TransformBias.after) return Math.min(length, Math.ceil(target))
   return Math.min(length, Math.ceil(target - 0.5))
 }
 
@@ -529,8 +529,8 @@ function offsetWithinCell(
   bias: TransformBias,
 ): number {
   if (target === after) return end
-  if (bias === 'before') return start
-  if (bias === 'after') return end
+  if (bias === TransformBias.before) return start
+  if (bias === TransformBias.after) return end
   return target - before <= after - target ? start : end
 }
 

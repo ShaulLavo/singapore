@@ -1,3 +1,4 @@
+import { EditorSyntaxAnalysisKind } from './analysisKind'
 import { hostRuntime } from '../runtime/hostRuntime'
 import { type PortableAbortSignal } from '../runtime/cancellation'
 import type { DocumentSessionChange } from '../document/model/documentSession'
@@ -85,8 +86,10 @@ export type EditorSyntaxServiceRequest = {
   readonly textSnapshot: DocumentTextSnapshot
 }
 
+export { EditorSyntaxAnalysisKind } from './analysisKind'
+
 type EditorSyntaxCancellation = {
-  readonly kind: 'cancelled'
+  readonly kind: typeof EditorSyntaxAnalysisKind.cancelled
   readonly coveredRange: EditorSyntaxRange
   readonly reason: 'budget' | 'superseded'
   readonly elapsedMs: number
@@ -95,9 +98,12 @@ type EditorSyntaxCancellation = {
 }
 
 export type EditorSyntaxAnalysis =
-  | { readonly kind: 'full'; readonly coveredRange: EditorSyntaxRange }
   | {
-      readonly kind: 'partial'
+      readonly kind: typeof EditorSyntaxAnalysisKind.full
+      readonly coveredRange: EditorSyntaxRange
+    }
+  | {
+      readonly kind: typeof EditorSyntaxAnalysisKind.partial
       readonly coveredRange: EditorSyntaxRange
       readonly background?: EditorSyntaxCancellation
     }
@@ -303,7 +309,11 @@ export function syntaxResultCoversRange(
   range?: EditorSyntaxRange | null,
 ): boolean {
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled' || result.degraded?.kind === 'range-unavailable') return false
+  if (
+    analysis?.kind === EditorSyntaxAnalysisKind.cancelled ||
+    result.degraded?.kind === 'range-unavailable'
+  )
+    return false
   if (!range || !analysis) return true
   return (
     analysis.coveredRange.startIndex <= range.startIndex &&
@@ -313,9 +323,12 @@ export function syntaxResultCoversRange(
 
 export function isTerminalIncompleteSyntaxResult(result: EditorSyntaxResult): boolean {
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled') return true
-  if (analysis?.kind === 'partial') {
-    return analysis.background?.kind === 'cancelled' || result.degraded?.kind === 'request-failed'
+  if (analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return true
+  if (analysis?.kind === EditorSyntaxAnalysisKind.partial) {
+    return (
+      analysis.background?.kind === EditorSyntaxAnalysisKind.cancelled ||
+      result.degraded?.kind === 'request-failed'
+    )
   }
   return false
 }

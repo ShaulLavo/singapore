@@ -1,4 +1,13 @@
-import type { DiffFile, DiffHunk, DiffHunkLine, DiffInlineRange, DiffRenderRow } from './types'
+import type {
+  DiffFile,
+  DiffHunk,
+  DiffHunkLine,
+  DiffInlineRange,
+  DiffRenderRow,
+  DiffSourceSide,
+  DiffLineType,
+} from './types'
+import { DiffRenderRowType, DiffSide } from './types'
 
 export type SplitDiffProjection = {
   readonly leftRows: readonly DiffRenderRow[]
@@ -121,8 +130,8 @@ function pushSplitExpandedRows(
   hunkIndex: number | undefined,
 ): void {
   for (let index = 0; index < range.count; index += 1) {
-    leftRows.push(expandedSideRow(file.oldLines, range.oldStart + index, 'old', hunkIndex))
-    rightRows.push(expandedSideRow(file.newLines, range.newStart + index, 'new', hunkIndex))
+    leftRows.push(expandedSideRow(file.oldLines, range.oldStart + index, DiffSide.old, hunkIndex))
+    rightRows.push(expandedSideRow(file.newLines, range.newStart + index, DiffSide.new, hunkIndex))
   }
 }
 
@@ -151,8 +160,8 @@ function pushSplitContextLine(
   line: DiffHunkLine,
   hunkIndex: number,
 ): void {
-  leftRows.push(renderRowFromLine(line, 'context', 'old', hunkIndex))
-  rightRows.push(renderRowFromLine(line, 'context', 'new', hunkIndex))
+  leftRows.push(renderRowFromLine(line, DiffRenderRowType.context, DiffSide.old, hunkIndex))
+  rightRows.push(renderRowFromLine(line, DiffRenderRowType.context, DiffSide.new, hunkIndex))
 }
 
 function pushSplitChangeBlock(
@@ -170,12 +179,24 @@ function pushSplitChangeBlock(
 
 function splitDeletionRow(line: DiffHunkLine | undefined, hunkIndex: number): DiffRenderRow {
   if (!line) return placeholderRow(hunkIndex)
-  return renderRowFromLine(line, 'deletion', 'old', hunkIndex, line.oldInlineRanges)
+  return renderRowFromLine(
+    line,
+    DiffRenderRowType.deletion,
+    DiffSide.old,
+    hunkIndex,
+    line.oldInlineRanges,
+  )
 }
 
 function splitAdditionRow(line: DiffHunkLine | undefined, hunkIndex: number): DiffRenderRow {
   if (!line) return placeholderRow(hunkIndex)
-  return renderRowFromLine(line, 'addition', 'new', hunkIndex, line.newInlineRanges)
+  return renderRowFromLine(
+    line,
+    DiffRenderRowType.addition,
+    DiffSide.new,
+    hunkIndex,
+    line.newInlineRanges,
+  )
 }
 
 function pushStackedHunkRows(
@@ -201,27 +222,39 @@ function pushStackedExpandedRows(
 
 function stackedRowFromLine(line: DiffHunkLine, hunkIndex: number): DiffRenderRow {
   if (line.type === 'deletion') {
-    return renderRowFromLine(line, 'deletion', 'old', hunkIndex, line.oldInlineRanges)
+    return renderRowFromLine(
+      line,
+      DiffRenderRowType.deletion,
+      DiffSide.old,
+      hunkIndex,
+      line.oldInlineRanges,
+    )
   }
   if (line.type === 'addition') {
-    return renderRowFromLine(line, 'addition', 'new', hunkIndex, line.newInlineRanges)
+    return renderRowFromLine(
+      line,
+      DiffRenderRowType.addition,
+      DiffSide.new,
+      hunkIndex,
+      line.newInlineRanges,
+    )
   }
 
-  return renderRowFromLine(line, 'context', 'both', hunkIndex)
+  return renderRowFromLine(line, DiffRenderRowType.context, 'both', hunkIndex)
 }
 
 function renderRowFromLine(
   line: DiffHunkLine,
-  type: 'context' | 'addition' | 'deletion',
-  side: 'old' | 'new' | 'both',
+  type: DiffLineType,
+  side: DiffSourceSide | 'both',
   hunkIndex: number | undefined,
   inlineRanges: readonly DiffInlineRange[] = [],
 ): DiffRenderRow {
   return {
     type,
-    text: side === 'old' ? (line.oldText ?? line.text) : line.text,
-    oldLineNumber: side !== 'new' ? line.oldLineNumber : undefined,
-    newLineNumber: side !== 'old' ? line.newLineNumber : undefined,
+    text: side === DiffSide.old ? (line.oldText ?? line.text) : line.text,
+    oldLineNumber: side !== DiffSide.new ? line.oldLineNumber : undefined,
+    newLineNumber: side !== DiffSide.old ? line.newLineNumber : undefined,
     hunkIndex,
     inlineRanges,
   }
@@ -243,7 +276,7 @@ function separatorRow(
     expanded,
     expandable,
     expandKey,
-    type: 'hunk',
+    type: DiffRenderRowType.hunk,
     text: label,
     hunkIndex,
     skippedLines: range.count,
@@ -309,19 +342,19 @@ function contentLineCount(lines: readonly string[]): number {
 function expandedSideRow(
   lines: readonly string[],
   lineNumber: number,
-  side: 'old' | 'new',
+  side: DiffSourceSide,
   hunkIndex: number | undefined,
 ): DiffRenderRow {
   const text = lines[lineNumber - 1] ?? ''
 
   return renderRowFromLine(
     {
-      newLineNumber: side === 'new' ? lineNumber : undefined,
-      oldLineNumber: side === 'old' ? lineNumber : undefined,
+      newLineNumber: side === DiffSide.new ? lineNumber : undefined,
+      oldLineNumber: side === DiffSide.old ? lineNumber : undefined,
       text,
-      type: 'context',
+      type: DiffRenderRowType.context,
     },
-    'context',
+    DiffRenderRowType.context,
     side,
     hunkIndex,
   )
@@ -338,9 +371,9 @@ function expandedBothRow(
       newLineNumber,
       oldLineNumber,
       text: lines[newLineNumber - 1] ?? '',
-      type: 'context',
+      type: DiffRenderRowType.context,
     },
-    'context',
+    DiffRenderRowType.context,
     'both',
     hunkIndex,
   )
@@ -361,7 +394,7 @@ function hunkEndLine(start: number, count: number): number {
 
 function placeholderRow(hunkIndex: number): DiffRenderRow {
   return {
-    type: 'placeholder',
+    type: DiffRenderRowType.placeholder,
     text: '',
     hunkIndex,
   }
@@ -369,7 +402,7 @@ function placeholderRow(hunkIndex: number): DiffRenderRow {
 
 function emptyRow(text: string): DiffRenderRow {
   return {
-    type: 'empty',
+    type: DiffRenderRowType.empty,
     text,
   }
 }

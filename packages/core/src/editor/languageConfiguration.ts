@@ -582,9 +582,10 @@ export function indentationFoldingRules(languageId: string | null): EditorFoldin
   return editorLanguageConfiguration(languageId)?.folding ?? FALLBACK_FOLDING_RULES
 }
 
-export type EditorRegionMarker = 'start' | 'end' | null
+export const EditorRegionMarker = { start: 'start', end: 'end' } as const
+export type EditorRegionMarker = (typeof EditorRegionMarker)[keyof typeof EditorRegionMarker] | null
 
-type MarkerAlternative = { readonly text: string; readonly marker: 'start' | 'end' }
+type MarkerAlternative = { readonly text: string; readonly marker: NonNullable<EditorRegionMarker> }
 
 /** The shipped anchored marker grammar, consumed without retaining a line or its whitespace. */
 export class EditorRegionMarkerClassifier {
@@ -631,15 +632,15 @@ export class EditorRegionMarkerClassifier {
       this.#hashAllowed = false
       this.stage = 'word'
       this.#wordCandidates = [
-        { text: 'region', marker: 'start' },
-        { text: 'endregion', marker: 'end' },
+        { text: 'region', marker: EditorRegionMarker.start },
+        { text: 'endregion', marker: EditorRegionMarker.end },
       ]
       return
     }
     this.stage = 'word'
     this.#wordCandidates = [
-      { text: 'region', marker: 'start' },
-      { text: 'endregion', marker: 'end' },
+      { text: 'region', marker: EditorRegionMarker.start },
+      { text: 'endregion', marker: EditorRegionMarker.end },
     ]
     this.word(character)
   }
