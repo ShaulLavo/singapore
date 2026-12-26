@@ -1,5 +1,6 @@
 import { SyntaxRangeCoverage, EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import {
+  type PortableAbortSignal,
   type EditorTokenStore,
   type DocumentSessionChange,
   isTerminalIncompleteSyntaxResult,
@@ -294,8 +295,14 @@ export class EditorSyntaxController {
     return this.#publication.tokens
   }
 
-  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
-    this.viewport.setDisplayDemand(demand)
+  setDisplayDemand(
+    demand: EditorAnalysisDisplayDemand,
+    stage?: (tokens: EditorTokenStore) => void,
+  ): void {
+    const changed = this.viewport.updateDisplayDemand(demand)
+    if (!changed) return
+    if (stage) return stage(changed)
+    this.#publication.publishTokens()
   }
 
   get status(): EditorSyntaxStatus {
@@ -771,6 +778,10 @@ export class EditorSyntaxController {
     }
     if (this.revision.session) this.revision.markLoading()
     this.#highlighter.acceptChange(change)
+  }
+
+  prepareReveal?(range: EditorSyntaxRange, signal: PortableAbortSignal) {
+    return this.requests.prepareReveal(range, signal)
   }
 
   refreshVisibleRange(documentVersion: number, options?: EditorSyntaxRefreshOptions): void {

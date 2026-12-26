@@ -28,6 +28,27 @@ afterEach(() => {
 })
 
 describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the browser', () => {
+  it('sends colors before rendering the scrolled window on unchanged text', async () => {
+    const { editor } = mount('abcd\n'.repeat(2000))
+    await stable(1)
+    const actor = live()[0]!
+    const start = actor.requests.length
+    editor.setTokens([{ start: 5000, end: 5004, style: { color: '#00ff00' } }])
+    editor.setScrollPosition({ top: 20_000 })
+    await waitFor(() => actor.requests.slice(start).some((request) => request.type === 'render'))
+    const updates = actor.requests.slice(start)
+    const firstFrame = updates.findIndex((request) => request.type === 'render')
+    const patch = updates
+      .slice(0, firstFrame)
+      .find((request) => request.type === 'updateTokenRange')
+    expect(patch?.patch.tokens).toContainEqual({
+      start: 5000,
+      end: 5004,
+      color: { r: 0, g: 255, b: 0, a: 255 },
+    })
+    expect(updates.some((request) => request.type === 'projectSource')).toBe(false)
+  })
+
   it('rebinds the plain editor through text replacement, clear and reopening', async () => {
     const { editor, host } = mount('first😀\nline')
     await stable(1)

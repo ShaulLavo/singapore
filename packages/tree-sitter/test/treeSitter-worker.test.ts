@@ -795,6 +795,14 @@ class FakeTreeCursor {
     return true
   }
 
+  public gotoFirstChildForIndex(goal: number): boolean {
+    const children = this.current.node.children
+    const index = children.findIndex((node) => node.endIndex > goal)
+    if (index < 0) return false
+    this.path.push({ node: children[index]!, siblings: children, index })
+    return true
+  }
+
   public gotoNextSibling(): boolean {
     const current = this.current
     const index = current.index + 1

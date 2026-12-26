@@ -12,6 +12,7 @@ import {
   type EditorSyntaxRange,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
+  type EditorPerformanceDiagnostic,
   EditorTokenStore,
   resolveSelection,
   createStringTextSnapshot,
@@ -309,6 +310,19 @@ async function flushTimers(): Promise<void> {
 async function flushSyntaxDebounce(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 160))
   await flushMicrotasks()
+}
+
+function returnToTopPaints(editor: Editor) {
+  const passes: EditorPerformanceDiagnostic[] = []
+  vi.stubGlobal('__EDITOR_PERFORMANCE_DIAGNOSTICS__', (event: EditorPerformanceDiagnostic) => {
+    if (event.name === 'editor.tokenHighlights.ranges') passes.push(event)
+  })
+  try {
+    editor.setScrollPosition({ top: 0, left: 0 })
+    return passes.map((event) => event.detail?.addedRangeCount)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 }
 
 /**
@@ -6145,7 +6159,7 @@ describe('Editor', () => {
       expect(syntax.tokens.toTokens()).not.toContainEqual(first)
 
       const before = queryRange.mock.calls.length
-      editor.setScrollPosition({ top: 0, left: 0 })
+      expect(returnToTopPaints(editor)).toEqual([1])
       expect(syntax.tokens.toTokens()).toContainEqual(first)
       expect(syntax.copyTokens.toTokens()).toContainEqual(first)
       expect(editor.getState().syntaxStatus).toBe('ready')
@@ -6279,14 +6293,16 @@ describe('Editor', () => {
       await vi.waitFor(() => expect(ranges.some((range) => range.startIndex > 0)).toBe(true))
     })
 
-    it('sends a look-ahead asked for again while on its way only once', async () => {
+    it('shares repeated look-aheads and releases obsolete ones before the next query', async () => {
       const asked: EditorSyntaxRange[] = []
       const signals: (PortableAbortSignal | undefined)[] = []
+      const previousAborted: boolean[] = []
       editor.addPlugin(
         createSyntaxPlugin(() =>
           createMockSyntaxRuntime({
             analyze: async () => createSyntaxResult([]),
             queryRange: (range, signal) => {
+              previousAborted.push(signals.at(-1)?.aborted ?? false)
               asked.push(range)
               signals.push(signal)
               // The shown rows are answered; the look-ahead stays on its way.
@@ -6314,6 +6330,17 @@ describe('Editor', () => {
       const lookAheadAsks = asked.filter((range) => range.startIndex === lookAhead.startIndex)
       expect(lookAheadAsks).toHaveLength(1)
       expect(signals[first]?.aborted).toBe(false)
+
+      const next = { startIndex: 700000, endIndex: 950000 }
+      syntax.prefetchVisibleRange(1, next, { delayMs: 0 })
+      await vi.waitFor(() => expect(asked).toContainEqual(next))
+      const second = asked.findIndex((range) => range.startIndex === next.startIndex)
+      expect(previousAborted[second]).toBe(true)
+      expect(signals[second]?.aborted).toBe(false)
+      editor.setScrollPosition({ top: 200000, left: 0 })
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(second + 1))
+      expect(rangeLength(asked[second + 1])).toBeLessThan(100000)
+      expect(previousAborted[second + 1]).toBe(true)
     })
 
     it('keeps syntax prefetch behind the visible range query', async () => {
@@ -6723,7 +6750,7 @@ describe('Editor', () => {
 
       deferRangeQueries = true
       events.length = 0
-      editor.setScrollPosition({ top: 0, left: 0 })
+      expect(returnToTopPaints(editor)).toEqual([1])
       await vi.waitFor(() => expect(pending).toHaveLength(1))
       expect(rangeCountAfterScrollAway).toBeGreaterThan(1)
       expect(ranges.length).toBeGreaterThan(rangeCountAfterScrollAway)

@@ -65,6 +65,8 @@ function createMinimapContribution(
   return new MinimapContribution(context, options, decorations)
 }
 
+const SLIDER_PREPARE_BUDGET_MS = 32
+
 class MinimapContribution implements EditorViewContribution {
   public readonly snapshotKey: string
   private readonly context: EditorViewContributionContext
@@ -80,6 +82,12 @@ class MinimapContribution implements EditorViewContribution {
   private layoutSignature = ''
   private scrollBox: MinimapScrollBox | null = null
   private pendingSliderLine: number | null = null
+  private preparing: {
+    line: number
+    controller: AbortController
+    started: number
+    ready?: boolean
+  } | null = null
   private sliderScrollFrame = 0
   private disposed = false
 
@@ -120,6 +128,8 @@ class MinimapContribution implements EditorViewContribution {
       kind === EditorViewContributionUpdateKind.document ||
       kind === EditorViewContributionUpdateKind.clear
     ) {
+      this.pendingSliderLine = null
+      this.stopSliderDrag()
       const contributions = this.context.getDocumentContributions()
       this.client.setDocumentContributions(contributions, snapshot)
       this.host.root.style.display = contributions ? '' : 'none'
@@ -157,6 +167,7 @@ class MinimapContribution implements EditorViewContribution {
     if (this.disposed) return
 
     this.disposed = true
+    this.pendingSliderLine = null
     this.stopSliderDrag()
     this.wheelScrollRegistration.dispose()
     this.decorationSubscription.dispose()
@@ -351,6 +362,7 @@ class MinimapContribution implements EditorViewContribution {
     this.activeSliderDrag = null
     this.cancelSliderScroll()
     this.flushSliderScroll()
+    this.client.setSliderDragging(false)
     this.host.slider.ownerDocument.removeEventListener('pointermove', drag.onMove)
     this.host.slider.ownerDocument.removeEventListener('pointerup', drag.onEnd)
     this.host.slider.ownerDocument.removeEventListener('pointercancel', drag.onEnd)
@@ -362,11 +374,38 @@ class MinimapContribution implements EditorViewContribution {
   private scheduleSliderScroll(line: number): void {
     this.pendingSliderLine = line
     if (this.sliderScrollFrame !== 0) return
+    const controller = new AbortController()
+    const target = clamp(Math.floor(line), 0, this.latestSnapshot.lineCount - 1)
+    const preparation = this.context.prepareLineReveal?.(target, controller.signal)
+    if (preparation) {
+      this.client.setSliderDragging(true)
+      const state = { line, controller, started: performance.now() }
+      this.preparing = state
+      const finish = (ready: boolean) => {
+        if (this.preparing === state) this.preparing.ready = ready
+      }
+      void preparation.then(finish, () => finish(false))
+    }
+    this.sliderScrollFrame = requestFrame(this.advanceSlider)
+  }
 
-    this.sliderScrollFrame = requestFrame(() => {
-      this.sliderScrollFrame = 0
-      this.flushSliderScroll()
-    })
+  // Finish one screen while coalescing newer moves. Restarting on every event
+  // can starve the worker for the entire drag. A slow provider can't block input.
+  private readonly advanceSlider = (): void => {
+    this.sliderScrollFrame = 0
+    const state = this.preparing
+    if (!state) return this.flushSliderScroll()
+    if (state.ready === undefined && performance.now() - state.started < SLIDER_PREPARE_BUDGET_MS) {
+      this.sliderScrollFrame = requestFrame(this.advanceSlider)
+      return
+    }
+    this.preparing = null
+    if (!state.ready) state.controller.abort()
+    const next = this.pendingSliderLine
+    if (!state.ready || next === state.line) return this.flushSliderScroll()
+    this.pendingSliderLine = state.line
+    this.flushSliderScroll()
+    if (next !== null && this.activeSliderDrag) this.scheduleSliderScroll(next)
   }
 
   private flushSliderScroll(): void {
@@ -379,6 +418,8 @@ class MinimapContribution implements EditorViewContribution {
   }
 
   private cancelSliderScroll(): void {
+    this.preparing?.controller.abort()
+    this.preparing = null
     if (this.sliderScrollFrame === 0) return
 
     cancelFrame(this.sliderScrollFrame)

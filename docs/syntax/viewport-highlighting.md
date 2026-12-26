@@ -24,8 +24,10 @@ describes the fixture, isolation settings, and limits of these measurements.
 shares a query between callers. Dropping one caller leaves the others running.
 A query that loses its last caller before dispatch never reaches the worker.
 After dispatch, it stays available for another caller for up to 150 ms. Starting
-a different range ends that wait. A look-ahead can stay pinned for reuse when
-the scroll reverses.
+a different range ends that wait. The view releases its old look-ahead when it
+requests a new one or starts a visible query that does not overlap it. Otherwise
+each jump through cached rows could leave another large query competing with
+the next uncached jump.
 
 When the runtime signal aborts, [TreeSitterWorkerClient](../../packages/tree-sitter/src/treeSitter/workerClient.ts)
 sets the shared cancellation flag if present. Otherwise it sends the existing
@@ -58,3 +60,67 @@ entire replaced buffer. Color pages have no eviction budget. This keeps long
 return scrolls colored at the cost of memory proportional to the distinct
 highlighted text visited. An edit, new parse, or theme replacement clears both
 stores. Active paint follows the [existing projection rules](tree-sitter.md#range-answers-after-edits).
+
+## When cached colors reach the painter
+
+On a scroll that mounts new rows, the [view](../../packages/editor/src/virtualization/virtualizedTextView.ts)
+asks for their cached tokens before the first highlight pass. The [syntax controller](../../packages/editor/src/editor/language/syntaxController.ts)
+updates display demand and hands back any changed token store. Both the CSS
+highlight painter and the span painter use that store on their first pass.
+Previously, the viewport callback could restore colors after the first pass and
+trigger a second one in the same JavaScript call.
+
+The editor still reports the viewport after it paints selection and composition.
+That callback can update folds, notify plugins, and request missing ranges.
+Keeping it after paint avoids changing the row layout while the painter is
+using it. Atomic updates, provisional views, and pending text edits keep their
+existing publication order.
+
+While scrolling, the editor keeps an overlapping query in flight if its answer
+and the complete ranges already available cover all mounted rows. When that
+answer arrives, the editor asks for any missing text around those rows. Moving
+past that coverage still replaces the request.
+
+The [minimap](../../packages/minimap/src/workerClient.ts) draws in a separate
+worker. A scroll can request a frame while a token update is waiting for the
+editor to go quiet. Before requesting the draw, the client sends any queued
+colors for the same document revision. Otherwise the worker can draw the new
+rows with the previous window's colors.
+
+## Dragging the minimap
+
+During a fast drag, consecutive screens can be thousands of lines apart.
+Asking for the screen plus 40,000 characters of padding on every move used
+to cancel every request before any new colors arrived.
+
+The [slider](../../packages/minimap/src/plugin.ts) now asks the editor to
+prepare one screen before revealing it. It keeps the latest pointer position
+while that request runs. The next frame with a ready answer shows the prepared
+screen and starts preparing the latest position. If the request is still
+pending at the first frame after 32 ms, the slider goes straight to the latest
+position. Releasing the pointer flushes that position immediately.
+
+The editor stages a complete answer in the existing recent range cache.
+Preparing it alone changes neither the current display nor copy tokens. When
+the prepared rows mount, the editor reads the answer in the first paint pass
+and defers the surrounding query for 48 ms. Further moves replace that deferred
+work. The [preview limits](../limitations.md#recent-syntax-highlights) keep
+the request small. The normal viewport path still handles missed previews.
+
+The minimap can show hundreds of surrounding lines while the editor prepares
+one screen. During a drag the [minimap worker](../../packages/minimap/src/renderer.ts)
+uses [temporary colors](../../packages/minimap/src/dragColors.ts) on surrounding
+lines with no tokens. It matches words and punctuation against the visible
+screen and groups numeric runs. Conflicting or unknown matches keep the
+foreground color. This approximation works best on repetitive code. It never
+changes editor tokens, visible lines, or lines with real highlights.
+
+After release, new tokens take precedence as they arrive. After 300 ms without
+a new render request, the worker repaints from real tokens alone. The sampled
+whole-file layout skips the approximation.
+
+The [diagnostics walk](../../packages/tree-sitter/src/treeSitter/workerTreeDiagnostics.ts)
+seeks to the first overlapping child of each ancestor at the left edge.
+This avoids stepping past every earlier statement for a screen near the end
+of a large file. The walk still visits the ancestors themselves for errors
+and keeps the same bracket stack across worker yields.

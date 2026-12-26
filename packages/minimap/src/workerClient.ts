@@ -88,6 +88,7 @@ export class MinimapWorkerClient {
   private readonly frameFlushKey: string
   private readonly quietFlushKey: string
   private readonly renderKey: string
+  private readonly previewKey: string
   private readonly onLayoutWidth: (width: number) => void
   private readonly reservedLane: () => number
   private externalDecorations: readonly EditorMinimapDecoration[]
@@ -97,6 +98,7 @@ export class MinimapWorkerClient {
   private activeRenderToken = 0
   private activeRenderSource: DocumentProjectionReceipt | null = null
   private renderInFlight = false
+  private dragPreview: 'idle' | 'dragging' | 'settling' = 'idle'
   private latestBaseStyles: MinimapBaseStyles | null = null
   private latestBaseStylesSignature = ''
   private latestLayoutSignature = ''
@@ -116,6 +118,7 @@ export class MinimapWorkerClient {
     this.frameFlushKey = `${MINIMAP_FRAME_FLUSH_KEY}${suffix}`
     this.quietFlushKey = `${MINIMAP_QUIET_FLUSH_KEY}${suffix}`
     this.renderKey = `${MINIMAP_RENDER_KEY}${suffix}`
+    this.previewKey = `${this.renderKey}.preview`
     this.onLayoutWidth = options.onLayoutWidth
     this.reservedLane = options.reservedLane
     this.externalDecorations = options.decorations
@@ -187,6 +190,33 @@ export class MinimapWorkerClient {
     this.requestRender()
   }
 
+  public setSliderDragging(dragging: boolean): void {
+    if (this.disposed) return
+    if (dragging) {
+      if (this.dragPreview === 'dragging') return
+      this.scheduler.cancel(this.previewKey)
+      this.dragPreview = 'dragging'
+      return
+    }
+    if (this.dragPreview !== 'dragging') return
+    this.dragPreview = 'settling'
+    this.retirePreviewAfterUpdates()
+  }
+
+  // The last scroll and its surrounding syntax can arrive after pointerup.
+  // Let their exact colors replace the preview before discarding any leftovers.
+  private retirePreviewAfterUpdates(): void {
+    this.scheduler.schedule({
+      key: this.previewKey,
+      taskClass: 'background-derived',
+      delayMs: MINIMAP_UPDATE_MAX_DELAY_MS,
+      run: () => {
+        this.dragPreview = 'idle'
+        this.requestRender()
+      },
+    })
+  }
+
   public frameLayout() {
     const viewport = this.viewport(this.latestSnapshot)
     const metrics = this.metrics(this.latestSnapshot)
@@ -225,6 +255,8 @@ export class MinimapWorkerClient {
   }
 
   private releaseDocumentSource(): void {
+    this.dragPreview = 'idle'
+    this.scheduler.cancel(this.previewKey)
     const binding = this.documentSource
     binding?.lease.dispose()
     if (binding) this.lastWorker = binding.source.inspect()
@@ -347,9 +379,7 @@ export class MinimapWorkerClient {
     try {
       const result = await this.sourceFor(pending.snapshot)
       if (!result) return
-      this.postUpdate(pending, result)
-      const layoutUpdated = this.postLayoutIfNeeded(pending.snapshot)
-      this.postViewportIfNeeded(pending.snapshot, pending.syncViewport, layoutUpdated)
+      this.postFrameUpdate(pending, result)
       this.postRender(pending.snapshot)
     } catch (error) {
       this.reportSourceFailure(error)
@@ -371,14 +401,7 @@ export class MinimapWorkerClient {
     const result = await binding.lease.request()
     if (this.disposed || this.documentSource !== binding) return null
     if (!result) return null
-    const expected = snapshot.documentSyncPoint
-    if (
-      result.point.segment !== expected.segment ||
-      result.point.revision !== expected.revision ||
-      result.point.textVersion !== expected.textVersion
-    )
-      return null
-    return result
+    return matchesSource(snapshot, result) ? result : null
   }
 
   private reportSourceFailure(error: unknown): void {
@@ -410,6 +433,12 @@ export class MinimapWorkerClient {
 
     this.postedViewport = this.viewport(snapshot)
     this.post({ type: 'updateViewport', viewport: this.postedViewport })
+  }
+
+  private postFrameUpdate(update: PendingMinimapUpdate, result: MinimapSourceResult): void {
+    this.postUpdate(update, result)
+    const layoutUpdated = this.postLayoutIfNeeded(update.snapshot)
+    this.postViewportIfNeeded(update.snapshot, update.syncViewport, layoutUpdated)
   }
 
   private postUpdate(update: PendingMinimapUpdate, result: MinimapSourceResult): void {
@@ -530,17 +559,37 @@ export class MinimapWorkerClient {
         this.finishSourceWait(token)
         return
       }
-      if (this.sourceResult?.receipt !== result.receipt) {
+      // Scrolling can overtake the quiet timer for restored colors. Send them before
+      // the render, including updates that arrived while the source was pending.
+      const pending = this.takePendingColors(result)
+      if (pending) {
+        this.postFrameUpdate(pending, result)
+      } else if (this.sourceResult?.receipt !== result.receipt) {
         this.postUpdate(createPendingUpdate(snapshot, 'content'), result)
       }
       this.pendingRender = false
       this.activeRenderSource = result.receipt
-      this.sizeCanvasElements(snapshot)
-      this.post({ type: 'render', sequence: token, source: result.receipt })
+      this.sizeCanvasElements(pending?.snapshot ?? snapshot)
+      if (this.dragPreview === 'settling') this.retirePreviewAfterUpdates()
+      this.post({
+        type: MinimapWorkerRequestType.render,
+        sequence: token,
+        source: result.receipt,
+        dragPreview: this.dragPreview !== 'idle',
+      })
     } catch (error) {
       this.finishSourceWait(token)
       this.reportSourceFailure(error)
     }
+  }
+
+  private takePendingColors(result: MinimapSourceResult): PendingMinimapUpdate | null {
+    const pending = this.pendingUpdate
+    if (!pending?.syncTokens || !matchesSource(pending.snapshot, result)) return null
+    this.cancelScheduledFlush()
+    this.pendingUpdate = null
+    this.pendingUpdateReady = false
+    return pending
   }
 
   private cancelScheduledRender(token: number): void {
@@ -839,6 +888,15 @@ function layoutSignature(snapshot: EditorViewSnapshot, minimapHeight: number): s
     minimapHeight,
     snapshot.lineCount,
   ].join(':')
+}
+
+function matchesSource(snapshot: EditorViewSnapshot, result: MinimapSourceResult): boolean {
+  const expected = snapshot.documentSyncPoint
+  return (
+    result.point.segment === expected.segment &&
+    result.point.revision === expected.revision &&
+    result.point.textVersion === expected.textVersion
+  )
 }
 
 function createPendingUpdate(snapshot: EditorViewSnapshot, kind: string): PendingMinimapUpdate {

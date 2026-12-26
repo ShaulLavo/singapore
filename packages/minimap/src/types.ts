@@ -212,6 +212,7 @@ export type MinimapWorkerRequest =
   | {
       readonly type: 'render'
       readonly sequence: number
+      readonly dragPreview?: boolean
       readonly source: DocumentProjectionReceipt
     }
   | {

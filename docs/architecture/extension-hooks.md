@@ -138,13 +138,14 @@ If the last provider leaves before the load completes, the editor discards its p
 
 ### Scrolling
 
-| Hook                                                     | Scope, phase, rights                                  | Order, cancel, dispose                         | Consumer               | Status    |
-| -------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------- | ---------------------- | --------- |
-| `updateViewport`                                         | View contribution. Display rate, no snapshot rebuild. | Only contributions that define it are visited. | minimap, sticky scroll | supported |
-| `setScrollPosition`, `revealLine`                        | View context. Updates both axes.                      | —                                              | find, diff             | supported |
-| `reserveOverlayWidth`, `onDidChangeReservedOverlayWidth` | View context.                                         | Never coalesced.                               | find, minimap          | supported |
-| `registerWheelScrollTarget`                              | External overlay joins native scrolling.              | Dispose with the contribution.                 | find widget            | supported |
-| `Editor.onDidScroll`                                     | Host. Tracks the editor's own scroll position.        | After the virtualizer folds the scroll in.     | Platform               | host      |
+| Hook                                                     | Scope, phase, rights                                           | Order, cancel, dispose                          | Consumer               | Status    |
+| -------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- | ---------------------- | --------- |
+| `updateViewport`                                         | View contribution. Display rate, no snapshot rebuild.          | Only contributions that define it are visited.  | minimap, sticky scroll | supported |
+| `setScrollPosition`, `revealLine`                        | View context. Updates both axes.                               | —                                               | find, diff             | supported |
+| `prepareLineReveal`                                      | Optional view context hook. Prepares colors without scrolling. | Abort the request when the target is abandoned. | minimap                | supported |
+| `reserveOverlayWidth`, `onDidChangeReservedOverlayWidth` | View context.                                                  | Never coalesced.                                | find, minimap          | supported |
+| `registerWheelScrollTarget`                              | External overlay joins native scrolling.                       | Dispose with the contribution.                  | find widget            | supported |
+| `Editor.onDidScroll`                                     | Host. Tracks the editor's own scroll position.                 | After the virtualizer folds the scroll in.      | Platform               | host      |
 
 `snapshot.viewport` reports the visible row window and offsets in logical editor pixels for both
 editor and page scrolling. `scrollElement` exposes native browser measurements. Use

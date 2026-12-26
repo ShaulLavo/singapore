@@ -1,4 +1,4 @@
-import { EditorSyntaxLoadSource, HistorySource } from './syntaxRangeKinds'
+import { SyntaxRangeCoverage, EditorSyntaxLoadSource, HistorySource } from './syntaxRangeKinds'
 import {
   createEmptySyntaxResult,
   EditorTokenStore,
@@ -11,6 +11,7 @@ import {
   intersectSyntaxRanges,
   mergeTokensOnStrips,
   subtractSyntaxRanges,
+  syntaxRangeCoverage,
   syntaxRangeListsIntersect,
 } from '@singapore-editor/core/internals'
 import { type CachedSyntaxRangeEntry } from './syntaxRangeCache'
@@ -105,21 +106,36 @@ export class RecentSyntaxRanges {
     }
   }
 
-  rememberComplete(entry: CachedSyntaxRangeEntry): void {
-    if (entry.snapshot !== this.#snapshot || entry.tokensOnly || !entry.copyEligible) return
+  rememberComplete(entry: CachedSyntaxRangeEntry): boolean {
+    if (entry.snapshot !== this.#snapshot || entry.tokensOnly || !entry.copyEligible) return false
     if (
       entry.source === EditorSyntaxLoadSource.prefetch ||
       entry.result.degraded !== null ||
       entry.tokenOwnedRanges.length === 0
     )
-      return
+      return false
     const bytes = estimatedBytes(entry)
-    if (bytes > MAX_RECENT_BYTES) return
+    if (bytes > MAX_RECENT_BYTES) return false
     this.#entries.push({ entry, bytes })
     this.#bytes += bytes
     while (this.#bytes > MAX_RECENT_BYTES || this.#entries.length > MAX_RECENT_ENTRIES) {
       this.#bytes -= this.#entries.shift()!.bytes
     }
+    return true
+  }
+
+  covers(snapshot: DocumentTextSnapshot, range: EditorSyntaxRange): boolean {
+    if (this.#snapshot !== snapshot) return false
+    for (let start = pageStart(range.startIndex); start < range.endIndex; start += PAGE_LENGTH) {
+      const page = this.#colors.get(start)
+      if (!page) return false
+      const part = {
+        startIndex: Math.max(range.startIndex, start),
+        endIndex: Math.min(range.endIndex, start + PAGE_LENGTH),
+      }
+      if (syntaxRangeCoverage(part, page.ranges) !== SyntaxRangeCoverage.full) return false
+    }
+    return true
   }
 
   #saveColors(tokens: EditorTokenStore, range: EditorSyntaxRange): void {

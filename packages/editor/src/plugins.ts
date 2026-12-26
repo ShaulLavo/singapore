@@ -331,6 +331,8 @@ export type EditorViewContributionContext = {
   ): EditorDisposable
   log(event: EditorLogInput): void
   revealLine(row: number): void
+  /** Resolves true when a reveal can paint from cache. Returns undefined when unavailable. */
+  prepareLineReveal?(row: number, signal: PortableAbortSignal): Promise<boolean> | undefined
   focusEditor(): void
   /** Says something out loud to a screen reader. */
   announce(message: string): void

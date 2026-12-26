@@ -455,6 +455,65 @@ describe('createMinimapPlugin', () => {
     }
   })
 
+  it('finishes one prepared drag target, then skips to the latest move and bounds the wait', async () => {
+    const runtime = installMinimapRuntime()
+    const frames = installAnimationFrames()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const first = Promise.resolve(true)
+    const prepare = vi
+      .fn<NonNullable<EditorViewContributionContext['prepareLineReveal']>>()
+      .mockReturnValueOnce(first)
+      .mockReturnValue(new Promise(() => {}))
+    const view = context(snapshot({ clientHeight: 100, scrollHeight: 500 }))
+    const current = {
+      ...view.getSnapshot(),
+      lineCount: 100,
+      visibleRows: [documentRow(10, 0), documentRow(11, 20)],
+    }
+    view.getSnapshot = () => current
+    view.prepareLineReveal = prepare
+    const contribution = activateMinimap().view?.createContribution(view)
+    try {
+      const slider = view.container.querySelector<HTMLElement>('.editor-minimap-slider')!
+      installPointerCapture(slider)
+      dispatchPointer(slider, 'pointerdown', { clientY: 10 })
+      const move = (clientY: number) => dispatchPointer(document, 'pointermove', { clientY })
+      move(50)
+      move(55)
+      frames.flush()
+      expect(view.revealLine).not.toHaveBeenCalled()
+      move(60)
+      await first
+      frames.flush()
+      expect(view.revealLine).toHaveBeenLastCalledWith(50)
+      expect(prepare.mock.calls.map(([line]) => line)).toEqual([50, 61])
+      clock.mockReturnValue(50)
+      frames.flush()
+      expect(prepare.mock.calls[1]![1].aborted).toBe(true)
+      expect(view.revealLine).toHaveBeenLastCalledWith(61)
+
+      prepare.mockResolvedValueOnce(false)
+      move(65)
+      move(70)
+      await Promise.resolve()
+      frames.flush()
+      expect(view.revealLine).toHaveBeenLastCalledWith(71)
+      expect(frames.pendingCount()).toBe(0)
+
+      move(70)
+      move(80)
+      dispatchPointer(document, 'pointerup', { clientY: 80 })
+      expect(prepare.mock.calls[3]![1].aborted).toBe(true)
+      expect(view.revealLine).toHaveBeenLastCalledWith(81)
+      expect(frames.pendingCount()).toBe(0)
+    } finally {
+      contribution?.dispose()
+      clock.mockRestore()
+      frames.restore()
+      runtime.restore()
+    }
+  })
+
   it('sends a dense source to the worker as row bands', async () => {
     const restoreRuntime = installMinimapRuntime()
     try {

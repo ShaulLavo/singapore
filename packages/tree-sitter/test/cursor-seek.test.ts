@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { createRequire } from 'node:module'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { Language, type Node, Parser } from 'web-tree-sitter'
 import { analyzeLineMergeUnit } from '../src/treeSitter/mergeUnits'
+import { walkTreeCursorRange } from '../src/treeSitter/workerTreeDiagnostics'
 
 const require = createRequire(import.meta.url)
 const grammarRequire = createRequire(
@@ -20,6 +21,46 @@ beforeAll(async () => {
 })
 
 afterAll(() => parser?.delete())
+
+it('skips earlier siblings without changing diagnostics at a late range boundary', () => {
+  const prefix = 'const s = "😀";\n'.repeat(2_000)
+  const tree = parser.parse(prefix + 'function f() { const x = [1, (2 + )]; return x }\n')!
+  const range = { startIndex: prefix.length + 12, endIndex: tree.rootNode.endIndex }
+  function walk(seek: boolean) {
+    const cursor = tree.walk()
+    if (!seek)
+      vi.spyOn(cursor, 'gotoFirstChildForIndex').mockImplementation(() => cursor.gotoFirstChild())
+    const advance = vi.spyOn(cursor, 'gotoNextSibling')
+    const diagnostics: unknown[] = []
+    try {
+      walkTreeCursorRange(
+        cursor,
+        range,
+        {
+          onBracket: (item) => diagnostics.push(item),
+          onError: (item) => diagnostics.push(item),
+        },
+        true,
+      )
+      return { diagnostics, advances: advance.mock.calls.length }
+    } finally {
+      cursor.delete()
+    }
+  }
+  try {
+    const original = walk(false)
+    const indexed = walk(true)
+    expect(original.advances).toBeGreaterThan(2_000)
+    expect(indexed.advances).toBeLessThan(50)
+    expect(indexed.diagnostics).toEqual(original.diagnostics)
+    expect(indexed.diagnostics).toContainEqual(expect.objectContaining({ char: '[', depth: 2 }))
+    expect(indexed.diagnostics).toContainEqual(
+      expect.objectContaining({ isMissing: expect.any(Boolean) }),
+    )
+  } finally {
+    tree.delete()
+  }
+})
 
 it.each(['index', 'position'] as const)(
   'seeks a late child by %s in a large flat document',

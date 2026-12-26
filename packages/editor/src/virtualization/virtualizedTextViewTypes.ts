@@ -5,6 +5,7 @@ import type {
   SelectionAffinity,
   EditorWorkScheduler,
   EditorTheme,
+  EditorTokenStore,
   EditorTokenStyle,
 } from '@singapore-editor/core'
 import type {
@@ -72,6 +73,9 @@ export type DocumentWithCaretHitTesting = Document & {
   readonly caretRangeFromPoint?: (x: number, y: number) => Range | null
 }
 
+/** The mounted frame has already reported its demand. Only changed tokens need installing. */
+export type PreparedRowPaint = { readonly tokens?: EditorTokenStore }
+
 export type VirtualizedTextViewOptions = {
   /** In pixels. Unset, the stylesheet decides. */
   readonly fontSize?: number
@@ -96,7 +100,8 @@ export type VirtualizedTextViewOptions = {
   readonly selectionHighlightName?: string
   readonly highlightRegistry?: HighlightRegistry
   readonly onFoldToggle?: (marker: VirtualizedFoldMarker) => void
-  readonly onViewportChange?: () => void
+  readonly prepareMountedTokens?: () => PreparedRowPaint | undefined
+  readonly onViewportChange?: (prepared?: PreparedRowPaint) => void
   readonly onViewportScroll?: () => void
   readonly wrap?: boolean
   /** Where a wrapped row may end. Defaults to `'character'`. */

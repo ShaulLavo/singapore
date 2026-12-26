@@ -1,8 +1,105 @@
-import { createEditorTextBuffer, createEmptySyntaxResult } from '@singapore-editor/core'
-import { expect, it } from 'vitest'
+import {
+  createEditorTextBuffer,
+  createEmptySyntaxResult,
+  type EditorPerformanceDiagnostic,
+} from '@singapore-editor/core'
+import { expect, it, vi } from 'vitest'
 import { snapshotRecorder } from './factories/snapshotRecorder'
 import { Editor } from '../src/editor/Editor'
 import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
+
+function firstWordIsColored(
+  host: HTMLElement,
+  painter: 'css-highlight' | 'spans',
+  line = 0,
+): boolean {
+  const row = host.querySelector(`[data-editor-virtual-row="${line}"]`)
+  if (!row) return false
+  if (painter === 'spans') return row.querySelector('.editor-token')?.textContent === 'const'
+  for (const [name, ranges] of CSS.highlights) {
+    if (!name.includes('-token-')) continue
+    for (const range of ranges) {
+      if (row.contains(range.startContainer) && range.startOffset === 0 && range.endOffset === 5)
+        return true
+    }
+  }
+  return false
+}
+
+it.each(['css-highlight', 'spans'] as const)(
+  'paints cached rows on the first %s pass',
+  async (tokenPainting) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'height:200px;width:600px;display:flex'
+    document.body.append(host)
+    const plugin = createSyntaxPlugin(() => ({
+      ...createEmptySyntaxRuntime(),
+      queryRange: async (range) => ({
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens: [{ start: range.startIndex, end: range.startIndex + 5, style: { color: 'green' } }],
+      }),
+    }))
+    const editor = new Editor(host, { plugins: [plugin], tokenPainting })
+    try {
+      editor.setText('const value = 1\n'.repeat(50_000), { languageId: 'typescript' })
+      await expect.poll(() => firstWordIsColored(host, tokenPainting)).toBe(true)
+      editor.setScrollPosition({ top: 500_000 })
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+      expect(editor['syntax'].tokens.startAt(0)).toBeGreaterThan(0)
+
+      const paints: boolean[] = []
+      vi.stubGlobal('__EDITOR_PERFORMANCE_DIAGNOSTICS__', (event: EditorPerformanceDiagnostic) => {
+        if (event.name === 'editor.tokenHighlights.ranges')
+          paints.push(firstWordIsColored(host, tokenPainting))
+      })
+      editor.setScrollPosition({ top: 0 })
+      expect(paints).toEqual([true])
+    } finally {
+      vi.unstubAllGlobals()
+      editor.dispose()
+      host.remove()
+    }
+  },
+)
+
+it('prepares a distant screen without moving or repainting the current one', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'height:200px;width:600px;display:flex'
+  document.body.append(host)
+  const line = 'const value = 1\n'
+  const target = 40_000
+  const start = target * line.length
+  const queryRange = vi.fn(async (range: { startIndex: number; endIndex: number }) => ({
+    ...createEmptySyntaxResult({ requestedRanges: [range] }),
+    tokens: [{ start: range.startIndex, end: range.startIndex + 5, style: { color: 'green' } }],
+  }))
+  const plugin = createSyntaxPlugin(() => ({ ...createEmptySyntaxRuntime(), queryRange }))
+  const editor = new Editor(host, { plugins: [plugin], lineHeight: 20, tokenPainting: 'spans' })
+  try {
+    editor.setText(line.repeat(50_000), { languageId: 'typescript' })
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+    const before = editor['syntax'].tokens
+    const signal = new AbortController().signal
+    expect(await editor['viewportSyntax'].prepareLineReveal(target, signal)).toBe(true)
+    expect(queryRange).toHaveBeenCalledWith(
+      { startIndex: start, endIndex: start + line.length * 10 },
+      expect.anything(),
+    )
+    expect(editor.getScrollPosition().top).toBe(0)
+    expect(editor['syntax'].tokens).toBe(before)
+    editor.setScrollPosition({ top: target * 20 })
+    expect(firstWordIsColored(host, 'spans', target)).toBe(true)
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+    // Abandoning a cached target before its promise resolves must not arm the next reveal.
+    const cancelled = new AbortController()
+    const cached = editor['viewportSyntax'].prepareLineReveal(target, cancelled.signal)
+    cancelled.abort()
+    expect(await cached).toBe(false)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 it('keeps host tokens edited before syntax loads and drops the colors left behind', async () => {
   const host = document.createElement('div')

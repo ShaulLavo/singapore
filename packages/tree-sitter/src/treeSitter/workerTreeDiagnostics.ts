@@ -94,10 +94,17 @@ export const walkTreeCursorRange = (
       continue
     }
     // Following subtrees start at or after this position in tree-sitter's source order.
-    if (cursor.startIndex >= range.endIndex) return true
+    const start = cursor.startIndex
+    if (start >= range.endIndex) return true
 
     collectCursorDiagnostics(cursor, visitors, bracketStack, hasErrors)
-    if (cursor.gotoFirstChild()) continue
+    // Seek through the ancestors of the left edge. Walking their preceding
+    // children one by one makes a small query near EOF scan the entire prefix.
+    const descended =
+      start < range.startIndex
+        ? cursor.gotoFirstChildForIndex(range.startIndex)
+        : cursor.gotoFirstChild()
+    if (descended) continue
     if (advanceCursorPastSubtree(cursor)) continue
     return true
   }
