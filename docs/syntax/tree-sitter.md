@@ -127,9 +127,9 @@ from scratch.
 
 ### Range requests while scrolling
 
-Each viewport change asks for the visible rows' uncached text and for a look-ahead window around them: 64,000 characters in the scroll direction and 32,000 behind (up to 192,000 ahead on a fast scroll). A newer look-ahead replaces the older one for the view, which ignores the older answer, but the older query keeps running: when the scroll turns back, its answer is cached for the next window, and a request for the same window joins it. Only an edit or disposal stops it.
+Each viewport change asks for the visible rows' uncached text and for a look-ahead window around them. The window extends 64,000 characters in the scroll direction and 32,000 behind (up to 192,000 ahead on a fast scroll). A view releases its previous look-ahead when it replaces the window or starts a visible query outside it. An overlapping look-ahead can still supply colors while that query runs. The next look-ahead waits for the visible answer.
 
-A query for shown rows or a background tile that every caller has left is never sent to the worker. One already running stays joinable for 150 ms for a caller asking for the same range again; after that, or as soon as another range is asked for, it is cancelled, and a query that was waiting for the complete analysis is not sent again once that lands. A caller's query is never cancelled because another caller's query started.
+Document analysis applies the same cancellation rules to visible rows, look-aheads and background tiles. If all callers leave before dispatch, the query never reaches the worker. An in-flight query stays joinable for up to 150 ms. Starting a different range cancels it sooner if no caller remains. A cancelled query waiting for the complete analysis does not restart when that analysis lands.
 
 When the last caller's signal aborts a posted range, the client sets its shared cancellation flag if available. Otherwise it sends `supersedeDocument` with the original request ID and runtime session. The worker stops that query at its next cancellation check. Other queries on the same snapshot can finish. The [scrolling design](viewport-highlighting.md) explains the measurements and the limits of cooperative cancellation.
 

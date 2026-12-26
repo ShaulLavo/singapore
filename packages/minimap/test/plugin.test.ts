@@ -455,6 +455,88 @@ describe('createMinimapPlugin', () => {
     }
   })
 
+  it('keeps preparing after isolated timeouts in the same drag', async () => {
+    const drag = startSliderDrag()
+    try {
+      drag.move(20)
+      drag.advance(150)
+      expect(drag.prepare.mock.calls[0]![1].aborted).toBe(true)
+
+      drag.prepare.mockResolvedValueOnce(true)
+      drag.move(30)
+      await Promise.resolve()
+      drag.advance(16)
+      expect(drag.prepare).toHaveBeenCalledTimes(2)
+      expect(drag.reveal).toHaveBeenLastCalledWith(drag.prepare.mock.calls[1]![0])
+
+      // A success broke the streak, so this second hitch must also allow a retry.
+      drag.move(40)
+      drag.advance(50)
+      expect(drag.prepare.mock.calls[2]![1].aborted).toBe(true)
+      drag.prepare.mockResolvedValueOnce(true)
+      drag.move(50)
+      await Promise.resolve()
+      drag.advance(16)
+      expect(drag.prepare).toHaveBeenCalledTimes(4)
+      expect(drag.reveal).toHaveBeenLastCalledWith(50)
+    } finally {
+      drag.dispose()
+    }
+  })
+
+  it('coalesces moves and stops waiting after two consecutive timeouts until release', async () => {
+    const drag = startSliderDrag()
+    try {
+      drag.prepare.mockResolvedValueOnce(true)
+      drag.move(50)
+      drag.move(55)
+      drag.advance(0)
+      expect(drag.reveal).not.toHaveBeenCalled()
+      drag.move(60)
+      await Promise.resolve()
+      drag.advance(16)
+      expect(drag.reveal).toHaveBeenLastCalledWith(50)
+      expect(drag.prepare.mock.calls.map(([line]) => line)).toEqual([50, 61])
+
+      drag.advance(50)
+      expect(drag.reveal).toHaveBeenLastCalledWith(61)
+      drag.move(62)
+      drag.advance(50)
+      expect(drag.prepare.mock.calls.slice(1).map(([, signal]) => signal.aborted)).toEqual([
+        true,
+        true,
+      ])
+
+      drag.move(65)
+      drag.advance(16)
+      expect(drag.reveal).toHaveBeenLastCalledWith(66)
+      drag.move(70)
+      drag.advance(16)
+      expect(drag.reveal).toHaveBeenLastCalledWith(71)
+      expect(drag.prepare).toHaveBeenCalledTimes(3)
+      drag.release(70)
+
+      drag.start()
+      drag.prepare.mockResolvedValueOnce(false)
+      drag.move(65)
+      drag.move(70)
+      await Promise.resolve()
+      drag.advance(16)
+      expect(drag.reveal).toHaveBeenLastCalledWith(71)
+      expect(drag.frames.pendingCount()).toBe(0)
+
+      drag.move(70)
+      drag.move(80)
+      drag.release(80)
+      expect(drag.prepare).toHaveBeenCalledTimes(5)
+      expect(drag.prepare.mock.calls.at(-1)![1].aborted).toBe(true)
+      expect(drag.reveal).toHaveBeenLastCalledWith(81)
+      expect(drag.frames.pendingCount()).toBe(0)
+    } finally {
+      drag.dispose()
+    }
+  })
+
   it('sends a dense source to the worker as row bands', async () => {
     const restoreRuntime = installMinimapRuntime()
     try {
@@ -602,6 +684,47 @@ describe('minimap rail layout', () => {
     expect(geometry.height).toBe(193)
   })
 })
+
+function startSliderDrag() {
+  const runtime = installMinimapRuntime()
+  const frames = installAnimationFrames()
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const prepare = vi
+    .fn<NonNullable<EditorViewContributionContext['prepareLineReveal']>>()
+    .mockReturnValue(new Promise(() => {}))
+  const view = context(snapshot({ clientHeight: 100, scrollHeight: 500 }))
+  const current = {
+    ...view.getSnapshot(),
+    lineCount: 100,
+    visibleRows: [documentRow(10, 0), documentRow(11, 20)],
+  }
+  view.getSnapshot = () => current
+  view.prepareLineReveal = prepare
+  const contribution = activateMinimap().view?.createContribution(view)
+  const slider = view.container.querySelector<HTMLElement>('.editor-minimap-slider')!
+  installPointerCapture(slider)
+  const start = () => dispatchPointer(slider, 'pointerdown', { clientY: 10 })
+  start()
+  return {
+    start,
+    prepare,
+    frames,
+    reveal: view.revealLine,
+    move: (clientY: number) => dispatchPointer(document, 'pointermove', { clientY }),
+    release: (clientY: number) => dispatchPointer(document, 'pointerup', { clientY }),
+    advance(ms: number) {
+      now += ms
+      frames.flush()
+    },
+    dispose() {
+      contribution?.dispose()
+      clock.mockRestore()
+      frames.restore()
+      runtime.restore()
+    },
+  }
+}
 
 function activateMinimap(options: EditorMinimapOptions = {}): {
   readonly capability: EditorCapabilityContributionProvider | undefined

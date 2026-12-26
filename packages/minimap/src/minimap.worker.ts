@@ -58,7 +58,7 @@ function handleRequest(request: MinimapWorkerRequest): void {
         post({ type: 'renderSkipped', sequence: request.sequence })
         return
       }
-      postRender(request.sequence)
+      postRender(request.sequence, request.dragPreview)
       return
     case MinimapWorkerRequestType.projectSource:
       post({ type: 'sourceApplied', requestId: request.requestId, receipt: source.apply(request) })
@@ -69,10 +69,10 @@ function handleRequest(request: MinimapWorkerRequest): void {
   }
 }
 
-function postRender(sequence: number): void {
+function postRender(sequence: number, dragPreview = false): void {
   const receipt = source.current()
   if (!receipt) return
-  const result = renderer.render()
+  const result = renderer.render(dragPreview)
   if (!result) return
 
   post({

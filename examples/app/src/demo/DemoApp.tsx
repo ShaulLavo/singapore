@@ -23,7 +23,6 @@ import {
 import { FileTreeModel, FileTreeView } from '@shaulavo/workbench/tree'
 import type { DiffViewMode } from '@singapore-editor/diff/editor'
 import type { Editor } from '@singapore-editor/dom'
-import { createHighlightingService } from '@singapore-editor/highlighting'
 import type { MarkdownMode } from '@singapore-editor/markdown'
 import type {
   TypeScriptLspDiagnosticSummary,
@@ -51,6 +50,7 @@ import {
   LARGE_FILE_PATH,
   languageIdForDemoPath,
 } from './workspace.ts'
+import { useDemoHighlightingService } from './useDemoHighlightingService'
 import { useStableCallback } from './useStableCallback'
 
 function initialThemeId(): DemoThemeId {
@@ -104,11 +104,7 @@ export function DemoApp() {
   const [workspace] = useState(() => createDemoWorkspace())
   const [themeId, setThemeId] = useState<DemoThemeId>(() => initialThemeId())
   const [highlightingTheme] = useState(() => createDemoHighlightingThemeSource(initialThemeId()))
-  const [highlightingService] = useState(() =>
-    createHighlightingService({
-      resolveTheme: async (id) => findDemoTheme(id).vscode,
-    }),
-  )
+  const highlightingService = useDemoHighlightingService()
 
   const [isPhone, setIsPhone] = useState<boolean>(() => readIsPhone())
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -188,12 +184,6 @@ export function DemoApp() {
   const activeGroup =
     effectiveGroupId === 'secondary' && secondaryGroup ? secondaryGroup : primaryGroup
   const activePath = activeGroup.activePath
-
-  useEffect(() => {
-    return () => {
-      void highlightingService.dispose()
-    }
-  }, [highlightingService])
 
   useEffect(() => {
     highlightingTheme.setThemeId(themeId)

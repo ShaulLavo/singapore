@@ -88,6 +88,8 @@ By default, the editor also [saves displayed colors](syntax/viewport-highlightin
 
 Each save repacks the page's live spans. The three packed arrays use **12 bytes per span** for two offsets and a style index. A token crossing a page boundary occupies a span on each side. Palettes and page metadata cost extra. For overlapping tokens whose ends are out of order, [EditorTokenStore](../packages/core/src/syntax/tokenStore.ts) can also build a lookup index of **4 bytes per span**.
 
+During [minimap drags](syntax/viewport-highlighting.md#dragging-the-minimap), the editor can prepare one unwrapped, unfolded screen of up to **8,192 UTF-16 units** using retained range analysis. The slider checks a **32 ms** wait budget on animation frames. After **two consecutive timeouts**, the rest of that drag uses ordinary viewport highlighting. Larger screens and unsupported layouts also use ordinary highlighting, so previously unseen text can briefly appear plain.
+
 ### Tree-sitter provisional coverage
 
 - Limit. Viewport-first analysis applies to range-mode sources larger than **65,536 code units**, with Markdown and MDX excluded. A provisional prefix starts at zero and extends **16,384 units** past demand, then to the next line end within another 4,096 units, and never past **65,536 units**. Demand that ends past 65,536 units waits for complete analysis. Demand that ends within 16,384 units of that limit gets the shorter lookahead that fits, and is previewed only if the prefix cut at the limit, or failing that 4,096 units past demand, parses without any error.

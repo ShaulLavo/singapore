@@ -1,5 +1,10 @@
 import type { EditorPresentation } from '../view/presentation'
-import type { EditorSyntaxRange } from '@singapore-editor/core'
+import type {
+  EditorSyntaxRange,
+  EditorTokenStore,
+  PortableAbortSignal,
+} from '@singapore-editor/core'
+import type { EditorAnalysisDisplayDemand } from '@singapore-editor/core/internals'
 import type { EditorSyntaxInstallation } from './syntaxPipeline'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
@@ -18,6 +23,10 @@ const VISIBLE_SYNTAX_LEAD_CHARS = 64_000
 const VISIBLE_SYNTAX_MAX_LEAD_CHARS = 192_000
 
 const VISIBLE_SYNTAX_SCROLL_DELAY_MS = 16
+
+const REVEAL_OVERSCAN_DELAY_MS = 48
+
+const MAX_REVEAL_UNITS = 8_192
 
 const BACKGROUND_SYNTAX_WARM_DELAY_MS = 80
 
@@ -45,19 +54,56 @@ export class EditorViewportSyntax {
 
   private syntaxScrollDirection: SyntaxScrollDirection = 0
 
-  readonly handleViewportChange = (): void => {
+  private preparedReveal: { row: number; textVersion: number; signal: PortableAbortSignal } | null =
+    null
+
+  private deferredRevealTop: number | null = null
+
+  private consumePreparedReveal(scrollRow: number): boolean {
+    const reveal = this.preparedReveal
+    this.preparedReveal = null
+    return (
+      reveal !== null &&
+      !reveal.signal.aborted &&
+      reveal.textVersion === this.document.textVersion &&
+      reveal.row === scrollRow
+    )
+  }
+
+  handleViewportScroll(): void {
     this.publishSyntaxDisplayDemand()
-    this.updateSyntaxScrollTracking()
-    const visibleRange = this.visibleSyntaxRange()
+    // Within the mounted window the virtualizer reports only scroll position.
+    // The first move beyond a prepared screen needs its deferred colors now.
+    if (this.deferredRevealTop === null && !this.preparedReveal) return
+    const { scrollTop, scrollRow } = this.view.getViewport('unclipped')
+    if (scrollTop === this.deferredRevealTop) return
+    if (this.consumePreparedReveal(scrollRow)) {
+      this.deferredRevealTop = scrollTop
+      return
+    }
+    this.deferredRevealTop = null
     this.getInstallation().pipeline.refreshVisibleRange(this.document.documentVersion, {
       delayMs: 0,
+    })
+  }
+
+  readonly handleViewportChange = (prepared = false): void => {
+    if (!prepared) this.publishSyntaxDisplayDemand()
+    const { scrollTop, scrollRow } = this.view.getState()
+    this.updateSyntaxScrollTracking(scrollTop)
+    const visibleRange = this.visibleSyntaxRange()
+    const preparedReveal = this.consumePreparedReveal(scrollRow)
+    this.deferredRevealTop = preparedReveal ? scrollTop : null
+    this.getInstallation().pipeline.refreshVisibleRange(this.document.documentVersion, {
+      delayMs: preparedReveal ? REVEAL_OVERSCAN_DELAY_MS : 0,
+      replacePending: preparedReveal,
       range: visibleRange,
     })
     this.getInstallation().pipeline.prefetchVisibleRange(
       this.document.documentVersion,
       this.visibleSyntaxPrefetchRange(),
       {
-        delayMs: VISIBLE_SYNTAX_SCROLL_DELAY_MS,
+        delayMs: preparedReveal ? REVEAL_OVERSCAN_DELAY_MS : VISIBLE_SYNTAX_SCROLL_DELAY_MS,
       },
     )
     this.getInstallation().pipeline.warmSyntaxAroundRange(
@@ -85,8 +131,45 @@ export class EditorViewportSyntax {
     )
   }
 
+  prepareLineReveal(row: number, signal: PortableAbortSignal): Promise<boolean> | undefined {
+    const installation = this.getInstallation()
+    if (!installation.installed || this.view.isProvisional || this.view.isRenderingAtomically)
+      return
+    const { viewportHeight, metrics, wrapActive, foldMapActive } = this.view.getState()
+    if (viewportHeight <= 0 || wrapActive || foldMapActive) return
+    const count = Math.ceil(viewportHeight / metrics.rowHeight)
+    const lines = this.view.getLineStartsView()
+    const first = clamp(Math.floor(row), 0, Math.max(0, lines.length - count))
+    const startIndex = lines.at(first) ?? 0
+    const endIndex = lines.at(first + count) ?? this.document.textSnapshot.length
+    if (endIndex <= startIndex || endIndex - startIndex > MAX_REVEAL_UNITS) return
+    const textVersion = this.document.textVersion
+    return installation.pipeline
+      .prepareReveal?.({ startIndex, endIndex }, signal)
+      ?.then((ready) => {
+        if (!ready || signal.aborted || this.document.textVersion !== textVersion) return false
+        this.preparedReveal = { row: first, textVersion, signal }
+        return true
+      })
+  }
+
+  prepareMountedTokens(): { tokens?: EditorTokenStore } | undefined {
+    const installation = this.getInstallation()
+    if (!installation?.installed) return
+    const demand = this.frameDemand()
+    if (!demand) return
+    const prepared: { tokens?: EditorTokenStore } = {}
+    installation.pipeline.setDisplayDemand(demand, (tokens) => {
+      prepared.tokens = tokens
+    })
+    return prepared
+  }
+
   publishSyntaxDisplayDemand(): void {
-    if (!this.getInstallation()) return
+    this.getInstallation()?.pipeline.setDisplayDemand(this.frameDemand() ?? { kind: 'unknown' })
+  }
+
+  private frameDemand(): EditorAnalysisDisplayDemand | null {
     const session = editorBufferSession(this.document.session)
     if (
       !session ||
@@ -95,20 +178,15 @@ export class EditorViewportSyntax {
       this.view.isProvisional ||
       this.view.isRenderingAtomically ||
       this.document.textSnapshot !== session.buffer.getTextSnapshot()
-    ) {
-      this.getInstallation().pipeline.setDisplayDemand({ kind: 'unknown' })
-      return
-    }
+    )
+      return null
     const range = this.syntaxRangeAroundMountedRows(0, 0)
-    if (!range) {
-      this.getInstallation().pipeline.setDisplayDemand({ kind: 'unknown' })
-      return
-    }
-    this.getInstallation().pipeline.setDisplayDemand({
+    if (!range) return null
+    return {
       kind: 'frame',
       snapshot: session.buffer.getTextSnapshot(),
       ranges: [range],
-    })
+    }
   }
 
   visibleSyntaxPrefetchRange(): EditorSyntaxRange | null {
@@ -144,8 +222,7 @@ export class EditorViewportSyntax {
     }
   }
 
-  private updateSyntaxScrollTracking(): void {
-    const scrollTop = this.view.getState().scrollTop
+  private updateSyntaxScrollTracking(scrollTop: number): void {
     const previousScrollTop = this.lastSyntaxScrollTop
     this.lastSyntaxScrollTop = scrollTop
     if (previousScrollTop === null) {

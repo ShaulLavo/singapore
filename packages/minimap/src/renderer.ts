@@ -10,6 +10,7 @@ import {
 } from './layout'
 import { MinimapCharRendererFactory } from './minimapCharRendererFactory'
 import { RasterBuffer } from './raster'
+import { DragColors } from './dragColors'
 import { findSectionHeaderDecorations, findSectionHeaderDecorationsInRange } from './sectionHeaders'
 import type {
   EditorMinimapDecoration,
@@ -46,6 +47,7 @@ type RendererState = {
   tokenIndex: TokenIndex | null
   surface: RasterSurface | null
   linesDirty: boolean
+  dragPreview: boolean
   decorationsDirty: boolean
 }
 
@@ -90,6 +92,7 @@ export class MinimapWorkerRenderer {
       tokenIndex: null,
       surface: null,
       linesDirty: true,
+      dragPreview: false,
       decorationsDirty: true,
     }
   }
@@ -241,7 +244,7 @@ export class MinimapWorkerRenderer {
     return next
   }
 
-  public render(): RenderResult | null {
+  public render(dragPreview = false): RenderResult | null {
     if (!this.state) return null
 
     const layout = this.state.layout ?? this.createRenderLayout()
@@ -259,6 +262,10 @@ export class MinimapWorkerRenderer {
     })
     const frameChanged =
       !this.state.previousFrame || !framesPaintSameWindow(this.state.previousFrame, frame)
+    // Copied raster rows may contain a preview based on a different screen.
+    if (dragPreview !== this.state.dragPreview || (dragPreview && frameChanged))
+      this.state.linesDirty = true
+    this.state.dragPreview = dragPreview
 
     const surface = this.surfaceForLayout(layout)
     if (this.state.linesDirty || frameChanged) this.renderLines(layout, frame, surface.mainContext)
@@ -359,6 +366,7 @@ export class MinimapWorkerRenderer {
       this.lineStartOffset(this.documentLineForRasterLine(layout, startLineNumber)),
     )
 
+    const preview = state.dragPreview && !layout.isSampling ? this.dragColors() : null
     for (let line = startLineNumber; line <= endLineNumber; line += 1) {
       const documentLine = this.documentLineForRasterLine(layout, line)
       const text = this.lineText(documentLine)
@@ -371,6 +379,8 @@ export class MinimapWorkerRenderer {
         tokenCursor,
       )
       tokenCursor = lineTokens.cursor
+      const outside =
+        documentLine <= state.viewport.visibleStart || documentLine - 1 >= state.viewport.visibleEnd
       this.renderLine({
         imageData,
         layout,
@@ -381,12 +391,42 @@ export class MinimapWorkerRenderer {
         tokens: state.document.tokens,
         tokenEnd: lineTokens.end,
         tokenStart: lineTokens.start,
+        preview: outside && lineTokens.start === lineTokens.end ? preview : null,
         charRenderer,
         useLighterFont,
         renderBackground,
         renderBackgroundAlpha: state.styles.minimapBackground.a,
       })
     }
+  }
+
+  private dragColors(): DragColors | null {
+    const { document, viewport, styles } = this.requireState()
+    if (!document.tokens.length) return null
+    const first = Math.floor(viewport.visibleStart) + 1
+    const last = Math.min(document.lines.length, Math.ceil(viewport.visibleEnd))
+    const colors = new DragColors()
+    let cursor = this.tokenCursorForOffset(this.lineStartOffset(first))
+    for (let line = first; line <= last; line++) {
+      const text = this.lineText(line)
+      const start = this.lineStartOffset(line)
+      const span = tokensForLineFromCursor(document.tokens, start, start + text.length, cursor)
+      cursor = span.cursor
+      if (span.start === span.end) continue
+      visitTokenSegments(
+        text,
+        start,
+        document.tokens,
+        span.start,
+        span.end,
+        styles.foreground,
+        (run, color) => {
+          colors.sample(run, color)
+          return true
+        },
+      )
+    }
+    return colors
   }
 
   private tokenCursorForOffset(offset: number): number {
@@ -404,6 +444,15 @@ export class MinimapWorkerRenderer {
     const maxDx = options.layout.canvasInnerWidth - options.layout.charWidth
     let dx = MINIMAP_GUTTER_WIDTH
 
+    const draw = (text: string, color: RGBA8): boolean => {
+      if (dx > maxDx) return false
+      dx = renderSegment({ ...options, text, color, dx, y, maxDx })
+      return dx <= maxDx
+    }
+    if (options.preview) {
+      options.preview.paint(options.text, state.styles.foreground, draw)
+      return
+    }
     visitTokenSegments(
       options.text,
       options.lineStart,
@@ -411,11 +460,7 @@ export class MinimapWorkerRenderer {
       options.tokenStart,
       options.tokenEnd,
       state.styles.foreground,
-      (text, color) => {
-        if (dx > maxDx) return false
-        dx = renderSegment({ ...options, text, color, dx, y, maxDx })
-        return dx <= maxDx
-      },
+      draw,
     )
   }
 
@@ -589,6 +634,7 @@ type LineRange = {
 }
 
 type RenderLineOptions = {
+  readonly preview: DragColors | null
   readonly imageData: ImageData
   readonly layout: MinimapRenderLayout
   readonly frame: FrameLike

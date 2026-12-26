@@ -35,6 +35,7 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextViewRowPositioning,
   VirtualizedTextViewScrollMode,
+  VirtualizedTextViewOptions,
   VirtualizedTextRowDecoration,
   VirtualizedTextHighlightStyle,
 } from './virtualizedTextViewTypes'
@@ -115,7 +116,7 @@ export interface VirtualizedViewViewportState {
   readonly longLineChunkSize: number
   readonly longLineChunkThreshold: number
   readonly horizontalOverscanColumns: number
-  readonly onViewportChange: (() => void) | null
+  readonly onViewportChange: VirtualizedTextViewOptions['onViewportChange'] | null
   wrapEnabled: boolean
   wrapBreak: WrapBreak
   /** The measured-width wrap in the projection's config, when the face is proportional. */

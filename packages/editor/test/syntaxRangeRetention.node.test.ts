@@ -379,6 +379,50 @@ it.each([700, 2800])(
 )
 
 describe('syntax range contributor lifetime', () => {
+  it.each([
+    { start: 0, next: 0, expectedGap: 200 },
+    { start: 100, next: 120, expectedGap: 200 },
+    { start: 100, next: 180, expectedGap: 180 },
+  ])(
+    'reuses the pending range from $start only while it covers mounted text at $next',
+    async ({ start, next, expectedGap }) => {
+      const buffer = createEditorTextBuffer('x\n'.repeat(500))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'scroll.ts' })
+      const held = Promise.withResolvers<EditorSyntaxResult>()
+      const pending = { startIndex: Math.max(start, firstFrame.endIndex), endIndex: 200 }
+      const query = vi.fn(async (range: EditorSyntaxRange) =>
+        range.endIndex === pending.endIndex ? held.promise : greenAnswer(range),
+      )
+      const view = createView(
+        buffer,
+        analysis,
+        structuralProvider(query),
+        firstFrame,
+        undefined,
+        (range) => ({
+          startIndex: range.startIndex,
+          endIndex: Math.min(range.startIndex + 50, range.endIndex),
+        }),
+      )
+      try {
+        await refreshUntilReady(view)
+        visit(view, start, pending.endIndex)
+        await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
+        visit(view, next, 220)
+        if (expectedGap === pending.endIndex) held.resolve(greenAnswer(pending))
+        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        expect(query.mock.calls.slice(1).map(([range]) => range)).toEqual([
+          pending,
+          { startIndex: expectedGap, endIndex: 220 },
+        ])
+      } finally {
+        held.resolve(greenAnswer(pending))
+        view.dispose()
+        analysis.dispose()
+      }
+    },
+  )
+
   it('restores the first rows when scrolling back before the larger request finishes', async () => {
     const buffer = createEditorTextBuffer('x\n'.repeat(10_000))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'first-rows.ts' })

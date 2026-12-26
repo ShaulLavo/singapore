@@ -86,6 +86,7 @@ import {
   clearTokenHighlightsFromRow,
   deleteTokenRangesForRow,
   flushDeferredCaret,
+  installTokens,
   rebuildStyleRules,
   rebaseCaretPaint,
   renderRangeHighlight,
@@ -177,6 +178,7 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextRowDecoration,
   VirtualizedTextViewOptions,
+  PreparedRowPaint,
   VirtualizedTextViewState,
   VirtualizedBidiSelectionAnchor,
   VirtualizedTextHitPosition,
@@ -245,10 +247,12 @@ export class VirtualizedTextView {
   private applyingEdit = false
   private contentHeight = -1
   private readonly onContentHeightChange: ((height: number) => void) | null
+  private readonly prepareMountedTokens: VirtualizedTextViewOptions['prepareMountedTokens']
   private pendingReveal: PendingReveal | null = null
 
   public constructor(container: HTMLElement, options: VirtualizedTextViewOptions = {}) {
     this.onContentHeightChange = options.onContentHeightChange ?? null
+    this.prepareMountedTokens = options.prepareMountedTokens
     const { view, editContext } = createViewState(container, options, () =>
       this.scheduleStyledFaceRefresh(),
     )
@@ -1463,20 +1467,40 @@ export class VirtualizedTextView {
     renderRows(view, snapshot, (row) => deleteTokenRangesForRow(view, row))
     if (view.disposed) return
     this.contentWidthMeasurement.updateAfterMount(snapshot)
+    const prepared = this.stageMountedTokens()
+    if (view.disposed) return
     renderTokenHighlights(view)
     for (const name of view.overlays.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
     renderSelectionHighlight(view)
     refreshCompositionPreedit(view)
-    this.reportViewportChange()
+    this.reportViewportChange(prepared)
     this.flushPendingReveal()
   }
 
-  private reportViewportChange(): void {
+  private stageMountedTokens(): PreparedRowPaint | undefined {
+    const { overlays, rows } = this.view
+    if (
+      this.flushingAtomicRender ||
+      overlays.sameLineTokenEdit ||
+      overlays.tokenProjectionDirtyStartRow !== null
+    )
+      return
+    if (
+      overlays.highlightOverlaySnapshot &&
+      overlays.highlightOverlaySnapshot !== rows.model.textSnapshot
+    )
+      return
+    const prepared = this.prepareMountedTokens?.()
+    if (prepared?.tokens) installTokens(this.view, prepared.tokens)
+    return prepared
+  }
+
+  private reportViewportChange(prepared?: PreparedRowPaint): void {
     if (this.view.disposed || this.flushingAtomicRender) return
     const wasReporting = this.reportingViewportChange
     this.reportingViewportChange = true
     try {
-      this.view.viewport.onViewportChange?.()
+      this.view.viewport.onViewportChange?.(prepared)
     } finally {
       this.reportingViewportChange = wasReporting
     }

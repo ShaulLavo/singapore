@@ -13,11 +13,13 @@ import {
   EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
 import {
+  appendCachedSyntaxRange,
   retainedSyntaxCanWarm,
   syntaxResultCoversRange,
   firstUncoveredSyntaxRange,
   sameSyntaxRange,
   syntaxRangeCoverage,
+  syntaxRangesIntersect,
   nowMs,
 } from '@singapore-editor/core/internals'
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
@@ -42,6 +44,8 @@ import { DocumentVisibility } from '../../runtime/documentStates'
  * worth a second answer.
  */
 const FIRST_ROWS_MIN_SAVED_CHARS = 4_096
+
+const DEFAULT_RANGE_DELAY_MS = 50
 
 type PendingSyntaxPrefetch = {
   readonly contentVersion: number
@@ -168,6 +172,8 @@ export class SyntaxRequests {
 
   #pendingPrefetch: PendingSyntaxPrefetch | null = null
 
+  #scheduledPrefetchRange: EditorSyntaxRange | null = null
+
   private pendingWarm: PendingSyntaxWarm | null = null
 
   #warmGeneration = 0
@@ -179,6 +185,8 @@ export class SyntaxRequests {
     private readonly revision: SyntaxRevision,
     private readonly viewport: Pick<
       SyntaxViewport,
+      | 'hasRevealColors'
+      | 'prepareReveal'
       | 'stillRequiredGaps'
       | 'repaintCachedVisibleSyntaxRange'
       | 'computePromotedEntries'
@@ -309,7 +317,7 @@ export class SyntaxRequests {
     const guard = this.revision.captureRequestGuard(documentVersion)
     const pending = this.#pendingStructuralRecords
     if (
-      this.#structuralRecordsRequests.isActive() &&
+      this.#structuralRecordsRequests.isActiveBy(options.delayMs ?? 0) &&
       pending?.retained === retained &&
       pending.contentVersion === guard.contentVersion &&
       pending.parseGeneration === guard.parseGeneration &&
@@ -358,6 +366,34 @@ export class SyntaxRequests {
       },
     })
     return true
+  }
+
+  prepareReveal(
+    range: EditorSyntaxRange,
+    signal: PortableAbortSignal,
+  ): Promise<boolean> | undefined {
+    const retained = this.revision.retained
+    const snapshot = this.options.getSession()?.getTextSnapshot()
+    if (!retained || !snapshot || signal.aborted || !this.revision.canQueryCurrentSyntaxRange())
+      return
+    if (!this.outcomes.isFirstRowsEligible()) return
+    if (this.viewport.hasRevealColors(snapshot, range)) return Promise.resolve(true)
+    const guard = this.revision.captureRequestGuard()
+    return retained.queryRange(range, { signal }).then((result) => {
+      if (
+        signal.aborted ||
+        !this.revision.isRequestCurrent(guard) ||
+        !this.revision.isParseIdCurrent()
+      )
+        return false
+      if (
+        guard.replacementEpoch !== this.publication.colorReplacementEpoch ||
+        (result.colorKey ?? null) !== retained.colorKey()
+      )
+        return false
+      if (!syntaxResultCoversRange(result, range)) return false
+      return this.viewport.prepareReveal(snapshot, range, result)
+    })
   }
 
   refreshVisibleRange(documentVersion: number, options: EditorSyntaxRefreshOptions = {}): void {
@@ -418,8 +454,22 @@ export class SyntaxRequests {
     const queryRange = needsFullReplacement ? range : this.viewport.nextRequiredVisibleRange(range)
     if (!queryRange) return
 
-    if (this.#pendingVisibleCovers(documentVersion, queryRange, bypassCache)) return
+    if (
+      !options.replacePending &&
+      this.rangeRequests.isActiveBy(options.delayMs ?? DEFAULT_RANGE_DELAY_MS) &&
+      this.#pendingVisibleCovers(documentVersion, queryRange, bypassCache, needsFullReplacement)
+    )
+      return
 
+    // A nearby look-ahead can still paint first. Release a distant one before
+    // document analysis checks for orphaned work at visible query dispatch.
+    if (
+      this.#prefetchRangeRequests.isActive() &&
+      this.#scheduledPrefetchRange &&
+      !syntaxRangesIntersect(queryRange, this.#scheduledPrefetchRange)
+    ) {
+      this.#prefetchRangeRequests.cancel()
+    }
     this.#visibleRangeSequence += 1
     this.#pendingVisibleRange = {
       documentVersion,
@@ -443,10 +493,10 @@ export class SyntaxRequests {
     documentVersion: number,
     range: EditorSyntaxRange,
     bypassCache: boolean,
+    needsFullReplacement: boolean,
   ): boolean {
     const pending = this.#pendingVisibleRange
     if (
-      !this.rangeRequests.isActive() ||
       pending?.documentVersion !== documentVersion ||
       pending.contentVersion !== this.publication.contentVersion ||
       pending.parseGeneration !== this.revision.generation
@@ -455,7 +505,16 @@ export class SyntaxRequests {
 
     if (bypassCache) return pending.bypassCache && sameSyntaxRange(range, pending.range)
     if (range.endIndex <= range.startIndex) return sameSyntaxRange(range, pending.range)
-    return syntaxRangeCoverage(range, [pending.range]) === SyntaxRangeCoverage.full
+    if (syntaxRangeCoverage(range, [pending.range]) === SyntaxRangeCoverage.full) return true
+    if (needsFullReplacement || pending.bypassCache || !syntaxRangesIntersect(range, pending.range))
+      return false
+
+    // A moving overscan edge can otherwise cancel every answer before it paints.
+    // After this reply the normal refresh asks for just the remaining gaps.
+    const mounted = this.options.getMountedSyntaxRange?.()
+    if (!mounted || mounted.endIndex <= mounted.startIndex) return false
+    const coverage = appendCachedSyntaxRange(this.viewport.completeScopeCoverage(), pending.range)
+    return syntaxRangeCoverage(mounted, coverage) === SyntaxRangeCoverage.full
   }
 
   #ensureRangeMode(documentVersion: number, delayMs: number): boolean {
@@ -480,6 +539,7 @@ export class SyntaxRequests {
     if (!this.revision.session?.queryRange) return false
     if (!this.options.getSession()) return false
     if (!this.revision.canQueryCurrentSyntaxRange()) return false
+    this.#pendingPrefetch = null
     if (!range) return false
     if (this.viewport.rangeCoveredByTokens(range)) return false
     if (this.rangeRequests.isActive()) {
@@ -494,6 +554,7 @@ export class SyntaxRequests {
       return true
     }
 
+    this.#scheduledPrefetchRange = range
     this.#scheduleSyntaxRangeRequest(
       this.#prefetchRangeRequests,
       documentVersion,
@@ -548,7 +609,7 @@ export class SyntaxRequests {
     const guard = this.revision.captureRequestGuard(documentVersion)
     let requestSignal: PortableAbortSignal | null = null
     request.schedule({
-      delayMs: options.delayMs ?? 50,
+      delayMs: options.delayMs ?? DEFAULT_RANGE_DELAY_MS,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, kind, range),
       run: traceEditorPerformanceTask(
         'editor.syntax.range.request',
@@ -1198,13 +1259,9 @@ export class SyntaxRequests {
       })
     }
 
-    // A replaced look-ahead keeps running: when the scroll turns back, its answer is what the next
-    // look-ahead needs, and a request for the same window joins it. Edits and disposal still stop
-    // it. Requests for shown rows and background tiles are cancelled once nobody waits for them.
-    const signal = source === EditorSyntaxLoadSource.prefetch ? undefined : options.signal
     const result = this.revision.retained
       ? this.revision.retained.queryRange(range, {
-          signal,
+          signal: options.signal,
           bypassCache: options.bypassCache,
           replaceQuery: options.replaceQuery,
         })

@@ -227,7 +227,7 @@ function needsPainterReconcileForTokens(view: OverlaysDomainView): boolean {
 }
 
 // A palette only changes by growing or being replaced, so its identity says when groups are stale.
-function installTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
+export function installTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
   if (!sameTokenStyles(view.overlays.tokens.styles, tokens.styles))
     view.overlays.tokenPaletteDirty = true
   view.overlays.tokens = tokens

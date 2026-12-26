@@ -208,6 +208,97 @@ describe('MinimapWorkerClient document contribution', () => {
     }
   })
 
+  it.each(['before', 'after'] as const)(
+    'sends restored colors with the first scroll frame when tokens arrive %s the viewport',
+    async (order) => {
+      const fixture = createViewHarness('abc\n'.repeat(1000))
+      try {
+        await fixture.runtime.settle()
+        fixture.worker.requests.length = 0
+        fixture.worker.autoRender = false
+        const viewport = { ...fixture.snapshot().viewport, scrollTop: 4000, scrollRow: 200 }
+        const tokens = EditorTokenStore.fromTokens([
+          { start: 800, end: 803, style: { color: '#00ff00' } },
+        ])
+        if (order === 'before')
+          fixture.client.update(fixture.snapshot({ viewport, tokens }), 'tokens')
+        fixture.client.updateViewport(viewport)
+        if (order === 'after')
+          fixture.client.update(fixture.snapshot({ viewport, tokens }), 'tokens')
+        await fixture.runtime.settle()
+        const messages = fixture.worker.requests.map((request) => request.type)
+        expect(messages).toContain('render')
+        expect(messages).toContain('updateTokenRange')
+        expect(messages.indexOf('updateTokenRange')).toBeLessThan(messages.indexOf('render'))
+        expect(fixture.worker.document.tokens[0]).toMatchObject({ start: 800, end: 803 })
+        fixture.worker.acknowledgeRender()
+        await fixture.runtime.settle()
+        expect(fixture.worker.requests.filter((request) => request.type === 'render')).toHaveLength(
+          1,
+        )
+      } finally {
+        fixture.dispose()
+      }
+    },
+  )
+
+  it('retires the drag preview after release even if the final position needs no new tokens', async () => {
+    const fixture = createViewHarness('abc\n'.repeat(1000))
+    const frames = () => fixture.worker.requests.filter((request) => request.type === 'render')
+    try {
+      await fixture.runtime.settle()
+      fixture.worker.requests.length = 0
+      fixture.client.setSliderDragging(true)
+      fixture.client.updateViewport({
+        ...fixture.snapshot().viewport,
+        scrollTop: 4000,
+        scrollRow: 200,
+      })
+      await fixture.runtime.settle()
+      expect(frames().map((frame) => frame.dragPreview)).toEqual([true])
+      fixture.client.setSliderDragging(false)
+      fixture.client.setSliderDragging(true)
+      await fixture.runtime.settle()
+      expect(frames()).toHaveLength(1)
+      fixture.client.setSliderDragging(false)
+      await fixture.runtime.settle()
+      expect(frames().map((frame) => frame.dragPreview)).toEqual([true, false])
+    } finally {
+      fixture.dispose()
+    }
+  })
+
+  it('draws the newest colors when several scrolls arrive behind an in-flight frame', async () => {
+    const fixture = createViewHarness('abc\n'.repeat(1000))
+    try {
+      await fixture.runtime.settle()
+      fixture.worker.autoRender = false
+      const initial = fixture.snapshot().viewport
+      fixture.client.updateViewport({ ...initial, scrollTop: 20, scrollRow: 1 })
+      await fixture.runtime.settle()
+      const before = fixture.worker.requests.length
+      for (const row of [100, 200]) {
+        const viewport = { ...initial, scrollTop: row * 20, scrollRow: row }
+        const tokens = EditorTokenStore.fromTokens([
+          { start: row * 4, end: row * 4 + 3, style: { color: '#00ff00' } },
+        ])
+        fixture.client.update(fixture.snapshot({ viewport, tokens }), 'tokens')
+        fixture.client.updateViewport(viewport)
+      }
+      fixture.worker.acknowledgeRender()
+      await fixture.runtime.settle()
+      expect(fixture.worker.document.tokens.map((token) => token.start)).toEqual([800])
+      expect(fixture.worker.requests.slice(before).map((request) => request.type)).toEqual([
+        'updateViewport',
+        'updateViewport',
+        'updateTokenRange',
+        'render',
+      ])
+    } finally {
+      fixture.dispose()
+    }
+  })
+
   it('retains token coordinates across edits and applies a same-point color refresh', async () => {
     const fixture = createViewHarness('abc\ndef')
     try {

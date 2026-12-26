@@ -165,7 +165,7 @@ export class SyntaxViewport {
     this.paint = new SyntaxRangePaint(options, publication, highlighter)
   }
 
-  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
+  updateDisplayDemand(demand: EditorAnalysisDisplayDemand): EditorTokenStore | null {
     if (demand.kind === 'frame') {
       this.#lastFrameDemand = {
         kind: 'frame',
@@ -187,7 +187,7 @@ export class SyntaxViewport {
       if (this.warm.hasPendingWarm() && !retainedSyntaxCanWarm(this.revision.retained))
         this.warm.cancelOptionalWarm()
     }
-    if (tokens !== this.publication.tokens) this.publication.publishTokens()
+    return tokens === this.publication.tokens ? null : this.publication.tokens
   }
 
   #rangeContributors(
@@ -588,7 +588,25 @@ export class SyntaxViewport {
     this.#unavailableEmptyClearsScope = false
   }
 
-  commitColorReplacementRangeEntry(
+  hasRevealColors(snapshot: DocumentTextSnapshot, range: EditorSyntaxRange): boolean {
+    return (
+      syntaxRangeCoverage(range, this.tokenCoverage()) === SyntaxRangeCoverage.full ||
+      this.#recent.covers(snapshot, range)
+    )
+  }
+
+  prepareReveal(
+    snapshot: DocumentTextSnapshot,
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+  ): boolean {
+    const stored = this.#recent.rememberComplete(this.#visibleEntry(range, result, snapshot))
+    // Even an unchanged mounted window can now restore a newly prepared strip.
+    if (stored) this.#lastRangeTrim = null
+    return stored
+  }
+
+  #visibleEntry(
     range: EditorSyntaxRange,
     result: EditorSyntaxResult,
     snapshot: DocumentTextSnapshot,
@@ -596,7 +614,7 @@ export class SyntaxViewport {
     const partial = result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
     const isEmptyRange = range.endIndex <= range.startIndex
     const owned = isEmptyRange ? [] : [range]
-    const entry: CachedSyntaxRangeEntry = {
+    return {
       range,
       result,
       snapshot,
@@ -612,12 +630,20 @@ export class SyntaxViewport {
       captures: result.captures,
       tokens: toEditorTokenStore(result.tokens),
     }
+  }
+
+  commitColorReplacementRangeEntry(
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+    snapshot: DocumentTextSnapshot,
+  ): CachedSyntaxRangeEntry {
+    const entry = this.#visibleEntry(range, result, snapshot)
     this.#recent.clear()
     this.#rangeEntries = [entry]
     this.#carriedEntries = null
     this.#lastRangeTrim = null
-    if (!partial) {
-      this.#clearUnavailableForCompleteRange(range, isEmptyRange, result)
+    if (!entry.tokensOnly) {
+      this.#clearUnavailableForCompleteRange(range, range.endIndex <= range.startIndex, result)
     }
     return entry
   }

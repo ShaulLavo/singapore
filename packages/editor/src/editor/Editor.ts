@@ -283,7 +283,12 @@ export class Editor {
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
       onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
-      onViewportChange: () => this.viewportSyntax.handleViewportChange(),
+      prepareMountedTokens: () => this.viewportSyntax?.prepareMountedTokens(),
+      onViewportChange: (prepared) => {
+        if (prepared?.tokens)
+          this.notifyViewContributions(EditorViewContributionUpdateKind.tokens, null)
+        this.viewportSyntax.handleViewportChange(prepared !== undefined)
+      },
       onViewportScroll: this.handleViewportScroll,
       selectionHighlightName: `${this.highlightPrefix}-selection`,
     })
@@ -1508,6 +1513,7 @@ export class Editor {
         ),
       log: (event) => this.log(event),
       revealLine: (row) => this.view.scrollToRow(row),
+      prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
       announce: (message) => this.announcer.status(message),
       focusEditor: () => this.focus(),
       setSelection: (anchor, head, timingName, options) =>
@@ -1585,7 +1591,7 @@ export class Editor {
   private readonly readViewport = (): EditorViewportSnapshot => this.view.getViewport()
 
   private readonly handleViewportScroll = (): void => {
-    this.viewportSyntax?.publishSyntaxDisplayDemand()
+    this.viewportSyntax?.handleViewportScroll()
     if (this.presentation?.committing || this.view.isProvisional) return
     this.viewportNotifications.reportScroll()
     this.viewContributions?.notifyViewport(this.readViewport)
