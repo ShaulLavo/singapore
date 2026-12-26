@@ -42,7 +42,7 @@ Click any formatted line to reveal its raw Markdown syntax.
 
 - **Persistent AVL buffer** keeps every snapshot and stable anchor.
 - *CSS Custom Highlights* paint syntax without per-token DOM spans.
-- Switch between \`reveal\`, \`visual\`, and \`source\` over the same buffer.
+- Switch between \`reveal\`, \`preview\`, and \`source\` over the same buffer.
 
 > Read the [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/) for buffer and worker details.
 

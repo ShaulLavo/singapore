@@ -133,7 +133,12 @@ export class EditorViewportSyntax {
 
   prepareLineReveal(row: number, signal: PortableAbortSignal): Promise<boolean> | undefined {
     const installation = this.getInstallation()
-    if (!installation.installed || this.view.isProvisional || this.view.isRenderingAtomically)
+    if (
+      !installation.installed ||
+      this.view.rowsSuspended ||
+      this.view.isProvisional ||
+      this.view.isRenderingAtomically
+    )
       return
     const { viewportHeight, metrics, wrapActive, foldMapActive } = this.view.getState()
     if (viewportHeight <= 0 || wrapActive || foldMapActive) return
@@ -190,6 +195,7 @@ export class EditorViewportSyntax {
   }
 
   visibleSyntaxPrefetchRange(): EditorSyntaxRange | null {
+    if (this.view.rowsSuspended) return null
     const viewState = this.view.getState()
     const rows = viewState.mountedRows
     const first = rows[0]
@@ -204,6 +210,9 @@ export class EditorViewportSyntax {
   }
 
   syntaxRangeAroundMountedRows(before: number, after: number): EditorSyntaxRange | null {
+    if (this.view.rowsSuspended) {
+      return { startIndex: 0, endIndex: Math.min(this.document.textSnapshot.length, 1) }
+    }
     if (this.view.isProvisional || this.view.isRenderingAtomically) {
       const range = this.view.preparedVisibleRange()
       return {

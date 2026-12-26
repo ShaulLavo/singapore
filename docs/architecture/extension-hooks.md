@@ -107,6 +107,21 @@ its loader. A token declared with the same ID alone can join an existing channel
 The token caches the factory across editors. Each editor calls the factory when it gains demand.
 If the last provider leaves before the load completes, the editor discards its pending activation.
 
+### Content views
+
+`Editor.mountContentView(element, revealLine)` gives one plugin the scrollport and
+returns a disposable. The editor hides its row surface, routes focus, logical scroll
+offsets and content-height changes to the mounted element, and restores rows on
+release. The view contribution's `revealLine` routes to the provided row callback.
+
+The DOM host deactivates plugins declaring `requiresRows: true` for the duration
+of the mount, including late registrations, and activates them again on release.
+Gutter lanes resume in their original order by ID. New lanes follow in registration order.
+Other contributions receive a document update and can inspect
+`snapshot.rowsSuspended`. Collaboration keeps the session alive but suspends
+selection publishing. The article is outside the row keymap root. Hosted keymaps
+should leave Mod+F unmatched for article focus to allow browser Find.
+
 ### Display projection
 
 | Hook                                | Scope, phase, rights                                          | Order, cancel, dispose                                       | Consumer                 | Status    |
@@ -142,6 +157,7 @@ If the last provider leaves before the load completes, the editor discards its p
 | -------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- | ---------------------- | --------- |
 | `updateViewport`                                         | View contribution. Display rate, no snapshot rebuild.          | Only contributions that define it are visited.  | minimap, sticky scroll | supported |
 | `setScrollPosition`, `revealLine`                        | View context. Updates both axes.                               | —                                               | find, diff             | supported |
+| `getRowTopForOffset`                                     | View context. Projected source row top in logical pixels.      | Read only, including unmounted rows.            | Markdown split demo    | supported |
 | `prepareLineReveal`                                      | Optional view context hook. Prepares colors without scrolling. | Abort the request when the target is abandoned. | minimap                | supported |
 | `reserveOverlayWidth`, `onDidChangeReservedOverlayWidth` | View context.                                                  | Never coalesced.                                | find, minimap          | supported |
 | `registerWheelScrollTarget`                              | External overlay joins native scrolling.                       | Dispose with the contribution.                  | find widget            | supported |

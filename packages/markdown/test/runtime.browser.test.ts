@@ -24,7 +24,7 @@ function mount(options: MarkdownPluginOptions) {
   const editor = new Editor(host, { plugins: [plugin] })
   const configure = (next: MarkdownPluginOptions) =>
     expect(reconfigureMarkdownPlugin(plugin, next)).toBe(true)
-  const heading = () => host.querySelector<HTMLElement>('.editor-virtualized-row')
+  const heading = () => host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')
   return { editor, host, configure, heading, dispose: () => dispose(editor, host) }
 }
 
@@ -40,7 +40,7 @@ it('loads Markdown on demand and switches presentation in place', async () => {
   const workers = vi.spyOn(globalThis, 'Worker')
   const view = mount({ mode: 'source' })
   const { editor, host, configure, heading } = view
-  const tail = '\n\nRead [docs](https://example.com)\n' + 'more text\n'.repeat(40)
+  const tail = '\n\nRead [docs](https://example.com)\n' + 'more text\n'.repeat(90)
   const source = '# Title' + tail
   const edited = '# Title!' + tail
   const oldLinkHandler = vi.fn()
@@ -69,13 +69,16 @@ it('loads Markdown on demand and switches presentation in place', async () => {
     expect(scroll.top).toBe(40)
     const selections = editor.getSelections()
 
-    configure({ mode: 'visual', openLink: activeLinkHandler })
-    await expect.poll(() => heading()?.textContent).toBe('Title!')
+    configure({ mode: 'preview', openLink: activeLinkHandler })
+    await expect.poll(() => host.querySelector('article h1')?.textContent).toBe('Title!')
     expect(editor.materializeFullText()).toBe(edited)
     expect(editor.getSelections()).toEqual(selections)
+    editor.setScrollPosition(scroll)
     expect(editor.getScrollPosition()).toEqual(scroll)
     expect(workers).toHaveBeenCalledTimes(1)
-    host.querySelector('a')?.click()
+    host
+      .querySelector('article a')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     expect(activeLinkHandler).toHaveBeenCalledWith('https://example.com')
     expect(oldLinkHandler).not.toHaveBeenCalled()
 
@@ -100,29 +103,61 @@ it('loads Markdown on demand and switches presentation in place', async () => {
   await expect.poll(() => terminate.mock.calls.length).toBe(1)
 })
 
+const workbenchOptions: MarkdownPluginOptions = {
+  // @ts-expect-error Workbench 0.1.26 sends this value at runtime only.
+  mode: 'visual',
+}
+
+it('keeps Workbench 0.1.26 editable with markers hidden on creation and reconfiguration', async () => {
+  const view = mount(workbenchOptions)
+  const { editor, configure, heading } = view
+  const firstRow = () => heading()?.textContent
+  try {
+    editor.setText('# Title', { languageId: 'markdown' })
+    editor.setSelection(3)
+    await expect.poll(firstRow).toBe('Title')
+    editor.edit({ from: 7, to: 7, text: '!' })
+    expect(editor.materializeFullText()).toBe('# Title!')
+
+    editor.setSelection(3)
+    configure({})
+    await expect.poll(firstRow).toBe('# Title!')
+    await expect.poll(() => heading()?.getAttribute('role')).toBe('heading')
+    configure(workbenchOptions)
+    await expect.poll(firstRow).toBe('Title!')
+    editor.edit({ from: 7, to: 8, text: '?' })
+    expect(editor.materializeFullText()).toBe('# Title?')
+    await expect.poll(firstRow).toBe('Title?')
+  } finally {
+    view.dispose()
+  }
+})
+
 it('enables authoring independently and parses the first structural command in source', async () => {
   const workers = vi.spyOn(globalThis, 'Worker')
   const view = mount({ mode: 'source', authoring: true })
   const { editor, configure, heading } = view
   try {
-    editor.setText('hello', { languageId: 'markdown' })
+    editor.setText('hello\ntail', { languageId: 'markdown' })
     editor.setSelection(0, 5)
     expect(workers).not.toHaveBeenCalled()
     expect(editor.dispatchCommand('markdown.bold')).toBe(true)
-    expect(editor.materializeFullText()).toBe('hello')
+    expect(editor.materializeFullText()).toBe('hello\ntail')
     await expect.poll(() => heading()?.textContent).toBe('**hello**')
     expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 2, headOffset: 7 })
 
-    configure({ mode: 'visual', authoring: false })
+    editor.setSelection(editor.getTextSnapshot().length)
+    configure({ mode: 'reveal', authoring: false })
     await expect.poll(() => heading()?.textContent).toBe('hello')
+    editor.setSelection(2, 7)
     expect(editor.dispatchCommand('markdown.bold')).toBe(false)
-    expect(editor.materializeFullText()).toBe('**hello**')
+    expect(editor.materializeFullText()).toBe('**hello**\ntail')
 
-    configure({ mode: 'visual', authoring: true })
+    configure({ mode: 'reveal', authoring: true })
     expect(editor.dispatchCommand('markdown.bold')).toBe(true)
-    await expect.poll(() => editor.materializeFullText()).toBe('hello')
+    await expect.poll(() => editor.materializeFullText()).toBe('hello\ntail')
     expect(editor.dispatchCommand('undo')).toBe(true)
-    expect(editor.materializeFullText()).toBe('**hello**')
+    expect(editor.materializeFullText()).toBe('**hello**\ntail')
   } finally {
     view.dispose()
   }
@@ -130,19 +165,19 @@ it('enables authoring independently and parses the first structural command in s
 
 it('leaves the latest source visible when projection or authoring is turned off during loading', async () => {
   const workers = vi.spyOn(globalThis, 'Worker')
-  const view = mount({ mode: 'visual', authoring: true })
+  const view = mount({ mode: 'reveal', authoring: true })
   const { editor, configure, heading } = view
   try {
     editor.setText('original', { languageId: 'markdown' })
     editor.setSelection(0, 8)
     expect(editor.dispatchCommand('markdown.bold')).toBe(true)
     configure({ mode: 'source' })
-    editor.setText('# Current', { languageId: 'markdown' })
+    editor.setText('# Current\ntail', { languageId: 'markdown' })
     await expect.poll(() => heading()?.textContent).toBe('# Current')
-    configure({ mode: 'visual' })
-    editor.setSelection(0)
+    configure({ mode: 'reveal' })
+    editor.setSelection(editor.getTextSnapshot().length)
     await expect.poll(() => heading()?.textContent).toBe('Current')
-    expect(editor.materializeFullText()).toBe('# Current')
+    expect(editor.materializeFullText()).toBe('# Current\ntail')
     expect(workers).toHaveBeenCalledTimes(1)
   } finally {
     view.dispose()
@@ -208,7 +243,7 @@ it.each([false, true])(
     const workers = vi.spyOn(globalThis, 'Worker')
     const service = createHighlightingService({ preloadLanguages: () => [] })
     const highlighting = createHighlightingPlugin({ service })
-    const markdown = createMarkdownPlugin({ mode: 'visual' })
+    const markdown = createMarkdownPlugin({ mode: 'reveal' })
     let fallbackViewResources = 0
     const observed: EditorPlugin = {
       activate: (context) =>
@@ -227,7 +262,7 @@ it.each([false, true])(
       plugins: markdownFirst ? [observed, highlighting] : [highlighting, observed],
     })
     try {
-      editor.setText('**with shared syntax**', { languageId: 'markdown' })
+      editor.setText('Notes: **with shared syntax**', { languageId: 'markdown' })
       await expect
         .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
         .toBe('with shared syntax')
@@ -257,9 +292,10 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:240px'
   document.body.append(host)
-  const editor = new Editor(host, { plugins: [fixture, createMarkdownPlugin({ mode: 'visual' })] })
+  const editor = new Editor(host, { plugins: [fixture, createMarkdownPlugin({ mode: 'reveal' })] })
   try {
-    editor.setText('**first**', { languageId: 'markdown' })
+    editor.setText('**first**\ntail', { languageId: 'markdown' })
+    editor.setSelection(editor.getTextSnapshot().length)
     await expect
       .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
       .toBe('first')
@@ -273,6 +309,7 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
 
     primary.dispose()
     editor.edit({ from: 2, to: 7, text: 'second' })
+    editor.setSelection(editor.getTextSnapshot().length)
     await expect
       .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
       .toBe('second')
@@ -285,7 +322,7 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
 
 it('resolves off-screen reference edits, GFM autolinks, unsafe URL rejection, and markdown.link without loading math WASM', async () => {
   const opened: string[] = []
-  const view = mount({ mode: 'visual', authoring: true, openLink: (href) => opened.push(href) })
+  const view = mount({ mode: 'reveal', authoring: true, openLink: (href) => opened.push(href) })
   const { editor, host } = view
   const top = [
     'Ref [target][eof] and [inline](https://inline.example/a(b))',

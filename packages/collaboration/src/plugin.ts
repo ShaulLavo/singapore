@@ -318,8 +318,9 @@ function bindPresence(
     },
   })
   const container = scope.view.container
+  let suspended = false
   const publish = () => {
-    if (host.session.status === SessionPhase.left) return
+    if (suspended || host.session.status === SessionPhase.left) return
     const focused = container.contains(container.ownerDocument.activeElement)
     if (!focused && bindings.presencePublisher && bindings.presencePublisher !== id) return
     bindings.presencePublisher = id
@@ -356,7 +357,30 @@ function bindPresence(
     },
   })
   cleanups.add(scope.watch(selectionInput, publish))
-  cleanups.add(scope.watch(viewInput, (snapshot) => view.update(snapshot, 'document')))
+  const suspend = () => {
+    if (bindings.presencePublisher !== id) return
+    bindings.presencePublisher = undefined
+    for (const other of bindings.presenceViews.values()) {
+      other()
+      if (bindings.presencePublisher) return
+    }
+    presence.setLocalState({
+      ...identity,
+      epoch: host.options.epoch,
+      tip: host.document.checkpoint(),
+      focusedViewId: null,
+      selections: [],
+    })
+  }
+  cleanups.add(
+    scope.watch(viewInput, (snapshot) => {
+      view.update(snapshot, 'document')
+      if (suspended === Boolean(snapshot.rowsSuspended)) return
+      suspended = Boolean(snapshot.rowsSuspended)
+      if (suspended) suspend()
+      else publish()
+    }),
+  )
   container.addEventListener('focusin', publish)
   container.addEventListener('focusout', publish)
 }

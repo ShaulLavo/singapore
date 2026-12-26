@@ -127,6 +127,7 @@ export function createTreeSitterEditPayload(
 }
 
 export type TreeSitterSyntaxResultContext = {
+  readonly bindPresentation?: (data: Uint32Array) => void
   readonly includeCaptures: boolean
   readonly includeHighlights: boolean
   readonly mode: 'full' | 'range'
@@ -139,6 +140,7 @@ export const treeSitterParseResultToEditorSyntaxResult = (
   context: TreeSitterSyntaxResultContext,
   themeMeta?: AppliedThemeMetadata,
 ): EditorSyntaxResult => {
+  if (result.records?.languageId === 'markdown') context.bindPresentation?.(result.records.data)
   recordParseResultPayload(result)
   return treeSitterParseResultToEditorSyntaxResultInner(result, context, themeMeta)
 }

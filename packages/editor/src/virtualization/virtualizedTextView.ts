@@ -418,6 +418,10 @@ export class VirtualizedTextView {
 
   public measureInitialViewport(): void {
     if (this.view.viewport.virtualizer.hasMeasuredViewport()) return
+    this.measureViewport()
+  }
+
+  private measureViewport(): void {
     if (this.isPageScrolled) {
       this.view.viewport.virtualizer.refreshPageViewport()
       return
@@ -1396,7 +1400,23 @@ export class VirtualizedTextView {
     return changed
   }
 
+  private suspended = false
+
+  get rowsSuspended(): boolean {
+    return this.suspended
+  }
+
+  setRowsSuspended(suspended: boolean): void {
+    if (this.rowsSuspended === suspended) return
+    this.suspended = suspended
+    if (suspended) return
+    this.measureViewport()
+    this.view.rows.lastRenderedRowsKey = ''
+    this.renderSnapshot(this.view.viewport.virtualizer.getSnapshot())
+  }
+
   private renderSnapshot(snapshot: FixedRowVirtualizerSnapshot): void {
+    if (this.rowsSuspended) return
     if (this.view.disposed) return
     if (this.view.provisional) {
       this.provisionalPaint.synchronize()

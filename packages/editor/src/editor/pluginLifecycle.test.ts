@@ -258,6 +258,24 @@ describe('editor plugin lifecycle', () => {
     editor.dispose()
   })
 
+  test('restores the gutter order across suspension and late registrations', () => {
+    const first = { ...createGutterPlugin('first'), requiresRows: true }
+    const host = new EditorPluginHost([first, createGutterPlugin('second')])
+    try {
+      host.setRowsSuspended(true)
+      host.addPlugin(createGutterPlugin('late'))
+      expect(host.getGutterContributions()).toEqual([])
+      host.setRowsSuspended(false)
+      expect(host.getGutterContributions().map((lane) => lane.id)).toEqual([
+        'first',
+        'second',
+        'late',
+      ])
+    } finally {
+      host.dispose()
+    }
+  })
+
   test('late gutter contributions attach and dispose mounted cells', () => {
     const editor = createEditor()
     const disposedCells: HTMLElement[] = []

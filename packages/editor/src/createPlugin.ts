@@ -187,6 +187,7 @@ export type EditorViewScope = {
 }
 
 export type EditorPluginDefinition = {
+  readonly requiresRows?: boolean
   /** Identity for dedup and the namespace a plugin's commands will live under. */
   readonly name: string
   /**
@@ -205,6 +206,7 @@ export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
   for (const command of definition.commands ?? []) assertOwnCommand(definition.name, command.id)
   return {
     name: definition.name,
+    requiresRows: definition.requiresRows,
     commands: definition.commands,
     activate(context) {
       const internal = context as EditorInternalPluginContext

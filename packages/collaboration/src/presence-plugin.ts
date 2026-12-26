@@ -5,6 +5,7 @@ import { PresenceView, type PresencePluginOptions } from './presence-view'
 export function createPresencePlugin(options: PresencePluginOptions): EditorPlugin {
   return {
     name: 'editor.collaboration.presence',
+    requiresRows: true,
     activate(plugin) {
       return plugin.registerViewContribution({
         createContribution: (view) => new PresenceView(view, options),

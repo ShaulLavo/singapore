@@ -366,30 +366,34 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
       }
     }
 
-    // Verify reveal and visual modes project <a> anchors with formatted children and keep autolink color.
+    // Reveal preserves syntax colors. Preview uses the document foreground for prose.
     const activePreset = DEMO_THEMES[DEMO_THEMES.length - 1]!
     const expectedAutoLink = normalizeCssColor(
       expectedColorForScope(activePreset, 'markup.underline.link'),
     )
-    for (const mode of ['reveal', 'visual'] as const) {
-      markdownPlugin.configure({ mode })
-      await waitForCondition(() => {
-        const anchors = Array.from(
-          host.querySelectorAll<HTMLAnchorElement>('a.editor-markdown-link'),
-        )
-        const hasBoldAnchor = anchors.some(
-          (anchor) =>
-            anchor.textContent?.includes('archlink') &&
-            anchor.querySelector('.editor-markdown-strong') !== null,
-        )
-        const hasCodeAnchor = anchors.some(
-          (anchor) =>
-            anchor.textContent?.includes('codelink') &&
-            anchor.querySelector('.editor-markdown-code') !== null,
-        )
-        return hasBoldAnchor && hasCodeAnchor
-      })
-      expect(paintedColorForText(host, 'https://example.org/auto')).toBe(expectedAutoLink)
-    }
+    markdownPlugin.configure({ mode: 'reveal' })
+    await waitForCondition(() => {
+      const anchors = Array.from(host.querySelectorAll<HTMLAnchorElement>('a.editor-markdown-link'))
+      const hasBoldAnchor = anchors.some(
+        (anchor) =>
+          anchor.textContent?.includes('archlink') &&
+          anchor.querySelector('.editor-markdown-strong') !== null,
+      )
+      const hasCodeAnchor = anchors.some(
+        (anchor) =>
+          anchor.textContent?.includes('codelink') &&
+          anchor.querySelector('.editor-markdown-code') !== null,
+      )
+      return hasBoldAnchor && hasCodeAnchor
+    })
+    expect(paintedColorForText(host, 'https://example.org/auto')).toBe(expectedAutoLink)
+    markdownPlugin.configure({ mode: 'preview' })
+    await waitForCondition(() =>
+      Boolean(host.querySelector('article a strong') && host.querySelector('article a code')),
+    )
+    const article = host.querySelector('article')!
+    expect(getComputedStyle(article.querySelector('a')!).color).toBe(
+      getComputedStyle(article).color,
+    )
   }, 600_000)
 })

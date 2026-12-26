@@ -102,7 +102,7 @@ const description =
           </div>
           <div class="stack-item">
             <span class="stack-item-name">Markdown authoring</span>
-            <span class="stack-item-detail">source, reveal, and visual modes over tree-sitter-md</span>
+            <span class="stack-item-detail">source, reveal, and preview modes over tree-sitter-md</span>
           </div>
           <div class="stack-item">
             <span class="stack-item-name">Rich composer</span>
@@ -179,8 +179,8 @@ const description =
               <button type="button" class="wb-pill" data-md-mode="reveal" aria-pressed="true"
                 >Reveal</button
               >
-              <button type="button" class="wb-pill" data-md-mode="visual" aria-pressed="false"
-                >Visual</button
+              <button type="button" class="wb-pill" data-md-mode="preview" aria-pressed="false"
+                >Preview</button
               >
               <button type="button" class="wb-pill" data-md-mode="source" aria-pressed="false"
                 >Source</button
@@ -606,15 +606,14 @@ const description =
               <span class="cap-pkg">@singapore-editor/singapore/markdown</span>
             </div>
             <p>
-              Live preview authoring powered by tree-sitter-md, editing the same underlying Markdown
-              text in all three modes.
+              Write Markdown in Source or Reveal and read the same text in a print-ready Preview.
             </p>
             <ul class="cap-points">
               <li>
                 Reveal mode formats prose and shows raw syntax markers around the active selection
               </li>
               <li>
-                Visual mode keeps formatting applied as the caret moves; Source mode shows raw text
+                Preview renders a read-only article with tables, lists, quotes and code blocks.
               </li>
               <li>Built-in Markdown authoring keymap and link navigation hooks</li>
             </ul>

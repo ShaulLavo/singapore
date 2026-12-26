@@ -1,4 +1,5 @@
 import { ParseAckStatus, ReviewRequest } from './types'
+import type { MarkdownPresentation, PresentationRequest } from '../markdownPresentation'
 import type { PortableAbortSignal } from '@singapore-editor/core'
 import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { REVIEW_BATCH_RANGE_LIMIT } from './reviewBatch'
@@ -189,6 +190,7 @@ export type TreeSitterBackend = {
     payload: TreeSitterBackendEditPayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
+  markdownPresentation?(payload: PresentationRequest): Promise<MarkdownPresentation | undefined>
   queryRange?(
     payload: TreeSitterRangePayload,
     signal?: PortableAbortSignal,
@@ -640,6 +642,17 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       : await this.postDocumentRequest(request, signal)
     this.recordThemeOutcome(handle, rawTheme, response)
     return response
+  }
+
+  public async markdownPresentation(
+    payload: PresentationRequest,
+  ): Promise<MarkdownPresentation | undefined> {
+    const result = await this.tasks.trackRuntimeTask(
+      payload.runtimeSessionId,
+      this.postRequest(payload, false),
+    )
+    if (result && 'extractionMs' in result) return result
+    return undefined
   }
 
   public queryRange(

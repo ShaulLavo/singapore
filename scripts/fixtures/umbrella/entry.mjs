@@ -47,7 +47,7 @@ async function mountMarkdown() {
   const { markdownEditor } = await import('@singapore-editor/singapore/markdown')
   const base = { defaultValue: '# Hello Singapore\n\n[Visit](https://example.com)' }
   window.umbrellaFixture.setMode = (mode) => update({ ...base, kit: markdownEditor({ mode }) })
-  window.umbrellaFixture.setMode('visual')
+  window.umbrellaFixture.setMode('preview')
 }
 
 async function mountComposer() {

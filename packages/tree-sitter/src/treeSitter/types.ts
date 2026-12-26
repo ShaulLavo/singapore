@@ -442,6 +442,7 @@ type TreeSitterDisposeRequest = {
 }
 
 export type TreeSitterWorkerRequestPayload =
+  | import('../markdownPresentation').PresentationRequest
   | { readonly type: 'source'; readonly command: DocumentWorkerSourceCommand }
   | TreeSitterInitRequest
   | TreeSitterRegisterLanguagesRequest
@@ -464,6 +465,7 @@ export type TreeSitterWorkerRequestPayload =
   | TreeSitterDisposeRequest
 
 export type TreeSitterWorkerResult =
+  | import('../markdownPresentation').MarkdownPresentation
   | DocumentWorkerSourceResult
   | TreeSitterParseResult
   | TreeSitterParseAckResult

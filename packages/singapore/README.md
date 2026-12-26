@@ -21,4 +21,7 @@ export function mount(host: HTMLElement) {
 }
 ```
 
+Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/markdown`
+for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).
+
 The umbrella has `/code`, `/markdown`, `/composer`, `/diff`, `/react`, and `/solid` subpaths. Browser entries load their own CSS. Install a grammar package separately to add code highlighting.

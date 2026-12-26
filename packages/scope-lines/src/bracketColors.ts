@@ -106,6 +106,7 @@ export function createBracketColorsPlugin(options: BracketColorsPluginOptions = 
 
   return {
     name: 'bracket-colors',
+    requiresRows: true,
     activate(context) {
       return context.registerViewContribution({
         createContribution: (contributionContext) =>

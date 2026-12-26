@@ -8,6 +8,18 @@ The [browser quirks document](https://github.com/ShaulLavo/singapore/blob/main/d
 
 Each entry names its source and whether the limit is expected to change.
 
+## Markdown Preview
+
+- [Article rendering](../packages/markdown/src/preview.ts) requires a complete tree.
+  Above 131,072 UTF-16 units it switches to labelled read-only source. It returns to
+  the article below 122,880 units or on a new eligible document. This gap prevents
+  repeated switches near the limit. Parser failures also show source. Printing is
+  available only for a current, ended article.
+- [Code highlighting](../packages/markdown/src/codeHighlights.ts) runs at most two callbacks at a time per view and skips blocks above
+  16,384 UTF-16 units. The entire block stays visible as plain code.
+- These initial limits bound whole-document extraction and snippet work. Revisit
+  them with measured transfer, render and typing costs.
+
 ## Text measurement and scrolling
 
 ### BiDi row measurement

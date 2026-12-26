@@ -51,6 +51,33 @@ async function tokenHighlightCount(page: Page): Promise<number> {
   })
 }
 
+// Sample the follower until both panes reach the same end of their scroll tracks.
+function scrollToEdge(page: Page, side: 'source' | 'preview') {
+  return page.evaluate(async (side) => {
+    const source = document.querySelector<HTMLElement>(
+      '[data-testid="demo-markdown-editor"] .editor-virtualized',
+    )!
+    const preview = document.querySelector<HTMLElement>(
+      '[data-testid="demo-markdown-preview"] .editor-markdown-preview',
+    )!
+    const down = side === 'source'
+    const leader = down ? source : preview
+    const follower = down ? preview : source
+    const edge = (port: HTMLElement) => (down ? port.scrollHeight - port.clientHeight : 0)
+    const steps = new Set<number>([follower.scrollTop])
+    leader.scrollTop = edge(leader)
+    const deadline = performance.now() + 2000
+    while (follower.scrollTop !== edge(follower) && performance.now() < deadline) {
+      await new Promise(requestAnimationFrame)
+      steps.add(follower.scrollTop)
+    }
+    return {
+      steps: steps.size - 1,
+      aligned: leader.scrollTop === edge(leader) && follower.scrollTop === edge(follower),
+    }
+  }, side)
+}
+
 test.describe('Singapore Workbench live showcase (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -115,10 +142,13 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('wb-command-palette-input').fill('release-notes')
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('demo-markdown-editor')).toContainText('Singapore Editor')
-    await page.getByTestId('demo-md-visual').click()
+    await page.getByTestId('demo-md-preview').click()
     await expect(page.locator('[data-demo-pane="markdown"]')).toHaveAttribute(
       'data-markdown-mode',
-      'visual',
+      'preview',
+    )
+    await expect(page.getByTestId('demo-markdown-editor').locator('article h1')).toContainText(
+      'Singapore Editor',
     )
     await page.getByTestId('demo-md-source').click()
     await expect(page.locator('[data-demo-pane="markdown"]')).toHaveAttribute(
@@ -305,9 +335,144 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     expect(externalGitHubCalls).toEqual([])
   })
 
-  test('renders rich inline Markdown and streams Composer replies via live visual-mode Singapore editor', async ({
+  test('edits one shared buffer and prints only its Markdown preview', async ({ page }) => {
+    await page.goto('/')
+    await page.getByTestId('demo-tab-docs/release-notes.md').click()
+    await page.getByTestId('demo-md-split').click()
+    const source = page.getByTestId('demo-markdown-editor')
+    const right = page.getByTestId('demo-markdown-preview')
+    await expect(right.locator('article h1')).toContainText('Singapore Editor')
+    await source.locator('.editor-virtualized').click()
+    await page.keyboard.press('Control+Home')
+    await page.keyboard.press('Home')
+    await page.keyboard.insertText('New preview paragraph\n\n')
+    await expect(right.locator('article')).toContainText('New preview paragraph')
+    await expect(source.locator('.editor-virtualized-input')).toBeFocused()
+    await page.emulateMedia({ media: 'print' })
+    await expect(source).toBeHidden()
+    await expect(right.locator('article')).toBeVisible()
+    await page.emulateMedia({ media: 'screen' })
+    await page.getByTestId('demo-md-source').click()
+    await expect(right).toHaveCount(0)
+    await expect(source).toContainText('New preview paragraph')
+  })
+
+  test('syncs scrolling in either direction without moving focus or bouncing back', async ({
     page,
   }) => {
+    await page.goto('/')
+    await page.getByTestId('demo-tab-docs/release-notes.md').click()
+    await page.getByTestId('demo-md-split').click()
+    const source = page.getByTestId('demo-markdown-editor').locator('.editor-virtualized')
+    const preview = page.getByTestId('demo-markdown-preview').locator('.editor-markdown-preview')
+    const sync = page.getByRole('checkbox', { name: 'Sync scrolling' })
+    await expect(preview.locator('article h1')).toBeVisible()
+    await source.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    const sections = Array.from({ length: 60 }, (_, i) => '## Section ' + i + '\n\nLine ' + i)
+    await page.keyboard.insertText(sections.join('\n\n'))
+    await expect(preview.locator('h2')).toHaveCount(60)
+    const scroll = (port: typeof source, top: number) =>
+      port.evaluate((el, y) => {
+        el.scrollTop = y
+      }, top)
+    const position = (port: typeof source) => port.evaluate((el) => el.scrollTop)
+    await scroll(source, 0)
+    await expect.poll(() => position(preview)).toBe(0)
+    for (const side of ['source', 'preview'] as const) {
+      const result = await scrollToEdge(page, side)
+      expect(result.aligned).toBe(true)
+      expect(result.steps).toBeGreaterThan(2)
+    }
+    const duringGesture = await preview.evaluate(async (port) => {
+      const writer = document.querySelector<HTMLElement>(
+        '[data-testid="demo-markdown-editor"] .editor-virtualized',
+      )!
+      for (let i = 1; i <= 8; i++) {
+        port.scrollTop = i * 200
+        await new Promise(requestAnimationFrame)
+      }
+      return writer.scrollTop
+    })
+    expect(duringGesture).toBeGreaterThan(0)
+    await expect.poll(() => position(source), { timeout: 4000 }).toBeGreaterThan(600)
+    await expect(source.locator('.editor-virtualized-input')).toBeFocused()
+    await scroll(source, 400)
+    await expect.poll(() => position(preview)).toBeLessThan(1000)
+    await expect.poll(() => position(source)).toBe(400)
+    await sync.uncheck()
+    await scroll(preview, 2200)
+    await scroll(source, 1200)
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    )
+    expect(await position(preview)).toBe(2200)
+    expect(await position(source)).toBe(1200)
+    await sync.check()
+    await expect.poll(() => position(preview)).not.toBe(2200)
+    await scroll(preview, 0)
+    await expect.poll(() => position(source)).toBe(0)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const sectionTop = await preview.evaluate((port) => {
+      const heading = port.querySelectorAll('h2')[15]!
+      return heading.getBoundingClientRect().top - port.getBoundingClientRect().top
+    })
+    await scroll(preview, sectionTop)
+    // Each section takes four source lines at the desktop line height.
+    await expect.poll(() => position(source)).toBeCloseTo(15 * 4 * 26, -1)
+    for (const side of ['source', 'preview'] as const) {
+      expect(await scrollToEdge(page, side)).toEqual({ aligned: true, steps: 1 })
+    }
+  })
+
+  test('prints a multi-page Markdown article through its final footnote', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/')
+    await page.getByTestId('demo-tab-docs/release-notes.md').click()
+    await page.getByTestId('demo-md-split').click()
+    const source = page.getByTestId('demo-markdown-editor')
+    const right = page.getByTestId('demo-markdown-preview')
+    await expect(right.locator('article h1')).toBeVisible({ timeout: 5000 })
+    expect((await right.boundingBox())!.width).toBeGreaterThan(320)
+    await page.screenshot({ path: testInfo.outputPath('split.png') })
+    await source.locator('.editor-virtualized').click()
+    await page.keyboard.press('ControlOrMeta+a')
+    const paragraphs = Array.from(
+      { length: 80 },
+      (_, i) => 'Paragraph ' + (i + 1) + ' for the complete printed article.',
+    )
+    const text = ['# First printed heading']
+      .concat(paragraphs, [
+        '|Left column|Right column|\n|---|---|\n|Text|' + 'long'.repeat(28) + '|',
+        'Last printed paragraph[^note]',
+        '[^note]: Final printed footnote',
+      ])
+      .join('\n\n')
+    await page.keyboard.insertText(text)
+    const article = right.locator('[data-ready] article')
+    await expect(article.locator('h1')).toHaveText('First printed heading')
+    await expect(article.locator('ol')).toContainText('Final printed footnote')
+    await source.locator('.editor-virtualized').evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await expect
+      .poll(() => right.locator('.editor-markdown-preview').evaluate((el) => el.scrollTop))
+      .toBeLessThan(60)
+    await source.locator('.editor-virtualized').evaluate((el) => {
+      el.scrollTop = 950
+    })
+    await expect
+      .poll(() => right.locator('.editor-markdown-preview').evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(100)
+    const pdf = await page.pdf({ path: testInfo.outputPath('preview.pdf'), format: 'A4' })
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThan(1)
+  })
+
+  test('renders rich inline Markdown and streams Composer replies in Preview', async ({ page }) => {
     const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
 
     await page.goto('/')
@@ -319,9 +484,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(
       mdEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
     ).toContainText('mutable line arrays')
-    await expect(
-      mdEditor.locator('[data-editor-inline-run].editor-markdown-strong.editor-markdown-emphasis'),
-    ).toContainText('zero-copy structural sharing')
+    const boldItalic = mdEditor.locator(
+      '[data-editor-inline-run].editor-markdown-strong.editor-markdown-emphasis',
+    )
+    await expect
+      .poll(async () => (await boldItalic.allTextContents()).join(''))
+      .toContain('zero-copy structural sharing')
     await expect(mdEditor.locator('a.editor-markdown-link .editor-markdown-strong')).toContainText(
       'architecture notes',
     )
@@ -338,7 +506,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       mdEditor.locator('[data-editor-inline-run].editor-markdown-code-table').first(),
     ).toContainText('@singapore-editor/core')
 
-    // 2. Composer renders starter Markdown + @file chips and switches Reveal | Visual | Source cleanly.
+    // 2. Composer renders starter Markdown + @file chips and switches between Reveal and Source.
     await page.getByTestId('demo-tab-composer/prompt.md').click()
     const composer = page.getByTestId('wb-markdown-composer')
     const composerContent = composer.locator('.editor-virtualized-content')
@@ -351,12 +519,8 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       composerContent.locator('[data-editor-inline-run].editor-markdown-code'),
     ).toContainText('inlineMap.ts')
 
-    await page.getByTestId('demo-composer-visual').click()
-    await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
-      'data-composer-mode',
-      'visual',
-    )
-    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+    const modes = page.getByRole('group', { name: 'Composer markdown presentation' })
+    await expect(modes.getByRole('button')).toHaveText(['Reveal', 'Source'])
 
     await page.getByTestId('demo-composer-source').click()
     await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
@@ -368,27 +532,19 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('demo-composer-reveal').click()
     await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
 
-    // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply
+    // 3. Send button extracts mentions via findMentionRanges and streams a preview-mode Markdown reply
     // incrementally (verifying a partial intermediate state before the final chunks arrive).
     await recordComposerStream(page)
 
     await page.getByTestId('demo-composer-send').click()
     const streamEditor = page.getByTestId('demo-composer-stream-editor')
     await expect(streamEditor).toHaveCount(1)
-    await expect(streamEditor).toContainText('Linked 2 workspace files')
-    await expect(
-      streamEditor.locator('.editor-markdown-heading:not([aria-hidden="true"])'),
-    ).toContainText('Linked 2 workspace files')
-    await expect(
-      streamEditor.locator('[data-editor-inline-run].editor-markdown-strong'),
-    ).toContainText('inline Markdown')
-    await expect(
-      streamEditor.locator('[data-editor-inline-run].editor-markdown-emphasis'),
-    ).toContainText('shared')
-    await expect(
-      streamEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
-    ).toContainText('static HTML')
-    await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
+    const article = streamEditor.locator('article')
+    await expect(article.locator('h3')).toContainText('Linked 2 workspace files')
+    await expect(article.locator('strong').last()).toContainText('inline Markdown')
+    await expect(article.locator('em')).toContainText('shared')
+    await expect(article.locator('del')).toContainText('static HTML')
+    await expect(article.locator('a')).toContainText('architecture notes')
     await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true')
     await expect
       .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))

@@ -24,7 +24,7 @@ export function markdownFeature(options: MarkdownPluginOptions = {}): EditorFeat
 }
 
 export function markdownEditor(options: MarkdownPluginOptions = {}): EditorKit {
-  const authoring = options.authoring ?? true
+  const authoring = options.mode !== 'preview' && (options.authoring ?? true)
   return {
     name: 'markdown',
     defaults: {
