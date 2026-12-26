@@ -1558,6 +1558,7 @@ export class Editor {
           this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
         ),
       log: (event) => this.log(event),
+      getRowTopForOffset: (offset) => this.view.topForOffset(offset),
       revealLine: (row) => {
         if (this.contentView) return this.contentView.revealLine(row)
         this.view.scrollToRow(row)

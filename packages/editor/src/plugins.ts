@@ -313,6 +313,8 @@ export type EditorViewContributionContext = {
     provider: T,
   ): EditorDisposable
   log(event: EditorLogInput): void
+  /** Top of the projected source row in logical pixels, even outside the mounted window. */
+  getRowTopForOffset(offset: number): number
   revealLine(row: number): void
   /** Resolves true when a reveal can paint from cache. Returns undefined when unavailable. */
   prepareLineReveal?(row: number, signal: PortableAbortSignal): Promise<boolean> | undefined

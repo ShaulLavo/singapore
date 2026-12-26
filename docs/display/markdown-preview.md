@@ -94,11 +94,14 @@ does no rendering work. When the selection leaves, the newest tree supplies
 the replacement. If the text changed again, the patch waits for a current tree. Footnote numbers stay stable by identifier until the remaining
 patches are applied.
 
-The optional [scroll link](../../examples/app/src/demo/markdownPreview.ts) follows
-the first visible source row in one direction. It uses viewport updates and
-cached visible rows. Preview indexes block ends once per rendered revision
-on first use. A binary search finds the target and the source offset determines
-the position inside long blocks.
+The [split demo](../../examples/app/src/demo/markdownPreview.ts) synchronizes
+scrolling in both directions. Whichever pane you scroll stays under native
+control. The other eases toward the matching position and settles within
+180 ms of the last scroll event, or moves immediately with reduced motion.
+A binary search locates neighboring article blocks and the projected source
+rows at their offsets. Interpolation between those positions keeps scrolling
+continuous through tall blocks. The top and bottom of each pane align even
+when the content heights differ. Turning off sync cancels any pending movement.
 
 ## Printing
 

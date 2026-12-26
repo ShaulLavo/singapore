@@ -157,6 +157,7 @@ should leave Mod+F unmatched for article focus to allow browser Find.
 | -------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- | ---------------------- | --------- |
 | `updateViewport`                                         | View contribution. Display rate, no snapshot rebuild.          | Only contributions that define it are visited.  | minimap, sticky scroll | supported |
 | `setScrollPosition`, `revealLine`                        | View context. Updates both axes.                               | —                                               | find, diff             | supported |
+| `getRowTopForOffset`                                     | View context. Projected source row top in logical pixels.      | Read only, including unmounted rows.            | Markdown split demo    | supported |
 | `prepareLineReveal`                                      | Optional view context hook. Prepares colors without scrolling. | Abort the request when the target is abandoned. | minimap                | supported |
 | `reserveOverlayWidth`, `onDidChangeReservedOverlayWidth` | View context.                                                  | Never coalesced.                                | find, minimap          | supported |
 | `registerWheelScrollTarget`                              | External overlay joins native scrolling.                       | Dispose with the contribution.                  | find widget            | supported |

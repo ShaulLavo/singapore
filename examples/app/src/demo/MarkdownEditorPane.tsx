@@ -8,7 +8,7 @@ import {
   type HighlightingThemeSource,
 } from '@singapore-editor/highlighting'
 import { createMarkdownPlugin, type MarkdownMode } from '@singapore-editor/markdown'
-import { useEditor, type ReactEditorController } from '@singapore-editor/react'
+import { useEditor } from '@singapore-editor/react'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import type { DemoWorkspaceStore } from './workspace.ts'
 import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
@@ -50,16 +50,6 @@ export function MarkdownEditorPane({
   const [sync, setSync] = useState(true)
   const previewPane = useRef<HTMLDivElement>(null)
   const [printable, setPrintable] = useState(false)
-  useEffect(() => {
-    const pane = previewPane.current
-    if (!pane) return
-    const check = () =>
-      setPrintable(Boolean(pane.querySelector('.editor-markdown-preview[data-ready]')))
-    const observer = new MutationObserver(check)
-    observer.observe(pane, { subtree: true, childList: true, attributeFilter: ['data-ready'] })
-    check()
-    return () => observer.disconnect()
-  }, [split])
   const markdownPlugin = useMemo(() => createMarkdownPlugin(), [])
   useEffect(() => {
     markdownPlugin.configure({
@@ -117,6 +107,29 @@ export function MarkdownEditorPane({
     },
   })
 
+  useEffect(() => {
+    const pane = previewPane.current
+    const writer = controller.getEditor()
+    if (!pane || !writer) return
+    let preview: HTMLElement | null = null
+    let disconnect: (() => void) | undefined
+    const check = () => {
+      const port = pane.querySelector<HTMLElement>('.editor-markdown-preview')
+      setPrintable(Boolean(port?.hasAttribute('data-ready')))
+      if (port === preview) return
+      disconnect?.()
+      preview = port
+      disconnect = sync && port ? connectMarkdownScroll(writer, port) : undefined
+    }
+    const observer = new MutationObserver(check)
+    observer.observe(pane, { subtree: true, childList: true, attributeFilter: ['data-ready'] })
+    check()
+    return () => {
+      observer.disconnect()
+      disconnect?.()
+    }
+  }, [controller, split, sync])
+
   const { ref: editorRef } = controller
   useMountedEditorReport(controller, documentSpec, onEditorReady, onCursorChange)
 
@@ -154,7 +167,6 @@ export function MarkdownEditorPane({
               workspace={workspace}
               service={highlightingService}
               theme={editorTheme}
-              source={sync ? controller : null}
             />
           </div>
         )}
@@ -168,13 +180,11 @@ function PreviewPane({
   workspace,
   service,
   theme,
-  source,
 }: {
   path: string
   workspace: DemoWorkspaceStore
   service: HighlightingService
   theme: EditorTheme
-  source: ReactEditorController | null
 }) {
   const document = useMemo(() => {
     const buffer = workspace.getBuffer(path)
@@ -188,13 +198,6 @@ function PreviewPane({
   const plugin = useMemo(() => createMarkdownPlugin({ mode: 'preview' }), [])
   useEffect(() => plugin.configure(previewOptions(service, theme)), [plugin, service, theme])
   const plugins = useMemo(() => [createHighlightingPlugin({ service }), plugin], [service, plugin])
-  const controller = useEditor({ document, theme, plugins, storeSync: 'none' })
-  useEffect(() => {
-    const writer = source?.getEditor()
-    const reader = controller.getEditor()
-    if (!writer || !reader) return
-    return connectMarkdownScroll(writer, reader)
-  }, [controller, source])
-  const { ref } = controller
+  const { ref } = useEditor({ document, theme, plugins, storeSync: 'none' })
   return <div ref={ref} className='demo-editor-host' data-testid='demo-markdown-preview' />
 }
