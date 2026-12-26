@@ -98,8 +98,9 @@ prepare one screen before revealing it. It keeps the latest pointer position
 while that request runs. The next frame with a ready answer shows the prepared
 screen and starts preparing the latest position. If the request is still
 pending at the first frame after 32 ms, the slider goes straight to the latest
-position and skips preparation for the rest of that drag. The next drag tries
-again. Releasing the pointer flushes the latest position immediately.
+position. It tries again on the next move. Two consecutive timeouts disable
+preparation until the next drag. A completed request resets the count.
+Releasing the pointer flushes the latest position immediately.
 
 The editor stages a complete answer in the existing recent range cache.
 Repeated preparations can reuse that answer even before the rows appear.

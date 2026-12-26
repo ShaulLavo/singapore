@@ -66,6 +66,7 @@ function createMinimapContribution(
 }
 
 const SLIDER_PREPARE_BUDGET_MS = 32
+const SLIDER_TIMEOUT_LIMIT = 2
 
 class MinimapContribution implements EditorViewContribution {
   public readonly snapshotKey: string
@@ -340,7 +341,7 @@ class MinimapContribution implements EditorViewContribution {
 
     this.captureSliderPointer(event.pointerId)
     this.host.slider.classList.add('active')
-    this.activeSliderDrag = { pointerId: event.pointerId, onMove, onEnd, timedOut: false }
+    this.activeSliderDrag = { pointerId: event.pointerId, onMove, onEnd, consecutiveTimeouts: 0 }
     this.host.slider.ownerDocument.addEventListener('pointermove', onMove)
     this.host.slider.ownerDocument.addEventListener('pointerup', onEnd, { once: true })
     this.host.slider.ownerDocument.addEventListener('pointercancel', onEnd, { once: true })
@@ -375,7 +376,13 @@ class MinimapContribution implements EditorViewContribution {
     this.pendingSliderLine = line
     if (this.sliderScrollFrame !== 0) return
     this.sliderScrollFrame = requestFrame(this.advanceSlider)
-    if (this.activeSliderDrag?.timedOut || !this.context.prepareLineReveal) return
+    const drag = this.activeSliderDrag
+    if (
+      !drag ||
+      drag.consecutiveTimeouts >= SLIDER_TIMEOUT_LIMIT ||
+      !this.context.prepareLineReveal
+    )
+      return
 
     const controller = new AbortController()
     const target = clamp(Math.floor(line), 0, this.latestSnapshot.lineCount - 1)
@@ -396,13 +403,15 @@ class MinimapContribution implements EditorViewContribution {
     this.sliderScrollFrame = 0
     const state = this.preparing
     if (!state) return this.flushSliderScroll()
-    if (state.ready === undefined) {
-      if (performance.now() - state.started < SLIDER_PREPARE_BUDGET_MS) {
-        this.sliderScrollFrame = requestFrame(this.advanceSlider)
-        return
-      }
-      if (this.activeSliderDrag) this.activeSliderDrag.timedOut = true
+    const pending = state.ready === undefined
+    if (pending && performance.now() - state.started < SLIDER_PREPARE_BUDGET_MS) {
+      this.sliderScrollFrame = requestFrame(this.advanceSlider)
+      return
     }
+    // A single late frame can be a main-thread hitch. Only consecutive misses
+    // indicate that preparation can't keep up with this drag.
+    const drag = this.activeSliderDrag
+    if (drag) drag.consecutiveTimeouts = pending ? drag.consecutiveTimeouts + 1 : 0
     this.preparing = null
     if (!state.ready) state.controller.abort()
     const next = this.pendingSliderLine
@@ -518,7 +527,7 @@ class MinimapDecorationRegistry implements EditorMinimapFeature {
 
 type SliderDrag = {
   readonly pointerId: number
-  timedOut: boolean
+  consecutiveTimeouts: number
   readonly onMove: (event: PointerEvent) => void
   readonly onEnd: () => void
 }

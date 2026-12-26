@@ -88,7 +88,7 @@ By default, the editor also [saves displayed colors](syntax/viewport-highlightin
 
 Each save repacks the page's live spans. The three packed arrays use **12 bytes per span** for two offsets and a style index. A token crossing a page boundary occupies a span on each side. Palettes and page metadata cost extra. For overlapping tokens whose ends are out of order, [EditorTokenStore](../packages/core/src/syntax/tokenStore.ts) can also build a lookup index of **4 bytes per span**.
 
-During [minimap drags](syntax/viewport-highlighting.md#dragging-the-minimap), the editor can prepare one unwrapped, unfolded screen of up to **8,192 UTF-16 units** using retained range analysis. The slider checks a **32 ms** wait budget on animation frames. If preparation times out, the rest of that drag uses ordinary viewport highlighting. Larger screens and unsupported layouts also use ordinary highlighting, so previously unseen text can briefly appear plain.
+During [minimap drags](syntax/viewport-highlighting.md#dragging-the-minimap), the editor can prepare one unwrapped, unfolded screen of up to **8,192 UTF-16 units** using retained range analysis. The slider checks a **32 ms** wait budget on animation frames. After **two consecutive timeouts**, the rest of that drag uses ordinary viewport highlighting. Larger screens and unsupported layouts also use ordinary highlighting, so previously unseen text can briefly appear plain.
 
 ### Tree-sitter provisional coverage
 
