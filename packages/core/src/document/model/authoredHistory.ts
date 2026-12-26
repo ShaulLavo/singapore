@@ -1,5 +1,6 @@
 import {
   charIdAt,
+  CharIdEdge,
   locateCharId,
   type CharId,
   type PieceTableAnchor,
@@ -19,10 +20,13 @@ type HistoryOperationGroup = {
   readonly id: HistoryOperationId
   readonly edits: readonly HistoryOperationId[]
 }
+export const GapBias = { left: 'left', right: 'right' } as const
+export type GapBias = (typeof GapBias)[keyof typeof GapBias]
+
 export type CharacterGap = {
-  readonly left: CharId | 'start'
-  readonly right: CharId | 'end'
-  readonly bias: 'left' | 'right'
+  readonly left: CharId | typeof CharIdEdge.start
+  readonly right: CharId | typeof CharIdEdge.end
+  readonly bias: GapBias
 }
 export type IdentitySelections = {
   readonly selections: readonly {
@@ -57,11 +61,11 @@ export type DocumentAuthoredHistory = {
 export function captureCharacterGap(
   snapshot: PieceTableSnapshot,
   offset: number,
-  bias: 'left' | 'right' = 'right',
+  bias: GapBias = GapBias.right,
 ): CharacterGap {
   return {
-    left: offset === 0 ? 'start' : charIdAt(snapshot, offset - 1)!,
-    right: offset === snapshot.length ? 'end' : charIdAt(snapshot, offset)!,
+    left: offset === 0 ? CharIdEdge.start : charIdAt(snapshot, offset - 1)!,
+    right: offset === snapshot.length ? CharIdEdge.end : charIdAt(snapshot, offset)!,
     bias,
   }
 }
@@ -71,10 +75,12 @@ export function resolveCharacterGap(
   gap: CharacterGap,
 ): number | null {
   const left =
-    gap.left === 'start' ? { offset: 0, liveness: 'deleted' } : locateCharId(snapshot, gap.left)
+    gap.left === CharIdEdge.start
+      ? { offset: 0, liveness: 'deleted' }
+      : locateCharId(snapshot, gap.left)
   const right =
-    gap.right === 'end' ? { offset: snapshot.length } : locateCharId(snapshot, gap.right)
-  if (gap.bias === 'left' && left) return left.offset + Number(left.liveness === 'live')
+    gap.right === CharIdEdge.end ? { offset: snapshot.length } : locateCharId(snapshot, gap.right)
+  if (gap.bias === GapBias.left && left) return left.offset + Number(left.liveness === 'live')
   if (right) return right.offset
   return left ? left.offset + Number(left.liveness === 'live') : null
 }
@@ -87,8 +93,8 @@ export function captureIdentitySelections(
     lastAddedIndex: set.lastAddedIndex,
     selections: set.selections.map((selection) => {
       const resolved = resolveSelection(snapshot, selection)
-      const anchorBias = resolved.reversed && !resolved.collapsed ? 'left' : 'right'
-      const headBias = !resolved.reversed && !resolved.collapsed ? 'left' : 'right'
+      const anchorBias = resolved.reversed && !resolved.collapsed ? GapBias.left : GapBias.right
+      const headBias = !resolved.reversed && !resolved.collapsed ? GapBias.left : GapBias.right
       return {
         id: selection.id,
         anchor: captureCharacterGap(snapshot, resolved.anchorOffset, anchorBias),
@@ -123,8 +129,8 @@ export function repairIdentitySelections(
   set: IdentitySelections,
 ): IdentitySelections {
   const known = (gap: CharacterGap) =>
-    (gap.left === 'start' || locateCharId(snapshot, gap.left) !== null) &&
-    (gap.right === 'end' || locateCharId(snapshot, gap.right) !== null)
+    (gap.left === CharIdEdge.start || locateCharId(snapshot, gap.left) !== null) &&
+    (gap.right === CharIdEdge.end || locateCharId(snapshot, gap.right) !== null)
   if (set.selections.every((selection) => known(selection.anchor) && known(selection.head)))
     return set
   return captureIdentitySelections(snapshot, resolveIdentitySelections(snapshot, set))

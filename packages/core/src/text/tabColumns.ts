@@ -1,7 +1,7 @@
 import type { MeasuredText } from './textMeasurements'
 
-export type TransformBias = 'before' | 'after' | 'nearest'
-
+export const TransformBias = { before: 'before', after: 'after', nearest: 'nearest' } as const
+export type TransformBias = (typeof TransformBias)[keyof typeof TransformBias]
 export const DEFAULT_TAB_SIZE = 4
 
 export function normalizeTabSize(tabSize: number | undefined): number {
@@ -31,7 +31,7 @@ export function bufferColumnToVisualColumn(
 export function visualColumnToBufferColumn(
   content: string | MeasuredText,
   visualColumn: number,
-  bias: TransformBias = 'nearest',
+  bias: TransformBias = TransformBias.nearest,
   tabSize = DEFAULT_TAB_SIZE,
 ): number {
   if (typeof content !== 'string' && content.measurements)
@@ -71,8 +71,8 @@ const columnForVisualTarget = (
   if (target < visual || target > next) return null
   if (target === visual) return index
   if (target === next) return index + 1
-  if (bias === 'before') return index
-  if (bias === 'after') return index + 1
+  if (bias === TransformBias.before) return index
+  if (bias === TransformBias.after) return index + 1
   return target - visual <= next - target ? index : index + 1
 }
 

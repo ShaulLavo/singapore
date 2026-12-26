@@ -16,6 +16,7 @@ import {
   type PagedUnavailable,
   type PagedWindow,
   type RangeSource,
+  PagedCoordinateKind,
 } from './types'
 import {
   assertMatchingCoordinates,
@@ -286,7 +287,7 @@ export class PagedDocument {
     this.#reader.assertLive(signal)
     if (!natural(line)) throw new PagedSourceError('Invalid line number')
     if (this.#totals.lineCount !== undefined && line >= this.#totals.lineCount) return outsideSource
-    const goal = { kind: 'line', value: line } as const
+    const goal = { kind: PagedCoordinateKind.line, value: line } as const
     const pos = await this.locate(goal, signal)
     if (!pos) return noMapping
     const window = await this.forward({ pos, goal }, rows, signal)
@@ -317,7 +318,8 @@ export class PagedDocument {
     const discovered = this.#prefix.locate(target)
     if (
       discovered &&
-      (target.kind === 'line' ? discovered.line : discovered.utf16Offset) === target.value
+      (target.kind === PagedCoordinateKind.line ? discovered.line : discovered.utf16Offset) ===
+        target.value
     )
       return discovered
     const trusted = await this.#index?.locate(
@@ -483,7 +485,7 @@ export class PagedDocument {
     if (end - start > this.#options.maxWindowUnits) return { kind: 'limit', reason: 'text' }
     if (this.#totals.utf16Length !== undefined && end > this.#totals.utf16Length)
       return outsideSource
-    const pos = await this.locate({ kind: 'utf16', value: start }, signal)
+    const pos = await this.locate({ kind: PagedCoordinateKind.utf16, value: start }, signal)
     if (pos?.utf16Offset === undefined) return noMapping
     const parts: string[] = []
     let mapped: Position = pos

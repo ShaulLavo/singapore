@@ -99,7 +99,7 @@ export {
   indentationFoldingRules,
   matches,
   onEnterAction,
-  type EditorRegionMarker,
+  EditorRegionMarker,
 } from './editor/languageConfiguration'
 export { nextWorkSchedulerScopeId } from './runtime/workScheduler'
 export {

@@ -52,12 +52,6 @@
         },
         {
           "kind": "type",
-          "name": "DocumentSessionChangeKind",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
-        },
-        {
-          "kind": "type",
           "name": "DocumentSessionEditHistoryMode",
           "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -496,12 +490,6 @@
         },
         {
           "kind": "type",
-          "name": "SelectionAffinity",
-          "source": "packages/core/src/text/selections.ts",
-          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
-        },
-        {
-          "kind": "type",
           "name": "SelectionSet",
           "source": "packages/core/src/text/selections.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -934,6 +922,12 @@
         },
         {
           "kind": "unknown",
+          "name": "DocumentSessionChangeKind",
+          "source": "packages/core/src/document/model/documentSession.ts",
+          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "documentSessionChangeTextSnapshot",
           "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -1133,6 +1127,12 @@
         {
           "kind": "unknown",
           "name": "EditorSyntaxAnalysis",
+          "source": "packages/core/src/syntax/session.ts",
+          "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorSyntaxAnalysisKind",
           "source": "packages/core/src/syntax/session.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
         },
@@ -1759,6 +1759,12 @@
           "name": "segmentGraphemes",
           "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "SelectionAffinity",
+          "source": "packages/core/src/text/selections.ts",
+          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
           "kind": "unknown",

@@ -7,22 +7,25 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 
+const SelectionGoalKind = { none: 'none', horizontal: 'horizontal', lineEnd: 'lineEnd' } as const
+
 export type SelectionGoal =
-  | { readonly kind: 'none' }
+  | { readonly kind: typeof SelectionGoalKind.none }
   // Row-local text x in CSS pixels; gutter and scroll coordinates do not survive vertical runs.
-  | { readonly kind: 'horizontal'; readonly x: number }
+  | { readonly kind: typeof SelectionGoalKind.horizontal; readonly x: number }
   // The end of the line is not a column, it is wherever the line happens to stop. A caret sent
   // there by End has to remember that rather than the width of the line it left.
-  | { readonly kind: 'lineEnd' }
+  | { readonly kind: typeof SelectionGoalKind.lineEnd }
 
 export const SelectionGoal = {
-  none: (): SelectionGoal => ({ kind: 'none' }),
-  horizontal: (x: number): SelectionGoal => ({ kind: 'horizontal', x }),
-  lineEnd: (): SelectionGoal => ({ kind: 'lineEnd' }),
+  kind: SelectionGoalKind,
+  none: (): SelectionGoal => ({ kind: SelectionGoalKind.none }),
+  horizontal: (x: number): SelectionGoal => ({ kind: SelectionGoalKind.horizontal, x }),
+  lineEnd: (): SelectionGoal => ({ kind: SelectionGoalKind.lineEnd }),
 } as const
 
-export type SelectionAffinity = 'before' | 'after'
-
+export const SelectionAffinity = { before: 'before', after: 'after' } as const
+export type SelectionAffinity = (typeof SelectionAffinity)[keyof typeof SelectionAffinity]
 export type Selection<T> = {
   readonly id: string
   readonly start: T
@@ -174,7 +177,7 @@ export const createAnchorSelection = (
   const endpoints = createEndpointAnchors(snapshot, range, cursorBias)
   const collapsed = range.start === range.end
   const reversed = collapsed ? false : (options.reversed ?? headOffset < anchorOffset)
-  const affinity = options.affinity ?? 'after'
+  const affinity = options.affinity ?? SelectionAffinity.after
   const id =
     options.id ??
     options.idFactory?.() ??
@@ -276,7 +279,7 @@ const compareResolvedSelections = (
   if (left.startOffset !== right.startOffset) return left.startOffset - right.startOffset
   if (left.endOffset !== right.endOffset) return left.endOffset - right.endOffset
   if (left.collapsed && right.collapsed && left.affinity !== right.affinity) {
-    return left.affinity === 'before' ? -1 : 1
+    return left.affinity === SelectionAffinity.before ? -1 : 1
   }
   return left.id.localeCompare(right.id)
 }

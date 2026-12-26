@@ -4,6 +4,7 @@ import {
   resolveIdentitySelections,
 } from './authoredHistory'
 import {
+  AnchorBias,
   applyBatchToPieceTable,
   retainPieceTableSnapshot,
   pieceTableSnapshotsHaveSameText,
@@ -102,7 +103,7 @@ export function reconcileSelections(
   })
 }
 
-function mapOffset(offset: number, bias: 'left' | 'right', edits: readonly TextEdit[]): number {
+function mapOffset(offset: number, bias: AnchorBias, edits: readonly TextEdit[]): number {
   let mapped = offset
   for (const edit of edits) {
     if (mapped < edit.from) continue
@@ -110,12 +111,12 @@ function mapOffset(offset: number, bias: 'left' | 'right', edits: readonly TextE
       mapped += edit.text.length - (edit.to - edit.from)
       continue
     }
-    mapped = edit.from + (bias === 'right' ? edit.text.length : 0)
+    mapped = edit.from + (bias === AnchorBias.right ? edit.text.length : 0)
   }
   return mapped
 }
 
-function anchorBias(anchor: PieceTableAnchor): 'left' | 'right' {
+function anchorBias(anchor: PieceTableAnchor): AnchorBias {
   if (anchor.kind === 'anchor') return anchor.bias
-  return anchor.kind === 'min' ? 'left' : 'right'
+  return anchor.kind === 'min' ? AnchorBias.left : AnchorBias.right
 }

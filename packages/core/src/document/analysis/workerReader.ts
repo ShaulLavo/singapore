@@ -11,6 +11,7 @@ import {
 } from '../model/documentTextSnapshot'
 import type { TextEdit } from '../../tokens'
 import { createError } from '../../logging/errors'
+import { DocumentWorkerRejection, DocumentWorkerResultKind } from './workerResultKind'
 export type DocumentWorkerIdentity = {
   readonly documentId: string
   readonly documentGeneration: number
@@ -66,19 +67,28 @@ export type DocumentWorkerSourceCommand =
     }
 
 export type DocumentWorkerSourceResult =
-  | { readonly kind: 'registered'; readonly identity: DocumentWorkerIdentity }
-  | { readonly kind: 'pinned'; readonly reference: DocumentWorkerReadReference }
   | {
-      readonly kind: 'applied'
+      readonly kind: typeof DocumentWorkerResultKind.registered
+      readonly identity: DocumentWorkerIdentity
+    }
+  | {
+      readonly kind: typeof DocumentWorkerResultKind.pinned
+      readonly reference: DocumentWorkerReadReference
+    }
+  | {
+      readonly kind: typeof DocumentWorkerResultKind.applied
       readonly identity: DocumentWorkerIdentity
       readonly base: DocumentWorkerPoint | null
       readonly target: DocumentWorkerPoint
     }
-  | { readonly kind: 'released'; readonly identity: DocumentWorkerIdentity }
   | {
-      readonly kind: 'rejected'
+      readonly kind: typeof DocumentWorkerResultKind.released
       readonly identity: DocumentWorkerIdentity
-      readonly reason: 'disposed' | 'detached' | 'generation' | 'base' | 'point' | 'unavailable'
+    }
+  | {
+      readonly kind: typeof DocumentWorkerResultKind.rejected
+      readonly identity: DocumentWorkerIdentity
+      readonly reason: DocumentWorkerRejection
     }
 
 export type DocumentWorkerReadReference = {
@@ -176,24 +186,29 @@ function validReference(reference: unknown): reference is DocumentWorkerReadRefe
 
 function isSourceReply(value: unknown): value is DocumentWorkerSourceResult {
   if (typeof value !== 'object' || value === null || !('kind' in value)) return false
-  if (value.kind === 'pinned') return 'reference' in value && validReference(value.reference)
+  if (value.kind === DocumentWorkerResultKind.pinned)
+    return 'reference' in value && validReference(value.reference)
   if (!('identity' in value) || !validIdentity(value.identity)) return false
-  if (value.kind === 'registered' || value.kind === 'released') return true
-  if (value.kind === 'applied')
+  if (
+    value.kind === DocumentWorkerResultKind.registered ||
+    value.kind === DocumentWorkerResultKind.released
+  )
+    return true
+  if (value.kind === DocumentWorkerResultKind.applied)
     return (
       'target' in value &&
       validPoint(value.target) &&
       'base' in value &&
       (value.base === null || validPoint(value.base))
     )
-  if (value.kind !== 'rejected' || !('reason' in value)) return false
+  if (value.kind !== DocumentWorkerResultKind.rejected || !('reason' in value)) return false
   return (
-    value.reason === 'disposed' ||
-    value.reason === 'detached' ||
-    value.reason === 'generation' ||
-    value.reason === 'base' ||
-    value.reason === 'point' ||
-    value.reason === 'unavailable'
+    value.reason === DocumentWorkerRejection.disposed ||
+    value.reason === DocumentWorkerRejection.detached ||
+    value.reason === DocumentWorkerRejection.generation ||
+    value.reason === DocumentWorkerRejection.base ||
+    value.reason === DocumentWorkerRejection.point ||
+    value.reason === DocumentWorkerRejection.unavailable
   )
 }
 
@@ -201,7 +216,7 @@ function replyMatches(
   command: DocumentWorkerSourceCommand,
   result: DocumentWorkerSourceResult,
 ): boolean {
-  if (result.kind === 'pinned')
+  if (result.kind === DocumentWorkerResultKind.pinned)
     return (
       (command.kind === 'pin' || command.kind === 'importRead') &&
       identitiesEqual(command.identity, result.reference.identity) &&
@@ -209,9 +224,10 @@ function replyMatches(
       command.readId === result.reference.readId
     )
   if (!identitiesEqual(command.identity, result.identity)) return false
-  if (result.kind === 'rejected') return true
-  if (result.kind === 'registered') return command.kind === 'register'
-  if (result.kind === 'released') return command.kind === 'release' || command.kind === 'unpin'
+  if (result.kind === DocumentWorkerResultKind.rejected) return true
+  if (result.kind === DocumentWorkerResultKind.registered) return command.kind === 'register'
+  if (result.kind === DocumentWorkerResultKind.released)
+    return command.kind === 'release' || command.kind === 'unpin'
   if (command.kind !== 'reset' && command.kind !== 'advance') return false
   return (
     documentWorkerPointsEqual(command.base, result.base) &&
@@ -249,31 +265,33 @@ export class DocumentWorkerReader {
   private disposed = false
 
   public apply(command: DocumentWorkerSourceCommand): DocumentWorkerSourceResult {
-    if (this.disposed) return rejected(command.identity, 'disposed')
-    if (!validIdentity(command.identity)) return rejected(command.identity, 'generation')
+    if (this.disposed) return rejected(command.identity, DocumentWorkerRejection.disposed)
+    if (!validIdentity(command.identity))
+      return rejected(command.identity, DocumentWorkerRejection.generation)
     if (command.kind === 'register') return this.register(command.identity)
     if (command.kind === 'reset') return this.reset(command)
     const document = this.documents.get(command.identity.documentId)
-    if (!document) return rejected(command.identity, 'detached')
+    if (!document) return rejected(command.identity, DocumentWorkerRejection.detached)
     if (!identitiesEqual(document.identity, command.identity))
-      return rejected(command.identity, 'generation')
+      return rejected(command.identity, DocumentWorkerRejection.generation)
     if (command.kind === 'importRead') {
       if (!validPoint(command.point) || document.pins.has(command.readId))
-        return rejected(command.identity, 'point')
+        return rejected(command.identity, DocumentWorkerRejection.point)
       const read = this.createRead(document, command.point, resetSnapshot(command))
       document.pins.set(command.readId, read)
       return {
-        kind: 'pinned',
+        kind: DocumentWorkerResultKind.pinned,
         reference: { identity: command.identity, point: command.point, readId: command.readId },
       }
     }
     if (command.kind === 'pin') {
-      if (document.pins.has(command.readId)) return rejected(command.identity, 'point')
+      if (document.pins.has(command.readId))
+        return rejected(command.identity, DocumentWorkerRejection.point)
       const read = this.acquire({ identity: command.identity, point: command.point })
-      if (!read) return rejected(command.identity, 'unavailable')
+      if (!read) return rejected(command.identity, DocumentWorkerRejection.unavailable)
       document.pins.set(command.readId, read)
       return {
-        kind: 'pinned',
+        kind: DocumentWorkerResultKind.pinned,
         reference: { identity: command.identity, point: command.point, readId: command.readId },
       }
     }
@@ -281,25 +299,26 @@ export class DocumentWorkerReader {
       const read = document.pins.get(command.readId)
       document.pins.delete(command.readId)
       read?.dispose()
-      return { kind: 'released', identity: command.identity }
+      return { kind: DocumentWorkerResultKind.released, identity: command.identity }
     }
     if (command.kind === 'release') {
       this.release(document)
-      return { kind: 'released', identity: command.identity }
+      return { kind: DocumentWorkerResultKind.released, identity: command.identity }
     }
     const frame = document.frame
-    if (!frame) return rejected(command.identity, 'detached')
+    if (!frame) return rejected(command.identity, DocumentWorkerRejection.detached)
     if (!documentWorkerPointsEqual(frame.point, command.base))
-      return rejected(command.identity, 'base')
+      return rejected(command.identity, DocumentWorkerRejection.base)
     if (!validPoint(command.target) || command.target.segment !== command.base.segment)
-      return rejected(command.identity, 'point')
-    if (olderPoint(command.target, command.base)) return rejected(command.identity, 'unavailable')
+      return rejected(command.identity, DocumentWorkerRejection.point)
+    if (olderPoint(command.target, command.base))
+      return rejected(command.identity, DocumentWorkerRejection.unavailable)
     document.frame = {
       snapshot: applyBatchToPieceTable(frame.snapshot, command.edits),
       point: command.target,
     }
     return {
-      kind: 'applied',
+      kind: DocumentWorkerResultKind.applied,
       identity: command.identity,
       base: command.base,
       target: command.target,
@@ -382,19 +401,20 @@ export class DocumentWorkerReader {
     command: Extract<DocumentWorkerSourceCommand, { kind: 'reset' }>,
   ): DocumentWorkerSourceResult {
     const previous = this.documents.get(command.identity.documentId)
-    if (!previous) return rejected(command.identity, 'detached')
+    if (!previous) return rejected(command.identity, DocumentWorkerRejection.detached)
     if (!identitiesEqual(previous.identity, command.identity))
-      return rejected(command.identity, 'generation')
-    if (!validPoint(command.target)) return rejected(command.identity, 'point')
+      return rejected(command.identity, DocumentWorkerRejection.generation)
+    if (!validPoint(command.target))
+      return rejected(command.identity, DocumentWorkerRejection.point)
     const frame = previous.frame
     if (!documentWorkerPointsEqual(frame?.point ?? null, command.base))
-      return rejected(command.identity, 'base')
+      return rejected(command.identity, DocumentWorkerRejection.base)
     if (frame && olderPoint(command.target, frame.point))
-      return rejected(command.identity, 'unavailable')
+      return rejected(command.identity, DocumentWorkerRejection.unavailable)
     const snapshot = resetSnapshot(command)
     previous.frame = { snapshot, point: command.target }
     return {
-      kind: 'applied',
+      kind: DocumentWorkerResultKind.applied,
       identity: command.identity,
       base: command.base,
       target: command.target,
@@ -403,11 +423,12 @@ export class DocumentWorkerReader {
 
   private register(identity: DocumentWorkerIdentity): DocumentWorkerSourceResult {
     if (this.endpointGeneration !== null && identity.endpointGeneration !== this.endpointGeneration)
-      return rejected(identity, 'generation')
-    if (identity.registrationId <= this.lastRegistration) return rejected(identity, 'generation')
+      return rejected(identity, DocumentWorkerRejection.generation)
+    if (identity.registrationId <= this.lastRegistration)
+      return rejected(identity, DocumentWorkerRejection.generation)
     const previous = this.documents.get(identity.documentId)
     if (previous && identity.documentGeneration < previous.identity.documentGeneration)
-      return rejected(identity, 'generation')
+      return rejected(identity, DocumentWorkerRejection.generation)
     if (previous) this.release(previous)
     this.endpointGeneration = identity.endpointGeneration
     this.lastRegistration = identity.registrationId
@@ -417,7 +438,7 @@ export class DocumentWorkerReader {
       reads: new Set(),
       pins: new Map(),
     })
-    return { kind: 'registered', identity }
+    return { kind: DocumentWorkerResultKind.registered, identity }
   }
 
   private release(document: SourceDocument): void {
@@ -458,7 +479,7 @@ function resetSnapshot(
 
 function rejected(
   identity: DocumentWorkerIdentity,
-  reason: Extract<DocumentWorkerSourceResult, { kind: 'rejected' }>['reason'],
+  reason: DocumentWorkerRejection,
 ): DocumentWorkerSourceResult {
-  return { kind: 'rejected', identity, reason }
+  return { kind: DocumentWorkerResultKind.rejected, identity, reason }
 }

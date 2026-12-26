@@ -121,6 +121,14 @@ type CompiledFindQuery = {
   readonly plan: FindQueryPlan
 }
 
+/** The plan kinds `FindQueryPlan` is tagged with. */
+export const FindQueryPlanKind = {
+  lines: 'lines',
+  anchoredLines: 'anchored-lines',
+  literalLines: 'literal-lines',
+  range: 'range',
+} as const
+
 /**
  * How much text one match can depend on, which is what decides how it is read.
  *
@@ -130,10 +138,13 @@ type CompiledFindQuery = {
  * can bound, read as one window because that is the only reading always correct.
  */
 export type FindQueryPlan =
-  | { readonly kind: 'lines' }
-  | { readonly kind: 'anchored-lines' }
-  | { readonly kind: 'literal-lines'; readonly lineBreaks: number }
-  | { readonly kind: 'range'; readonly reason: 'pattern-may-match-line-break' }
+  | { readonly kind: typeof FindQueryPlanKind.lines }
+  | { readonly kind: typeof FindQueryPlanKind.anchoredLines }
+  | { readonly kind: typeof FindQueryPlanKind.literalLines; readonly lineBreaks: number }
+  | {
+      readonly kind: typeof FindQueryPlanKind.range
+      readonly reason: 'pattern-may-match-line-break'
+    }
 
 // One stretch of the document already read: the text of
 // `[start, start + text.length)`, to be searched from `from` onward.
@@ -315,10 +326,10 @@ export function createFindRangeScanner(
   }
 
   const normalized = searchRanges(source, ranges)
-  if (compiled.plan.kind === 'range') {
+  if (compiled.plan.kind === FindQueryPlanKind.range) {
     return createWholeRangeScanner(source, compiled, normalized, limit, minMatchStart)
   }
-  if (compiled.plan.kind === 'literal-lines') {
+  if (compiled.plan.kind === FindQueryPlanKind.literalLines) {
     return createSpanningLiteralScanner(
       source,
       compiled,
@@ -482,7 +493,7 @@ export function forwardScanStart(
 }
 
 export function isLineLocalPlan(plan: FindQueryPlan): boolean {
-  return plan.kind === 'lines' || plan.kind === 'anchored-lines'
+  return plan.kind === FindQueryPlanKind.lines || plan.kind === FindQueryPlanKind.anchoredLines
 }
 
 function lastMatchBefore(
@@ -675,7 +686,8 @@ function compileFindQuery(query: FindQuery): CompiledFindQuery | null {
 
   const source = query.isRegex ? query.searchString : escapeRegExpCharacters(query.searchString)
   const plan = planFindQuery(query)
-  const lineCrossing = plan.kind === 'range' || plan.kind === 'literal-lines'
+  const lineCrossing =
+    plan.kind === FindQueryPlanKind.range || plan.kind === FindQueryPlanKind.literalLines
   // Flags describe the haystack, and only a line-crossing search is ever handed
   // one holding a break: a per-line slice bounds `^` and `$` by itself, so `m`
   // there would only claim breaks the slice does not contain.
@@ -703,12 +715,16 @@ function compileFindQuery(query: FindQuery): CompiledFindQuery | null {
 export function planFindQuery(query: FindQuery): FindQueryPlan {
   if (!query.isRegex) {
     const lineBreaks = query.searchString.split('\n').length - 1
-    return lineBreaks === 0 ? { kind: 'lines' } : { kind: 'literal-lines', lineBreaks }
+    return lineBreaks === 0
+      ? { kind: FindQueryPlanKind.lines }
+      : { kind: FindQueryPlanKind.literalLines, lineBreaks }
   }
 
   if (!isLineSafePattern(query.searchString))
-    return { kind: 'range', reason: 'pattern-may-match-line-break' }
-  return hasLineAnchor(query.searchString) ? { kind: 'anchored-lines' } : { kind: 'lines' }
+    return { kind: FindQueryPlanKind.range, reason: 'pattern-may-match-line-break' }
+  return hasLineAnchor(query.searchString)
+    ? { kind: FindQueryPlanKind.anchoredLines }
+    : { kind: FindQueryPlanKind.lines }
 }
 
 // Asked of a pattern already known to be line-safe, so a class cannot be negated
@@ -797,9 +813,9 @@ function scanRange(
   captureMatches: boolean,
   visit: FindMatchVisitor,
 ): boolean {
-  if (query.plan.kind === 'range')
+  if (query.plan.kind === FindQueryPlanKind.range)
     return scanWholeRange(source, query, range, captureMatches, visit)
-  if (query.plan.kind === 'literal-lines')
+  if (query.plan.kind === FindQueryPlanKind.literalLines)
     return scanSpanningLiteral(source, query, range, query.plan.lineBreaks, visit)
 
   return scanLines(source, query, range, captureMatches, visit)
@@ -867,7 +883,7 @@ function scanLineWindow(
   budget?: FindWindowBudget,
   startLineOffset = 0,
 ): boolean {
-  if (query.plan.kind !== 'anchored-lines')
+  if (query.plan.kind !== FindQueryPlanKind.anchoredLines)
     return scanWindow(window, query, range, captureMatches, visit, undefined, budget)
 
   // `^` and `$` answer for the ends of the haystack, so each line is its own.

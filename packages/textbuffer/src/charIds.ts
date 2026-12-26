@@ -16,6 +16,7 @@ import {
   type CharId,
   type CharIdSpan,
   type IdentityIndex,
+  CharIdEdge,
 } from './identityRuns'
 import { bufferSpanAt, extendTailChunk } from './buffers'
 import { ensureValidRange, splitsSurrogatePair } from './reads'
@@ -46,8 +47,8 @@ export type CharIdLocation = {
   readonly liveness: AnchorLiveness
 }
 export type CharIdBoundary =
-  | { readonly after: CharId | 'start' }
-  | { readonly before: CharId | 'end' }
+  | { readonly after: CharId | typeof CharIdEdge.start }
+  | { readonly before: CharId | typeof CharIdEdge.end }
 export type CharIdInsertion = {
   readonly start: CharId
   readonly text: string
@@ -103,10 +104,13 @@ export const locateCharId = (snapshot: PieceTableSnapshot, id: CharId): CharIdLo
 }
 
 /** The next retained UTF-16 identity in structural order, including hidden pieces. */
-export const charIdAfter = (snapshot: PieceTableSnapshot, id: CharId | 'start'): CharId | null => {
+export const charIdAfter = (
+  snapshot: PieceTableSnapshot,
+  id: CharId | typeof CharIdEdge.start,
+): CharId | null => {
   const index = identitiesOf(snapshot)
-  const location = id === 'start' ? null : locateCharId(snapshot, id)
-  if (id !== 'start' && !location) throw new RangeError('successor character is unknown')
+  const location = id === CharIdEdge.start ? null : locateCharId(snapshot, id)
+  if (id !== CharIdEdge.start && !location) throw new RangeError('successor character is unknown')
   if (location && location.unit + 1 < location.piece.start + location.piece.length) {
     const unit = location.unit + 1
     const run = identityRunAtStorage(index, location.piece.buffer, unit)!
@@ -195,7 +199,7 @@ type Boundary = { readonly piece: Piece; readonly offset: number } | null
 const boundaryOf = (snapshot: PieceTableSnapshot, boundary: CharIdBoundary): Boundary => {
   const after = 'after' in boundary
   const id = after ? boundary.after : boundary.before
-  if (id !== 'start' && id !== 'end') {
+  if (id !== CharIdEdge.start && id !== CharIdEdge.end) {
     const found = locateCharId(snapshot, id)
     if (!found) throw new RangeError('insertion boundary character is unknown')
     return { piece: found.piece, offset: found.unit - found.piece.start + (after ? 1 : 0) }

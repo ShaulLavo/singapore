@@ -1,6 +1,6 @@
 import { CollabFailure } from './failure'
 import { cloneEnvelope } from './host'
-import { editKey, insertionOf, sameEnvelope } from './types'
+import { editKey, insertionOf, sameEnvelope, ChangeKind } from './types'
 import type { EditId, Envelope, IdSpan } from './types'
 
 export const MAX_REVIEW_EDITS = 8192
@@ -105,12 +105,12 @@ export class ConfirmedWindow {
       const copied = cloneEnvelope(envelope)
       const insertion = insertionOf(copied.change)
       const touch: ConcurrentEdit | null =
-        copied.change.kind === 'setEffects'
+        copied.change.kind === ChangeKind.setEffects
           ? null
           : {
               envelope: copied,
               inserted: insertion ? [{ start: insertion.start, count: insertion.text.length }] : [],
-              deleted: copied.change.kind === 'insert' ? [] : copied.change.spans,
+              deleted: copied.change.kind === ChangeKind.insert ? [] : copied.change.spans,
             }
       next.set(key, {
         key,

@@ -1,4 +1,5 @@
 import type { DiffFile, DiffHunk, DiffHunkLine, DiffInlineRange, DiffRenderRow } from './types'
+import { DiffSide } from './types'
 
 export type SplitDiffProjection = {
   readonly leftRows: readonly DiffRenderRow[]
@@ -219,9 +220,9 @@ function renderRowFromLine(
 ): DiffRenderRow {
   return {
     type,
-    text: side === 'old' ? (line.oldText ?? line.text) : line.text,
-    oldLineNumber: side !== 'new' ? line.oldLineNumber : undefined,
-    newLineNumber: side !== 'old' ? line.newLineNumber : undefined,
+    text: side === DiffSide.old ? (line.oldText ?? line.text) : line.text,
+    oldLineNumber: side !== DiffSide.new ? line.oldLineNumber : undefined,
+    newLineNumber: side !== DiffSide.old ? line.newLineNumber : undefined,
     hunkIndex,
     inlineRanges,
   }
@@ -316,8 +317,8 @@ function expandedSideRow(
 
   return renderRowFromLine(
     {
-      newLineNumber: side === 'new' ? lineNumber : undefined,
-      oldLineNumber: side === 'old' ? lineNumber : undefined,
+      newLineNumber: side === DiffSide.new ? lineNumber : undefined,
+      oldLineNumber: side === DiffSide.old ? lineNumber : undefined,
       text,
       type: 'context',
     },

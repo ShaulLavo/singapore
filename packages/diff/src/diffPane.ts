@@ -25,6 +25,7 @@ import { DiffSyntaxController } from './diffSyntax'
 import type { DiffGutterSide } from './gutters'
 import { joinRenderLines } from './lines'
 import type { DiffFile, DiffRenderRow } from './types'
+import { DiffRenderRowType } from './types'
 
 const INLINE_STYLE = { backgroundColor: 'rgba(255, 255, 255, 0.18)' }
 const ROW_SOURCE = 'singapore.diff'
@@ -246,7 +247,7 @@ export class DiffPane {
         (event) =>
           !this.live &&
           (!('button' in event) || event.button === 0) &&
-          this.mappingAtEvent(event)?.row.type === 'hunk',
+          this.mappingAtEvent(event)?.row.type === DiffRenderRowType.hunk,
       ),
     )
     scrollElement.addEventListener('click', this.handleClick)

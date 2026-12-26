@@ -21,7 +21,6 @@ import type {
   DocumentEditAuthor,
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
-  DocumentSessionChangeKind,
   DocumentSessionEditHistoryMode,
   DocumentSessionEditSelection,
   DocumentSessionReconcileOptions,
@@ -99,6 +98,7 @@ import {
   createNormalizedSelectionSetForSnapshot,
   mapViewSelections,
 } from './viewSession'
+import { DocumentSessionChangeKind } from './model/documentSessionChangeKind'
 
 export type InitialBufferSource = {
   readonly snapshot: PieceTableSnapshot
@@ -635,12 +635,14 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       )
     const snapshot = this.applyLocalEdits.history!.apply(changes)
     const selectionEdge =
-      kind === 'undo'
+      kind === DocumentSessionChangeKind.undo
         ? previous.nodes.get(previous.currentId)!.transaction!.authored!
         : next.nodes.get(next.currentId)!.transaction?.authored
     const baselineEdge = previous.nodes.get(from[common]!)?.transaction?.authored
     const identitySelections =
-      kind === 'undo' ? selectionEdge?.before : (selectionEdge?.after ?? baselineEdge?.before)
+      kind === DocumentSessionChangeKind.undo
+        ? selectionEdge?.before
+        : (selectionEdge?.after ?? baselineEdge?.before)
     const selections = identitySelections
       ? resolveIdentitySelections(snapshot, identitySelections)
       : reconcileSelections(previous.current, snapshot, next.selections, [])
@@ -669,7 +671,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       createChange: () => this.createChange(kind, edits, transaction),
       sourceView,
       updateSelections: true,
-      origin: kind === 'checkout' ? 'undo' : kind,
+      origin: kind === DocumentSessionChangeKind.checkout ? 'undo' : kind,
     })
   }
 

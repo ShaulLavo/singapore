@@ -22,6 +22,7 @@ import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import type { DiffGutterSide } from './gutters'
 import { languageIdForPath } from './lines'
 import type { DiffFile, DiffRenderRow, DiffSyntaxBackend } from './types'
+import { DiffSide } from './types'
 
 type DiffSyntaxSide = 'old' | 'new' | 'stacked'
 type DiffSyntaxSourceSide = 'old' | 'new'
@@ -532,7 +533,7 @@ function isPromiseLike(
 
 function coversSide(sources: readonly DiffSyntaxSourceReader[], side: DiffSyntaxSide): boolean {
   const sides = new Set(sources.map((source) => source.side))
-  if (side === 'stacked') return sides.size === 2 && sources.length === 2
+  if (side === DiffSide.stacked) return sides.size === 2 && sources.length === 2
   return sides.has(side) && sources.length === 1
 }
 
@@ -737,11 +738,11 @@ function syntaxDocumentsForFile(
 }
 
 function syntaxSourcesForSide(file: DiffFile, side: DiffSyntaxSide): readonly DiffSyntaxSource[] {
-  if (side === 'stacked') {
+  if (side === DiffSide.stacked) {
     return [syntaxSource(file.oldLines, 'old'), syntaxSource(file.newLines, 'new')]
   }
 
-  return [syntaxSource(side === 'old' ? file.oldLines : file.newLines, side)]
+  return [syntaxSource(side === DiffSide.old ? file.oldLines : file.newLines, side)]
 }
 
 function syntaxSource(lines: readonly string[], side: DiffSyntaxSourceSide): DiffSyntaxSource {
@@ -875,12 +876,12 @@ function sourceLineNumberForRow(
   row: DiffRenderRow,
   side: DiffSyntaxSourceSide,
 ): number | undefined {
-  if (side === 'old') return row.oldLineNumber
+  if (side === DiffSide.old) return row.oldLineNumber
   return row.newLineNumber
 }
 
 function sourceSideForRow(row: DiffRenderRow, side: DiffSyntaxSide): DiffSyntaxSourceSide {
-  if (side === 'old' || side === 'new') return side
+  if (side === DiffSide.old || side === DiffSide.new) return side
   if (row.type === 'deletion') return 'old'
 
   return 'new'
