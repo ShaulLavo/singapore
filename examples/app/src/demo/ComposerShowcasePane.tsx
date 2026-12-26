@@ -383,12 +383,13 @@ function StreamingMarkdownReply({
     const scheduler = new EditorWorkScheduler()
     let disposed = false
     let cursor = 0
-    const appendChunk = (): void => {
-      if (disposed || cursor >= fullText.length) return
-      const chunk = nextStreamChunk(fullText, cursor)
-      cursor += chunk.length
-      const end = buffer.getSnapshot().length
-      bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+    // Give the demo reader a chance to display each chunk before its revision
+    // is superseded. A slow first parse can otherwise hide the entire stream.
+    const rendered = new MutationObserver(advance)
+    function advance(): void {
+      if (disposed || hostRef.current?.querySelector('.editor-markdown-preview[aria-busy="true"]'))
+        return
+      rendered.disconnect()
       notifyChunk()
       if (cursor >= fullText.length) {
         setCompletedReplyId(replyId)
@@ -402,10 +403,21 @@ function StreamingMarkdownReply({
       })
     }
 
+    const appendChunk = (): void => {
+      if (disposed || cursor >= fullText.length) return
+      const chunk = nextStreamChunk(fullText, cursor)
+      cursor += chunk.length
+      const end = buffer.getSnapshot().length
+      bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+      rendered.observe(host, { subtree: true, childList: true, attributeFilter: ['aria-busy'] })
+      advance()
+    }
+
     appendChunk()
 
     return () => {
       disposed = true
+      rendered.disconnect()
       scheduler.dispose()
       editorRef.current = null
       editor.dispose()

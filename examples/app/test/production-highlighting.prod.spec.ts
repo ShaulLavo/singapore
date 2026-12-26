@@ -140,6 +140,20 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await expect(composer).toBeVisible()
   await expect(composer.locator('[data-wb-mention-chip]')).toHaveCount(2)
 
+  // Model a busy worker that takes longer than the entire simulated reply to start.
+  // Delay only the first presentation request and let the real worker render it.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = new Proxy(send, {
+      apply(target, worker, args) {
+        const payload = args[0]?.payload
+        if (payload?.type !== 'markdownPresentation' || payload.input !== 'open')
+          return Reflect.apply(target, worker, args)
+        Worker.prototype.postMessage = send
+        window.setTimeout(() => Reflect.apply(target, worker, args), 800)
+      },
+    })
+  })
   await recordComposerStream(page)
 
   await page.getByTestId('demo-composer-send').click()
