@@ -3,16 +3,14 @@ import type { TouchMenuItem, TouchSelectionMenuOptions } from '../types'
 import type { TouchSelectionAnchor } from './touchSelection'
 import { TouchSelectionMenu } from './touchSelectionMenu'
 import { TouchSelectionPhase } from './touchSelection'
+import { ClipboardCommand, HistoryCommand } from './inputCommands'
 
 type SelectionOffsets = Pick<ResolvedSelection, 'anchorOffset' | 'headOffset'>
 
 export const TouchInputCommand = {
-  cut: 'cut',
-  copy: 'copy',
-  paste: 'paste',
+  ...ClipboardCommand,
+  ...HistoryCommand,
   selectAll: 'selectAll',
-  undo: 'undo',
-  redo: 'redo',
 } as const
 export type TouchInputCommand = (typeof TouchInputCommand)[keyof typeof TouchInputCommand]
 export type TouchInputCommandState = {
@@ -95,40 +93,48 @@ export class TouchSelectionActions {
     const failureMessage = 'Clipboard access is required. Allow access and try again.'
     const items: TouchMenuItem[] = [
       {
-        id: 'cut',
+        id: TouchInputCommand.cut,
         label: 'Cut',
         disabled: !state.editable || !clipboard?.writeText,
         failureMessage,
-        run: () => context.runInputCommand('cut'),
+        run: () => context.runInputCommand(TouchInputCommand.cut),
       },
       {
-        id: 'copy',
+        id: TouchInputCommand.copy,
         label: 'Copy',
         disabled: !clipboard?.writeText,
         failureMessage,
-        run: () => context.runInputCommand('copy'),
+        run: () => context.runInputCommand(TouchInputCommand.copy),
       },
       {
-        id: 'paste',
+        id: TouchInputCommand.paste,
         label: 'Paste',
         disabled: !state.editable || !clipboard?.readText,
         failureMessage,
-        run: () => context.runInputCommand('paste'),
+        run: () => context.runInputCommand(TouchInputCommand.paste),
       },
       {
-        id: 'selectAll',
+        id: TouchInputCommand.selectAll,
         label: 'Select all',
         run: () => {
           // Only clipboard commands return a promise; select-all applies synchronously.
-          void context.runInputCommand('selectAll')
+          void context.runInputCommand(TouchInputCommand.selectAll)
           this.#show()
         },
       },
     ]
     if (state.editable && state.canUndo)
-      items.push({ id: 'undo', label: 'Undo', run: () => context.runInputCommand('undo') })
+      items.push({
+        id: TouchInputCommand.undo,
+        label: 'Undo',
+        run: () => context.runInputCommand(TouchInputCommand.undo),
+      })
     if (state.editable && state.canRedo)
-      items.push({ id: 'redo', label: 'Redo', run: () => context.runInputCommand('redo') })
+      items.push({
+        id: TouchInputCommand.redo,
+        label: 'Redo',
+        run: () => context.runInputCommand(TouchInputCommand.redo),
+      })
     return items.concat(
       this.options.items?.({ selectedText: context.selectedText(), editable: state.editable }) ??
         [],

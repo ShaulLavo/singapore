@@ -922,7 +922,7 @@ export class SyntaxViewport {
       this.revision.state.kind !== DocumentParseStateKind.parsed ||
       this.revision.state.mode !== EditorSyntaxMode.range
     ) {
-      return { kind: 'incomplete' }
+      return { kind: ReconcileViewportKind.incomplete }
     }
 
     if (this.#rangeCoveredByComplete(visibleRange)) {
@@ -952,10 +952,10 @@ export class SyntaxViewport {
         this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
       }
       this.#settleDegradedHighlight(options.configurationGeneration)
-      return { kind: 'settled-degraded' }
+      return { kind: ReconcileViewportKind.settledDegraded }
     }
 
-    return { kind: 'incomplete' }
+    return { kind: ReconcileViewportKind.incomplete }
   }
 
   #reconcileCompleteViewport(
@@ -979,7 +979,7 @@ export class SyntaxViewport {
           unavailable: false,
         }
         return {
-          kind: 'settled',
+          kind: ReconcileViewportKind.settled,
           degraded,
           contributors: this.#rangeEntries.filter((entry) => !entry.tokensOnly),
           promoted: false,
@@ -988,7 +988,7 @@ export class SyntaxViewport {
       }
       if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
       this.#publishUnavailableRecords(visibleRange, configurationGeneration)
-      return { kind: 'settled-degraded' }
+      return { kind: ReconcileViewportKind.settledDegraded }
     }
 
     // Viewport-settled promotion: any prefetch/warm contributor that settled the viewport is
@@ -1058,7 +1058,7 @@ export class SyntaxViewport {
       })
     }
     return {
-      kind: 'settled',
+      kind: ReconcileViewportKind.settled,
       degraded: composed.degraded,
       contributors: finalContributors,
       promoted: entriesChanged,
@@ -1083,7 +1083,7 @@ export class SyntaxViewport {
       unavailable: false,
     }
     return {
-      kind: 'settled',
+      kind: ReconcileViewportKind.settled,
       degraded,
       contributors,
       promoted,
@@ -1532,7 +1532,7 @@ export class SyntaxViewport {
   }
 
   settleReconciledHighlight(
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     status: SettledHighlightStatus,
     configurationGeneration: number,
   ): void {
@@ -1545,7 +1545,7 @@ export class SyntaxViewport {
   }
 
   publishPromotedTokens(
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    reconciled: Extract<ReconcileViewportResult, { kind: typeof ReconcileViewportKind.settled }>,
     configurationGeneration: number,
   ): void {
     this.paint.publishPromotedTokens(this.#rangeEntries, reconciled, configurationGeneration)
