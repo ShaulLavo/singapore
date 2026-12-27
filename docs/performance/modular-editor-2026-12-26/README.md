@@ -1,8 +1,8 @@
 # Singapore and CodeMirror 6 with and without editing presets
 
-The [base entry](../../base-editor.md) imports an editable view, a persistent
-buffer and a plugin host. An empty plugin list still allows adding a plugin
-at runtime. `@singapore-editor/dom` continues to provide the full editor.
+This report measures the [fixed-row control](../../../packages/editor/bench/fixedRows/README.md),
+which was available under an experimental base entry during the comparison.
+The [production browser editor](../../base-editor.md) has a different bundle.
 The [pre-change comparison](../editor-core-2026-12-26/README.md) used that
 full editor, which then cost 277.0 KiB gzip. The 233.5 KiB number in the
 [October comparison](../browser-compare-2026-10-08.md) describes an earlier

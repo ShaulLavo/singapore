@@ -9,12 +9,15 @@ import { defineConfig } from 'vitest/config'
 import type { BrowserCommand } from 'vitest/node'
 import { proofCompositorLayerCount, proofRenderTrace } from './test/renderPerformanceCommands.ts'
 
-const basicEditingTests = ['test/basicEditing.browser.test.ts', 'test/baseEditor.browser.test.ts']
+const basicEditingTests = [
+  'test/basicEditing.browser.test.ts',
+  'test/fixedRowsEditor.browser.test.ts',
+]
 
 const crossEngineScrollTests = [
   'test/viewportHighlighting.browser.test.ts',
-  'test/baseDrag.browser.test.ts',
-  'test/baseFocus.browser.test.ts',
+  'test/fixedRowsDrag.browser.test.ts',
+  'test/fixedRowsFocus.browser.test.ts',
   'test/syntaxRangePaint.browser.test.ts',
   'test/inlineStyles.browser.test.ts',
   'test/hiddenInputSelection.browser.test.ts',

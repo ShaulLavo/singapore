@@ -1,7 +1,7 @@
 # One editor with options and plugins
 
 **Design proposal, 27 December 2026.** The examples describe the target API.
-The [base guide](../base-editor.md) and [extension hooks](extension-hooks.md) describe the two existing implementations.
+The [browser guide](../base-editor.md) and [extension hooks](extension-hooks.md) describe the current checkout.
 
 Start with plain text. Adding a minimap later should preserve the editor import,
 text, undo history and event handlers.
@@ -51,9 +51,11 @@ React and Solid now use one [command implementation](../../packages/editor/src/e
 The [change event tests](../../packages/singapore/test/changeEvents.browser.test.ts)
 separate local text notifications from selection, loads and peer updates.
 The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover
-late installation, shared owners and restoration of collapsed regions. The root still
-includes additional commands and key bindings, and the separate `/base` implementation
-still exists. The following sections describe the rest of the migration. Use the
+late installation, shared owners and restoration of collapsed regions. Both package
+roots now expose one [constructor and plugin type](../../packages/singapore/test/root.browser.test.ts).
+The [Markdown input tests](../../packages/singapore/test/markdownInput.browser.test.ts)
+exercise wrapping, IME input, directional selection, copy, resizing and row recycling.
+Additional commands and keyboard bindings still contribute to the root bundle. Use the
 [package guide](../../packages/singapore/README.md) for currently available imports.
 
 - [Published package review](#fresh-install-review) and [runtime feedback](#runtime-feedback)
@@ -226,9 +228,11 @@ export function codeEditor(): { wordWrap: boolean; plugins: readonly EditorPlugi
 }
 ```
 
-`basicSetup` remains a reusable list of `lineNumbers()`, `folding()`, `multiCursor()`
-and `shortcuts()`. To omit line numbers, copy the recipe and use the other three
-plugins.
+`basicSetup` is a reusable list of `lineNumbers()`, `folding()` and `multiCursor()`.
+The [multi-cursor tests](../../packages/singapore/test/multiCursor.browser.test.ts)
+exercise the bare editor, individual owners, removal and switching to the code
+preset. The target also moves additional key bindings into `shortcuts()`.
+To omit line numbers, copy the recipe and use the other plugins.
 
 ```ts
 import {
@@ -884,21 +888,19 @@ may expose editable source.
 
 ## One editor implementation
 
-The [base class](../../packages/editor/src/base/editor.ts) and the
-[full class](../../packages/editor/src/editor/Editor.ts) currently own separate input,
-view and installation paths. Making both exports point at today's full class would
-ship the full implementation to every small embed. Keeping both behind a common
-interface would preserve the behavioral split.
+The [browser class](../../packages/editor/src/editor/Editor.ts) owns input, selection,
+rendering, session binding and plugin lifetime for every production view.
+`@singapore-editor/dom` exports that class and `@singapore-editor/singapore`
+re-exports it. Both `/base` exports have been removed. Plugins can change how
+the editor behaves without selecting a different renderer. The
+[packed consumer checks](../../scripts/umbrella-install.ts) check resolution,
+export maps, the installed package files and the number of DOM installations.
 
-Modularize the existing root editor in place. Keep one constructor, one session binding,
-one input and selection owner, one renderer and one plugin host per view. Extract
-optional behavior behind public hooks. Reuse the parts of the small renderer that
-prove useful, then delete its standalone class and host. Keep the persistent text model and
+The [fixed-row control](../../packages/editor/bench/fixedRows/README.md) remains
+outside both packages to reproduce the historical comparison. It has no runtime
+entry. The product retains the persistent text model and the
 [document on the main thread](../adr/003-document-on-main-thread.md).
-`@singapore-editor/core` stays headless. `@singapore-editor/dom` owns the browser class.
-`@singapore-editor/singapore` re-exports that exact class. Migrate `/base` imports
-to the root and remove both `/base` entry points. No factory or option may select
-a different editor based on the installed plugins.
+`@singapore-editor/core` stays headless.
 
 | Boundary        | What belongs there                                                                                                                                                                                 |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -947,9 +949,10 @@ comparison without imposing a method limit.
 ### Published examples must match the install
 
 At review time, the first [repository README](../../README.md) example imported
-`@singapore-editor/singapore/base`. The [workspace manifest](../../packages/singapore/package.json)
-declares `./base`, but the [published 0.0.7 archive](https://registry.npmjs.org/@singapore-editor/singapore/-/singapore-0.0.7.tgz)
-contains neither that export nor its files. Both manifests say `0.0.7`.
+`@singapore-editor/singapore/base`. The workspace manifest at the time
+declared `./base`, but the [published 0.0.7 archive](https://registry.npmjs.org/@singapore-editor/singapore/-/singapore-0.0.7.tgz)
+contains neither that export nor its files. Both manifests said `0.0.7`. The
+[workspace manifest](../../packages/singapore/package.json) now omits the subpath.
 Check the published map with `npm view @singapore-editor/singapore@0.0.7 exports --json`.
 
 Until a release contains the new API, lead the install guide with a working root
@@ -1048,7 +1051,7 @@ results and new preset results must never share a call site.
 ### Implementation order
 
 1. **Preserve first input.** Integrate the isolated [empty editor fix](#the-first-document).
-   Retain its regression cases, the [base input tests](../../packages/editor/test/baseEditor.browser.test.ts)
+   Retain its regression cases, the [fixed-row control cases](../../packages/editor/test/fixedRowsEditor.browser.test.ts)
    and the [configuration tests](../../packages/editor/test/configuration.browser.test.ts).
 2. **Move optional behavior out of the root.** Record a minimal root bundle and its
    module list. Extract one capability at a time. Test its absence, installation
@@ -1060,9 +1063,9 @@ results and new preset results must never share a call site.
    migrate both adapters, optional packages, examples, playground, benchmarks and
    packed consumers. Test against built package exports, including fresh object
    literals and reused options.
-5. **Remove the split.** Move remaining `/base` callers to the root. Delete the
-   second editor, its host and both subpath exports. Search source, tests, generated
-   examples and release fixtures for old names. Ship the migration guide with the change.
+5. **Remove the split.** All application imports, adapters and release fixtures use
+   the root. The control remains isolated in the benchmark. Keep checking production
+   files and exports for the obsolete name. Ship the migration guide with the change.
 
 ### Documentation is part of the API
 

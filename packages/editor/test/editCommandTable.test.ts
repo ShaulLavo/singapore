@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
@@ -810,7 +811,7 @@ function observe(command: TableCommand, fixture: Fixture, presses: number): Expe
   session.setSelections(selections)
   const container = document.createElement('div')
   document.body.append(container)
-  const editor = createVisibleEditor(container, { tabSize: 2 })
+  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [multiCursor()] })
   editors.push(editor)
   editor.attachSession(session, { languageId: fixture.languageId })
   // A focused editor edits the session's selections; an unfocused one takes the page's instead.

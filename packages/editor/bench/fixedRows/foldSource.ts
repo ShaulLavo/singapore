@@ -3,8 +3,8 @@ import {
   type DocumentTextSnapshot,
   type FoldRange,
 } from '@singapore-editor/core'
-import { IndentationFoldIndex } from '../editor/folding/indentationFoldIndex'
-import { createTextEditBatch } from '../syntax/textEditBatch'
+import { IndentationFoldIndex } from '../../src/editor/folding/indentationFoldIndex'
+import { createTextEditBatch } from '../../src/syntax/textEditBatch'
 import type { EditorPluginContext, EditorUpdate } from './types'
 
 export type FoldingOptions = {

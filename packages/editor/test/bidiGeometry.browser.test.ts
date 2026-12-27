@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import '../src/style.css'
@@ -1668,6 +1669,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const rows = mounted.view.getState().mountedRows
       const goalX =
         primaryCaretLeft(mounted.container) - rows[0]!.element.getBoundingClientRect().left
+      mounted.editor.add(multiCursor())
       expect(mounted.editor.dispatchCommand('editor.action.insertCursorBelow')).toBe(true)
 
       const resolved = mounted.session

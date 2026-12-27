@@ -22,18 +22,18 @@ Each entry names its source and whether the limit is expected to change.
 
 ## Text measurement and scrolling
 
-### Base editor
+### Fixed-row benchmark
 
-The [base editor](base-editor.md) renders fixed-height unwrapped lines. It uses
+The [benchmark control](../packages/editor/bench/fixedRows/README.md) renders fixed-height unwrapped lines. It uses
 the shared vertical virtualizer with 32 extra rows on either side of the visible
 window. Each mounted line occupies a full DOM text node. A single very wide line
 can therefore reach the browser's text layout or horizontal scroll limits. The
-full editor provides horizontal chunking, wrapping and inline projections.
-Mount the base editor in the document's light DOM. It reads selection and
+production editor provides horizontal chunking, wrapping and inline projections.
+Mount the benchmark in the document's light DOM. It reads selection and
 hit-testing positions from the owner document. Selection across a shadow
 root is unsupported.
 
-The base accepts one row mapping plugin at a time. Its folding plugin owns that
+The control accepts one row mapping plugin at a time. Its folding plugin owns that
 mapping while installed. The browser's native find and print see only mounted
 rows. Use the text snapshot for whole-document operations.
 
@@ -51,11 +51,13 @@ Dragging text within the view moves one selection at a time. A change to
 the buffer during the drag cancels the drop. Copy and paste support multiple
 selections.
 
+### Viewport highlighting
+
 The optional [syntax colors plugin](base-editor.md#add-syntax-colors) requires
 CSS Custom Highlights. With a snippet service, each contiguous group of mounted
 lines has its own parser context. A fold can split a multiline string or comment.
-Use a source backed by a document tree or the full editor for context outside
-the mounted text.
+Use a source backed by a document tree or install a language grammar for context
+outside the mounted text.
 
 ### Line index cache
 

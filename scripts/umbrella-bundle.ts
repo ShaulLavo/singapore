@@ -51,36 +51,15 @@ async function packedBundle(root: string, name: string, lines: readonly string[]
     return Array.from(modules).some((id) => id.includes(prefix))
   }
   assert(fromPackage('@singapore-editor/dom'), `Packed ${name} must load the DOM editor`)
+  assert(!css.includes('.sg-base'), 'A production bundle included fixed-row benchmark styles')
+  assert(
+    Array.from(modules).some((id) => id.endsWith('/dom/dist/editor/Editor.js')),
+    'Missing the shared browser editor',
+  )
   return { css, fromPackage, modules, size, gzipBytes }
 }
 
-export async function checkPackedBaseBundle(root: string): Promise<void> {
-  await checkRootPlugins(root)
-  const { css, modules, gzipBytes } = await packedBundle(root, 'base', [
-    "import { Editor } from '@singapore-editor/singapore/base'",
-    'export const mount = (host, plugins) => new Editor(host, { plugins })',
-  ])
-  assert(css.includes('.sg-base-input'), 'Packed base lacks its stylesheet')
-  assert(!css.includes('.editor-virtualized'), 'Packed base includes full editor styles')
-  assert(!css.includes('.sg-base-folds'), 'Packed base includes folding styles')
-  assert(!css.includes('.sg-base-multiple'), 'Packed base includes extra caret styles')
-  for (const id of modules) {
-    assert(!id.endsWith('/dom/dist/editor/Editor.js'), 'Packed base includes the full editor')
-    assert(!id.endsWith('/dom/dist/base/basicSetup.js'), 'Packed base includes the preset')
-  }
-  const setup = await packedBundle(root, 'base-setup', [
-    "import { Editor, basicSetup } from '@singapore-editor/singapore/base'",
-    'export const mount = (host) => new Editor(host, { plugins: basicSetup })',
-  ])
-  assert(setup.css.includes('.sg-base-folds'), 'Packed preset lacks folding controls')
-  assert(setup.css.includes('.sg-base-multiple'), 'Packed preset lacks extra caret styles')
-  assert(setup.gzipBytes > gzipBytes, 'The packed base should be smaller than the preset')
-  console.log(
-    `Verified packed base and preset, including CSS. ${gzipBytes} B and ${setup.gzipBytes} B gzip.`,
-  )
-}
-
-async function checkRootPlugins(root: string): Promise<void> {
+export async function checkPackedRootBundle(root: string): Promise<void> {
   const bare = await packedBundle(root, 'root-bare', [
     "import { Editor } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host)',
@@ -97,6 +76,28 @@ async function checkRootPlugins(root: string): Promise<void> {
     "import { Editor, folding } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host, { plugins: [folding()] })',
   ])
+  const setup = await packedBundle(root, 'root-setup', [
+    "import { Editor, basicSetup } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { plugins: basicSetup })',
+  ])
+  assert(setup.gzipBytes > bare.gzipBytes, 'The preset must add optional code')
+  assert(
+    setup.css.includes('.editor-virtualized-fold-toggle'),
+    'The preset must include fold controls',
+  )
+  assert(
+    setup.css.includes('.editor-virtualized-line-number'),
+    'The preset must include line labels',
+  )
+  for (const module of ['multiCursorController', 'columnSelection']) {
+    const path = '/editor/input/' + module + '.js'
+    for (const build of [bare, plain, numbered, folded])
+      assert(!Array.from(build.modules).some((id) => id.endsWith(path)), 'Unexpected ' + module)
+    assert(
+      Array.from(setup.modules).some((id) => id.endsWith(path)),
+      'basicSetup lacks ' + module,
+    )
+  }
   for (const entry of [bare, plain]) {
     for (const pkg of [
       'gutters',
@@ -149,7 +150,7 @@ async function checkRootPlugins(root: string): Promise<void> {
   )
   assert(folded.css.includes('.editor-virtualized-fold-toggle'), 'Missing folding controls')
   console.log(
-    `Packed root, wrapped, numbered and folding builds use ${bare.gzipBytes}, ${plain.gzipBytes}, ${numbered.gzipBytes} and ${folded.gzipBytes} B gzip.`,
+    `Packed root, wrapped, numbered, folding and basic setup builds use ${bare.gzipBytes}, ${plain.gzipBytes}, ${numbered.gzipBytes}, ${folded.gzipBytes} and ${setup.gzipBytes} B gzip.`,
   )
 }
 

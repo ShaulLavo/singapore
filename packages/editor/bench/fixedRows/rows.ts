@@ -1,5 +1,5 @@
 import type { DocumentSessionChange, DocumentTextSnapshot, TextEdit } from '@singapore-editor/core'
-import type { FixedRowVirtualizerSnapshot } from '../virtualization/viewport/fixedRowVirtualizer'
+import type { FixedRowVirtualizerSnapshot } from '../../src/virtualization/viewport/fixedRowVirtualizer'
 import type { EditorRow, EditorRowMap } from './types'
 
 export type Boundary = { readonly node: Node; readonly offset: number }

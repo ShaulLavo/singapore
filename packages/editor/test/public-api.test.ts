@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import * as core from '@singapore-editor/core'
 import * as graphemes from '@singapore-editor/core/internals/graphemes'
 import * as dom from '@singapore-editor/dom'
-import * as base from '@singapore-editor/dom/base'
 import * as internals from '@singapore-editor/core/internals'
 import * as domInternals from '@singapore-editor/dom/internals'
 import coreManifest from '../../core/package.json'
@@ -130,19 +129,10 @@ describe('public API facade', () => {
     expect(graphemes.segmentGraphemes).toBe(core.segmentGraphemes)
     expect(Object.keys(domManifest.exports).toSorted()).toEqual([
       '.',
-      './base',
       './internals',
       './logging/evlog',
     ])
-    expect(Object.keys(base).toSorted()).toEqual([
-      'Editor',
-      'basicSetup',
-      'defaultShortcuts',
-      'folding',
-      'lineNumbers',
-      'multiCursor',
-      'shortcuts',
-    ])
+    expect(dom).not.toHaveProperty('FixedRowEditor')
     expect(dom.syntaxHighlighting).toBeTypeOf('function')
     // First-party seams only; nothing here is re-exported from the public root.
     expect(Object.keys(domInternals).toSorted()).toEqual([

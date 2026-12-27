@@ -52,15 +52,6 @@ type ColumnSelectionChange = {
   readonly revealOffset: number
 }
 
-export const COLUMN_SELECTION_COMMANDS: ReadonlySet<EditorCommandId> = new Set([
-  'cursorColumnSelectLeft',
-  'cursorColumnSelectRight',
-  'cursorColumnSelectUp',
-  'cursorColumnSelectDown',
-  'cursorColumnSelectPageUp',
-  'cursorColumnSelectPageDown',
-])
-
 export class ColumnSelection {
   #run: ColumnSelectionRun | null = null
 

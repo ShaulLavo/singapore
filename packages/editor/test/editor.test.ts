@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   type PortableAbortSignal,
@@ -237,7 +238,7 @@ function createTestLanguagePlugin(): EditorPlugin {
 }
 
 function withTestLanguagePlugins(...plugins: readonly EditorPlugin[]): readonly EditorPlugin[] {
-  return [createTestLanguagePlugin(), createEditorFindPlugin()].concat(plugins)
+  return [createTestLanguagePlugin(), createEditorFindPlugin(), multiCursor()].concat(plugins)
 }
 
 function withTestGutterPlugins(...plugins: readonly EditorPlugin[]): readonly EditorPlugin[] {

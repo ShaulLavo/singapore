@@ -2,13 +2,13 @@ import { mountEditor } from './framework.mjs'
 
 const host = document.querySelector('main')
 const scenario = new URL(location.href).searchParams.get('scenario')
-const { update, dispose } = scenario === 'base' ? {} : mountEditor(host)
+const { update, dispose } = scenario === 'basicSetup' ? {} : mountEditor(host)
 
 Object.assign(window, { umbrellaFixture: { dispose } })
 
 switch (scenario) {
-  case 'base':
-    await mountBase()
+  case 'basicSetup':
+    await mountBasicSetup()
     break
   case 'code':
   case 'grammar':
@@ -34,11 +34,13 @@ switch (scenario) {
     throw new Error(`Unknown scenario ${scenario}`)
 }
 
-async function mountBase() {
-  const { Editor, basicSetup } = await import('@singapore-editor/singapore/base')
+async function mountBasicSetup() {
+  const { Editor, basicSetup } = await import('@singapore-editor/singapore')
   const editor = new Editor(host)
   editor.setText('head\n  nested\ntail')
-  editor.setPlugins(basicSetup)
+  editor.update({ plugins: basicSetup })
+  editor.setSelection(4)
+  editor.focus()
   window.umbrellaFixture.dispose = () => editor.dispose()
 }
 

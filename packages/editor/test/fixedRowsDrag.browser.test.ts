@@ -1,17 +1,17 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands, server } from 'vitest/browser'
-import { Editor, basicSetup, folding } from '../src/base'
+import { FixedRowEditor, basicSetup, folding } from '../bench/fixedRows'
 
 const source = 'alpha bravo charlie'
 const moved = ' bravo alphacharlie'
-let editor: Editor
+let editor: FixedRowEditor
 let host: HTMLDivElement
 
 function open(initial = source) {
   host = document.createElement('div')
   host.style.cssText = 'width:480px;height:160px'
   document.body.append(host)
-  editor = new Editor(host, { defaultText: initial })
+  editor = new FixedRowEditor(host, { defaultText: initial })
   editor.setSelection(0, 5)
   editor.focus()
 }

@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -141,7 +142,7 @@ describe('what the editor announces', () => {
     resetEditorInstanceCount()
     container = document.createElement('div')
     document.body.appendChild(container)
-    editor = new Editor(container)
+    editor = new Editor(container, { plugins: [multiCursor()] })
   })
 
   afterEach(() => {

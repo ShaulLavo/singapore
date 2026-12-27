@@ -11,10 +11,10 @@ import {
   type EditorDisposable,
   type TextEdit,
 } from '@singapore-editor/core'
-import { editorBufferSession } from '../editor/documentController'
-import { FixedRowVirtualizer } from '../virtualization/viewport/fixedRowVirtualizer'
-import type { EditorScrollPosition } from '../scroll'
-import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
+import { editorBufferSession } from '../../src/editor/documentController'
+import { FixedRowVirtualizer } from '../../src/virtualization/viewport/fixedRowVirtualizer'
+import type { EditorScrollPosition } from '../../src/scroll'
+import { scheduleFrame, type ScheduledFrame } from '../../src/runtime/scheduleFrame'
 import { Rows, caretRect } from './rows'
 import { NativeSelection } from './selection'
 import { Input } from './input'
@@ -38,7 +38,7 @@ function openText(text: string): DocumentSession {
   return session
 }
 
-export class Editor implements EditorPluginContext {
+export class FixedRowEditor implements EditorPluginContext {
   readonly scrollElement: HTMLDivElement
   readonly content: HTMLDivElement
   readonly lineHeight: number

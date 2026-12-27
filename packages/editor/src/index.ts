@@ -28,6 +28,7 @@ export {
   type HighlightingOptions,
 } from './viewportHighlighting'
 export { createFoldingPlugin } from './foldingPlugin'
+export { multiCursor } from './multiCursorPlugin'
 export {
   definePlugin,
   type PluginOptions,

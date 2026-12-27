@@ -1,16 +1,16 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands, server } from 'vitest/browser'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
-import { Editor, basicSetup } from '../src/base'
+import { FixedRowEditor, basicSetup } from '../bench/fixedRows'
 
 let host: HTMLDivElement
-let editor: Editor
+let editor: FixedRowEditor
 
 function open(text: string) {
   host = document.createElement('div')
   host.style.cssText = 'width:460px;height:160px;display:flex'
   document.body.append(host)
-  editor = new Editor(host, { plugins: basicSetup })
+  editor = new FixedRowEditor(host, { plugins: basicSetup })
   editor.setText(text)
   editor.focus()
 }

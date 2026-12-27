@@ -219,9 +219,14 @@ function syncGutterRowElement(
     row.gutterElement.remove()
     return
   }
-  if (!view.rows.rowElements.has(row.index)) return
-  if (row.gutterElement.isConnected) return
+  if (view.rows.rowElements.get(row.index) !== row) return
+  if (row.gutterElement.parentNode === view.gutterElement) return
 
+  // Adding the first gutter leaves the text rows in place. Their next update
+  // can skip positioning, so the new lanes need the current frame on attach.
+  row.gutterElement.hidden = false
+  row.gutterElement.dataset.editorVirtualGutterRow = String(row.index)
+  positionRowElement(view, row.gutterElement, row.top)
   view.gutterElement.appendChild(row.gutterElement)
 }
 

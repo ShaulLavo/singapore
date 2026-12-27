@@ -1,5 +1,5 @@
 import './folding.css'
-import { createFoldMap, refreshFoldMap, type FoldMap } from '../foldMap'
+import { createFoldMap, refreshFoldMap, type FoldMap } from '../../src/foldMap'
 import { FoldSource, type FoldingOptions } from './foldSource'
 import { FoldGutter } from './foldGutter'
 import type { EditorPluginContext, EditorPlugin, EditorRowMap, EditorUpdate } from './types'

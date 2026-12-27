@@ -56,9 +56,10 @@ node summarize.mjs ./results/varied/experiment.json
 node summarize.mjs ./results/mixed/experiment.json
 ```
 
-- `--base` compares `Editor` from `@singapore-editor/dom/base` with
-  `EditorView` and `EditorState`. Both can load plugins. Neither receives any.
-- `--setup` enables each library's `basicSetup`. Singapore adds line numbers,
+- `--base` compares the [fixed-row control](../../packages/editor/bench/fixedRows/README.md)
+  with `EditorView` and `EditorState`. Both can load plugins. Neither receives any.
+  The control reproduces the historical comparison. The default build measures the production editor.
+- `--setup` enables the two benchmark presets. The fixed-row control adds line numbers,
   folding, multiple cursors and shortcuts. CodeMirror also includes search,
   bracket matching, completion and other extensions. The runner checks for line
   numbers on both editors when the preset is selected, and their absence otherwise.

@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands, server } from 'vitest/browser'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
-import { Editor, multiCursor, type EditorOptions } from '../src/base'
+import { FixedRowEditor, multiCursor, type EditorOptions } from '../bench/fixedRows'
 
 const text = 'alpha bravo charlie'
 let host: HTMLDivElement
 let previous: HTMLButtonElement
-let editor: Editor
+let editor: FixedRowEditor
 
 function open(options: EditorOptions = {}) {
   host = document.createElement('div')
@@ -15,7 +15,7 @@ function open(options: EditorOptions = {}) {
   previous.textContent = 'Before'
   document.body.append(previous, host)
   previous.focus()
-  editor = new Editor(host, { defaultText: text, ...options })
+  editor = new FixedRowEditor(host, { defaultText: text, ...options })
 }
 
 function leaveCaret(options: EditorOptions = {}) {

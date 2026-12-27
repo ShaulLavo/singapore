@@ -1,7 +1,10 @@
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { type TextOffsetRange, type TextReadSnapshot } from '@singapore-editor/core'
-import { collapseSelectionsAfterRanges, mergeOffsetRanges } from '../editor/editing/deletionRanges'
-import { DeleteInput } from '../editor/input/domInput'
+import {
+  collapseSelectionsAfterRanges,
+  mergeOffsetRanges,
+} from '../../src/editor/editing/deletionRanges'
+import { DeleteInput } from '../../src/editor/input/domInput'
 import { wordEdge } from './movement'
 import type { EditorPluginContext, EditorSelection } from './types'
 

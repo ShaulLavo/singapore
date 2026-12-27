@@ -1,5 +1,6 @@
 import { Editor, folding, lineNumbers } from '@singapore-editor/singapore'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
 
 let host: HTMLDivElement
 let editor: Editor
@@ -47,6 +48,30 @@ test('folds only when enabled and restores the view after losing the last owner'
   expect(editor.undo()).toBe(true)
   expect(editor.getText()).toBe('head\n  body\n  tail\nend')
 })
+
+test('adding gutters to existing text aligns every lane and keeps the fold button clickable', async () => {
+  editor = new Editor(host)
+  editor.setText('head\n  body\ntail')
+  editor.update({ plugins: [lineNumbers(), folding()] })
+  await expect.poll(toggle).not.toBeNull()
+  expectAlignedGutters()
+  await userEvent.click(toggle()!)
+  await expect.poll(body).toBe(false)
+  editor.update({ plugins: [] })
+  expect(body()).toBe(true)
+  editor.add(lineNumbers())
+  expectAlignedGutters()
+})
+
+function expectAlignedGutters() {
+  const rows = host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')
+  expect(rows).toHaveLength(3)
+  for (const row of rows) {
+    const index = row.dataset.editorVirtualRow
+    const gutter = host.querySelector<HTMLElement>(`[data-editor-virtual-gutter-row="${index}"]`)
+    expect(gutter?.getBoundingClientRect().top).toBe(row.getBoundingClientRect().top)
+  }
+}
 
 test('a late command-only plugin takes the current syntax ranges without a gutter', () => {
   editor = new Editor(host, { defaultText: 'head\nbody\ntail\nend' })

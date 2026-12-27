@@ -1,6 +1,7 @@
 export {
   Editor,
   definePlugin,
+  multiCursor,
   syntaxHighlighting,
   type HighlightRequest,
   type HighlightSource,
@@ -18,6 +19,7 @@ export {
   type EditorPlugin,
 } from '@singapore-editor/dom'
 export { bracketMatching, documentLinks, occurrenceHighlight } from './codePlugins'
+export { basicSetup } from './basicSetup'
 export {
   lineNumbers,
   folding,

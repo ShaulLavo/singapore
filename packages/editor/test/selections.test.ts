@@ -1,6 +1,7 @@
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor'
+import { multiCursor } from '../src/multiCursorPlugin'
 import {
   createDocumentSession,
   createPieceTableSnapshot,
@@ -559,7 +560,7 @@ describe('the cursor a multi-cursor gesture continues from', () => {
     setHighlightRegistry(mockRegistry)
     container = document.createElement('div')
     document.body.appendChild(container)
-    editor = new Editor(container, { defaultText: '' })
+    editor = new Editor(container, { defaultText: '', plugins: [multiCursor()] })
     editor.focus()
   })
 

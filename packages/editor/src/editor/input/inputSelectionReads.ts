@@ -2,6 +2,8 @@ import {
   resolveSelection,
   type DocumentSession,
   type DocumentSessionChange,
+  type DocumentSessionSelectionRange,
+  type SelectionAffinity,
 } from '@singapore-editor/core'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { lastAddedSelectionIndex, type ResolvedSelection } from '@singapore-editor/core/internals'
@@ -69,4 +71,24 @@ export function resolveViewSelections(
       affinity: resolved.affinity,
     }
   })
+}
+
+export function survivingPrimarySelectionAffinity(
+  change: DocumentSessionChange,
+  primary: DocumentSessionSelectionRange | undefined,
+  revealOffset: number | undefined,
+): SelectionAffinity | undefined {
+  if (!primary) return undefined
+
+  const head = primary.head ?? primary.anchor
+  if (head !== revealOffset) return undefined
+
+  const affinity = primary.affinity ?? 'after'
+  for (const selection of change.selections.selections) {
+    const resolved = resolveSelection(change.snapshot, selection)
+    if (resolved.anchorOffset !== primary.anchor) continue
+    if (resolved.headOffset !== head) continue
+    if (resolved.affinity === affinity) return affinity
+  }
+  return undefined
 }

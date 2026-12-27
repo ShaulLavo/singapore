@@ -8,7 +8,7 @@ import type {
   DocumentTextSnapshot,
   resolveSelection,
 } from '@singapore-editor/core'
-import type { EditorScrollPosition } from '../scroll'
+import type { EditorScrollPosition } from '../../src/scroll'
 
 export type EditorSelection = ReturnType<typeof resolveSelection>
 

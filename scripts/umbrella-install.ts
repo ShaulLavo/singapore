@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
@@ -136,8 +136,20 @@ async function checkInstall(
 ): Promise<void> {
   const paths = await installedPackagePaths(directory)
   const resolve = createRequire(join(directory, 'package.json')).resolve
-  for (const suffix of ['', '/base', '/react', '/solid']) {
+  for (const suffix of ['', '/react', '/solid']) {
     assert(resolve(UMBRELLA + suffix), `Missing umbrella entry ${suffix}`)
+  }
+  for (const name of [DOM, UMBRELLA]) {
+    assert(resolve(name), `Missing package root for ${name}`)
+    assert.throws(() => resolve(name + '/base'), `Unexpected ${name}/base entry`)
+    const root = join(directory, 'node_modules', name)
+    const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+    assert(!Object.hasOwn(manifest.exports, './base'), `Obsolete export in ${name}`)
+    const files = await readdir(join(root, 'dist'))
+    assert(
+      !files.some((file) => file === 'base' || file.startsWith('base.')),
+      `Obsolete base files in ${name}`,
+    )
   }
   assert.equal(installedPaths(paths, DOM).length, 1, 'Expected one physical DOM editor')
   for (const name of OPTIONAL_PACKAGES) {

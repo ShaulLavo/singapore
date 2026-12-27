@@ -4,9 +4,11 @@ import { minimap } from '@singapore-editor/minimap'
 import { typescriptLsp } from '@singapore-editor/typescript-lsp'
 import {
   Editor,
+  basicSetup,
   definePlugin,
   folding,
   lineNumbers,
+  multiCursor,
   textInput,
   type EditorOptions,
   type EditorPatch,
@@ -46,6 +48,9 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
     plugins: [code.plugins, optional, typescript(), counter({ target })],
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
+  editor.setSelections([{ anchor: 0 }, { anchor: 4 }])
+  const extra = editor.add([basicSetup, multiCursor()])
+  extra.dispose()
   const inserted: boolean = editor.insertText('!')
   const replaced: boolean = editor.replaceText('let value = 42')
   const applied: boolean = editor.edit({ from: 0, to: 3, text: 'const' })

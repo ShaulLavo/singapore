@@ -1,5 +1,10 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
-import { definePlugin, Editor, type EditorDiagnostic } from '@singapore-editor/singapore'
+import {
+  definePlugin,
+  Editor,
+  multiCursor,
+  type EditorDiagnostic,
+} from '@singapore-editor/singapore'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
 
@@ -34,7 +39,7 @@ test('insertText edits a fresh editor and replaces a selection in a single undo 
 })
 
 test('insertion at multiple selections produces one undo step', () => {
-  editor = new Editor(host)
+  editor = new Editor(host, { plugins: [multiCursor()] })
   editor.setText('abc abc')
   editor.setSelection(1, 2)
   expect(editor.dispatchCommand('addNextOccurrence')).toBe(true)

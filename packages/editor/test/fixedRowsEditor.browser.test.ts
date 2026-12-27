@@ -3,7 +3,7 @@ import { commands, userEvent, server } from 'vitest/browser'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import {
-  Editor,
+  FixedRowEditor,
   basicSetup,
   folding,
   lineNumbers,
@@ -11,9 +11,9 @@ import {
   shortcuts,
   type EditorOptions,
   type EditorPlugin,
-} from '../src/base'
+} from '../bench/fixedRows'
 
-const mounted: Array<{ editor: Editor; host: HTMLDivElement }> = []
+const mounted: Array<{ editor: FixedRowEditor; host: HTMLDivElement }> = []
 const mod = detectPlatform() === 'mac' ? 'Meta' : 'Control'
 // Headless Firefox does not implement the native macOS Control+Shift letter motions.
 const nativeMacMotions = server.platform === 'darwin' && server.browser !== 'firefox'
@@ -23,14 +23,14 @@ function open(text: string, options: EditorOptions = {}, height = 180) {
   host.style.cssText = 'width:400px;display:flex'
   host.style.height = height + 'px'
   document.body.append(host)
-  const editor = new Editor(host, options)
+  const editor = new FixedRowEditor(host, options)
   mounted.push({ editor, host })
   if (!options.session) editor.setText(text)
   editor.focus()
   return editor
 }
 
-function read(editor: Editor) {
+function read(editor: FixedRowEditor) {
   return editor.getTextSnapshot().materializeFullText()
 }
 
@@ -496,7 +496,7 @@ test('secondary carets stay at the text offset when the editor is scaled', () =>
 
 const wordModifier = mod === 'Meta' ? 'Alt' : 'Control'
 
-function deleteInput(editor: Editor, type: string) {
+function deleteInput(editor: FixedRowEditor, type: string) {
   const event = new InputEvent('beforeinput', { inputType: type, bubbles: true, cancelable: true })
   editor.content.dispatchEvent(event)
   expect(event.defaultPrevented).toBe(true)
@@ -938,7 +938,7 @@ test('double-clicking editable padding beside a fold cannot select its hidden bo
   expect(read(editor).endsWith('\n  hidden')).toBe(true)
 })
 
-function copySelection(editor: Editor) {
+function copySelection(editor: FixedRowEditor) {
   const clipboard = new DataTransfer()
   const event = new Event('copy', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', { value: clipboard })

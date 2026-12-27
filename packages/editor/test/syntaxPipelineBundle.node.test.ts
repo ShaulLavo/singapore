@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
 const domDist = fileURLToPath(new URL('../dist/', import.meta.url))
+const reference = fileURLToPath(new URL('../bench/fixedRows/', import.meta.url))
+const domSource = fileURLToPath(new URL('../src/', import.meta.url))
 const coreDist = fileURLToPath(new URL('../../core/dist/', import.meta.url))
 
 type ConsumerChunk = {
@@ -51,6 +53,8 @@ function consumerChunks(source: string): readonly ConsumerChunk[] {
   return (JSON.parse(output) as ConsumerChunk[]).map((chunk) => ({
     ...chunk,
     modules: chunk.modules.flatMap((id) => {
+      if (id.startsWith(reference)) return ['reference/' + id.slice(reference.length)]
+      if (id.startsWith(domSource)) return ['source/' + id.slice(domSource.length)]
       if (id.startsWith(domDist)) return [id.slice(domDist.length)]
       if (id.startsWith(coreDist)) return ['core/' + id.slice(coreDist.length)]
       return []
@@ -73,40 +77,40 @@ function loadedAtStart(chunks: readonly ConsumerChunk[]): readonly string[] {
 
 const CONTROLLER = 'editor/language/syntaxController.js'
 
-it('bundles the base plugin host without the optional features or the full editor', () => {
+it('keeps the fixed-row benchmark independent of features and the production editor', () => {
   const chunks = consumerChunks(`
-    import { Editor } from '@singapore-editor/dom/base';
+    import { FixedRowEditor } from ${JSON.stringify(reference + 'index.ts')};
     export function mount(element, plugins) {
-      const editor = new Editor(element, { plugins });
+      const editor = new FixedRowEditor(element, { plugins });
       editor.setText('editable');
       return editor;
     }
   `)
   const modules = chunks.flatMap((chunk) => chunk.modules)
-  expect(modules).toContain('base/plugins.js')
-  expect(modules).toContain('virtualization/viewport/fixedRowVirtualizer.js')
+  expect(modules).toContain('reference/plugins.ts')
+  expect(modules).toContain('source/virtualization/viewport/fixedRowVirtualizer.ts')
   expect(modules).toContain('core/document/model/documentSession.js')
   expect(modules).not.toContain('editor/Editor.js')
   expect(modules).not.toContain('core/document/analysis/documentAnalysis.js')
   for (const name of ['folding', 'multiCursor', 'lineNumbers', 'shortcuts', 'basicSetup'])
-    expect(modules).not.toContain('base/' + name + '.js')
+    expect(modules).not.toContain('reference/' + name + '.ts')
 })
 
-it('includes just the selected base plugin, or the complete preset', () => {
+it('measures only the selected benchmark plugins', () => {
   const modulesFor = (names: string, plugins: string) =>
     loadedAtStart(
       consumerChunks(`
-    import { Editor, ${names} } from '@singapore-editor/dom/base';
-    export const editor = new Editor(document.body, { plugins: ${plugins} });
+    import { FixedRowEditor, ${names} } from ${JSON.stringify(reference + 'index.ts')};
+    export const editor = new FixedRowEditor(document.body, { plugins: ${plugins} });
   `),
     )
   const single = modulesFor('folding', '[folding()]')
-  expect(single).toContain('base/folding.js')
-  expect(single).not.toContain('base/multiCursor.js')
-  expect(single).not.toContain('base/shortcuts.js')
+  expect(single).toContain('reference/folding.ts')
+  expect(single).not.toContain('reference/multiCursor.ts')
+  expect(single).not.toContain('reference/shortcuts.ts')
   const all = modulesFor('basicSetup', 'basicSetup')
   for (const name of ['folding', 'multiCursor', 'lineNumbers', 'shortcuts', 'basicSetup'])
-    expect(all).toContain('base/' + name + '.js')
+    expect(all).toContain('reference/' + name + '.ts')
 })
 
 it('leaves the syntax controller out of an editor given only text', () => {
@@ -129,11 +133,27 @@ it('leaves the syntax controller out of an editor given only text', () => {
   expect(modules).not.toContain(CONTROLLER)
   expect(modules).not.toContain('editor/view/paintCapture.js')
   expect(modules).not.toContain('viewportHighlighting.js')
+  expect(modules).not.toContain('editor/input/multiCursorController.js')
+  expect(modules).not.toContain('editor/input/columnSelection.js')
+  expect(modules).not.toContain('editor/editing/occurrences.js')
   expect(modules).not.toContain('editor/editorFolds.js')
   expect(modules).not.toContain('editor/folding/indentationFoldIndex.js')
   expect(modules).not.toContain('paintSnapshotPlugin.js')
   expect(modules).not.toContain('core/document/analysis/highlighter.js')
   expect(modules).not.toContain('core/editor/language/syntaxRangeProjection.js')
+})
+
+it('loads the column and occurrence actions through the multi-cursor plugin', () => {
+  const modules = loadedAtStart(
+    consumerChunks(`
+    import { Editor, multiCursor } from '@singapore-editor/dom';
+    export const mount = (element) => new Editor(element, { plugins: [multiCursor()] });
+  `),
+  )
+  expect(modules).toContain('editor/input/multiCursorController.js')
+  expect(modules).toContain('editor/input/columnSelection.js')
+  expect(modules).toContain('editor/editing/occurrences.js')
+  expect(modules).not.toContain('editor/editorFolds.js')
 })
 
 it('loads a viewport highlighter without a second renderer or syntax controller', () => {
@@ -146,7 +166,7 @@ it('loads a viewport highlighter without a second renderer or syntax controller'
   const modules = chunks.flatMap((chunk) => chunk.modules)
   expect(modules).toContain('viewportHighlighting.js')
   expect(modules).not.toContain(CONTROLLER)
-  expect(modules).not.toContain('base/editor.js')
+  expect(modules.some((id) => id.startsWith('reference/'))).toBe(false)
 })
 
 it('brings in the folding controller and indentation index through the folding plugin', () => {

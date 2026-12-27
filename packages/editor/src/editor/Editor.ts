@@ -26,6 +26,7 @@ import { EditorDocumentBufferBinding } from './document/documentBufferBinding'
 import { EditorInlinePresentation } from './view/inlinePresentation'
 import { EditorDisplayProjections } from './view/displayProjections'
 import type { EditorFolds } from './editorFolds'
+import { EDITOR_MULTI_CURSOR } from './input/multiCursorSupport'
 import { EDITOR_FOLDING } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
@@ -594,15 +595,18 @@ export class Editor {
         this.inputSelection.applyInlineSuggestCommand(command, context),
       selectAll: (context) => this.inputSelection.applySelectAllCommand(context),
       smartSelect: (direction) => this.selectionRanges.apply(direction),
-      addNextOccurrence: (context) => this.inputSelection.applyAddNextOccurrenceCommand(context),
+      addNextOccurrence: (context) =>
+        this.inputSelection.multiCursor?.applyAddNextOccurrenceCommand(context) ?? false,
       clearSecondarySelections: (context) =>
         this.inputSelection.applyClearSecondarySelections(context),
       insertCursor: (direction, context) =>
-        this.inputSelection.applyInsertCursorCommand(direction, context),
+        this.inputSelection.multiCursor?.applyInsertCursorCommand(direction, context) ?? false,
       selectExactOccurrences: (command, context) =>
-        this.inputSelection.applySelectExactOccurrencesCommand(command, context),
+        this.inputSelection.multiCursor?.applySelectExactOccurrencesCommand(command, context) ??
+        false,
       moveSelectionToNextOccurrence: (context) =>
-        this.inputSelection.applyMoveSelectionToNextOccurrenceCommand(context),
+        this.inputSelection.multiCursor?.applyMoveSelectionToNextOccurrenceCommand(context) ??
+        false,
       toggleWordWrap: () => {
         this.setWordWrap(!this.configuration.wordWrapPreference)
         return true
@@ -638,7 +642,7 @@ export class Editor {
       (element, owner) => this.createViewContributionContext(element, owner),
     )
     this.contributions.installDocumentProviders(this.pluginHost)
-    this.syncFoldingPlugin()
+    this.syncOptionalControllers()
     this.keymap = new EditorHotkeys({
       target: this.el,
       hotkeys: options.hotkeys,
@@ -682,11 +686,11 @@ export class Editor {
       },
       onCapabilityContributionProviderAdded: (provider) => {
         this.contributions.capabilityContributions.add(provider)
-        this.syncFoldingPlugin()
+        this.syncOptionalControllers()
       },
       onCapabilityContributionProviderRemoved: (provider) => {
         this.contributions.capabilityContributions.remove(provider)
-        this.syncFoldingPlugin()
+        this.syncOptionalControllers()
       },
       onEditContributionProviderAdded: (provider) =>
         this.contributions.editContributions.add(provider),
@@ -952,8 +956,9 @@ export class Editor {
     return this.inline.setInlineSuggestion(edit)
   }
 
-  private syncFoldingPlugin(): void {
+  private syncOptionalControllers(): void {
     if (this.disposed) return
+    this.inputSelection.setMultiCursor(this.getFeature(EDITOR_MULTI_CURSOR))
     const Controller = this.getFeature(EDITOR_FOLDING)
     if (!Controller) return this.releaseFolding()
     if (this.folds) return

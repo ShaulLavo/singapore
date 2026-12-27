@@ -1,7 +1,7 @@
 # Extension hooks: the contract map
 
-For the smaller `@singapore-editor/dom/base` plugin interface, see the
-[base editor guide](../base-editor.md). This page covers the full editor.
+Both browser package roots expose the same plugin contract. Start with the
+[browser editor guide](../base-editor.md) for setup and plugin groups.
 
 This page records what the code does today, read from the `packages/editor` source. Every public type named here is exported from `@singapore-editor/dom`
 unless the row says otherwise.

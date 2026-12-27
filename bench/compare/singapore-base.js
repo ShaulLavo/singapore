@@ -1,7 +1,7 @@
-import { Editor, basicSetup } from '@singapore-editor/dom/base'
+import { FixedRowEditor, basicSetup } from '../../packages/editor/bench/fixedRows/index.ts'
 
 export function mount(host, text) {
-  const editor = new Editor(host, {
+  const editor = new FixedRowEditor(host, {
     fontSize: 14,
     fontFamily: 'monospace',
     lineHeight: 20,

@@ -3,7 +3,7 @@ import {
   type DocumentTextSnapshot,
   type TextOffsetRange,
 } from '@singapore-editor/core'
-import { mouseTextMove } from '../editor/input/mouseSelection'
+import { mouseTextMove } from '../../src/editor/input/mouseSelection'
 import type { EditorPluginContext } from './types'
 
 type Drag = { snapshot: DocumentTextSnapshot; source: TextOffsetRange; text: string }

@@ -35,9 +35,9 @@ Change the font with `editor.update({ fontSize: 16 })`. Remove both plugins with
 
 For a ready-made setup, import `codeEditor` from `@singapore-editor/singapore/code` and use `new Editor(host, codeEditor())`. The [code preset](packages/singapore/src/code.ts) returns an ordinary options object. To extend it, use `const code = codeEditor()` and pass `{ ...code, plugins: [code.plugins, typescript()] }`.
 
-## Base editor benchmarks
+## Fixed-row prototype benchmarks
 
-These results measure the separate [experimental base entry](docs/base-editor.md) in headless Chromium on a shared Linux x64 host, December 26, 2026. The root entry above has a larger bundle. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
+These historical results measure the [fixed-row prototype](packages/editor/bench/fixedRows/README.md) in headless Chromium on a shared Linux x64 host, December 26, 2026. It remains a benchmark fixture. The [browser editor](docs/base-editor.md) above ships a larger renderer with wrapping and inline projections. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
 
 | Metric                            |  Singapore base |    CodeMirror 6 |
 | --------------------------------- | --------------: | --------------: |

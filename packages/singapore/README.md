@@ -76,6 +76,21 @@ const editor = new Editor(document.getElementById('editor')!, {
 })
 ```
 
+### Start with a plugin array
+
+`basicSetup` is a regular array containing `lineNumbers()`, `folding()` and `multiCursor()`. Install it directly with `new Editor(host, { plugins: basicSetup })` or include it in your list. To omit a feature, copy the list and leave it out.
+
+```ts
+import { Editor, basicSetup } from '@singapore-editor/singapore'
+import { find } from '@singapore-editor/find'
+
+const editor = new Editor(document.getElementById('editor')!, {
+  plugins: [basicSetup, find()],
+})
+```
+
+`multiCursor()` adds Alt-click, column selection and commands for adding carets and selecting occurrences. An application can set ranges directly with `editor.setSelections([{ anchor: 0 }, { anchor: 4 }])`. Removing the plugin leaves existing ranges in place.
+
 ### Add folding on demand
 
 ```ts
@@ -180,7 +195,7 @@ In JSX, `onChange(text)` remains the controlled value callback. The browser cons
 Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/markdown`
 for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).
 
-Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The separate [experimental base entry](../../docs/base-editor.md) is available in the checkout.
+Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The checkout exposes a single browser editor. The [migration guide](../../docs/base-editor.md#migrating-the-experimental-base-entry) covers the experimental subpaths.
 
 ### Migrate from kits
 

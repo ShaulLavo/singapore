@@ -6,8 +6,8 @@ import {
   previousWordOffset,
   type TextReadSnapshot,
 } from '@singapore-editor/core'
-import { ArrowKey } from '../editor/input/domInput'
-import { rangeInRowWindow } from '../editor/view/rowWindow'
+import { ArrowKey } from '../../src/editor/input/domInput'
+import { rangeInRowWindow } from '../../src/editor/view/rowWindow'
 import type { EditorPluginContext, EditorSelection } from './types'
 
 /** Share scans with the full editor. A word command cannot pass a line break. */

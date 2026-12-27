@@ -8,6 +8,7 @@ export async function sourceIdentity(root) {
   for (const path of [
     '../../packages/core/src',
     '../../packages/editor/src',
+    '../../packages/editor/bench/fixedRows',
     '../../packages/textbuffer/src',
     '../../packages/tree-sitter/src',
     '../../packages/tree-sitter-languages/src',

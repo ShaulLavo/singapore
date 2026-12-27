@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { foldGutterPlugin, lineGutterPlugin } from './factories/gutterPlugins'
 import type { Editor } from '../src/editor'
@@ -239,6 +240,7 @@ describe('fold operations', () => {
 
   it('counts a region once when several carets sit inside it', () => {
     editor.setSelection(rowStart(2))
+    editor.add(multiCursor())
     expect(editor.dispatchCommand('editor.action.insertCursorBelow')).toBe(true)
 
     expect(editor.dispatchCommand('editor.fold')).toBe(true)
