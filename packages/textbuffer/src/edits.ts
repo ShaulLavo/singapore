@@ -20,8 +20,25 @@ const compareEditsDescending = (left: PieceTableEdit, right: PieceTableEdit): nu
   return right.to - left.to
 }
 
-// Results of snapBatchEditRanges, by the snapshot they were snapped against.
-const snappedAgainst = new WeakMap<readonly PieceTableEdit[], PieceTableTreeSnapshot>()
+type PreparedBatch = {
+  readonly snapshot: PieceTableTreeSnapshot
+  readonly values: readonly PieceTableEdit[]
+}
+
+// A prepared array can share records with its caller. Compare the values as
+// well as the array identity before trusting its order and Unicode repairs.
+const preparedBatches = new WeakMap<readonly PieceTableEdit[], PreparedBatch>()
+
+function isPrepared(snapshot: PieceTableTreeSnapshot, edits: readonly PieceTableEdit[]): boolean {
+  const saved = preparedBatches.get(edits)
+  if (saved?.snapshot !== snapshot || saved.values.length !== edits.length) return false
+  for (let i = 0; i < edits.length; i++) {
+    const { from, to, text } = saved.values[i]!
+    const edit = edits[i]!
+    if (edit.from !== from || edit.to !== to || edit.text !== text) return false
+  }
+  return true
+}
 
 type BatchBoundaries = {
   readonly starts: ReadonlyMap<number, number>
@@ -70,8 +87,6 @@ const snapEditToCodePoints = (
   edit: PieceTableEdit,
   boundaries: BatchBoundaries,
 ): PieceTableEdit => {
-  if (!snapshot.buffers.containsSurrogates) return edit
-
   const atStart = orphansSurrogateAtStart(snapshot, edit, boundaries)
   const atEnd = orphansSurrogateAtEnd(snapshot, edit, boundaries)
   if (!atStart && !atEnd) return edit
@@ -113,13 +128,15 @@ const mergeSnappedOverlaps = (edits: readonly PieceTableEdit[]): readonly PieceT
  * re-render — must describe these, not the edits they were handed, or every
  * consumer is told about a transformation that did not happen.
  *
- * Snapping is idempotent, so a caller may run this and still hand the result to
- * applyBatchToPieceTable.
+ * Pass the returned array directly to applyBatchToPieceTable. A merge can
+ * remove the sibling that justified a cut, so reinterpreting the result as
+ * fresh input can widen the range a second time.
  */
 export const snapBatchEditRanges = (
   snapshot: PieceTableTreeSnapshot,
   edits: readonly PieceTableEdit[],
 ): readonly PieceTableEdit[] => {
+  if (isPrepared(snapshot, edits)) return edits
   const sorted = edits.toSorted((left, right) => left.from - right.from || left.to - right.to)
 
   let previousEnd = -1
@@ -129,15 +146,20 @@ export const snapBatchEditRanges = (
     previousEnd = edit.to
   }
 
+  const snapped = snapshot.buffers.containsSurrogates ? repairSurrogates(snapshot, sorted) : sorted
+  const values = snapped.map(({ from, to, text }) => ({ from, to, text }))
+  preparedBatches.set(snapped, { snapshot, values })
+  return snapped
+}
+
+function repairSurrogates(snapshot: PieceTableTreeSnapshot, sorted: readonly PieceTableEdit[]) {
   const boundaries = {
     starts: countBoundaries(sorted, (edit) => edit.from),
     ends: countBoundaries(sorted, (edit) => edit.to),
   }
-  const snapped = mergeSnappedOverlaps(
+  return mergeSnappedOverlaps(
     sorted.map((edit) => snapEditToCodePoints(snapshot, edit, boundaries)),
   )
-  snappedAgainst.set(snapped, snapshot)
-  return snapped
 }
 
 const countBoundaries = (
@@ -341,29 +363,6 @@ export const deleteFromPieceTable = (
   return finishEdit(snapshot, state)
 }
 
-// Snapping may keep caller-owned edit objects. Even with the same array and
-// snapshot, a moved endpoint can invalidate the order or split a surrogate.
-// Recheck before editingEpoch consumes a transient snapshot.
-const snappedEdits = (
-  snapshot: PieceTableTreeSnapshot,
-  edits: readonly PieceTableEdit[],
-): readonly PieceTableEdit[] => {
-  if (snappedAgainst.get(edits) !== snapshot) return snapBatchEditRanges(snapshot, edits)
-
-  const checkPairs = snapshot.buffers.containsSurrogates
-  let previousEnd = 0
-  for (const { from, to } of edits) {
-    ensureValidRange(snapshot, from, to)
-    const cutsPair =
-      checkPairs &&
-      ((from !== previousEnd && splitsSurrogatePair(snapshot, from)) ||
-        (to !== from && splitsSurrogatePair(snapshot, to)))
-    if (from < previousEnd || cutsPair) return snapBatchEditRanges(snapshot, edits)
-    previousEnd = to
-  }
-  return edits
-}
-
 const applyUnsnappedEdit = (
   snapshot: PieceTableTreeSnapshot,
   edit: PieceTableEdit,
@@ -384,11 +383,11 @@ export const applyBatchToPieceTable = (
   if (edits.length === 0) return snapshot
   if (snapshot.charIds && edits.some((edit) => edit.text.length > 0))
     throw new RangeError('identity-enabled inserts require authored character IDs')
-  if (edits.length === 1 && snappedAgainst.get(edits) !== snapshot) {
+  if (edits.length === 1 && !isPrepared(snapshot, edits)) {
     return applyUnsnappedEdit(snapshot, edits[0]!)
   }
 
-  const applied = snappedEdits(snapshot, edits)
+  const applied = edits.length === 1 ? edits : snapBatchEditRanges(snapshot, edits)
   if (!applied.some((edit) => edit.to > edit.from || edit.text.length > 0)) return snapshot
 
   const epoch = editingEpoch(snapshot)

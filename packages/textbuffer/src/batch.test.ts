@@ -26,7 +26,7 @@ const deletions = edits.map((edit) => ({ ...edit, text: '' }))
 
 afterEach(() => vi.restoreAllMocks())
 
-function applyChecked(base: PieceTableSnapshot, batch: PieceTableEdit[], builds: boolean) {
+function applyChecked(base: PieceTableSnapshot, batch: readonly PieceTableEdit[], builds: boolean) {
   const build = vi.spyOn(nodes, 'balancedRun').mockClear()
   const next = applyBatchToPieceTable(base, batch)
   expect(build).toHaveBeenCalledTimes(builds ? 1 : 0)
@@ -194,4 +194,50 @@ test('repairs an aliased range moved inside a surrogate pair without changing so
   const next = applyBatchToPieceTable(base, snapped)
   expect(text(next)).toBe('XYa'.repeat(256))
   expect(validatePieceTreeInvariants(next).issues).toEqual([])
+})
+
+const splitEmoji = [
+  { from: 0, to: 1, text: '\ud83d' },
+  { from: 1, to: 1, text: '\ude00x' },
+  { from: 1, to: 1, text: '\ud83d' },
+]
+const following = Array.from({ length: 255 }, (_, i) => ({ from: 2 + i, to: 3 + i, text: 'b' }))
+
+test.each([0, 255])('preserves a prepared surrogate repair with %i following edits', (count) => {
+  const base = createPieceTableSnapshot('😀' + 'a'.repeat(count))
+  const input = splitEmoji.concat(following.slice(0, count))
+  const expected = '😀x😀' + 'b'.repeat(count)
+  const prepared = snapBatchEditRanges(base, input)
+  expect(text(applyBatchToPieceTable(base, input))).toBe(expected)
+  expect(text(applyBatchToPieceTable(base, prepared))).toBe(expected)
+  expect(snapBatchEditRanges(base, prepared)).toEqual(prepared)
+})
+
+test('the one-pass builder uses the exact ranges prepared by a merge', () => {
+  const base = createPieceTableSnapshot('😀' + 'a'.repeat(255))
+  // Without the trailing insertion the first two edits merge into one range.
+  const input = splitEmoji.slice(0, 2).concat(following)
+  const prepared = snapBatchEditRanges(base, input)
+  expect(prepared).toHaveLength(256)
+  expect(prepared[0]).toEqual({ from: 0, to: 1, text: '😀x' })
+  const direct = applyChecked(base, input, true)
+  const built = applyChecked(base, prepared, true)
+  expect(text(built)).toBe(text(direct))
+  expect(descriptors(built)).toEqual(descriptors(direct))
+  expect(validatePieceTreeInvariants(built).issues).toEqual([])
+})
+
+test('rechecks the replacement text even when the prepared offsets stay the same', () => {
+  const base = createPieceTableSnapshot('😀'.repeat(256))
+  const input = Array.from({ length: 256 }, (_, i) => ({
+    from: 2 * i + 1,
+    to: 2 * i + 2,
+    text: '\ude01',
+  }))
+  const prepared = snapBatchEditRanges(base, input)
+  expect(text(applyChecked(base, prepared, true))).toBe('😁'.repeat(256))
+  input[0]!.text = 'x'
+  const result = applyChecked(base, prepared, true)
+  expect(text(result)).toBe('x' + '😁'.repeat(255))
+  expect(validatePieceTreeInvariants(result).issues).toEqual([])
 })
