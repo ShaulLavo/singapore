@@ -1,6 +1,7 @@
 import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
+import { PluginRequests } from './pluginRequests'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
-import type { EditorFeature, PluginInput } from '../types'
+import type { EditorDiagnostic, EditorFeature, PluginInput } from '../types'
 import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActiveFeature = {
@@ -31,14 +32,30 @@ export class EditorFeatureReconciler {
   private dirty = false
   private readonly groups = new Set<PluginGroup>()
 
-  constructor(private readonly host: EditorPluginHost) {}
+  private nextGroup = 1
+  private installed: readonly EditorPlugin[] = []
+  private conflicts: readonly EditorDiagnostic[] = []
+
+  constructor(
+    private readonly host: EditorPluginHost,
+    private readonly onDiagnostic?: (report: EditorDiagnostic) => void,
+  ) {}
+
+  get diagnostics(): readonly EditorDiagnostic[] {
+    return this.conflicts
+  }
 
   add(input: PluginInput, changed: () => void): PluginRegistration {
-    const group = new PluginGroup()
-    if (this.disposed) return group
-    const plugins = flattenPlugins(input)
-    this.groups.add(group)
-    group.mount(this.host, plugins, changed, () => this.groups.delete(group))
+    if (this.disposed) return new PluginGroup('disposed')
+    const group = new PluginGroup('add(' + this.nextGroup++ + ')', (source, removed) => {
+      if (removed) this.groups.delete(source)
+      else this.groups.add(source)
+      this.dirty = true
+      if (this.pending) return
+      this.reconcile(this.applying ?? this.options)
+      changed()
+    })
+    group.replace(input)
     return group
   }
 
@@ -81,7 +98,10 @@ export class EditorFeatureReconciler {
       return
 
     this.dirty = false
-    const next = desiredFeatures(options, explicit)
+    const requests = new PluginRequests()
+    requests.add(explicit, 'plugins')
+    for (const group of this.groups) requests.add(group.plugins, group.name)
+    const { features: next, diagnostics, order } = requests.resolve(desiredFeatures(options))
     const retained = new Map<string, ActiveFeature>()
     for (const [name, descriptor] of next) {
       const prior = this.active.get(name)
@@ -94,21 +114,33 @@ export class EditorFeatureReconciler {
       retained.set(name, { descriptor, plugin: prior.plugin })
     }
 
-    const keptExplicit = previousExplicit.filter((plugin) => explicit.includes(plugin))
-    const removing =
-      retained.size !== this.active.size || keptExplicit.length !== previousExplicit.length
     this.options = { kit: options.kit, features: options.features, plugins: explicit }
     this.active = retained
-    if (removing && retained.size !== next.size)
-      this.host.setPlugins(resolvedPlugins(retained, keptExplicit))
+    if (retained.size !== next.size) {
+      const keep = new Set(Array.from(retained.values(), (entry) => entry.plugin))
+      const kept = this.installed.filter((plugin) => keep.has(plugin) || requests.plain.has(plugin))
+      if (kept.length !== this.installed.length) this.host.setPlugins(kept)
+    }
     try {
       for (const [name, descriptor] of next) {
         if (retained.has(name)) continue
         retained.set(name, { descriptor, plugin: createFeaturePlugin(descriptor) })
       }
     } finally {
-      this.dirty = retained.size !== next.size
-      this.host.setPlugins(resolvedPlugins(retained, explicit))
+      this.dirty ||= retained.size !== next.size
+      this.installed = resolvedPlugins(retained, order)
+      this.host.setPlugins(this.installed)
+    }
+    this.reportConflicts(diagnostics)
+  }
+
+  private reportConflicts(diagnostics: EditorDiagnostic[]): void {
+    const previous = this.conflicts
+    this.conflicts = diagnostics
+    for (const issue of diagnostics) {
+      if (previous.some((report) => report.plugin === issue.plugin)) continue
+      if (this.onDiagnostic) this.onDiagnostic(issue)
+      else console.warn('[Singapore]', issue)
     }
   }
 
@@ -116,6 +148,8 @@ export class EditorFeatureReconciler {
     this.disposed = true
     this.pending = null
     this.options = {}
+    this.conflicts = []
+    this.installed = []
     this.active.clear()
     for (const group of this.groups) group.detach()
     this.groups.clear()
@@ -128,8 +162,8 @@ export class EditorFeatureReconciler {
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
-    if (!this.host.removePlugin(plugin)) return false
-
+    const retained = Array.from(this.groups).some((group) => group.plugins.includes(plugin))
+    const removed = this.host.removePlugin(plugin, retained)
     const explicit = this.options.plugins ?? []
     const plugins = explicit.filter((entry) => entry !== plugin)
     if (plugins.length !== explicit.length) {
@@ -137,6 +171,7 @@ export class EditorFeatureReconciler {
       return true
     }
 
+    if (!removed) return false
     for (const [name, entry] of this.active) {
       if (entry.plugin !== plugin) continue
       this.active.delete(name)
@@ -146,24 +181,23 @@ export class EditorFeatureReconciler {
   }
 }
 
-function desiredFeatures(
-  { kit, features }: EditorConfigurationOptions,
-  plugins: readonly EditorPlugin[],
-): Map<string, EditorFeature> {
+function desiredFeatures({ kit, features }: EditorConfigurationOptions) {
   const desired = new Map<string, EditorFeature>()
   for (const feature of kit?.features ?? []) desired.set(feature.name, feature)
   for (const feature of features ?? []) desired.set(feature.name, feature)
-  for (const plugin of plugins) {
-    if (plugin.name !== undefined) desired.delete(plugin.name)
-  }
   return desired
 }
 
 function resolvedPlugins(
   features: ReadonlyMap<string, ActiveFeature>,
-  explicit: readonly EditorPlugin[],
+  order: readonly (EditorPlugin | string)[],
 ): readonly EditorPlugin[] {
-  return Array.from(features.values(), ({ plugin }) => plugin).concat(explicit)
+  const result: EditorPlugin[] = []
+  for (const entry of order) {
+    const plugin = typeof entry === 'string' ? features.get(entry)?.plugin : entry
+    if (plugin) result.push(plugin)
+  }
+  return result
 }
 
 function createFeaturePlugin(descriptor: EditorFeature): EditorPlugin {

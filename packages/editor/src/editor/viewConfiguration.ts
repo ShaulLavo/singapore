@@ -111,6 +111,14 @@ export class EditorViewConfiguration {
     return this.suspendedWrapPreference ?? this.isWordWrapEnabled()
   }
 
+  inspectWordWrap() {
+    return {
+      requested: this.wordWrapPreference,
+      effective: this.isWordWrapEnabled(),
+      holds: this.wrapSuspensions,
+    }
+  }
+
   suspendWordWrap(): EditorDisposable {
     this.wrapSuspensions += 1
     const release = disposableOnce(() => {
@@ -279,8 +287,23 @@ export class EditorViewConfiguration {
     this.notify('layout')
   }
 
+  private fontSizeSource: 'constructor' | 'update' = 'constructor'
+
+  inspectFontSize() {
+    const element = this.view.scrollElement
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+    const effective = Number.parseFloat(style?.fontSize ?? '')
+    const requested = Number.parseFloat(element.style.getPropertyValue('--editor-font-size'))
+    return {
+      requested: Number.isFinite(requested) ? requested : undefined,
+      effective: Number.isFinite(effective) ? effective : null,
+      source: Number.isFinite(requested) ? this.fontSizeSource : ('stylesheet' as const),
+    }
+  }
+
   /** Undefined hands the size back to the stylesheet. */
   setFontSize(fontSize: number | undefined): void {
+    this.fontSizeSource = 'update'
     this.announceFontMetrics(this.view.setFontSize(fontSize), 'font_size')
   }
 

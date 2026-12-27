@@ -109,6 +109,14 @@ export class EditorDocumentController {
     return this.#readOnlyClaims > 0 ? 'readonly' : this.#requestedEditability
   }
 
+  inspectReadOnly() {
+    return {
+      requested: this.#requestedEditability === 'readonly',
+      effective: this.editability === 'readonly',
+      holds: this.#readOnlyClaims,
+    }
+  }
+
   get filename(): string | undefined {
     return this.#currentFilename
   }

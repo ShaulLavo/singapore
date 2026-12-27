@@ -1,5 +1,12 @@
 export {
   Editor,
+  definePlugin,
+  textInput,
+  type EditorDiagnostic,
+  type PluginOptions,
+  type PluginDefinition,
+  type PluginScope,
+  type PluginFactory,
   defineEditorFeature,
   type EditorFeature,
   type EditorKit,

@@ -43,6 +43,8 @@ slider.oninput = () => editor.update({ fontSize: slider.valueAsNumber })
 
 Omitted settings keep their values. Use `editor.update({ fontSize: undefined })` to restore the stylesheet size. A supplied `plugins` list replaces the previous list. Nested arrays and conditional entries such as `showNumbers && lineNumbers()` work in either list. Import each grammar from its own subpath.
 
+Use `editor.inspect('fontSize')` to compare the requested size with the size the browser computes. It also tells you whether the constructor, a later update or the stylesheet supplied it. For `wordWrap` and `readOnly`, inspection shows the preference, effective value and number of active plugin holds.
+
 A toolbar can own a separate group and release it without changing the application's list.
 
 ```ts
@@ -66,3 +68,26 @@ Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/mark
 for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).
 
 Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The separate [experimental base entry](../../docs/base-editor.md) is available in the checkout.
+
+## Write a plugin in the checkout
+
+Define the factory once. Each editor owns its subscriptions, so the same plugin can serve two views.
+
+```ts
+import { definePlugin, textInput } from '@singapore-editor/singapore'
+
+export const characterCount = definePlugin<{ target: HTMLElement }>({
+  name: 'notes.character-count',
+  setup(scope, options) {
+    const render = () => {
+      options.get('target').textContent = String(scope.read(textInput).length)
+    }
+    scope.watch(textInput, render)
+    options.watch('target', render)
+  },
+})
+```
+
+Pass `characterCount({ target: counter })` in `plugins`. Passing a new target on the next update redirects the count without running setup again. Use `restartOn` for fields that need a fresh setup. The count uses UTF-16 code units.
+
+Independent requests for `lineNumbers()` share one gutter. A bare request accepts another owner's explicit options. If two owners request different widths, the editor disables the disputed gutter and reports `PLUGIN_CONFLICT` through `onDiagnostic`. Inspect the owners with `editor.inspect().diagnostics`. Removing the conflicting request restores the remaining one.

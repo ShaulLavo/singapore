@@ -22,6 +22,13 @@ export {
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
 export { defineEditorFeature } from './editor/configuration/editorKit'
+export {
+  definePlugin,
+  type PluginOptions,
+  type PluginScope,
+  type PluginDefinition,
+} from './definePlugin'
+export type { PluginFactory } from './editor/configuration/pluginRequests'
 export type { PluginRegistration } from './editor/configuration/pluginGroup'
 export type {
   EditorConfigurationOptions,
@@ -67,6 +74,7 @@ export type {
   EditorChangeHandler,
   EditorDocumentConfiguration,
   EditorDocumentMode,
+  EditorDiagnostic,
   EditorFeature,
   EditorKit,
   EditorEditability,

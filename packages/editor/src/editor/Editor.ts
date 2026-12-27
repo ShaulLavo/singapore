@@ -92,6 +92,7 @@ import { syncTextEdit } from './editing/textEdits'
 import type {
   EditorDocumentConfiguration,
   EditorEditInput,
+  EditorDiagnostic,
   EditorEditOptions,
   EditorEditability,
   EditorOptions,
@@ -227,7 +228,7 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
-    this.featureReconciler = new EditorFeatureReconciler(this.pluginHost)
+    this.featureReconciler = new EditorFeatureReconciler(this.pluginHost, options.onDiagnostic)
     this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
@@ -1394,6 +1395,33 @@ export class Editor {
   /** Replace the pending host update while the view is composing text. */
   runWhenCompositionEnds(run: () => void): void {
     this.lifecycle.runWhenCompositionEnds(run)
+  }
+
+  /** Inspect the active plugins and conflicts without copying document text. */
+  inspect(): {
+    readonly plugins: readonly string[]
+    readonly diagnostics: readonly EditorDiagnostic[]
+  }
+  /** Compare the configured size to the live CSS size, in pixels. Reads layout on demand. */
+  inspect(setting: 'fontSize'): {
+    readonly requested: number | undefined
+    readonly effective: number | null
+    readonly source: 'constructor' | 'update' | 'stylesheet'
+  }
+  /** Compare the current preference to the effective value while plugins hold a constraint. */
+  inspect(setting: 'readOnly' | 'wordWrap'): {
+    readonly requested: boolean
+    readonly effective: boolean
+    readonly holds: number
+  }
+  inspect(setting?: 'fontSize' | 'readOnly' | 'wordWrap') {
+    if (setting === 'fontSize') return this.configuration.inspectFontSize()
+    if (setting === 'readOnly') return this.document.inspectReadOnly()
+    if (setting === 'wordWrap') return this.configuration.inspectWordWrap()
+    return {
+      plugins: this.pluginHost.getActivePluginNames(),
+      diagnostics: this.featureReconciler.diagnostics,
+    }
   }
 
   /** Own a plugin or group separately from the declarative plugins list. */

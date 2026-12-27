@@ -149,6 +149,13 @@ export interface EditorKit {
   readonly features: readonly EditorFeature[]
 }
 
+export type EditorDiagnostic = {
+  readonly code: 'PLUGIN_CONFLICT'
+  readonly plugin: string
+  readonly owners: readonly string[]
+  readonly fix: string
+}
+
 /** Group plugins freely and use a boolean condition to switch a group off. */
 export type PluginInput = EditorPlugin | readonly PluginInput[] | false | null | undefined
 
@@ -175,6 +182,7 @@ export type EditorOptions = {
   readonly kit?: EditorKit
   readonly features?: readonly EditorFeature[]
   readonly plugins?: readonly PluginInput[]
+  readonly onDiagnostic?: (diagnostic: EditorDiagnostic) => void
   /** Touch selection actions are enabled by default. False hides the menu and keeps touch input. */
   readonly touchSelection?: boolean | TouchSelectionMenuOptions
   readonly keymap?: EditorKeymapOptions

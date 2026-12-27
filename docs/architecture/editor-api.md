@@ -40,7 +40,9 @@ options object. It has no special status at runtime.
 
 **Implemented in this checkout.** The [root browser tests](../../packages/singapore/test/editorOptions.browser.test.ts)
 exercise the example above, partial updates, grouped plugins, independent handles,
-grammar selection, accessible labels and history. The root still includes optional
+grammar selection, accessible labels and history. The [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
+cover `definePlugin`, live plugin options, conflicts and inspecting settings.
+The root still includes optional
 behavior such as folding, and the separate `/base` implementation and kit APIs still
 exist. The following sections describe the rest of the migration. Use the
 [package guide](../../packages/singapore/README.md) for currently available imports.

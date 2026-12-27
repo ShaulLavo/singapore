@@ -1,0 +1,102 @@
+import type { EditorDisposable } from '@singapore-editor/core'
+import { createPlugin, type EditorViewScope } from './createPlugin'
+import { createPluginFactory, type PluginFactory } from './editor/configuration/pluginRequests'
+import type { EditorPlugin } from './plugins'
+
+export type PluginScope = Omit<EditorViewScope, 'editor'>
+
+export interface PluginOptions<Options extends object> {
+  get<K extends keyof Options>(key: K): Options[K]
+  /** Run now and when the field changes. The view owns this subscription. */
+  watch<K extends keyof Options>(key: K, listener: (value: Options[K]) => void): EditorDisposable
+}
+
+type Comparators<Options extends object> = {
+  readonly [K in keyof Options]?: (left: Options[K], right: Options[K]) => boolean
+}
+
+export type PluginDefinition<Options extends object> = {
+  readonly name: string
+  readonly equals?: Comparators<Options>
+  readonly restartOn?: readonly (keyof Options)[]
+  readonly requiresRows?: boolean
+  setup(scope: PluginScope, options: PluginOptions<Options>): void | (() => void)
+}
+
+function equalField<T extends object, K extends keyof T>(
+  comparators: Comparators<T> | undefined,
+  key: K,
+  left: T,
+  right: T,
+) {
+  const equals = comparators?.[key] ?? Object.is
+  return equals(left[key], right[key])
+}
+
+class LiveOptions<T extends object> implements PluginOptions<T> {
+  private readonly listeners = new Set<{ key: keyof T; run: () => void }>()
+
+  constructor(private current: T) {}
+
+  get<K extends keyof T>(key: K): T[K] {
+    return this.current[key]
+  }
+
+  watch<K extends keyof T>(key: K, listener: (value: T[K]) => void): EditorDisposable {
+    const entry = { key, run: () => listener(this.get(key)) }
+    this.listeners.add(entry)
+    entry.run()
+    return { dispose: () => this.listeners.delete(entry) }
+  }
+
+  update(next: T, equals: Comparators<T> | undefined): void {
+    const previous = this.current
+    this.current = next
+    for (const entry of Array.from(this.listeners)) {
+      if (this.listeners.has(entry) && !equalField(equals, entry.key, next, previous)) entry.run()
+    }
+  }
+
+  clear(): void {
+    this.listeners.clear()
+  }
+}
+
+/** Define a factory once. Setup and options belong to each mounted view independently. */
+export function definePlugin<Options extends object = Record<never, never>>(
+  definition: PluginDefinition<Options>,
+): PluginFactory<Options> {
+  const { name, requiresRows, setup, equals, restartOn } = definition
+  const instances = new WeakMap<EditorPlugin, LiveOptions<Options>>()
+  return createPluginFactory<Options>({
+    name,
+    equals(left, right) {
+      const keys = Object.keys(left) as (keyof Options)[]
+      return (
+        keys.length === Object.keys(right).length &&
+        keys.every((key) => Object.hasOwn(right, key) && equalField(equals, key, left, right))
+      )
+    },
+    create(initial) {
+      const options = new LiveOptions(initial)
+      const plugin = createPlugin({
+        name,
+        requiresRows,
+        view({ editor: _editor, ...scope }) {
+          scope.onDispose(() => options.clear())
+          const cleanup = setup(scope, options)
+          if (cleanup) scope.onDispose(cleanup)
+        },
+      })
+      instances.set(plugin, options)
+      return plugin
+    },
+    reconfigure(plugin, next, previous) {
+      const options = instances.get(plugin)
+      if (!options || restartOn?.some((key) => !equalField(equals, key, next, previous)))
+        return false
+      options.update(next, equals)
+      return true
+    },
+  })
+}
