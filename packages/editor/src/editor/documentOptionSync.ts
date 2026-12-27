@@ -7,11 +7,7 @@ import {
   type TextSnapshot,
 } from '@singapore-editor/core'
 import type { Editor } from './Editor'
-import {
-  createEditorOptionSync,
-  type EditorOptionDescriptor,
-  type EditorOptionSync,
-} from './optionDescriptors'
+import { createEditorOptionTracker, type EditorOptionDescriptor } from './optionDescriptors'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
@@ -107,13 +103,14 @@ export type EditorBindingComponentDocumentProps<TextChange> =
 
 const NO_DOCUMENT = Symbol('no-document')
 type DocumentKey = string | typeof NO_DOCUMENT
+type DeferredControls = Map<EditorOptionDescriptor, (editor: Editor) => void>
 
 export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOptionSync>
 
 /** Shared document reconciliation for framework bindings. */
 export function createEditorDocumentOptionSync() {
-  let applied: { sessionId: number | null; controls: EditorOptionSync } | null = null
-  let deferred: Map<EditorOptionDescriptor, unknown> | null = null
+  const controls = createEditorOptionTracker()
+  let deferred: DeferredControls | null = null
   let key: DocumentKey = NO_DOCUMENT
   let pending = false
   let generation = 0
@@ -137,16 +134,14 @@ export function createEditorDocumentOptionSync() {
 
   function resetControls() {
     deferred = null
-    applied = null
+    controls.reset()
   }
 
-  function controlsFor(editor: Editor): EditorOptionSync {
-    // setText can replace the buffer without changing the binding's document key.
-    const session = editor.getBufferSession()
-    const sessionId = session && identity(session)
-    if (applied?.sessionId !== sessionId)
-      applied = { sessionId, controls: createEditorOptionSync() }
-    return applied.controls
+  function replayControls(editor: Editor, queued: DeferredControls, current: () => boolean) {
+    for (const apply of queued.values()) {
+      if (!current()) return
+      apply(editor)
+    }
   }
 
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
@@ -164,8 +159,9 @@ export function createEditorDocumentOptionSync() {
       if (requested !== generation) return
       const queued = deferred
       deferred = null
-      const controls = controlsFor(editor)
-      const current = () => requested === generation && controls === controlsFor(editor)
+      // A callback can replace the document without changing the binding's key.
+      const session = editor.getBufferSession()
+      const current = () => requested === generation && session === editor.getBufferSession()
       applyDocumentText(() => {
         if (pendingText === undefined || (pendingText === knownText && hasKnownSource(editor)))
           return editor.configureDocument(configuration)
@@ -177,11 +173,7 @@ export function createEditorDocumentOptionSync() {
         knownSource = editor.getTextSnapshot()
         if (previous !== knownSource) controls.reset('selection')
       })
-      if (!queued) return
-      for (const [descriptor, input] of queued) {
-        if (!current()) return
-        controls.apply(editor, descriptor, input)
-      }
+      if (queued) replayControls(editor, queued, current)
     }
     editor.runWhenCompositionEnds(apply, discard)
     // Composition postpones the text. Coalesce its controls too, in descriptor order.
@@ -193,7 +185,7 @@ export function createEditorDocumentOptionSync() {
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) {
-        deferred.set(descriptor, input)
+        deferred.set(descriptor, controls.prepare(descriptor, input))
         return
       }
       // A saved preview and the zero-offset draft cannot resolve a pending file's range.
@@ -201,7 +193,7 @@ export function createEditorDocumentOptionSync() {
         if (pending) return
         if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
       }
-      controlsFor(editor).apply(editor, descriptor, input)
+      controls.apply(editor, descriptor, input)
     },
     knownText: () => knownText,
     hasKnownSource,

@@ -122,8 +122,9 @@ export type EditorOptionSync = {
   reset(name?: EditorControlledOptionName): void
 }
 
-type AppliedOption = {
+type OptionRequest = {
   readonly value: EditorControlledOptionValue
+  applied: boolean
 }
 
 /**
@@ -400,31 +401,49 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
 }))
 
 export function createEditorOptionSync(): EditorOptionSync {
-  const applied: (AppliedOption | undefined)[] = []
+  const { apply, reset } = createEditorOptionTracker()
+  return { apply, reset }
+}
 
-  return {
-    apply: (editor, descriptor, input) => {
-      if (!editor) return
+/** A delayed write remains valid only until the host requests that option again. */
+export function createEditorOptionTracker() {
+  const latest: (OptionRequest | undefined)[] = []
 
-      const value = descriptor.validate(input)
-      const previous = applied[descriptor.id]
-      if (previous && descriptor.equals(previous.value, value)) return
+  function prepare(descriptor: EditorOptionDescriptor, input: unknown) {
+    const value = descriptor.validate(input)
+    const previous = latest[descriptor.id]
+    const request = {
+      value,
+      applied: previous?.applied === true && descriptor.equals(previous.value, value),
+    }
+    latest[descriptor.id] = request
 
-      // Only what the editor took is worth remembering. A descriptor that turns a value away —
-      // `undefined` from a host that has stopped controlling the option — leaves the editor on the
-      // last value it did take, and recording the refused one instead would let an `equals` that
-      // reads `undefined` as the default swallow the host's next request to turn the option back on.
-      if (descriptor.applyTo(editor, value)) applied[descriptor.id] = { value }
-    },
-    reset: (name) => {
-      if (!name) {
-        applied.length = 0
-        return
-      }
-      const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === name)
-      if (option) applied[option.id] = undefined
-    },
+    return (editor: EditorOptionTarget) => {
+      if (request.applied || request !== latest[descriptor.id]) return
+      // A rejected or canceled value must remain eligible on the next render.
+      request.applied = descriptor.applyTo(editor, value)
+    }
   }
+
+  function apply(
+    editor: EditorOptionTarget | null,
+    descriptor: EditorOptionDescriptor,
+    input: unknown,
+  ) {
+    if (editor) prepare(descriptor, input)(editor)
+  }
+
+  function reset(name?: EditorControlledOptionName) {
+    if (!name) {
+      latest.length = 0
+      return
+    }
+    const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === name)
+    const request = option && latest[option.id]
+    if (request) request.applied = false
+  }
+
+  return { apply, prepare, reset }
 }
 
 function defineOption<K extends EditorControlledOptionName>(

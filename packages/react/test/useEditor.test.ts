@@ -33,6 +33,7 @@ import {
   type ReactEditorStoreSnapshot,
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
+import { insertTextEvent } from '../../editor/test/factories/beforeInput'
 
 class MockHighlight extends Set<Range> {}
 
@@ -262,6 +263,56 @@ describe('useEditor', () => {
       expect(editor.getSelections()).toMatchObject([
         { anchorOffset: selection.anchor, headOffset: selection.head },
       ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('leaves a synchronous replacement at its caret when the range prop is unchanged', () => {
+    const selection = { anchor: 1, head: 2 }
+    const mounted = mountReactEditor({
+      document: { defaultText: 'alpha' },
+      selection,
+      inputRoute: 'textarea',
+    })
+    try {
+      const editor = mounted.controller.getEditor()!
+      mounted.render({
+        document: { defaultText: 'alpha', languageId: 'plaintext' },
+        selection,
+        onChange(state) {
+          if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+        },
+      })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('bravox')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('prefers a selection from the change handler over a queued range', async () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+    const document = { defaultText: 'alpha', languageId: 'plaintext' }
+    const editor = mounted.controller.getEditor()!
+    let reacted = false
+    function onChange(state: { languageId: string | null }) {
+      if (reacted || state.languageId !== 'plaintext') return
+      reacted = true
+      mounted.render({ document, selection: { anchor: 3, head: 4 }, onChange })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
+    }
+    try {
+      const input = editor.getInputElement()
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      mounted.render({ document, selection: { anchor: 1, head: 2 }, onChange })
+      expect(reacted).toBe(false)
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+      await Promise.resolve()
+      expect(reacted).toBe(true)
+      input.dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('alpxa')
     } finally {
       mounted.dispose()
     }

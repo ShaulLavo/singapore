@@ -17,6 +17,7 @@ import {
   type SolidEditorDocument,
   type SolidEditorSelection,
 } from '../src'
+import { insertTextEvent } from '../../editor/test/factories/beforeInput'
 
 class MockHighlight extends Set<Range> {}
 
@@ -421,6 +422,74 @@ describe('createEditor', () => {
       mounted.dispose()
     }
   })
+
+  it('leaves a synchronous replacement at its caret when the range prop is unchanged', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onChange(state) {
+        if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+      },
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('bravox')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['language', 'text'])(
+    'prefers a newer selection and keeps queued scroll after a %s change',
+    async (change) => {
+      const textChanged = change === 'text'
+      const [doc, setDoc] = createSignal<SolidEditorDocument>(
+        textChanged ? { text: 'alpha' } : { defaultText: 'alpha' },
+      )
+      const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+      const [scrollPosition, setScroll] = createSignal({ top: 1, left: 0 })
+      let reacted = false
+      const mounted = mountInRoot({
+        document: doc,
+        selection,
+        scrollPosition,
+        inputRoute: 'textarea',
+        onTextChange: vi.fn(),
+        onChange(state) {
+          if (reacted || (textChanged ? state.length !== 6 : state.languageId !== 'plaintext'))
+            return
+          reacted = true
+          setSelection({ anchor: 3, head: 4 })
+        },
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        const scroll = vi.spyOn(editor, 'setScrollPosition')
+        const input = editor.getInputElement()
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        setDoc(textChanged ? { text: 'alpha!' } : { defaultText: 'alpha', languageId: 'plaintext' })
+        setSelection({ anchor: 1, head: 2 })
+        setScroll({ top: 6, left: 0 })
+        await flushEffects()
+        expect(reacted).toBe(false)
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        await flushEffects()
+        expect(reacted).toBe(true)
+        expect(scroll).toHaveBeenCalledWith({ top: 6, left: 0 })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
+        input.dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxa!' : 'alpxa')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('drops deferred controls if the language change callback replaces the document', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
