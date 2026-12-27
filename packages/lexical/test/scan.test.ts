@@ -108,6 +108,17 @@ test.each(['c', 'cpp'])(
   },
 )
 
+test('Go import detection never inspects blank lines after an identifier', () => {
+  const text = 'x := value' + '\n'.repeat(8000) + '"'
+  const slice = vi.fn((start: number, end: number) => text.slice(start, end))
+  const tracked = Object.assign(Object(text), { slice })
+  highlightLexical(tracked, { language: 'go' })
+  expect(slice).toHaveBeenCalled()
+  for (const [start, end] of slice.mock.calls) expect(end - start).toBeLessThanOrEqual(96)
+  check('alias\n"other"', { language: 'go' })('alias', 'variable')
+  check('import alias "example.com/demo"', { language: 'go' })('alias', null)
+})
+
 test('CSS keeps declarations after URLs and still recognizes block comments', () => {
   const source = '.a{background:url(https://example.com/a.png);color:red}.b{display:none}/* ok */'
   const probe = check(source, { language: 'css' })

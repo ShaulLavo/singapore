@@ -11,7 +11,7 @@ const typeContext = /^(?:struct|map|type|chan|\*|\])$/
 const valueContext =
   /^(?:if|for|switch|case|range|return|var|const|func|go|defer|else|select|break|continue|package|import|goto)$/
 const beforeType = /(?:\b(?:var|type|const)\s+\w+|\b\w+|\]|\)|\*)[ \t]+$/
-const imported = /(?:^|\n)\s*(?:import\s+)?\w+\s+"/
+const importPrefix = /(?:^|\n)[ \t]*(?:import[ \t]+)?$/
 const qualifier = /\.\w+([ \t]*\{)?/y
 const generic = /\[[\w,. *\]]{1,64}\]\(/y
 
@@ -30,8 +30,17 @@ function typePosition(input: Input) {
   return beforeType.test(text.slice(Math.max(0, index - 60), index))
 }
 
+function importAlias({ text, index }: Input, end: number, next: number) {
+  if (next === end || !importPrefix.test(text.slice(Math.max(0, index - 96), index))) return false
+  // Go import names and their paths belong to the same physical line.
+  for (let i = end; i < next; i++) {
+    if (text[i] !== ' ' && text[i] !== '\t') return false
+  }
+  return true
+}
+
 function goWord(input: Input, word: string, end: number) {
-  const { previous, text, scope, index } = input
+  const { previous, text, scope } = input
   const next = skipSpace(text, end)
   const ch = text[next] ?? ''
   if (previous === 'package') return Kind.plain
@@ -41,7 +50,7 @@ function goWord(input: Input, word: string, end: number) {
   )
     return Kind.type
   if (previous === 'func') return Kind.callable
-  if (ch === '"' && imported.test(text.slice(Math.max(0, index - 96), next + 1))) return Kind.plain
+  if (ch === '"' && importAlias(input, end, next)) return Kind.plain
   if (
     scope === fieldScope &&
     (ch === ',' || typed.test(ch)) &&

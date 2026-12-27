@@ -40,6 +40,7 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
 
 export class EditorViewportSyntax {
   private viewportPainted = false
+  private viewportPaintPending = false
   private hasShownViewport = false
 
   constructor(
@@ -91,6 +92,10 @@ export class EditorViewportSyntax {
   }
 
   readonly handleViewportChange = (prepared = false): void => {
+    // A round trip in a single update can leave the row key unchanged.
+    // A deferred palette or ownership change still needs its first scan.
+    if (this.viewportPaintPending && this.view.canPaintViewportTokens(this.document.textSnapshot))
+      this.adoptTokens(this.getInstallation().baseTokens)
     if (!prepared) this.publishSyntaxDisplayDemand()
     const { scrollTop, scrollRow, viewportHeight } = this.view.getState()
     if (viewportHeight > 0) this.hasShownViewport = true
@@ -195,7 +200,8 @@ export class EditorViewportSyntax {
     const installation = this.getInstallation()
     const provider = installation.viewportHighlighter
     const snapshot = this.document.textSnapshot
-    if (!provider || !this.view.canPaintViewportTokens(snapshot)) return base
+    this.viewportPaintPending = provider !== null && !this.view.canPaintViewportTokens(snapshot)
+    if (!provider || this.viewportPaintPending) return base
     const ranges: EditorSyntaxRange[] = []
     const mounted = this.view.getState().mountedRows
     for (const row of mounted) {

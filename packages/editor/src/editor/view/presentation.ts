@@ -397,9 +397,17 @@ export class EditorPresentation {
     if (this.pendingSyntaxUpdate) this.finishSyntaxUpdate()
   }
 
+  // Even on unchanged text a provider can settle while a new viewport is
+  // queued. Resolve its status once the final rows have their colors.
+  deferInitialPaint(): boolean {
+    if (!this.view.isRenderingAtomically) return false
+    this.pendingSyntaxUpdate = true
+    return true
+  }
+
   finishSyntaxUpdate(): void {
-    this.pendingSyntaxUpdate = this.view.isRenderingAtomically
-    if (this.pendingSyntaxUpdate) return
+    if (this.deferInitialPaint()) return
+    this.pendingSyntaxUpdate = false
     if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
       this.hooks.syntax().notifyBaseTextPainted()
   }

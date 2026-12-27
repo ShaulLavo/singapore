@@ -606,13 +606,11 @@ export class EditorSyntaxController {
     if (this.disposed) return
 
     this.#highlighter.resetFailures()
-    // Completing a missing provider's theme can settle the replacement
-    // synchronously. First hand its colors back to the remaining providers.
-    const removed = this.options.pluginHost.getHighlighterProvider() === null
-    if (removed) this.#highlighter.disposeHighlighterSession()
-    else this.#highlighter.reloadHighlighterSession()
+    // An absent provider and one that declines the document can both
+    // settle synchronously. Hand back paint before resolving their theme.
+    this.#highlighter.reloadHighlighterSession({ deferInactiveTheme: true })
     this.reloadSyntaxSession(false)
-    if (removed || !this.options.getSession()) this.#highlighter.refreshHighlighterTheme()
+    if (!this.#highlighter.active) this.#highlighter.refreshHighlighterTheme()
     this.#settlePlainInitialHighlightIfNeeded()
   }
 

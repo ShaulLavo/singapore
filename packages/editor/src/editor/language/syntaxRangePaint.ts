@@ -253,6 +253,7 @@ export class SyntaxRangePaint {
     }
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
+    this.publication.projectExternalBaseTokens(change)
     if (this.highlighter.active) return
     const strips = this.#stripsToCarry(entries)
     this.#carriedStrips =
@@ -260,7 +261,6 @@ export class SyntaxRangePaint {
         ? projectRangesThroughEdits(strips, change.edits, change.textSnapshot.length)
         : null
     this.#awaitingProjection = change.edits.length > 0 && this.#carriedStrips !== null
-    this.publication.projectExternalBaseTokens(change)
     this.publication.setCopyOwner('none')
   }
 

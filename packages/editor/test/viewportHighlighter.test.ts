@@ -100,6 +100,22 @@ test('releasing host tokens also restores worker ownership and copy', async () =
   expect(editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
 })
 
+test('releasing host tokens after an atomic round trip refreshes unchanged mounted rows', () => {
+  const editor = mountVisibleEditor({ plugins: [viewport()], lineHeight: 20, folding: false })
+  editor['view'].setScrollMetrics(0, 240)
+  editor.setText('one\n'.repeat(3000), { tokens: [] })
+  const row = editor['view'].getState().mountedRows[0]!.element
+  editor.runInPresentationUpdate(() => {
+    editor.setScrollPosition({ top: 12000 })
+    editor.setScrollPosition({ top: 0 })
+    editor.releaseHostTokens()
+  })
+  expect(editor['view'].getState().mountedRows[0]!.element).toBe(row)
+  expect(editor['syntax'].tokens.toTokens()[0]?.style.color).toBe('orange')
+  expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
+  expect(editor['view']['view'].overlays.tokens).toBe(editor['syntax'].tokens)
+})
+
 test('a language-only change republishes standalone colors and copy without a remount', () => {
   const conditional = viewport((request) => (request.languageId === 'rust' ? tint(request) : null))
   const editor = mountVisibleEditor({ plugins: [conditional], folding: false })
@@ -211,6 +227,69 @@ test.each(['remove', 'reject'])(
   },
 )
 
+test('retiring a pending highlighter after an edit keeps the projected host base', async () => {
+  const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
+  const analyze = vi.fn(() => reply.promise)
+  const worker = backend(analyze)
+  const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+  editor.setText('one\ntwo', { languageId: 'typescript' })
+  await expect.poll(() => analyze.mock.calls.length).toBeGreaterThan(0)
+  const purple = { color: 'purple' }
+  editor.setTokens([{ start: 0, end: 3, style: purple }])
+  editor.edit({ from: 4, to: 7, text: 'TWO' })
+  editor.removePlugin(worker)
+  reply.resolve({ tokens: EditorTokenStore.empty() })
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 3, style: purple }])
+  expect(editor['view']['view'].overlays.tokens).toBe(editor['syntax'].tokens)
+  editor.releaseHostTokens()
+  expect(editor['syntax'].tokens.styleAt(0).color).toBe('orange')
+})
+
+test.each(['empty', 'nonempty'])(
+  'a worker can accept the same %s token store as the host',
+  async (kind) => {
+    const reply = Promise.withResolvers<void>()
+    const tokens =
+      kind === 'empty'
+        ? EditorTokenStore.empty()
+        : EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'purple' } }])
+    const worker = backend(async () => {
+      await reply.promise
+      return { tokens, theme: { foregroundColor: '#335577' } }
+    })
+    const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+    editor.setText('one', { languageId: 'typescript' })
+    editor.setTokens(kind === 'empty' ? [] : tokens)
+    expect(editor['syntax'].tokens).toBe(tokens)
+    reply.resolve()
+    await expect.poll(() => editor['syntax'].theme?.foregroundColor).toBe('#335577')
+    editor.removePlugin(worker)
+    expect(editor['syntax'].tokens.toTokens()[0]?.style.color).toBe('orange')
+    expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
+  },
+)
+
+test('a highlighter that declines the document settles after standalone ownership ends', () => {
+  const settled: { status: string; copied: number }[] = []
+  const editor = mountVisibleEditor({
+    plugins: [viewport()],
+    onInitialPaint(event) {
+      if (event.phase !== 'highlight-settled') return
+      settled.push({ status: event.status, copied: editor['syntax'].copyTokens.length })
+    },
+  })
+  editor.setText('one', { languageId: 'typescript' })
+  expect(settled).toEqual([{ status: 'painted', copied: 1 }])
+  settled.length = 0
+  const operation = createEditorHighlighterOperation(() => null)
+  editor.addPlugin({
+    activate: (context) => context.registerHighlighter({ operation }, createEditorSyntaxController),
+  })
+  expect(editor.getState().initialHighlightStatus).toBe('plain')
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  expect(settled).toEqual([{ status: 'plain', copied: 0 }])
+})
+
 test('a worker answer superseding host colors is released when its provider leaves', async () => {
   const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
   const worker = backend(() => reply.promise)
@@ -243,6 +322,36 @@ test('the last highlighter settles after standalone paint is restored', async ()
   expect(editor.getState().initialHighlightStatus).toBe('painted')
   expect(settled).toEqual(['painted'])
 })
+
+test.each(['scroll first', 'remove first'])(
+  'retiring a worker in an atomic scroll settles on the final window (%s)',
+  async (order) => {
+    const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+    const worker = backend(async () => ({ tokens }))
+    const events: string[] = []
+    const editor = mountVisibleEditor({
+      plugins: [viewport(), worker],
+      folding: false,
+      lineHeight: 20,
+      onInitialPaint(event) {
+        events.push(event.phase === 'text' ? 'text' : event.status)
+      },
+    })
+    editor['view'].setScrollMetrics(0, 200)
+    editor.setText('one\n'.repeat(3000), { languageId: 'typescript' })
+    await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(tokens.toTokens())
+    events.length = 0
+    editor.runInPresentationUpdate(() => {
+      if (order === 'scroll first') editor.setScrollPosition({ top: 12000 })
+      editor.removePlugin(worker)
+      if (order === 'remove first') editor.setScrollPosition({ top: 12000 })
+      expect(events).toEqual([])
+    })
+    expect(events).toEqual(['painted'])
+    expect(editor['syntax'].copyTokens.startAt(0)).toBeGreaterThan(1000)
+    expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
+  },
+)
 
 test('a pending same-text language change drops the previous worker acceptance', async () => {
   const answer = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
@@ -432,34 +541,42 @@ test.each(['throw', 'decline'])(
   },
 )
 
-test('preview fills the outer rows of a dropped multiline worker token', async () => {
-  const text = '/* first\nmiddle\nlast */\nplain'
-  const end = text.indexOf('\nplain')
-  const answer = EditorTokenStore.fromTokens([{ start: 0, end, style: { color: 'blue' } }])
-  const reply = Promise.withResolvers<void>()
-  let paused = false
-  const worker = backend(async () => {
-    if (paused) await reply.promise
-    return { tokens: answer }
-  })
-  const editor = mountVisibleEditor({ plugins: [viewport(), worker], folding: false })
-  editor['view'].setScrollMetrics(0, 200)
-  editor.setText(text, { languageId: 'rust' })
-  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
-  paused = true
-  try {
-    editor.edit({ from: 12, to: 12, text: '\n' })
-    expect(editor['syntax'].tokens.toTokens()).toEqual([
-      { start: 0, end: end + 1, style: { color: 'orange' } },
-    ])
-    editor.dispatchCommand('undo')
-    expect(editor['syntax'].tokens.toTokens()).toEqual([
-      { start: 0, end, style: { color: 'orange' } },
-    ])
-  } finally {
-    reply.resolve()
-  }
-})
+test.each([false, true])(
+  'preview fills a dropped multiline worker token (nested: %s)',
+  async (nested) => {
+    const text = '/* first\nmiddle\nlast */\nplain'
+    const end = text.indexOf('\nplain')
+    const tokens = [{ start: 0, end, style: { color: 'blue' } }]
+    if (nested) tokens.push({ start: 9, end: 15, style: { color: 'purple' } })
+    const answer = EditorTokenStore.fromTokens(tokens)
+    expect(answer.monotonicEnd).toBe(!nested)
+    const reply = Promise.withResolvers<void>()
+    let paused = false
+    const worker = backend(async () => {
+      if (paused) await reply.promise
+      return { tokens: answer }
+    })
+    const editor = mountVisibleEditor({ plugins: [viewport(), worker], folding: false })
+    editor['view'].setScrollMetrics(0, 200)
+    editor.setText(text, { languageId: 'rust' })
+    await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+    paused = true
+    try {
+      editor.edit({ from: 11, to: 12, text: 'D' })
+      expect(editor['syntax'].tokens.styleAt(0).color).toBe('blue')
+      editor.edit({ from: 12, to: 12, text: '\n' })
+      expect(editor['syntax'].tokens.toTokens()).toEqual([
+        { start: 0, end: end + 1, style: { color: 'orange' } },
+      ])
+      editor.dispatchCommand('undo')
+      expect(editor['syntax'].tokens.toTokens()).toEqual([
+        { start: 0, end, style: { color: 'orange' } },
+      ])
+    } finally {
+      reply.resolve()
+    }
+  },
+)
 
 test('an edit keeps untouched rows plain after an empty full answer', async () => {
   const editor = mountVisibleEditor({

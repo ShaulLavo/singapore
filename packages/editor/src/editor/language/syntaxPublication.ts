@@ -62,6 +62,8 @@ export type SyntaxPublicationOptions = {
   getSession(): DocumentSession | null
   adoptTokens(tokens: EditorTokenStore): void
   notifyViewUpdate(): void
+  /** The view will request publication again after its outer render. */
+  deferInitialPaint?(): boolean
   onInitialPaint?(event: EditorInitialPaintEvent): void
 }
 
@@ -284,6 +286,7 @@ export class EditorSyntaxPublication {
 
   notifyBaseTextPainted(): void {
     if (this.#disposed || this.#paintDocumentVersion !== this.options.getDocumentVersion()) return
+    if (this.options.deferInitialPaint?.()) return
 
     if (!this.#textPainted) {
       this.#textPainted = true
@@ -372,6 +375,7 @@ export class EditorSyntaxPublication {
     )
       return
     if (this.#paintDocumentVersion !== this.options.getDocumentVersion()) return
+    if (this.options.deferInitialPaint?.()) return
 
     this.#highlightPaintEmitted = true
     this.options.onInitialPaint?.({ ...this.#paintEventBase(), phase: 'highlight-settled', status })

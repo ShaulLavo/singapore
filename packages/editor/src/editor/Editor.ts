@@ -406,6 +406,7 @@ export class Editor {
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
       notifyChange: (change) => this.operations.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
+      deferInitialPaint: () => this.presentation.deferInitialPaint(),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
       notifyThemeChanged: () => this.configuration.applyResolvedTheme(),
       onDidCommitTheme: (event) => {
