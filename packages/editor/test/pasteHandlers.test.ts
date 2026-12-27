@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
+import { createPlugin } from '../src/createPlugin'
 import { createDocumentSession } from '@singapore-editor/core'
 import {
   EDITOR_PASTE_HANDLER,
@@ -173,6 +174,25 @@ describe.each(['paste', 'drop'] as const)('reentrant first %s', (source) => {
 })
 
 describe('paste handlers', () => {
+  it('reports blocked programmatic cut and paste without requesting clipboard access', () => {
+    const gate = createPlugin({ name: 'block', view: (scope) => scope.textGate(() => false) })
+    const opened = open('old', 'typescript', [gate])
+    opened.select({ anchor: 0, head: 3 })
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const clipboard = { readText: vi.fn(async () => 'x'), writeText: vi.fn(async () => undefined) }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    try {
+      expect(editor!.dispatchCommand('cut')).toBe(false)
+      expect(editor!.dispatchCommand('paste')).toBe(false)
+      expect(clipboard.readText).not.toHaveBeenCalled()
+      expect(clipboard.writeText).not.toHaveBeenCalled()
+      expect(opened.text()).toBe('old')
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('discards a delayed clipboard read even when undo restores the original selection and text', async () => {
     const opened = open('', 'typescript')
     let finish!: (text: string) => void

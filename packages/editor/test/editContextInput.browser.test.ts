@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
+import { createPlugin } from '../src/createPlugin'
 import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
 import { createInlineMap } from '../src/text/inlineMap'
 import type { EditorInputRoute } from '../src/virtualization'
@@ -80,6 +81,46 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.getPresentationState()).toBe('empty')
     await commands.proofType('a')
     expect(editor.materializeFullText()).toBe('a')
+  })
+
+  it('keeps every candidate out of a document opened by a composition gate', async () => {
+    let checks = 0
+    const gate = createPlugin({
+      name: 'test.ime-target',
+      view(scope) {
+        scope.textGate(() => {
+          if (++checks === 1) editor.setText('new')
+          return true
+        })
+      },
+    })
+    editor = new Editor(host, { inputRoute: route, plugins: [gate] })
+    editor.focus()
+    await commands.proofImeComposition('に')
+    await commands.proofImeComposition('にほ')
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('new')
+    expect(editor.getState().canUndo).toBe(false)
+    expect(host.querySelector('.editor-virtualized-composition')).toBeNull()
+    await commands.proofType('x')
+    expect(editor.materializeFullText()).toBe('newx')
+  })
+
+  it.each(['clear', 'replace'])('isolates continued native candidates after %s', async (action) => {
+    editor = new Editor(host, { inputRoute: route })
+    editor.focus()
+    await commands.proofImeComposition('に')
+    if (action === 'clear') editor.clear()
+    else editor.setText('new')
+    await commands.proofImeComposition('にほ')
+    await commands.proofInsertText('日本')
+    const next = action === 'clear' ? '' : 'new'
+    expect(editor.materializeFullText()).toBe(next)
+    expect(editor.getState().canUndo).toBe(false)
+    await commands.proofType('x')
+    expect(editor.materializeFullText()).toBe(next + 'x')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe(next)
   })
 
   it('drops the native candidate and caret when a preview takes over a fresh view', async () => {

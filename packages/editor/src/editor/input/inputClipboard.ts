@@ -98,7 +98,7 @@ export class InputClipboard {
 
   applyClipboardCommand(command: 'copy' | 'cut' | 'paste', context: EditorCommandContext): boolean {
     if (!this.session) return false
-    if (command !== ClipboardCommand.copy && !canTypeText(this.options)) return false
+    // The browser owns native shortcuts. Only the cut or paste event may ask a text gate.
     const event = context.event
     const nativeKeys = { copy: 'c', cut: 'x', paste: 'v' } as const
     const nativeKey = nativeKeys[command]
@@ -109,6 +109,7 @@ export class InputClipboard {
       !event.shiftKey
     )
       return true
+    if (command !== ClipboardCommand.copy && !canTypeText(this.options)) return false
     if (command !== ClipboardCommand.paste && !this.#clipboardPayload()) return false
     if (asyncClipboard(this.options.el.ownerDocument.defaultView, command)) {
       void this.#runClipboardAction(command)
@@ -122,6 +123,7 @@ export class InputClipboard {
   }
 
   async applyClipboardAction(action: 'copy' | 'cut' | 'paste'): Promise<void> {
+    if (action !== ClipboardCommand.copy && !canTypeText(this.options)) return
     await this.#runClipboardAction(action)
   }
 
@@ -134,7 +136,6 @@ export class InputClipboard {
   async #runClipboardAction(action: 'copy' | 'cut' | 'paste'): Promise<boolean> {
     const session = this.session
     if (!session) return false
-    if (action !== ClipboardCommand.copy && !canTypeText(this.options)) return false
     const payload = action === ClipboardCommand.paste ? null : this.#clipboardPayload()
     if (action !== ClipboardCommand.paste && !payload) return false
 
@@ -153,11 +154,11 @@ export class InputClipboard {
       }
       if (!current()) return false
       if (action === ClipboardCommand.copy) return true
+      if (!canTypeText(this.options)) return false
       if (pasted)
         return this.options.runInOperation(() => this.#commitPaste(session, pasted, nowMs()))
       if (action === ClipboardCommand.paste) return this.#execDocumentClipboardCommand(action)
       this.options.runInOperation(() => {
-        if (!canTypeText(this.options)) return
         let change: DocumentSessionChange
         if (payload?.metadata.pasteOnNewLine) change = this.#deleteCaretLines(session)
         else change = this.editing.mirrorSelectionDelete(session) ?? session.deleteSelection()
@@ -193,7 +194,6 @@ export class InputClipboard {
   )
 
   #commitPaste(session: DocumentSession, payload: ClipboardReadPayload, start: number): boolean {
-    if (!canTypeText(this.options)) return false
     const { data, text, metadata } = payload
     if (text.length === 0 && !this.#hasPasteHandlerForTransfer(data)) return false
 
@@ -301,7 +301,8 @@ export class InputClipboard {
    */
   #handleDragOver = (event: DragEvent): void => {
     if (!this.session) return
-    if (!canTypeText(this.options)) return
+    // Hover only places a cursor. A text gate belongs to the drop itself.
+    if (!this.options.canEditDocument()) return
 
     event.preventDefault()
     // Text arriving from outside brings no cursor of its own, so the editor lends it one: without a
@@ -338,7 +339,10 @@ export class InputClipboard {
       if (!session) return
 
       event.preventDefault()
-      if (!canTypeText(this.options)) return
+      if (!canTypeText(this.options)) {
+        if (session === this.session) this.browser.syncSessionSelectionHighlight()
+        return
+      }
 
       // Normalized for the same reason as the pasted payload above.
       const transfer = event.dataTransfer ?? null
@@ -445,8 +449,11 @@ export class InputClipboard {
       const session = this.session
       if (!session) return
       if (!event.clipboardData) return
-      if (!this.options.canEditDocument()) return
       if (this.browser.selectionLeavesEditor()) return
+      if (!canTypeText(this.options)) {
+        event.preventDefault()
+        return
+      }
 
       const start = eventStartMs(event)
       const selectionChange = this.browser.selectionChangeBeforeEdit()

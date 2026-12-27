@@ -1145,3 +1145,33 @@ observes the end of a composition for the lifetime of the view. Text updates
 remain disabled while detached. The [EditContext tests](../../packages/editor/test/editContextInput.browser.test.ts)
 simulate completion on either side of `clear()` and exercise a preview
 handoff with Chromium's native composition commands.
+
+## Rewriting a discarded textarea candidate restarts composition in Chromium
+
+On macOS, Chromium's native IME commands reproduced this on 2026-12-27.
+A text gate replaced the document during `compositionstart`. Restoring
+`textarea.value` from each discarded `input` event made Chromium send
+a second `compositionstart` for the next candidate, with no intervening
+`compositionend`. That allowed the final candidate to reach the replacement.
+
+[Browser input](../../packages/editor/src/editor/input/browserInput.ts)
+ignores the cancelled native input events and restores the accessible text
+window when composition ends. The [regression test](../../packages/editor/test/editContextInput.browser.test.ts)
+sends successive candidates, commits and types another character on both input routes.
+
+When the textarea becomes read-only for a preview, Chromium can omit the
+end event. Re-enable window synchronization when editing resumes in that case,
+and still reject a late commit from the outgoing gesture.
+
+## Reassigning an attached EditContext ends a composition
+
+Verified on macOS with Chromium's native IME commands on 2026-12-27. Start
+composing, clear or replace the document, then send another candidate.
+Writing the current context back to `element.editContext` ended the first
+composition and started another for the same gesture. The commit entered
+the replacement document.
+
+[EditContext attachment](../../packages/editor/src/virtualization/editContext.ts)
+now skips assignments when the element already has the requested context.
+The [input tests](../../packages/editor/test/editContextInput.browser.test.ts)
+verify the candidate stays out and a subsequent keystroke can be undone normally.

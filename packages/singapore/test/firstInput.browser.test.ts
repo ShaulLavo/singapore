@@ -228,7 +228,7 @@ test.each(['read-only', 'preview', 'replacement'])(
   },
 )
 
-test('a trusted keystroke checks the text gate only on the path that will insert it', async () => {
+function switchOnFirstText() {
   let checks = 0
   const gate = createPlugin({
     name: 'test.switch-once',
@@ -241,12 +241,67 @@ test('a trusted keystroke checks the text gate only on the path that will insert
   })
   editor = new Editor(host, { plugins: [gate] })
   editor.focus()
-  await userEvent.keyboard('x')
+  return () => checks
+}
+
+test.each(['x', '{Enter}', '{Shift>}{Enter}{/Shift}'])(
+  'a trusted %s checks the gate only on the path that will insert it',
+  async (key) => {
+    const checks = switchOnFirstText()
+    await userEvent.keyboard(key)
+    expect(editor.materializeFullText()).toBe('new')
+    expect(checks()).toBe(1)
+    await userEvent.keyboard('y')
+    expect(editor.materializeFullText()).toBe('newy')
+    expect(checks()).toBe(2)
+  },
+)
+
+test.each(['cut', 'paste'] as const)(
+  'the native %s event owns its text gate and consumes cancelled transfers',
+  (action) => {
+    const checks = switchOnFirstText()
+    const input = editor.getInputElement()
+    const key = action === 'cut' ? 'x' : 'v'
+    const shortcut = new KeyboardEvent('keydown', {
+      key,
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    const handled = editor.dispatchCommand(action, { event: shortcut })
+    const beforeTransfer = checks()
+    const data = new DataTransfer()
+    data.setData('text/plain', 'paste')
+    const transfer = new Event(action, { bubbles: true, cancelable: true })
+    Object.defineProperty(transfer, 'clipboardData', { value: data })
+    input.dispatchEvent(transfer)
+    expect(editor.materializeFullText()).toBe('new')
+    expect(handled).toBe(true)
+    expect(beforeTransfer).toBe(0)
+    expect(checks()).toBe(1)
+    expect(transfer.defaultPrevented).toBe(true)
+    expect(editor.getState().canUndo).toBe(false)
+  },
+)
+
+test('dragging over an editor defers text acceptance until drop', () => {
+  const checks = switchOnFirstText()
+  const input = editor.getInputElement()
+  const { left, top } = host.getBoundingClientRect()
+  input.dispatchEvent(
+    new MouseEvent('dragover', {
+      bubbles: true,
+      cancelable: true,
+      clientX: left + 6,
+      clientY: top + 8,
+    }),
+  )
+  const beforeDrop = checks()
+  drop(input)
   expect(editor.materializeFullText()).toBe('new')
-  expect(checks).toBe(1)
-  await userEvent.keyboard('y')
-  expect(editor.materializeFullText()).toBe('newy')
-  expect(checks).toBe(2)
+  expect(beforeDrop).toBe(0)
+  expect(checks()).toBe(1)
 })
 
 function observeTyping(typing: (boolean | undefined)[]): EditorPlugin {
