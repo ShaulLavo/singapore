@@ -760,6 +760,13 @@ apply external values without echo, defer conflicting host updates during compos
 and dispose on unmount. Repeated renders with fresh arrays must keep the live editor,
 its workers and imperative registrations.
 
+Apply host settings first, then the document, then its controls. A new read-only file
+must already reject edits from its first change callback. A selection for a pending
+file waits until its offsets fit the text. The same range can apply again when a new
+file opens. If text is waiting for IME confirmation, apply the latest controls after
+that text. A Solid component can render on the server without reading a browser-only
+document getter.
+
 ## Writing a plugin
 
 First try a function that returns existing plugins. If the behavior needs its own
@@ -966,6 +973,12 @@ competes with rendering methods such as `setInlineMap()`. To reproduce the count
 inspect `package/dist/editor/Editor.d.ts` in that archive. Count public instance
 method names once per name, excluding the constructor and duplicate overloads.
 
+The current declarations still expose **110 public methods**. Of these, 36
+start with `set`. The everyday names are easier to guess, but adding them
+alongside the existing calls has increased the list. The next reduction should
+move application callers of single-option setters to `update` and move the
+binding machinery that invokes those setters behind the option descriptors.
+
 Keep everyday text, history, focus, selection, language, configuration and lifetime
 operations on `Editor`. The two inline-map setters have moved off the class. A
 view contributes replacements through the typed scope, and the renderer builds
@@ -974,10 +987,11 @@ or capability. Preserve advanced use cases by migrating those callers before rem
 their old methods. Hiding a method in the website reference still leaves it in
 autocomplete.
 
-Review the exported instance type in a clean consumer. Assert that `getText`,
-`undo`, `redo`, `focus` and `setLanguage` are available and `setInlineMap` is
-absent. Review changes to that list by purpose. Use the historical count for
-comparison without imposing a method limit.
+The [clean consumer](../../scripts/release-consumer/editor-options.ts) verifies
+that `getText`, `undo`, `redo`, `focus` and `setLanguage` are available. It also
+checks that `setInlineMap` and `setInlineReplacementProvider` are absent.
+Review changes to that list by purpose. Use the historical count for comparison
+without imposing a method limit.
 
 ### Published examples must match the install
 
@@ -987,6 +1001,14 @@ declared `./base`, but the [published 0.0.7 archive](https://registry.npmjs.org/
 contains neither that export nor its files. Both manifests said `0.0.7`. The
 [workspace manifest](../../packages/singapore/package.json) now omits the subpath.
 Check the published map with `npm view @singapore-editor/singapore@0.0.7 exports --json`.
+
+An isolated pnpm install exposed a missing peer of `tree-sitter-md`. Markdown
+now supplies the same parser runtime as the Tree-sitter package. A clean
+consumer using the candidate archives, pnpm 8.11.0 and strict peer checking
+resolved one DOM installation. TypeScript and Vite accepted the extended,
+copied and combined presets with only Singapore and Find declared by the app.
+The [install check](../../scripts/umbrella-install.ts) verifies the runtime
+dependency in each packed manifest.
 
 Until a release contains the new API, lead the install guide with a working root
 import and `defaultText` for the advertised version. Label checkout-only examples
@@ -1024,8 +1046,8 @@ removable. Its measured cost is higher.
 
 ### Current bundle measurements
 
-The bare editor emits **269,983 bytes gzip**, about 200 KiB above the proposed
-budget. Enabling wrapping changes that by six bytes. Line numbers, folding and
+The bare editor emits **270,086 bytes gzip**, about 200 KiB above the proposed
+budget. Enabling wrapping changes that by 5 bytes. Line numbers, folding and
 multiple cursors bring their own implementations. The construction API is unified,
 but the editor still ships a large set of built-in operations.
 
@@ -1037,16 +1059,16 @@ An application can fetch some of them later or never request them.
 | Setup                              |     Raw |  Gzip | Brotli |
 | ---------------------------------- | ------: | ----: | -----: |
 | Fixed-row benchmark control        |   177.5 |  54.6 |   48.7 |
-| `new Editor(host)`                 |   917.5 | 263.7 |  218.2 |
-| `wordWrap: true`                   |   917.5 | 263.7 |  218.3 |
-| `lineNumbers()`                    |   920.8 | 264.9 |  219.3 |
-| `folding()`                        |   963.6 | 277.0 |  228.9 |
-| `multiCursor()`                    |   926.3 | 266.4 |  220.3 |
-| `basicSetup`                       |   975.1 | 280.4 |  231.6 |
-| `composer()`                       |   923.6 | 266.0 |  220.1 |
-| `codeEditor()`                     | 1,056.8 | 304.2 |  251.3 |
-| Code preset and TypeScript grammar | 3,305.9 | 684.5 |  554.3 |
-| Markdown in reveal mode            | 2,382.2 | 728.6 |  614.6 |
+| `new Editor(host)`                 |   917.8 | 263.8 |  218.3 |
+| `wordWrap: true`                   |   917.8 | 263.8 |  218.2 |
+| `lineNumbers()`                    |   921.1 | 265.0 |  219.1 |
+| `folding()`                        |   963.9 | 277.1 |  228.9 |
+| `multiCursor()`                    |   926.6 | 266.5 |  220.4 |
+| `basicSetup`                       |   975.4 | 280.5 |  231.6 |
+| `composer()`                       |   923.9 | 266.1 |  220.1 |
+| `codeEditor()`                     | 1,057.1 | 304.4 |  251.2 |
+| Code preset and TypeScript grammar | 3,306.2 | 684.6 |  554.4 |
+| Markdown in reveal mode            | 2,382.5 | 728.7 |  614.8 |
 
 Vite retained 282 modules for the bare editor. The [editor layer](../../packages/editor/src/editor)
 accounts for 34% of the summed `renderedLength` values and
