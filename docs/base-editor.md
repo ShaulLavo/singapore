@@ -37,13 +37,12 @@ For those four plugins together, import `basicSetup` and pass
 `new Editor(host, { plugins: basicSetup })`. A bundler can leave unselected
 plugins out of the application. The base entry always accepts custom plugins.
 
-| Plugin                                      | What it adds                                                                                                                                                                     |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lineNumbers()`                             | One-based line labels that follow the underlying text through folds.                                                                                                             |
-| `folding()`                                 | Indentation and region folds, gutter controls and the commands `fold`, `unfold`, `toggleFold`, `foldAll` and `unfoldAll`.                                                        |
-| `multiCursor()`                             | Alt-click to add a caret, edit multiple ranges together, and use `addCursorAbove`, `addCursorBelow` and `clearSecondarySelections`.                                              |
-| `shortcuts()`                               | Undo with Mod+Z, redo with Mod+Shift+Z or Control+Y, fold and unfold with Mod+Shift+[ and Mod+Shift+], add cursors with Mod+Alt+Up or Down, and clear extra cursors with Escape. |
-| `syntaxHighlighting({ service, language })` | Optional viewport colors from a snippet highlighter. Install separately from `basicSetup`.                                                                                       |
+| Plugin          | What it adds                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lineNumbers()` | One-based line labels that follow the underlying text through folds.                                                                                                             |
+| `folding()`     | Indentation and region folds, gutter controls and the commands `fold`, `unfold`, `toggleFold`, `foldAll` and `unfoldAll`.                                                        |
+| `multiCursor()` | Alt-click to add a caret, edit multiple ranges together, and use `addCursorAbove`, `addCursorBelow` and `clearSecondarySelections`.                                              |
+| `shortcuts()`   | Undo with Mod+Z, redo with Mod+Shift+Z or Control+Y, fold and unfold with Mod+Shift+[ and Mod+Shift+], add cursors with Mod+Alt+Up or Down, and clear extra cursors with Escape. |
 
 Mod means Command on macOS and Control elsewhere. A command supplied by another
 plugin needs that plugin to be present. You can call `editor.dispatchCommand('fold')`
@@ -64,17 +63,17 @@ remove one adjacent newline even if a fold hides the neighboring row.
 
 ## Add syntax colors
 
-Install `@singapore-editor/highlighting` to use the existing Tree-sitter worker.
-The plugin borrows the service so several views can share it.
+The viewport plugin now belongs to the root editor. Install `@singapore-editor/highlighting`
+to use its Tree-sitter worker. The plugin borrows the service so several views can share it.
 
 ```ts
-import { Editor, basicSetup, syntaxHighlighting } from '@singapore-editor/dom/base'
+import { Editor, lineNumbers, syntaxHighlighting } from '@singapore-editor/singapore'
 import { createHighlightingService } from '@singapore-editor/highlighting'
 
 const service = createHighlightingService()
 const colors = syntaxHighlighting({ service, language: 'typescript' })
 const editor = new Editor(document.getElementById('editor')!, {
-  plugins: basicSetup.concat(colors),
+  plugins: [lineNumbers(), colors],
 })
 editor.setText('const answer: number = 42')
 ```
@@ -82,7 +81,7 @@ editor.setText('const answer: number = 42')
 Dispose the editor first and call `await service.dispose()` after the last view
 closes. The service receives one snippet per contiguous group of mounted rows.
 A string or comment that starts outside a snippet can change its colors.
-Use the full editor for document syntax and structural language features.
+Install a language grammar for document syntax and structural language features.
 
 To read from an existing syntax tree, pass `syntaxHighlighting(view => source)`.
 The source's `highlight({ snapshot, ranges, signal })` returns a promise of

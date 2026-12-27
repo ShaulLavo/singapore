@@ -3,6 +3,7 @@
 '@singapore-editor/tree-sitter': minor
 '@singapore-editor/minimap': minor
 '@singapore-editor/markdown': minor
+'@singapore-editor/highlighting': patch
 '@singapore-editor/typescript-lsp': minor
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
@@ -37,3 +38,7 @@ The Minimap and TypeScript LSP packages expose `minimap()` and `typescriptLsp({ 
 The language catalog now uses upstream grammar packages only at build time. Its published WebAssembly and queries work without installing native grammar bindings in consuming applications.
 
 The Markdown plugin selects Markdown for unnamed text and advertises the language while its parser loads. The editor no longer warns about missing syntax during that load or for explicit `plaintext`.
+
+Import `syntaxHighlighting` from the root browser or DOM package. It can borrow a highlighting service or accept a per-view source factory. Viewport requests exclude hidden ranges and cancel when superseded.
+
+Use `setSelections` for multiple carets or ranges. Each entry has an `anchor` and an optional `head`. The first range controls scrolling.

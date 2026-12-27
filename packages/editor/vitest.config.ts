@@ -12,7 +12,7 @@ import { proofCompositorLayerCount, proofRenderTrace } from './test/renderPerfor
 const basicEditingTests = ['test/basicEditing.browser.test.ts', 'test/baseEditor.browser.test.ts']
 
 const crossEngineScrollTests = [
-  'test/baseHighlighting.browser.test.ts',
+  'test/viewportHighlighting.browser.test.ts',
   'test/baseDrag.browser.test.ts',
   'test/baseFocus.browser.test.ts',
   'test/syntaxRangePaint.browser.test.ts',

@@ -114,6 +114,10 @@ async function checkRootPlugins(root: string): Promise<void> {
     for (const id of entry.modules) {
       assert(!id.endsWith('/editor/view/paintCapture.js'), 'Plain editor includes paint capture')
       assert(!id.endsWith('/editor/language/syntaxController.js'), 'Plain editor includes syntax')
+      assert(
+        !id.endsWith('/viewportHighlighting.js'),
+        'Plain editor includes viewport highlighting',
+      )
     }
   }
   assert(numbered.fromPackage('@singapore-editor/gutters'), 'Missing selected gutter')

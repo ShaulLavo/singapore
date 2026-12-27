@@ -46,6 +46,20 @@ test('insertion at multiple selections produces one undo step', () => {
   expect(editor.undo()).toBe(false)
 })
 
+test('an application sets multiple carets or ranges and can undo their edits together', () => {
+  editor = new Editor(host, { defaultText: 'red\ngreen\nblue' })
+  editor.setSelections([{ anchor: 3, head: 0 }, { anchor: 10 }], { reveal: false })
+  expect(editor.getSelections()).toMatchObject([
+    { anchorOffset: 3, headOffset: 0 },
+    { anchorOffset: 10, headOffset: 10 },
+  ])
+  expect(editor.insertText('!')).toBe(true)
+  expect(editor.getText()).toBe('!\ngreen\n!blue')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('red\ngreen\nblue')
+  expect(editor.undo()).toBe(false)
+})
+
 test('replaceText keeps the shared buffer and history while setText opens fresh text', () => {
   const buffer = createEditorTextBuffer('one')
   const peerHost = host.cloneNode() as HTMLElement

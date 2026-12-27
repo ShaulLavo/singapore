@@ -1,6 +1,10 @@
 export {
   Editor,
   definePlugin,
+  syntaxHighlighting,
+  type HighlightRequest,
+  type HighlightSource,
+  type HighlightingOptions,
   textInput,
   type EditorDiagnostic,
   type PluginOptions,

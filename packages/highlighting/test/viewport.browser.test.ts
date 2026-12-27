@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
-import { Editor, syntaxHighlighting } from '@singapore-editor/dom/base'
+import { Editor, syntaxHighlighting } from '@singapore-editor/dom'
 import { createHighlightingService } from '../src'
 
-test('the base editor can borrow a worker service for the mounted viewport', async () => {
+test('the root editor can borrow a worker service for the mounted viewport', async () => {
   const service = createHighlightingService()
   const failures: unknown[] = []
   const colors = syntaxHighlighting({

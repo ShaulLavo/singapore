@@ -97,6 +97,7 @@ import type {
   EditorDiagnostic,
   EditorWriteOperation,
   EditorEditOptions,
+  EditorEditSelection,
   EditorEditability,
   EditorOptions,
   PluginInput,
@@ -1261,6 +1262,21 @@ export class Editor {
     this.runInOperation(() => {
       this.applyRequestedSelection(anchor, head, 'editor.setSelection', options, true)
     })
+  }
+
+  /** Set carets or ranges in UTF-16 offsets. The first range is primary and controls scrolling. */
+  setSelections(
+    selections: readonly EditorEditSelection[],
+    options?: { readonly reveal?: boolean },
+  ): void {
+    if (this.disposed || !selections.length) return
+    const ranges = selections.map(({ anchor, head = anchor, affinity }) => ({
+      anchor,
+      head,
+      affinity,
+    }))
+    const reveal = selectionRevealOffset(options, ranges[0]!.head, true)
+    this.runInOperation(() => this.applyRequestedSelections(ranges, 'editor.setSelections', reveal))
   }
 
   jumpTo(anchor: number, head = anchor, cause: JumpCause = 'provider'): void {

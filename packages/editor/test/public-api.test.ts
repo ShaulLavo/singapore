@@ -142,8 +142,8 @@ describe('public API facade', () => {
       'lineNumbers',
       'multiCursor',
       'shortcuts',
-      'syntaxHighlighting',
     ])
+    expect(dom.syntaxHighlighting).toBeTypeOf('function')
     // First-party seams only; nothing here is re-exported from the public root.
     expect(Object.keys(domInternals).toSorted()).toEqual([
       'alignSequences',

@@ -13,6 +13,7 @@ export type EditorBindingCommands = Pick<
   | 'redo'
   | 'setLanguage'
   | 'setSelection'
+  | 'setSelections'
   | 'setScrollPosition'
   | 'dispatchCommand'
   | 'openFind'
@@ -44,6 +45,7 @@ export function createEditorBindingCommands(
     redo: () => editor()?.redo() ?? false,
     setLanguage: (languageId) => editor()?.setLanguage(languageId),
     setSelection: (anchor, head, options) => editor()?.setSelection(anchor, head, options),
+    setSelections: (selections, options) => editor()?.setSelections(selections, options),
     setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
     dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
     openFind: () => editor()?.openFind() ?? false,

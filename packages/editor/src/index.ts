@@ -21,6 +21,12 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
+export {
+  syntaxHighlighting,
+  type HighlightRequest,
+  type HighlightSource,
+  type HighlightingOptions,
+} from './viewportHighlighting'
 export { createFoldingPlugin } from './foldingPlugin'
 export {
   definePlugin,

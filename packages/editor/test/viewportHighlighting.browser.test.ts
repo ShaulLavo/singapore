@@ -1,12 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import '../src/style.css'
+import { editorElement } from './editorElement'
 import type { EditorToken } from '@singapore-editor/core'
 import {
   Editor,
-  folding,
+  createFoldingPlugin as folding,
   syntaxHighlighting,
   type EditorPlugin,
   type HighlightRequest,
-} from '../src/base'
+} from '../src/index'
 
 const editors: Editor[] = []
 function mount(text: string, plugins: readonly EditorPlugin[]): Editor {
@@ -21,7 +23,7 @@ function mount(text: string, plugins: readonly EditorPlugin[]): Editor {
 
 afterEach(() => {
   for (const editor of editors.splice(0)) {
-    const container = editor.scrollElement.parentElement
+    const container = editorElement(editor).parentElement
     editor.dispose()
     container?.remove()
   }
@@ -32,7 +34,7 @@ function painted(editor: Editor): string[] {
   const parts: string[] = []
   for (const group of CSS.highlights.values()) {
     for (const range of group) {
-      if (!editor.content.contains(range.startContainer)) continue
+      if (!editorElement(editor).contains(range.startContainer)) continue
       const text = range.startContainer.textContent!
       parts.push(text.slice(range.startOffset, range.endOffset))
     }
@@ -48,7 +50,7 @@ test('the same plugin paints multiple views, and disposal releases only its own 
   const second = mount('class b', [plugin])
   await expect.poll(() => painted(first)).toEqual(['const'])
   expect(painted(second)).toEqual(['class'])
-  expect(first.content.querySelector('span')).toBeNull()
+  expect(editorElement(first).querySelector('.editor-token, [data-editor-token]')).toBeNull()
   first.removePlugin(plugin)
   expect(painted(first)).toEqual([])
   expect(painted(second)).toEqual(['class'])
@@ -91,7 +93,7 @@ test('a folded gap never becomes one oversized highlighter request', async () =>
   const editor = mount(text, [folding(), plugin])
   expect(requests[0]!.ranges[0]!.end).toBeLessThan(1000)
   editor.setSelection(0)
-  editor.dispatchCommand('fold')
+  expect(editor.fold(0)).toBe(true)
   await expect.poll(() => painted(editor)).toEqual(['head', 'tail'])
   expect(requests.at(-1)!.ranges).toEqual([
     { start: 0, end: 4 },
@@ -110,7 +112,8 @@ test('borrows a snippet service, translating offsets across folded lines', async
     filename: 'notes.ts',
   })
   const editor = mount('head\n  secret\ntail', [folding(), plugin])
-  expect(editor.dispatchCommand('fold')).toBe(true)
+  editor.setSelection(0)
+  expect(editor.dispatchCommand('editor.fold')).toBe(true)
   await expect.poll(() => painted(editor)).toEqual(['head', 'tail'])
   expect(highlight.mock.calls.slice(-2).map(([text]) => text)).toEqual(['head', 'tail'])
   expect(highlight).toHaveBeenLastCalledWith(
@@ -159,13 +162,38 @@ test('refreshes the same mounted rows when an edit outside the view changes the 
   expect(requests.at(-1)!.ranges[0]!.end).toBeLessThan(end)
 })
 
+test('keeps one long line bounded to the mounted horizontal window', async () => {
+  const requests: HighlightRequest[] = []
+  const source = 'abcdefg '.repeat(25000)
+  const editor = mount(source, [
+    syntaxHighlighting(() => ({
+      async highlight(request) {
+        requests.push(request)
+        return []
+      },
+    })),
+  ])
+  editor.setSelection(0)
+  await expect.poll(() => requests.at(-1)?.ranges[0]?.start).toBe(0)
+  expect(requests.at(-1)!.ranges.at(-1)!.end).toBeLessThan(source.length / 2)
+  editor.setSelection(source.length)
+  await expect.poll(() => requests.at(-1)?.ranges.at(-1)?.end).toBe(source.length)
+  expect(requests.at(-1)!.ranges[0]!.start).toBeGreaterThan(source.length / 2)
+})
+
 test('keeps colors on unchanged rows while the next highlight request is pending', async () => {
   const pending: Array<(tokens: EditorToken[]) => void> = []
   const plugin = syntaxHighlighting(() => ({
     highlight: () => new Promise((resolve) => pending.push(resolve)),
   }))
   const editor = mount('one\ntwo\nred\nfox\nend', [plugin])
-  const colors = () => editor.visibleRows.map(({ start, end }) => token(start, end))
+  const colors = () => {
+    const snapshot = editor.getTextSnapshot()
+    return Array.from({ length: snapshot.lineCount }, (_, row) => {
+      const { start, end } = snapshot.lineRange(row)
+      return token(start, end)
+    })
+  }
   pending.shift()!(colors())
   await expect.poll(() => painted(editor)).toEqual(['one', 'two', 'red', 'fox', 'end'])
   editor.setSelection(1)

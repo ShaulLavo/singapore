@@ -88,14 +88,7 @@ it('bundles the base plugin host without the optional features or the full edito
   expect(modules).toContain('core/document/model/documentSession.js')
   expect(modules).not.toContain('editor/Editor.js')
   expect(modules).not.toContain('core/document/analysis/documentAnalysis.js')
-  for (const name of [
-    'folding',
-    'multiCursor',
-    'lineNumbers',
-    'shortcuts',
-    'basicSetup',
-    'highlighting',
-  ])
+  for (const name of ['folding', 'multiCursor', 'lineNumbers', 'shortcuts', 'basicSetup'])
     expect(modules).not.toContain('base/' + name + '.js')
 })
 
@@ -135,11 +128,25 @@ it('leaves the syntax controller out of an editor given only text', () => {
   const modules = chunks.flatMap((chunk) => chunk.modules)
   expect(modules).not.toContain(CONTROLLER)
   expect(modules).not.toContain('editor/view/paintCapture.js')
+  expect(modules).not.toContain('viewportHighlighting.js')
   expect(modules).not.toContain('editor/editorFolds.js')
   expect(modules).not.toContain('editor/folding/indentationFoldIndex.js')
   expect(modules).not.toContain('paintSnapshotPlugin.js')
   expect(modules).not.toContain('core/document/analysis/highlighter.js')
   expect(modules).not.toContain('core/editor/language/syntaxRangeProjection.js')
+})
+
+it('loads a viewport highlighter without a second renderer or syntax controller', () => {
+  const chunks = consumerChunks(`
+    import { Editor, syntaxHighlighting } from '@singapore-editor/dom';
+    export const mount = (element, service) => new Editor(element, {
+      plugins: [syntaxHighlighting({ service, language: 'typescript' })],
+    });
+  `)
+  const modules = chunks.flatMap((chunk) => chunk.modules)
+  expect(modules).toContain('viewportHighlighting.js')
+  expect(modules).not.toContain(CONTROLLER)
+  expect(modules).not.toContain('base/editor.js')
 })
 
 it('brings in the folding controller and indentation index through the folding plugin', () => {
