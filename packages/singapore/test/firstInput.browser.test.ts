@@ -115,6 +115,69 @@ test('clear discards a pending IME candidate from the previous draft', async () 
   expect(editor.materializeFullText()).toBe('a')
 })
 
+test.each(['clear', 'replace'])('a late IME commit cannot cross %s', (action) => {
+  const input = focusEmpty('editor')
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  input.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'に' }))
+  if (action === 'clear') editor.clear()
+  else editor.setText('replacement')
+  const commit = new InputEvent('beforeinput', {
+    inputType: 'insertFromComposition',
+    data: '日本',
+    bubbles: true,
+    cancelable: true,
+  })
+  input.dispatchEvent(commit)
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }))
+  const expected = action === 'clear' ? '' : 'replacement'
+  expect(editor.materializeFullText()).toBe(expected)
+  expect(editor.getState().canUndo).toBe(false)
+  if (commit.inputType === 'insertFromComposition') expect(commit.defaultPrevented).toBe(true)
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+  expect(editor.materializeFullText()).toBe(expected + '語')
+  expect(editor.dispatchCommand('undo')).toBe(true)
+  expect(editor.materializeFullText()).toBe(expected)
+})
+
+test('first paint can replace the document without republishing the obsolete edit', async () => {
+  const lengths: number[] = []
+  const edits: string[] = []
+  let replace = true
+  editor = new Editor(host, {
+    onInitialPaint(event) {
+      if (!replace || event.phase !== 'text') return
+      replace = false
+      editor.setText('replacement')
+    },
+    onChange: (state) => lengths.push(state.length),
+  })
+  editor.onDidTransaction((event) => edits.push(event.edits[0]!.text))
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('replacement')
+  expect(edits).toEqual(['x', 'replacement'])
+  expect(lengths).toContain(11)
+  expect(lengths.slice(lengths.indexOf(11))).not.toContain(1)
+})
+
+test.each(['fresh', 'clear'])(
+  'Tab cannot accept an unpainted suggestion on %s input',
+  async (state) => {
+    focusEmpty('editor')
+    if (state === 'clear') editor.clear()
+    const suggestion = { from: 0, to: 0, text: 'invisible' }
+    expect(editor.setInlineSuggestion(suggestion)).toBe(false)
+    expect(editor.getKeymapContext().inlineSuggestionVisible).toBe(false)
+    expect(editor.getPresentationState()).toBe('empty')
+    await userEvent.keyboard('{Tab}')
+    expect(editor.materializeFullText()).not.toContain('invisible')
+    editor.setText('')
+    expect(editor.setInlineSuggestion(suggestion)).toBe(true)
+    expect(editor.getKeymapContext().inlineSuggestionVisible).toBe(true)
+  },
+)
+
 test.each(emptyEditors)('a fresh %s can start with a newline', async (kind) => {
   focusEmpty(kind)
   await userEvent.keyboard('{Enter}')

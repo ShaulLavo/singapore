@@ -121,12 +121,18 @@ export class EditorDocumentLifecycle {
 
   openInputDocument(): void {
     const session = this.document.commitInputSession()
+    const version = this.document.documentVersion
+    const current = () =>
+      session === this.document.session && version === this.document.documentVersion
     this.startOwnedDocument(session)
+    if (!current()) return
     // The operation publishes the edit. Providers see the committed text on their first update.
     this.host.view.runAtomicRender(() => this.renderOwned(session.getTextSnapshot()))
+    if (!current()) return
     this.host.notify('document')
+    if (!current()) return
     this.presentation.finishSyntaxUpdate()
-    this.refreshSyntax(this.document.documentVersion)
+    if (current()) this.refreshSyntax(version)
   }
 
   attachSession(session: DocumentSession, options: EditorSessionOptions = {}): void {

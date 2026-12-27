@@ -1118,3 +1118,17 @@ attach the transfer directly to a cancelable paste event, as the
 [base tests](../../packages/editor/test/baseEditor.browser.test.ts) do. This checks
 the editor's paste handling without reading or changing the system clipboard.
 No upstream issue was filed.
+
+## Composition can commit before its end event
+
+Reproduced with synthetic composition events in Playwright WebKit 27.2 and
+Firefox 157 on macOS, 2026-12-27. Start a composition, call `clear()` or
+`setText`, then send `beforeinput` with `inputType: 'insertFromComposition'`
+before `compositionend`. Treating that commit as ordinary input inserts the
+discarded candidate in the new document.
+
+[Browser input](../../packages/editor/src/editor/input/browserInput.ts) tracks
+the discarded composition until it ends or another starts. The
+[regression tests](../../packages/singapore/test/firstInput.browser.test.ts)
+also commit a fresh candidate and undo it. This is an editor lifecycle issue.
+No upstream issue was filed.

@@ -86,6 +86,38 @@ describe('decoration tracking', () => {
     expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(0)
   })
 
+  it('the first input establishes the coordinate space for staged and newly registered marks', () => {
+    editor.dispose()
+    editor = new Editor(container, { plugins: [createRegisteringPlugin(captured)] })
+    const store = captured.store!
+    store.add({ owner: 'staged', start: 1, end: 3, text: { className: 'staged' } })
+    const addFirst = () =>
+      store.add({ owner: 'first', start: 0, end: 1, text: { className: 'first' } })
+    const onUpdate = (_: unknown, kind: string) => {
+      if (kind === 'document' && editor.getBufferSession()) addFirst()
+    }
+    editor.addPlugin({
+      activate: (context) =>
+        context.registerViewContribution({
+          createContribution: () => ({ update: onUpdate, dispose() {} }),
+        }),
+    })
+    const ranges = () =>
+      store
+        .decorationsInRange('text', 0, editor.getState().length)
+        .map(({ start, end }) => [start, end])
+    editor.edit({ from: 0, to: 0, text: 'abcd' })
+    expect(ranges()).toEqual([
+      [0, 1],
+      [1, 3],
+    ])
+    editor.edit({ from: 0, to: 0, text: 'x' })
+    expect(ranges()).toEqual([
+      [1, 2],
+      [2, 4],
+    ])
+  })
+
   it('carries a registered decoration through edits its owner never hears about', () => {
     const store = captured.store!
     const marked = () => store.decorationsInRange('text', 0, 1_000).map((d) => [d.start, d.end])

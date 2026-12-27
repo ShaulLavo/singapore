@@ -233,6 +233,9 @@ export class EditorDocumentBufferBinding {
   }
 
   disposeBufferSubscriptions(): void {
+    // A paint callback may have replaced the document before the input pass flushes.
+    // Drop its view updates while preserving the independently queued transactions.
+    this.hooks.operation()?.discardViewChanges()
     this.transactions.detach()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()

@@ -125,7 +125,7 @@ export class EditorOperationController {
     }
     this.withOperation((operation) => {
       if (this.document.pristine && isTextSessionChange(change)) {
-        operation.record(change, totalName, totalStart, options)
+        operation.record(change, totalName, totalStart, options, true)
         this.hooks.openInputDocument()
         return
       }
@@ -208,7 +208,10 @@ export class EditorOperationController {
     // told about it: a listener that edits from inside the fan-out opens a pass
     // of its own that projects the moment it closes, and edits still waiting here
     // would then be applied over a range that later edit has already carried.
-    for (const pending of flush.changes) this.decorations.applyEdits(pending.change.edits)
+    // Staged ranges and ranges added during opening already refer to the first live snapshot.
+    for (const pending of flush.changes) {
+      if (!pending.opensDocument) this.decorations.applyEdits(pending.change.edits)
+    }
 
     let timedChange = flush.latest.change
     this.syncInlinePresentation(timedChange.snapshot, flush.changes)
