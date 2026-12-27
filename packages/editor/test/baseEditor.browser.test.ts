@@ -66,6 +66,27 @@ test('edits the simple path, including an empty row and a backward selection', a
   expect(read(editor)).toBe('a')
 })
 
+test('undoes and redoes two large replacement batches as separate steps', () => {
+  const original = 'let a = 1\n'.repeat(256)
+  const editor = open(original)
+  const rename = (text: string) =>
+    Array.from({ length: 256 }, (_, i) => ({ from: i * 10 + 4, to: i * 10 + 5, text }))
+  editor.edit(rename('b'))
+  const first = 'let b = 1\n'.repeat(256)
+  expect(read(editor)).toBe(first)
+  editor.edit(rename('value'))
+  const second = 'let value = 1\n'.repeat(256)
+  expect(read(editor)).toBe(second)
+  expect(editor.undo()).toBe(true)
+  expect(read(editor)).toBe(first)
+  expect(editor.undo()).toBe(true)
+  expect(read(editor)).toBe(original)
+  expect(editor.redo()).toBe(true)
+  expect(read(editor)).toBe(first)
+  expect(editor.redo()).toBe(true)
+  expect(read(editor)).toBe(second)
+})
+
 test('clicking the blank area of an empty editor focuses the input', async () => {
   const editor = open('')
   editor.content.blur()

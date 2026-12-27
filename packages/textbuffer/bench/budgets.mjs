@@ -22,9 +22,7 @@ export function budgetFor(count, margin) {
   return Math.ceil(count * (1 + margin))
 }
 
-// One instrumented Singapore replay per workload, counting only the operation window.
-export async function measureCounters(profileName, seed) {
-  assert(profiles[profileName], `Unknown profile ${profileName}`)
+export async function withCounters(run) {
   const temporary = mkdtempSync(path.join(benchRoot, '.cache', 'budgets-'))
   const previous = globalThis.__textbufferBenchCounters
   try {
@@ -32,6 +30,17 @@ export async function measureCounters(profileName, seed) {
     const factory = await loadAdapter('singapore', probes.roots)
     const counters = createCounters()
     globalThis.__textbufferBenchCounters = counters
+    return run(factory, counters)
+  } finally {
+    globalThis.__textbufferBenchCounters = previous
+    rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+// One instrumented Singapore replay per workload, counting only the operation window.
+export async function measureCounters(profileName, seed) {
+  assert(profiles[profileName], `Unknown profile ${profileName}`)
+  return withCounters((factory, counters) => {
     const measured = {}
     for (const fixture of makeFixtures(profileName, seed)) {
       const context = fixture.mode === 'load' ? null : prepareState(factory, fixture)
@@ -44,10 +53,7 @@ export async function measureCounters(profileName, seed) {
       )
     }
     return measured
-  } finally {
-    globalThis.__textbufferBenchCounters = previous
-    rmSync(temporary, { recursive: true, force: true })
-  }
+  })
 }
 
 // A budget with no measured counter is stale: the probe moved or the function

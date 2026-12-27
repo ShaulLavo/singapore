@@ -78,6 +78,24 @@ All subtree aggregates (`subtreeVisibleLength`, `subtreePieces`, `subtreeLineBre
 
 The tree is an AVL tree. The [balanced-tree report](../performance/e040-balanced-tree.md) has the measurements against the treap it replaced.
 
+### Large batches on original text
+
+After sorting, validation and surrogate repair, [batch construction](../../packages/textbuffer/src/batch.ts)
+handles at least 256 edits when every range removes text, the tree holds just one visible
+original Piece and the snapshot has no authored character IDs. A replacement can insert
+any number of chunks. A collapsed range anywhere in the batch keeps the whole operation
+on the incremental path.
+
+Append replacements right to left to preserve buffer IDs. Walk the original from left to
+right, emitting each gap, the replacement chunks and the original tombstone. Each Piece
+gets its final order here. The insertion list still follows buffer ID order, so one append
+pass writes the reverse index. The same bottom-up AVL construction used by compaction
+computes aggregates and assigns the edit epoch to every new node.
+
+For E ranges and K resulting Pieces this takes O(E + K) extra space and linear tree work
+after sorting, plus line lookups and text storage. The [measurements](../performance/original-batch.md)
+include the first incremental batch after a build.
+
 ## Buffer storage
 
 ### Opaque BufferId

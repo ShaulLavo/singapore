@@ -32,6 +32,7 @@ materializePieceTableFullText(branch) // 'say hello'
 
 - `createPieceTableSnapshot()` loads text.
 - `insertIntoPieceTable()` returns a new snapshot.
+- `applyBatchToPieceTable()` takes non-overlapping edits in the starting snapshot's coordinates. Large replacements and deletions on an original Piece can build the new tree in one pass.
 - `anchorAt()` and `resolveAnchor()` track positions through edits.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/textbuffer/overview/)

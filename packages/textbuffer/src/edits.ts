@@ -6,6 +6,7 @@ import type {
   PieceTreeNode,
 } from './pieceTableTypes'
 import type { EditContext, HideSnap, InsertContext } from './internalTypes'
+import { buildOriginalBatch } from './batch'
 import { extendTailChunk } from './buffers'
 import { applyReverseIndexChanges } from './reverseIndex'
 import { codeUnitAt, ensureValidRange, splitsSurrogatePair } from './reads'
@@ -380,6 +381,12 @@ export const applyBatchToPieceTable = (
   if (!applied.some((edit) => edit.to > edit.from || edit.text.length > 0)) return snapshot
 
   const epoch = editingEpoch(snapshot)
+  // The smallest confirmed fresh-file batch in docs/performance/original-batch.md.
+  if (applied.length >= 256) {
+    const built = buildOriginalBatch(snapshot, applied, epoch)
+    if (built) return built
+  }
+
   const state = beginEdit(snapshot)
   // Last first keeps earlier offsets valid. The sort is stable, so edits at
   // one offset apply in the order given and the later one lands in front.
