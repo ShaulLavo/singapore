@@ -22,6 +22,7 @@ import type {
   EditorInternalPluginContext,
   EditorInternalViewContributionContext,
   EditorPlugin,
+  EditorPluginContext,
   EditorResolvedSelection,
   EditorSelectionRange,
   EditorViewContribution,
@@ -182,6 +183,8 @@ export type EditorViewScope = {
   textGate(accepts: () => boolean): void
   /** How this view draws its caret, until the scope goes. */
   cursorStyle(style: EditorCursorStyle): void
+  /** Provide display ranges for the lifetime of this view. Invalidate after external changes. */
+  readonly inlineReplacements: EditorPluginContext['registerInlineReplacementProvider']
   onDispose(cleanup: () => void): void
   own(disposable: EditorDisposable): void
 }
@@ -216,7 +219,11 @@ export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
       registrations.push(
         context.registerViewContribution({
           createContribution: (viewContext) =>
-            createScopeContribution(viewContext as EditorInternalViewContributionContext, view),
+            createScopeContribution(
+              viewContext as EditorInternalViewContributionContext,
+              view,
+              context,
+            ),
         }),
       )
       return registrations
@@ -366,6 +373,7 @@ type Watcher = {
 function createScopeContribution(
   context: EditorInternalViewContributionContext,
   setup: (scope: EditorViewScope) => void,
+  plugin: EditorPluginContext,
 ): EditorViewContribution {
   const owned = new EditorDisposableStore()
   const watchers = new Set<Watcher>()
@@ -442,6 +450,8 @@ function createScopeContribution(
     requireReadOnly: () => void owned.add(context.requireReadOnly()),
     suspendWordWrap: () => ownRegistration(context.suspendWordWrap()),
     textGate: (accepts) => void owned.add(context.registerTextGate(accepts)),
+    inlineReplacements: (provider, options) =>
+      owned.add(plugin.registerInlineReplacementProvider(provider, options)),
     cursorStyle: (style) => {
       context.setCursorStyle(style)
       if (styled || style === 'line') return

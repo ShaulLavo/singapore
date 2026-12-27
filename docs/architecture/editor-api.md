@@ -773,6 +773,12 @@ UTF-16 code units. Reading `length` avoids copying the document. A watch runs im
 and when its input changes. The example can render twice on setup. Expensive work should
 watch one derived input. The scope owns both subscriptions.
 
+For a display-only transformation, [`inlineReplacements`](../../packages/singapore/README.md#display-inline-replacements)
+turns a provider into an ordinary list entry. A plugin that also owns commands or live
+options can call `scope.inlineReplacements` in setup. Its registration has `invalidate`
+and `dispose`. The [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
+exercise independently removable providers over the same text.
+
 ```ts
 import { definePlugin } from '@singapore-editor/singapore'
 
@@ -941,8 +947,9 @@ inspect `package/dist/editor/Editor.d.ts` in that archive. Count public instance
 method names once per name, excluding the constructor and duplicate overloads.
 
 Keep everyday text, history, focus, selection, language, configuration and lifetime
-operations on `Editor`. Move rendering hooks such as `setInlineMap` to the typed
-view scope. Expose optional tool actions through the owning plugin's commands
+operations on `Editor`. The two inline-map setters have moved off the class. A
+view contributes replacements through the typed scope, and the renderer builds
+the map. Expose optional tool actions through the owning plugin's commands
 or capability. Preserve advanced use cases by migrating those callers before removing
 their old methods. Hiding a method in the website reference still leaves it in
 autocomplete.

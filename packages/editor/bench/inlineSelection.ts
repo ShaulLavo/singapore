@@ -90,15 +90,15 @@ try {
             const count = mode === 'plain' ? lines : lines / 4
             const source = unit.repeat(count)
             editor.setText(source)
-            if (mode !== 'plain') {
-              const specs = Array.from({ length: count }, (_, block) => candidatesFor(block)).flat()
-              editor.setInlineMap(createInlineMap(core.createPieceTableSnapshot(source), specs))
-            }
             const view = (
               editor as unknown as {
                 view: import('../src/virtualization/virtualizedTextView').VirtualizedTextView
               }
             ).view
+            if (mode !== 'plain') {
+              const specs = Array.from({ length: count }, (_, block) => candidatesFor(block)).flat()
+              view.setInlineMap(createInlineMap(core.createPieceTableSnapshot(source), specs))
+            }
             const samples: number[] = []
             const before = view.getProjectionDiagnostics()
             for (let tick = 0; tick < 520; tick += 1) {
@@ -130,9 +130,14 @@ try {
           try {
             const source = 'AV and fi tabs\t'.repeat(1_000)
             editor.setText(source)
+            const view = (
+              editor as unknown as {
+                view: import('../src/virtualization/virtualizedTextView').VirtualizedTextView
+              }
+            ).view
             const start = 400
             const end = source.length - 400
-            editor.setInlineMap(
+            view.setInlineMap(
               createInlineMap(core.createPieceTableSnapshot(source), [
                 {
                   id: 'styled',
@@ -146,11 +151,6 @@ try {
                 },
               ]),
             )
-            const view = (
-              editor as unknown as {
-                view: import('../src/virtualization/virtualizedTextView').VirtualizedTextView
-              }
-            ).view
             view.setScrollMetrics(0, 480, 700, 36_000)
             const previous = view.getProjectionDiagnostics()
             const samples = Array.from({ length: 160 }, (_, tick) => {

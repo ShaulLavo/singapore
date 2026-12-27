@@ -19,8 +19,6 @@ import {
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {
   EditorInlineReplacementContext,
-  EditorInlineReplacementProvider,
-  EditorInlineReplacementProviderOptions,
   EditorInlineReplacementSource,
   EditorPluginHost,
 } from '../../plugins'
@@ -53,8 +51,6 @@ export class EditorInlinePresentation {
     private readonly tokensChanged: () => void,
   ) {}
 
-  private inlineReplacementProvider: EditorInlineReplacementSource | null = null
-
   private readonly candidateCache = new Map<EditorInlineReplacementSource, InlineCandidateCache>()
 
   private syntaxCaptures: readonly EditorSyntaxCapture[] = []
@@ -67,27 +63,6 @@ export class EditorInlinePresentation {
 
   // The text version whose parse supplied the requested captures.
   private syntaxCapturesVersion: number | null = null
-
-  /**
-   * Registers a provider that turns the document's syntax captures into inline replacements. The map
-   * is rebuilt whenever fresh captures land, so a markdown view stays in step with the parse without
-   * the host scheduling anything itself. Passing null removes the transform.
-   */
-  setInlineReplacementProvider(
-    provider: EditorInlineReplacementProvider | null,
-    options: EditorInlineReplacementProviderOptions = {},
-  ): void {
-    this.inlineReplacementProvider = provider
-      ? {
-          provide: provider,
-          order: 0,
-          priority: options.priority ?? 0,
-          trigger: options.trigger ?? 'syntax',
-          requiresSyntax: options.requiresSyntax,
-        }
-      : null
-    this.handleInlineReplacementProvidersChanged()
-  }
 
   /**
    * The first provider turns raw captures on, and the last one to go turns them off again. The
@@ -172,7 +147,7 @@ export class EditorInlinePresentation {
       this.view.setInlineMap(null)
       return
     }
-    const providers = this.inlineReplacementProviders()
+    const providers = this.pluginHost.getInlineReplacementProviders()
     if (reason === InlineRefresh.providers) {
       for (const source of this.candidateCache.keys()) {
         if (!providers.includes(source)) this.candidateCache.delete(source)
@@ -271,16 +246,9 @@ export class EditorInlinePresentation {
 
   private editRederivesInlineMap(changes: EditorOperationFlush['changes']): boolean {
     if (!changes.some(({ change }) => change.edits.length > 0)) return false
-    return this.inlineReplacementProviders().some(
-      (source) => source.trigger === EditorInlineReplacementTrigger.edit,
-    )
-  }
-
-  private inlineReplacementProviders(): readonly EditorInlineReplacementSource[] {
-    const registered = this.pluginHost.getInlineReplacementProviders()
-    const direct = this.inlineReplacementProvider
-    if (!direct) return registered
-    return [direct].concat(registered)
+    return this.pluginHost
+      .getInlineReplacementProviders()
+      .some((source) => source.trigger === EditorInlineReplacementTrigger.edit)
   }
 
   getCurrentCaptures(): readonly EditorSyntaxCapture[] | null {
@@ -290,10 +258,12 @@ export class EditorInlinePresentation {
   needsCaptures(): boolean {
     return (
       this.syntaxCaptureDemand > 0 ||
-      this.inlineReplacementProviders().some(
-        (source) =>
-          source.trigger === EditorInlineReplacementTrigger.syntax || source.requiresSyntax,
-      )
+      this.pluginHost
+        .getInlineReplacementProviders()
+        .some(
+          (source) =>
+            source.trigger === EditorInlineReplacementTrigger.syntax || source.requiresSyntax,
+        )
     )
   }
 

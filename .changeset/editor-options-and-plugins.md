@@ -48,3 +48,5 @@ Import `syntaxHighlighting` from the root browser or DOM package. It can borrow 
 Use `setSelections` for multiple carets or ranges. Each entry has an `anchor` and an optional `head`. The first range controls scrolling.
 
 Install `multiCursor()` for Alt-click, rectangular selections and commands to add cursors or select occurrences. The root `basicSetup` array includes line numbers, folding and multiple cursors. The code preset extends that array.
+
+Replace `editor.setInlineMap` and `editor.setInlineReplacementProvider` with `inlineReplacements(provider, options)` in the plugin list. Inside `definePlugin`, use `scope.inlineReplacements`. Each provider owns its own ranges and is released on removal.

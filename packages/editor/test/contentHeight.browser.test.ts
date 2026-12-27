@@ -1,8 +1,8 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, expect, it } from 'vitest'
 import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession, createPieceTableSnapshot } from '@singapore-editor/core'
-import { createInlineMap } from '../src/text/inlineMap'
+import { createDocumentSession } from '@singapore-editor/core'
 import { createEditorFindPlugin } from '../../find/src/plugin'
 import '../src/style.css'
 import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
@@ -378,8 +378,8 @@ it.each(['text', 'atomic'] as const)(
     editor.setText(text)
     await frames()
     expect(editor.getContentHeight()).toBe(20)
-    editor.setInlineMap(
-      createInlineMap(createPieceTableSnapshot(text), [
+    const preview = editor.add(
+      inlineReplacements(() => [
         {
           id: 'syntax-preview',
           startIndex: 0,
@@ -399,7 +399,7 @@ it.each(['text', 'atomic'] as const)(
       expect(host.querySelectorAll('[data-editor-virtual-row]')).toHaveLength(1)
     }
     expect(host.getBoundingClientRect().height).toBe(editor.getContentHeight())
-    editor.setInlineMap(null)
+    preview.dispose()
     await frames()
     expect(host.getBoundingClientRect().height).toBe(20)
   },

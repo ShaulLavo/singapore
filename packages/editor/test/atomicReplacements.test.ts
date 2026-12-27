@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
@@ -51,9 +52,11 @@ function mount(text: string, options: EditorOptions = {}): Chips {
   editor = createVisibleEditor(container, { rtlMoveVisually: false, ...options })
   editor.setText(text)
   const chips: Chips = { renders: 0, disposals: 0, contexts: [] }
-  editor.setInlineReplacementProvider((context) => mentionSpecs(chips, context), {
-    trigger: 'edit',
-  })
+  editor.add(
+    inlineReplacements((context) => mentionSpecs(chips, context), {
+      trigger: 'edit',
+    }),
+  )
   return chips
 }
 
@@ -279,7 +282,7 @@ describe('providers of both triggers on one editor', () => {
   it('carries syntax-derived replacements to the text an edit produced', () => {
     editor = createVisibleEditor(container, { rtlMoveVisually: false, plugins: [hideXXPlugin()] })
     editor.setText('abXXcd')
-    editor.setInlineReplacementProvider(() => [], { trigger: 'edit' })
+    editor.add(inlineReplacements(() => [], { trigger: 'edit' }))
     expect(rowText()).toBe('abcd')
 
     editor.edit({ from: 0, to: 0, text: 'Z' })
@@ -290,9 +293,11 @@ describe('providers of both triggers on one editor', () => {
   it('derives edit-triggered replacements for text set after the provider', () => {
     const chips: Chips = { renders: 0, disposals: 0, contexts: [] }
     editor = createVisibleEditor(container, { rtlMoveVisually: false })
-    editor.setInlineReplacementProvider((context) => mentionSpecs(chips, context), {
-      trigger: 'edit',
-    })
+    editor.add(
+      inlineReplacements((context) => mentionSpecs(chips, context), {
+        trigger: 'edit',
+      }),
+    )
 
     editor.setText(TEXT)
 

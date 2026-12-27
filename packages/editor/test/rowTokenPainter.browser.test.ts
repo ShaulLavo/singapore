@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, assert, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { init, MarkdownDocument } from 'tree-sitter-md'
@@ -185,10 +186,12 @@ it('renders Markdown links without double-painting translucent backgrounds or do
 
   editor.setText(source)
   editor.setSelection(source.length)
-  editor.setInlineReplacementProvider((context) =>
-    markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
-      linkTargets: parser.linkTargets(0, source.length),
-    }),
+  editor.add(
+    inlineReplacements((context) =>
+      markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
+        linkTargets: parser.linkTargets(0, source.length),
+      }),
+    ),
   )
   const linkEnd = source.indexOf(')') + 1
   editor.setTokens([

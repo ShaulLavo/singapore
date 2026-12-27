@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -119,22 +120,24 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
     async (widgetWidth) => {
       const text = 'i'.repeat(20_000)
       const { container, editor, scroller } = await mount(text)
-      editor.setInlineReplacementProvider(
-        () => [
-          {
-            id: 'hint',
-            startIndex: 10,
-            endIndex: 10,
-            insertion: true,
-            text: 'hint',
-            reveal: 'never',
-            render: (host) => {
-              host.style.width = `${widgetWidth}px`
-              host.textContent = 'hint'
+      editor.add(
+        inlineReplacements(
+          () => [
+            {
+              id: 'hint',
+              startIndex: 10,
+              endIndex: 10,
+              insertion: true,
+              text: 'hint',
+              reveal: 'never',
+              render: (host) => {
+                host.style.width = `${widgetWidth}px`
+                host.textContent = 'hint'
+              },
             },
-          },
-        ],
-        { trigger: 'edit' },
+          ],
+          { trigger: 'edit' },
+        ),
       )
       await expect
         .poll(

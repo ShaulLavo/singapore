@@ -1,8 +1,9 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createDocumentSession } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
-import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
+import type { InlineReplacementSpec } from '../src/text/inlineMap'
 import '../src/style.css'
 
 const mark = (id: string, startIndex: number, endIndex: number): InlineReplacementSpec => ({
@@ -22,14 +23,16 @@ test.each([false, true])(
     const editor = new Editor(host, { rtlMoveVisually })
     try {
       editor.setText('a***bold***')
-      editor.setInlineReplacementProvider(
-        () => [
-          mark('open1', 1, 2),
-          mark('open2', 2, 4),
-          mark('close1', 8, 10),
-          mark('close2', 10, 11),
-        ],
-        { trigger: 'edit' },
+      const preview = editor.add(
+        inlineReplacements(
+          () => [
+            mark('open1', 1, 2),
+            mark('open2', 2, 4),
+            mark('close1', 8, 10),
+            mark('close2', 10, 11),
+          ],
+          { trigger: 'edit' },
+        ),
       )
       editor.setSelection(0)
       editor.focus()
@@ -45,16 +48,18 @@ test.each([false, true])(
       session.setSelection(9)
       session.addSelection(13)
       editor.attachSession(session)
-      editor.setInlineReplacementProvider(
-        ({ textSnapshot }) =>
-          textSnapshot.length >= 9 && textSnapshot.readRange(0, 9) === '**@file**'
-            ? [
-                mark('open', 0, 2),
-                mark('close', 7, 9),
-                { ...mark('chip', 2, 7), text: '@file', atomic: true },
-              ]
-            : [],
-        { trigger: 'edit' },
+      preview.replace(
+        inlineReplacements(
+          ({ textSnapshot }) =>
+            textSnapshot.length >= 9 && textSnapshot.readRange(0, 9) === '**@file**'
+              ? [
+                  mark('open', 0, 2),
+                  mark('close', 7, 9),
+                  { ...mark('chip', 2, 7), text: '@file', atomic: true },
+                ]
+              : [],
+          { trigger: 'edit' },
+        ),
       )
       await expect
         .poll(() => host.querySelector('[data-editor-virtual-row="0"]')?.textContent)
@@ -84,18 +89,20 @@ test('wraps a padded source-backed box and keeps its native caret targets', asyn
   try {
     editor.setText(text)
     editor.setSelection(text.length)
-    editor.setInlineReplacementProvider(
-      () => [
-        { ...mark('open', 0, 2), groupId: 'bold', reveal: 'touch' },
-        { ...mark('close', body.length + 2, body.length + 4), groupId: 'bold', reveal: 'touch' },
-        {
-          ...mark('style', 2, body.length + 2),
-          className: 'test-inline-style',
-          passthrough: true,
-          wrap: 'text',
-        },
-      ],
-      { trigger: 'edit' },
+    editor.add(
+      inlineReplacements(
+        () => [
+          { ...mark('open', 0, 2), groupId: 'bold', reveal: 'touch' },
+          { ...mark('close', body.length + 2, body.length + 4), groupId: 'bold', reveal: 'touch' },
+          {
+            ...mark('style', 2, body.length + 2),
+            className: 'test-inline-style',
+            passthrough: true,
+            wrap: 'text',
+          },
+        ],
+        { trigger: 'edit' },
+      ),
     )
     const boxes = () =>
       Array.from(host.querySelectorAll<HTMLElement>('.test-inline-style[data-editor-inline-run]'))
@@ -146,9 +153,11 @@ test('preserves edge carets and accounts for hidden markers before forward atomi
   const editor = new Editor(host)
   try {
     editor.setText('**a**')
-    editor.setInlineReplacementProvider(() => [mark('open', 0, 2), mark('close', 3, 5)], {
-      trigger: 'edit',
-    })
+    const preview = editor.add(
+      inlineReplacements(() => [mark('open', 0, 2), mark('close', 3, 5)], {
+        trigger: 'edit',
+      }),
+    )
     editor.setSelection(2)
     editor.focus()
     await commands.proofKeyPress('Backspace')
@@ -160,17 +169,19 @@ test('preserves edge carets and accounts for hidden markers before forward atomi
 
     const text = '**@a.ts@b.ts**'
     editor.setText(text)
-    editor.setInlineReplacementProvider(
-      ({ textSnapshot }) =>
-        textSnapshot.length === text.length
-          ? [
-              mark('open', 0, 2),
-              mark('close', 12, 14),
-              { ...mark('first', 2, 7), text: '@a.ts', atomic: true },
-              { ...mark('second', 7, 12), text: '@b.ts', atomic: true },
-            ]
-          : [],
-      { trigger: 'edit' },
+    preview.replace(
+      inlineReplacements(
+        ({ textSnapshot }) =>
+          textSnapshot.length === text.length
+            ? [
+                mark('open', 0, 2),
+                mark('close', 12, 14),
+                { ...mark('first', 2, 7), text: '@a.ts', atomic: true },
+                { ...mark('second', 7, 12), text: '@b.ts', atomic: true },
+              ]
+            : [],
+        { trigger: 'edit' },
+      ),
     )
     editor.setSelection(7)
     await commands.proofKeyPress('Delete')
@@ -243,8 +254,8 @@ test.each(['compositionend', 'beforeinput'] as const)(
     const session = createDocumentSession('**bold**')
     try {
       editor.attachSession(session)
-      editor.setInlineMap(
-        createInlineMap(session.getSnapshot(), [
+      editor.add(
+        inlineReplacements(() => [
           mark('open', 0, 2),
           mark('close', 6, 8),
           { ...mark('style', 2, 6), passthrough: true, className: 'test-ime-style', wrap: 'text' },
@@ -379,14 +390,16 @@ test('paints backwards range, multi-caret, hidden chars, cursor-line, BiDi, and 
   }
   try {
     editor.setText(text)
-    editor.setInlineReplacementProvider(
-      () =>
-        boldSpecs(row1 + 2, 'b1', 'bold text'.length).concat(
-          boldSpecs(row2 + 2, 'b2', 'second span'.length),
-          boldSpecs(row3 + 2, 'b3', 'שלום'.length),
-          boldSpecs(rowLast + 2, 'b4', 'offscreen bold'.length),
-        ),
-      { trigger: 'edit' },
+    editor.add(
+      inlineReplacements(
+        () =>
+          boldSpecs(row1 + 2, 'b1', 'bold text'.length).concat(
+            boldSpecs(row2 + 2, 'b2', 'second span'.length),
+            boldSpecs(row3 + 2, 'b3', 'שלום'.length),
+            boldSpecs(rowLast + 2, 'b4', 'offscreen bold'.length),
+          ),
+        { trigger: 'edit' },
+      ),
     )
     editor.setSelection(0, 0, { reveal: false })
     editor.focus()

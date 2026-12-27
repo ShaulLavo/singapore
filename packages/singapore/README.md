@@ -146,6 +146,29 @@ export function bindFind(editor: Editor, toggle: HTMLInputElement) {
 }
 ```
 
+### Display inline replacements
+
+For a draft using `[done]` as a marker, show a check mark while preserving the text that gets saved.
+
+```ts
+import { Editor, inlineReplacements } from '@singapore-editor/singapore'
+
+const status = inlineReplacements(
+  ({ textSnapshot }) => {
+    if (textSnapshot.length < 6 || textSnapshot.readRange(0, 6) !== '[done]') return []
+    return [{ id: 'status', startIndex: 0, endIndex: 6, text: '✓', reveal: 'never' }]
+  },
+  { trigger: 'edit' },
+)
+
+const editor = new Editor(document.getElementById('editor')!, {
+  defaultText: '[done] Write a test',
+  plugins: [status],
+})
+```
+
+Use the default syntax trigger for replacements derived from parser captures. Inside `definePlugin`, `scope.inlineReplacements(provider, options)` ties the provider to the view. Call the returned registration's `invalidate()` when an outside value changes. Removing a plugin releases only its own ranges.
+
 ### Choose a text operation
 
 | Goal                     | Call                                          | Effect                                                                            |

@@ -2,6 +2,7 @@ import { afterEach, assert, beforeEach, expect, test } from 'vitest'
 import {
   Editor,
   definePlugin,
+  inlineReplacements,
   lineNumbers,
   textInput,
   type EditorDiagnostic,
@@ -21,6 +22,37 @@ beforeEach(() => {
 afterEach(() => {
   editor?.dispose()
   host.remove()
+})
+
+test('inline providers compose, update and leave the source and each other intact', () => {
+  const first = inlineReplacements(
+    () => [{ id: 'first', startIndex: 0, endIndex: 1, text: 'A', reveal: 'never' }],
+    { trigger: 'edit' },
+  )
+  const second = definePlugin<{ label: string }>({
+    name: 'test.second',
+    setup(scope, options) {
+      const registration = scope.inlineReplacements(
+        () => [
+          { id: 'second', startIndex: 2, endIndex: 3, text: options.get('label'), reveal: 'never' },
+        ],
+        { trigger: 'edit' },
+      )
+      options.watch('label', () => registration.invalidate())
+    },
+  })
+  editor = new Editor(host, { defaultText: 'a b', plugins: [first] })
+  const paint = () => host.querySelector('[data-editor-virtual-row="0"]')?.textContent
+  const secondOwner = editor.add(second({ label: 'B' }))
+  expect(paint()).toBe('A B')
+  secondOwner.replace(second({ label: 'C' }))
+  expect(paint()).toBe('A C')
+  editor.update({ plugins: [] })
+  expect(paint()).toBe('a C')
+  secondOwner.dispose()
+  expect(paint()).toBe('a b')
+  expect(editor.getText()).toBe('a b')
+  expect(editor.getState().canUndo).toBe(false)
 })
 
 test('a reusable plugin watches local options and cleans up once per view', () => {

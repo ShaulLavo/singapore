@@ -7,6 +7,8 @@ import { Editor, basicSetup, definePlugin, type EditorPlugin } from '@singapore-
 test('both entry points expose one constructor and one plugin contract', () => {
   expect(Editor).toBe(DomEditor)
   expectTypeOf<EditorPlugin>().toEqualTypeOf<DomPlugin>()
+  expect(Editor.prototype).not.toHaveProperty('setInlineMap')
+  expect(Editor.prototype).not.toHaveProperty('setInlineReplacementProvider')
 })
 
 test('the root loads CSS and accepts a plugin alongside the preset', async () => {

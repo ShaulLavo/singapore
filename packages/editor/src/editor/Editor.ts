@@ -112,13 +112,10 @@ import type {
 } from './types'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
-import type { InlineMap } from '../text/inlineMap'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
-  type EditorInlineReplacementProvider,
-  type EditorInlineReplacementProviderOptions,
   type EditorResolvedSelection,
   EditorPluginHost,
   type EditorCapabilityToken,
@@ -925,25 +922,6 @@ export class Editor {
 
   setFoldMap(foldMap: FoldMap | null): void {
     this.view.setFoldMap(foldMap)
-  }
-
-  /**
-   * Installs the inline replacements this document renders instead of parts of its own text — the
-   * entry point a markdown live-preview view drives. Passing null restores raw buffer text.
-   */
-  setInlineMap(inlineMap: InlineMap | null): void {
-    this.view.setInlineMap(inlineMap)
-  }
-
-  /**
-   * Registers a provider that turns the document's syntax captures into inline replacements. The map
-   * is rebuilt whenever fresh captures land. Passing null removes the transform.
-   */
-  setInlineReplacementProvider(
-    provider: EditorInlineReplacementProvider | null,
-    options: EditorInlineReplacementProviderOptions = {},
-  ): void {
-    this.inline.setInlineReplacementProvider(provider, options)
   }
 
   /** Parsed records for this exact text revision; absent while analysis catches up. */

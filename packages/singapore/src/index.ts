@@ -1,6 +1,12 @@
 export {
   Editor,
   definePlugin,
+  inlineReplacements,
+  type EditorInlineReplacementContext,
+  type EditorInlineReplacementProvider,
+  type EditorInlineReplacementProviderOptions,
+  type EditorInlineReplacementRegistration,
+  type InlineReplacementSpec,
   multiCursor,
   syntaxHighlighting,
   type HighlightRequest,

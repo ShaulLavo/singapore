@@ -1,9 +1,8 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
-import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
-import { createInlineMap } from '../src/text/inlineMap'
 import type { EditorInputRoute } from '../src/virtualization'
 
 declare module 'vitest/browser' {
@@ -81,9 +80,8 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
 
   it('keeps a committed composition styled at a hidden closing delimiter', async () => {
     await open('**bold**', 6)
-    const source = getPieceTreeSnapshot(editor.getTextSnapshot())!
-    editor.setInlineMap(
-      createInlineMap(source, [
+    editor.add(
+      inlineReplacements(() => [
         { id: 'open', startIndex: 0, endIndex: 2, text: '', reveal: 'never' },
         {
           id: 'style',

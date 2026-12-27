@@ -7,6 +7,7 @@ import {
   basicSetup,
   definePlugin,
   folding,
+  inlineReplacements,
   lineNumbers,
   multiCursor,
   textInput,
@@ -49,6 +50,9 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
   editor.setSelections([{ anchor: 0 }, { anchor: 4 }])
+  editor.focus()
+  const labels = editor.add(inlineReplacements(() => [], { trigger: 'edit' }))
+  labels.dispose()
   const extra = editor.add([basicSetup, multiCursor()])
   extra.dispose()
   const inserted: boolean = editor.insertText('!')
@@ -84,6 +88,10 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
 }
 
 export function invalidSetups(host: HTMLElement, editor: Editor) {
+  // @ts-expect-error A plugin contributes inline replacements.
+  editor.setInlineMap(null)
+  // @ts-expect-error The plugin registration owns the provider.
+  editor.setInlineReplacementProvider(null)
   // @ts-expect-error The preset itself supplies the options.
   new Editor(host, { kit: codeEditor() })
   // @ts-expect-error Only the list can be nested into another plugin list.

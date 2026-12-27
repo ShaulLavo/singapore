@@ -133,14 +133,15 @@ should leave Mod+F unmatched for article focus to allow browser Find.
 
 ### Display projection
 
-| Hook                                | Scope, phase, rights                                          | Order, cancel, dispose                                       | Consumer                 | Status    |
-| ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------ | --------- |
-| `EditorInjectedTextRowProvider`     | Per editor. Rows derived from a `TextReadSnapshot`.           | `onDidChangeInjectedTextRows` invalidates.                   | diff, merge conflicts    | supported |
-| `EditorInlineReplacementProvider`   | Per editor. Called when the parse settles; providers compose. | Outermost span first.                                        | markdown                 | supported |
-| `EditorGutterContribution`          | Per editor. Cells created, updated, disposed by the gutter.   | Unique `id`; `interactive` cells take pointer events.        | line, fold, diff gutters | supported |
-| `getRowPresentation`                | View context. Element handle with an abort signal.            | Aborts before text replacement, recycling and view disposal. | decode                   | supported |
-| Fold map, word wrap, `setInlineMap` | Host methods.                                                 | —                                                            | Platform                 | host      |
-| `DisplayProjectionRegistry`         | Internal composition point.                                   | —                                                            | —                        | internal  |
+| Hook                              | Scope, phase, rights                                          | Order, cancel, dispose                                       | Consumer                 | Status    |
+| --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------ | --------- |
+| `EditorInjectedTextRowProvider`   | Per editor. Rows derived from a `TextReadSnapshot`.           | `onDidChangeInjectedTextRows` invalidates.                   | diff, merge conflicts    | supported |
+| `EditorInlineReplacementProvider` | Per editor. Called when the parse settles; providers compose. | Outermost span first.                                        | markdown                 | supported |
+| `EditorGutterContribution`        | Per editor. Cells created, updated, disposed by the gutter.   | Unique `id`; `interactive` cells take pointer events.        | line, fold, diff gutters | supported |
+| `getRowPresentation`              | View context. Element handle with an abort signal.            | Aborts before text replacement, recycling and view disposal. | decode                   | supported |
+| `scope.inlineReplacements`        | Per view. Contribute display ranges without changing text.    | Invalidate explicitly, or dispose with the view.             | composer                 | supported |
+| Fold map, word wrap               | Host methods.                                                 | —                                                            | Platform                 | host      |
+| `DisplayProjectionRegistry`       | Internal composition point.                                   | —                                                            | —                        | internal  |
 
 ### Decorations
 

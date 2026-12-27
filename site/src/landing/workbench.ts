@@ -1,15 +1,14 @@
 import type { EditorTheme, VscodeTheme } from '@singapore-editor/core'
-import {
-  Editor,
-  type EditorInlineReplacementContext,
-  type InlineReplacementSpec,
-} from '@singapore-editor/dom'
 import { createDiffPlugin, type DiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
 import {
+  Editor,
   bracketMatching,
   documentLinks,
+  inlineReplacements,
   lineNumbers,
   occurrenceHighlight,
+  type EditorInlineReplacementContext,
+  type InlineReplacementSpec,
 } from '@singapore-editor/singapore'
 import { find } from '@singapore-editor/find'
 import { composer } from '@singapore-editor/singapore/composer'
@@ -324,12 +323,14 @@ function mountComposerPane(
   host: HTMLElement,
   state: WorkbenchState,
 ): MountedPane {
+  const draft = composer({
+    placeholder: 'Write a note with @file.ts mentions...',
+    maxHeight: 220,
+    onSubmit: (text) => submitComposer(root, state, text),
+  })
   const editor = new Editor(host, {
-    ...composer({
-      placeholder: 'Write a note with @file.ts mentions...',
-      maxHeight: 220,
-      onSubmit: (text) => submitComposer(root, state, text),
-    }),
+    ...draft,
+    plugins: [draft.plugins, inlineReplacements(mentionSpecs, { trigger: 'edit' })],
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 25,
@@ -338,7 +339,6 @@ function mountComposerPane(
   })
   editor.setTabMovesFocus(true)
   editor.setText(WORKBENCH_COMPOSER_SAMPLE)
-  editor.setInlineReplacementProvider(mentionSpecs, { trigger: 'edit' })
   renderComposerLog(root, state.submitted)
   return { element: pane, editor }
 }

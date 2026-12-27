@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Editor, setHighlightRegistry } from '@singapore-editor/dom'
+import { Editor, inlineReplacements, setHighlightRegistry } from '@singapore-editor/dom'
 import { EDITOR_SPELLCHECK_FEATURE, type EditorSpellcheckFeature } from '../src/feature'
 import { createSpellcheckPlugin } from '../src/plugin'
 import { FakeChecker } from './fakeChecker'
@@ -206,9 +206,9 @@ describe('spellcheck plugin', () => {
     const checker = new FakeChecker(['srcc', 'befor'])
     const text = 'ask @srcc/foo.ts befor'
     const { editor, painted } = mount(checker, text)
-    editor.setInlineReplacementProvider(() => [
-      { id: 'chip', startIndex: 4, endIndex: 16, text: 'chip' },
-    ])
+    editor.add(
+      inlineReplacements(() => [{ id: 'chip', startIndex: 4, endIndex: 16, text: 'chip' }]),
+    )
     await checker.answerAll()
 
     expect(checker.checks).toHaveLength(0)

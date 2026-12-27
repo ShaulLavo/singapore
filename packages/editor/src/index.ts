@@ -29,6 +29,7 @@ export {
 } from './viewportHighlighting'
 export { createFoldingPlugin } from './foldingPlugin'
 export { multiCursor } from './multiCursorPlugin'
+export { inlineReplacements } from './inlineReplacements'
 export {
   definePlugin,
   type PluginOptions,
