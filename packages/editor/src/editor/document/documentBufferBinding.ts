@@ -207,7 +207,9 @@ export class EditorDocumentBufferBinding {
     this.transactions.deliverBufferChange(event, () => {
       try {
         const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
+        // Clearing or restoring history publishes a checkout without moving any anchors.
         if (
+          event.revisionBefore !== event.revisionAfter &&
           event.change.kind !== DocumentSessionChangeKind.synchronize &&
           event.sourceViewId !== session.view.viewId
         ) {

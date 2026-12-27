@@ -39,7 +39,8 @@ export function trackCompositionTarget(
     if (
       kind !== DocumentSessionChangeKind.edit &&
       kind !== DocumentSessionChangeKind.undo &&
-      kind !== DocumentSessionChangeKind.redo
+      kind !== DocumentSessionChangeKind.redo &&
+      kind !== DocumentSessionChangeKind.checkout
     )
       return
     if (session.getSelections().selections !== selections) return

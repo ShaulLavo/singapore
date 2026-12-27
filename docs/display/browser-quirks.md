@@ -1192,6 +1192,11 @@ before committing, including undo and redo from another view. A peer
 inserting at an empty caret leaves nothing to overwrite. The native tests
 verify both edits survive and undo keeps the peer's insertion.
 
+Clearing or restoring undo history also sends a checkout event. Without a
+new text revision, the selection stays valid and both input routes can
+finish the replacement. A checkout that changes text goes through the same
+range checks as undo and redo.
+
 EditContext delivers the replacement range in the first `textupdate`.
 An application can already have applied remote edits inside `compositionstart`.
 Check those edits against the eventual range, including any correction beyond

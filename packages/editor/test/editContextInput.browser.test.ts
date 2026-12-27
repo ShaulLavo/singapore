@@ -267,6 +267,49 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe(before)
   })
 
+  it.each(['restore', 'clear'])(
+    'keeps a candidate across history %s without a text change',
+    async (action) => {
+      const source = createEditorTextBuffer('hello')
+      createEditorBufferSession(source).applyEdits([{ from: 5, to: 5, text: '!' }])
+      const saved = source.serializeHistory()!
+      await open('hello!', 1)
+      const { buffer } = editor.getBufferSession()!
+      if (action === 'clear') expect(buffer.restoreHistory(saved)).toBe(true)
+      editor.setSelection(1, 3)
+      await commands.proofImeComposition('に')
+      if (action === 'clear') expect(buffer.clearHistory().kind).toBe('checkout')
+      if (action === 'restore') expect(buffer.restoreHistory(saved)).toBe(true)
+      expect(editor.getState().canUndo).toBe(action === 'restore')
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe('h日本lo!')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('hello!')
+      expect(editor.getState().canUndo).toBe(action === 'restore')
+    },
+  )
+
+  it.each(['before', 'inside'])(
+    'checks a history checkout %s a composing range',
+    async (position) => {
+      const buffer = createEditorTextBuffer('header\nword\ntail')
+      const peer = createEditorBufferSession(buffer)
+      const base = buffer.getHistoryGraph().currentId
+      const offset = position === 'before' ? 0 : 9
+      peer.applyEdits([{ from: offset, to: offset, text: 'A' }])
+      editor = new Editor(host, { inputRoute: route })
+      editor.attachSession(createEditorBufferSession(buffer))
+      editor.focus()
+      editor.setSelection(position === 'before' ? 8 : 7, 12)
+      await commands.proofImeComposition('に')
+      expect(buffer.checkoutHistoryState(base).kind).toBe('checkout')
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe(
+        position === 'before' ? 'header\n日本\ntail' : 'header\nword\ntail',
+      )
+    },
+  )
+
   it.each(['remote', 'external', 'replay', 'local', 'view'] as const)(
     'follows a safe %s write routed through this view',
     async (origin) => {
