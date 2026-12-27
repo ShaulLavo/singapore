@@ -7,10 +7,12 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 ## Install
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/tree-sitter-languages
+npm install @singapore-editor/dom @singapore-editor/tree-sitter-languages
 ```
 
 ## Usage
+
+The workspace build ships each grammar's WebAssembly and query files. Only the build needs the upstream grammar packages. Import one language at a time to limit which assets the application bundles.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
