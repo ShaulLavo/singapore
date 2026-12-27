@@ -162,7 +162,7 @@ const orderAfter = (order: number, upper: number | null, context: EditContext): 
 
 // `breaksBefore` is the piece's line breaks ahead of `from`, which places the
 // slice's own breaks in the chunk's line index.
-const slicePiece = (
+export const slicePiece = (
   piece: Piece,
   from: number,
   to: number,
