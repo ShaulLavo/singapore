@@ -16,7 +16,12 @@ import {
   type EditorRetainedHighlighterSession,
   nowMs,
 } from '@singapore-editor/core/internals'
-import type { SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
+import {
+  CopyTokenOwner,
+  EditorInitialHighlightStatus,
+  type SettledHighlightStatus,
+  type SyntaxPublication,
+} from './syntaxPublication'
 import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
 import type {
   EditorPreparedHighlighterBorrow,
@@ -31,7 +36,6 @@ import {
   syntaxDebugError,
   syntaxErrorMessage,
 } from './syntaxDiagnostics'
-import { EditorInitialHighlightStatus } from './syntaxPublication'
 
 // Backoff before each retry of a failed highlight refresh. The last rung retries on a new
 // highlighter session; the failure after it is terminal.
@@ -284,7 +288,9 @@ export class SyntaxHighlighter {
     })
   }
 
-  reloadHighlighterSession(options: EditorSyntaxRefreshOptions = {}): void {
+  reloadHighlighterSession(
+    options: EditorSyntaxRefreshOptions & { readonly deferInactiveTheme?: boolean } = {},
+  ): void {
     if (this.lifecycle.isDisposed()) return
 
     this.disposeHighlighterSession()
@@ -293,6 +299,7 @@ export class SyntaxHighlighter {
     if (!session) return
 
     this.#highlighterSession = this.#createHighlighterSession()
+    if (!this.#highlighterSession && options.deferInactiveTheme) return
     this.refreshHighlighterTheme()
     this.#refreshHighlightTokens(this.options.getDocumentVersion(), null, options)
     this.#observeHighlighterTheme()
@@ -470,6 +477,7 @@ export class SyntaxHighlighter {
     this.#consumeRetainedProviderTheme()
     if (result.theme !== undefined) this.setHighlighterTheme(result.theme)
     if (
+      this.publication.copyOwner === CopyTokenOwner.highlighter &&
       this.publication.tokens === result.tokens &&
       this.publication.hasCurrentCopyTokens(documentVersion) &&
       this.publication.initialHighlightStatus === EditorInitialHighlightStatus.painted &&

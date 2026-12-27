@@ -35,6 +35,7 @@ import type {
   EditorSyntaxProviderRegistration,
   EditorSyntaxProviderRole,
   EditorSyntaxRegistration,
+  EditorViewportHighlighter,
 } from './runtime/extensionInputs'
 export type {
   EditorInlineReplacementContext,
@@ -50,6 +51,8 @@ export type {
   EditorSyntaxProviderRegistration,
   EditorSyntaxProviderRole,
   EditorSyntaxRegistration,
+  EditorViewportHighlightRequest,
+  EditorViewportHighlighter,
 } from './runtime/extensionInputs'
 export type {
   EditorLogLevel,
@@ -111,10 +114,7 @@ import type { DisplayTextRowSource, InjectedTextRow } from './text/displayTransf
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 import type { EditorScrollPosition } from './editor/types'
 
-import type {
-  EditorSyntaxControllerFactory,
-  SyntaxControllerInstaller,
-} from './editor/language/syntaxController'
+import type { EditorSyntaxControllerFactory } from './editor/language/syntaxController'
 import * as syntaxBinding from './editor/language/syntaxControllerBinding'
 import { EditorViewResources, type EditorViewResourceLease } from './viewResources'
 import {
@@ -666,11 +666,9 @@ export type EditorGutterContribution = {
   disposeCell?(element: HTMLElement): void
 }
 
-type EditorSyntaxControllerLoader = {
-  /** Loads the controller when this provider is registered with an editor that needs one. */
-  load(): Promise<EditorSyntaxControllerFactory>
-}
-type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
+type EditorSyntaxControllerBinding =
+  | EditorSyntaxControllerFactory
+  | syntaxBinding.SyntaxControllerLoader<EditorSyntaxControllerFactory>
 
 export type EditorPluginContext = {
   /** One resource per view and factory. Its registrations last until the final lease is released. */
@@ -679,6 +677,10 @@ export type EditorPluginContext = {
   ): EditorViewResourceLease<T>
   log(event: EditorLogInput): void
   registerLogger(logger: EditorLogger): EditorDisposable
+  /** Invalidate to repaint provisional colors without restarting syntax analysis. */
+  registerViewportHighlighter(
+    provider: EditorViewportHighlighter,
+  ): EditorDisposable & { invalidate(): void }
   registerHighlighter(
     provider: EditorHighlighterProvider,
     binding: EditorSyntaxControllerBinding,
@@ -757,6 +759,7 @@ export type EditorPluginHostEvents = {
   onPluginInstalled?(name: string, durationMs: number): void
   onPluginInstallFailed?(name: string, error: unknown, durationMs: number): void
   onHighlighterProvidersChanged?(): void
+  onViewportHighlighterChanged?(): void
   onSyntaxProvidersChanged?(): void
   onSyntaxBindingChanged?(): void
   onInlineReplacementProvidersChanged?(source?: EditorInlineReplacementSource): void
@@ -945,6 +948,7 @@ type EditorPluginInstallation = {
 export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
+  private viewportHighlighter: EditorViewportHighlighter | null = null
   private readonly syntaxProviders: EditorSyntaxRegistration[] = []
   private readonly syntaxProvidersListeners = new Set<() => void>()
   private syntaxObserversDepth = 0
@@ -981,7 +985,7 @@ export class EditorPluginHost implements EditorDisposable {
   public constructor(
     plugins: readonly EditorPlugin[] = [],
     events: EditorPluginHostEvents = {},
-    private readonly syntaxController?: SyntaxControllerInstaller,
+    private readonly syntaxController?: syntaxBinding.SyntaxControllerInstaller<EditorSyntaxControllerFactory>,
   ) {
     this.events = events
     this.setPlugins(plugins)
@@ -1030,6 +1034,10 @@ export class EditorPluginHost implements EditorDisposable {
 
   public hasHighlighterProviders(): boolean {
     return this.highlighters.length > 0
+  }
+
+  public getViewportHighlighter(): EditorViewportHighlighter | null {
+    return this.viewportHighlighter
   }
 
   public getHighlighterProviders(): readonly EditorHighlighterProvider[] {
@@ -1240,6 +1248,7 @@ export class EditorPluginHost implements EditorDisposable {
     this.usedPlugins.clear()
     this.loggers.length = 0
     this.highlighters.length = 0
+    this.viewportHighlighter = null
     this.syntaxProviders.length = 0
     this.syntaxProvidersListeners.clear()
     this.lastDeliveredSyntax = null
@@ -1515,6 +1524,16 @@ export class EditorPluginHost implements EditorDisposable {
       },
       log: (event) => this.logInput(event),
       registerLogger: (logger) => this.ownRegistration(owner, () => this.registerLogger(logger)),
+      registerViewportHighlighter: (provider) => {
+        const owned = this.ownRegistration(owner, () => this.registerViewportHighlighter(provider))
+        return {
+          dispose: owned.dispose,
+          invalidate: () => {
+            if (!this.disposed && this.viewportHighlighter === provider)
+              this.events.onViewportHighlighterChanged?.()
+          },
+        }
+      },
       registerHighlighter: (provider, create) =>
         this.ownRegistration(owner, () => this.registerHighlighter(provider, create)),
       registerSyntaxProvider: (provider, binding, options) => {
@@ -1585,6 +1604,17 @@ export class EditorPluginHost implements EditorDisposable {
     if (index === -1) return
 
     this.loggers.splice(index, 1)
+  }
+
+  private registerViewportHighlighter(provider: EditorViewportHighlighter): EditorDisposable {
+    if (this.viewportHighlighter) throw new Error('Viewport highlighter already registered')
+    this.viewportHighlighter = provider
+    const disposable = disposableOnce(() => {
+      this.viewportHighlighter = null
+      if (!this.disposed) this.events.onViewportHighlighterChanged?.()
+    })
+    notifyRegistrationAdded(disposable, () => this.events.onViewportHighlighterChanged?.())
+    return disposable
   }
 
   private registerHighlighter(
@@ -1679,42 +1709,18 @@ export class EditorPluginHost implements EditorDisposable {
     if (typeof binding === 'function') return disposable
 
     notifyRegistrationAdded(disposable, changed)
-    void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
-      this.logInput({
-        action: 'editor.syntax.controller_load_failed',
-        level: 'error',
-        error: { message: error instanceof Error ? error.message : String(error) },
-      }),
-    )
+    void syntaxBinding
+      .loadSyntaxController(this.syntaxController, binding, isActive, disposable, () =>
+        this.notifySyntaxReload(this.syntaxReloadKind(SyntaxReloadKind.syntax, true)),
+      )
+      .catch((error) =>
+        this.logInput({
+          action: 'editor.syntax.controller_load_failed',
+          level: 'error',
+          error: { message: error instanceof Error ? error.message : String(error) },
+        }),
+      )
     return disposable
-  }
-
-  private async loadSyntaxController(
-    binding: EditorSyntaxControllerLoader,
-    isActive: () => boolean,
-    registration: EditorDisposable,
-  ): Promise<void> {
-    await Promise.resolve()
-    const installer = this.syntaxController
-    if (!installer || !isActive() || installer.isInstalled()) return
-
-    let create: EditorSyntaxControllerFactory
-    try {
-      create = await binding.load()
-      syntaxBinding.assertSyntaxControllerFactory(create)
-    } catch (error) {
-      if (!isActive() || installer.isInstalled()) return
-      registration.dispose()
-      throw error
-    }
-
-    if (!isActive() || installer.isInstalled()) return
-    notifyRegistrationAdded(registration, () => {
-      if (installer.install(create, isActive)) {
-        syntaxBinding.cacheSyntaxControllerFactory(binding, create)
-        this.notifySyntaxReload(this.syntaxReloadKind(SyntaxReloadKind.syntax, true))
-      }
-    })
   }
 
   private syntaxReloadKind(kind: SyntaxReloadKind, installed: boolean) {
@@ -1724,6 +1730,7 @@ export class EditorPluginHost implements EditorDisposable {
   private notifySyntaxReload(kind: SyntaxReloadKind): void {
     if (kind === SyntaxReloadKind.highlighter) this.events.onHighlighterProvidersChanged?.()
     if (kind === SyntaxReloadKind.syntax) this.events.onSyntaxProvidersChanged?.()
+    if (this.viewportHighlighter && !this.disposed) this.events.onViewportHighlighterChanged?.()
   }
 
   private notifyHighlightProvidersChanged(kind: SyntaxReloadKind): void {

@@ -8,7 +8,7 @@ import type {
 } from './pieceTableTypes'
 import { createInitialBuffers, createOriginalPiece, type PieceTableBufferOptions } from './buffers'
 import { applyReverseIndexChanges, buildReverseIndex, relabelReverseIndex } from './reverseIndex'
-import { normalizePieceOrders } from './tree'
+import { repairPieceOrders } from './relabel'
 import {
   createNode,
   getSubtreePieces,
@@ -16,7 +16,6 @@ import {
   isStandIn,
   ORIGINAL_BUFFER,
 } from './node'
-import { PIECE_ORDER_STEP } from './orders'
 import { DEFAULT_DOCUMENT_LINE_ENDING, normalizeDocumentText } from './lineEndings'
 
 class StoredSnapshot implements PieceTableTreeSnapshot {
@@ -72,9 +71,8 @@ export function publishSnapshotPositions(
   return true
 }
 
-// Orders ran out of room somewhere, so every piece is relabelled. Only the
-// entries of pieces in the tree and the stand-ins' identities follow; entries
-// of compacted insertions name identities and stay as they are.
+// Install new keys before moving them. Compacted insertions keep their
+// stand-in identities, so only the stand-ins themselves need to move.
 export const createNormalizedSnapshot = (
   buffers: PieceTableBuffers,
   root: PieceTreeNode | null,
@@ -85,15 +83,10 @@ export const createNormalizedSnapshot = (
   const epoch = buffers.lineage.epoch
   const pieces: number[] = []
   const standIns: number[] = []
-  const normalizedRoot = normalizePieceOrders(
-    root,
-    { value: PIECE_ORDER_STEP },
-    epoch,
-    (piece, order) => {
-      if (isStandIn(piece)) standIns.push(piece.start, order)
-      else if (piece.buffer !== ORIGINAL_BUFFER) pieces.push(piece.buffer, piece.start, order)
-    },
-  )
+  const normalizedRoot = repairPieceOrders(root, changes, epoch, (piece, order) => {
+    if (isStandIn(piece)) standIns.push(piece.start, order)
+    else if (piece.buffer !== ORIGINAL_BUFFER) pieces.push(piece.buffer, piece.start, order)
+  })
   const withChanges = applyReverseIndexChanges(previous, changes)
   return createSnapshot(
     buffers,

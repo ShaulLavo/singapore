@@ -39,8 +39,12 @@ export type EditorDocumentAttachment = {
   readonly textSnapshot: DocumentTextSnapshot
 }
 
-/** What a configuration change invalidated: the whole syntax pipeline or only document metadata. */
-export const DocumentConfigurationChange = { syntax: 'syntax', metadata: 'metadata' } as const
+/** Which part of the view must be refreshed after changing the document configuration. */
+export const DocumentConfigurationChange = {
+  syntax: 'syntax',
+  viewport: 'viewport',
+  metadata: 'metadata',
+} as const
 export type DocumentConfigurationChange =
   (typeof DocumentConfigurationChange)[keyof typeof DocumentConfigurationChange]
 
@@ -121,6 +125,10 @@ export class EditorDocumentController {
     return this.#currentFilename
   }
 
+  get viewportHighlight() {
+    return this.#configuration.viewportHighlight
+  }
+
   get languageId(): EditorSyntaxLanguageId | null {
     return this.#currentLanguageId
   }
@@ -170,6 +178,11 @@ export class EditorDocumentController {
     this.#currentLanguageId = nextLanguage
     this.#currentFilename = nextFilename
     if (syntaxChanged) return 'syntax'
+    if (
+      previous.viewportHighlight?.languageId !== this.viewportHighlight?.languageId ||
+      previous.viewportHighlight?.filename !== this.viewportHighlight?.filename
+    )
+      return DocumentConfigurationChange.viewport
     if (modeChanged || previous.documentUri !== this.documentUri) return 'metadata'
   }
 
@@ -236,6 +249,7 @@ export class EditorDocumentController {
       analysis,
       documentUri,
       filename,
+      viewportHighlight,
       languageId,
       preparedDocument,
       documentConfigurationTag,
@@ -246,6 +260,7 @@ export class EditorDocumentController {
       analysis,
       documentUri,
       filename,
+      viewportHighlight,
       languageId,
       preparedDocument,
       documentConfigurationTag,
@@ -297,6 +312,7 @@ export class EditorDocumentController {
       documentUri: document.documentUri,
       languageId: document.languageId,
       filename: document.filename,
+      viewportHighlight: document.viewportHighlight,
     }
     this.#currentDocumentMode = this.#ownedMode()
     this.#currentLanguageId = this.languageFor(this.#configuration)

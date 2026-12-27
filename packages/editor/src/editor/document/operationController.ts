@@ -136,6 +136,7 @@ export class EditorOperationController {
     if (open) return run(open)
 
     const operation = new EditorOperation()
+    const tokenRevision = this.snapshots.tokenRevision
     this.operation = operation
     this.navigationHistory.beginOperation()
     beginRowRectMeasurements()
@@ -150,7 +151,7 @@ export class EditorOperationController {
       this.operation = null
       markEditorPerformanceFlush(performancePass)
       try {
-        this.flushOperation(operation)
+        this.flushOperation(operation, tokenRevision)
       } finally {
         this.navigationHistory.finishOperation()
         endRowRectMeasurements()
@@ -163,10 +164,10 @@ export class EditorOperationController {
     return this.operationFlush.active
   }
 
-  private flushOperation(operation: EditorOperation): void {
+  private flushOperation(operation: EditorOperation, tokenRevision: number): void {
     const scope = this.beginPerformanceView()
     try {
-      this.operationFlush.run(() => this.flushViewOperation(operation))
+      this.operationFlush.run(() => this.flushViewOperation(operation, tokenRevision))
     } finally {
       endEditorPerformanceScope(scope)
     }
@@ -183,7 +184,7 @@ export class EditorOperationController {
     )
   }
 
-  private flushViewOperation(operation: EditorOperation): void {
+  private flushViewOperation(operation: EditorOperation, tokenRevision: number): void {
     const flush = operation.flush()
     if (!flush) return
     const { contributionKind } = flush
@@ -249,11 +250,14 @@ export class EditorOperationController {
         const contributionChange = flush.typing ? { ...change, typing: true as const } : change
         measureEditorPerformance('editor.notifyViewContributions', () => {
           if (!this.secondaryChanges.isCurrent(documentVersion)) return
-          this.hooks.notifyViewContributions(
-            contributionKind,
-            contributionChange,
-            flush.syncDomSelection ? ['selection'] : [],
-          )
+          const also: EditorViewContributionUpdateKind[] = flush.syncDomSelection
+            ? ['selection']
+            : []
+          // A viewport plugin can leave during the operation. Deliver the
+          // actual change together with content, regardless of who owns it now.
+          if (contributionKind === 'content' && tokenRevision !== this.snapshots.tokenRevision)
+            also.push('tokens')
+          this.hooks.notifyViewContributions(contributionKind, contributionChange, also)
         })
         measureEditorPerformance('editor.notifyChangeWithTiming', () =>
           this.notifyChangeWithTiming(change, state),

@@ -44,6 +44,12 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
     { directory: 'examples/themes', config: '', projects: node },
     ordinary('site'),
     { ...ordinary('examples/app', browser), args: ['--browser.enabled', '--browser.headless'] },
+    ordinary('packages/lexical', [
+      ['dom', 'node'],
+      ['browser (chromium)', 'chromium'],
+      ['browser (firefox)', 'firefox'],
+      ['browser (webkit)', 'webkit'],
+    ]),
     ordinary('packages/markdown', [
       ['node', 'node'],
       ['dom', 'node'],

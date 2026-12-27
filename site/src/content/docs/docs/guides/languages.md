@@ -25,6 +25,8 @@ editor.setText('const value = 1\n', { languageId: 'typescript' })
 
 The grammar loads when the editor needs it. Tree-sitter parses in a worker and supplies highlights, folds, bracket information, structural selection and injected languages. The editor releases its worker when its last Tree-sitter plugin leaves.
 
+For [colors on the first frame](../concepts/highlighting.md#colors-on-the-first-frame), add `createLexicalPlugin({ mode: 'preview' })` from `@singapore-editor/lexical` to the plugins array. The [live comparison](/#highlighting) lets you run each pass separately on the same text.
+
 ## 3. Bring a grammar
 
 Register a language on `createTreeSitterSyntaxProvider`, then install `createTreeSitterSyntaxPlugin(provider)`. The contribution supplies a WebAssembly URL and highlight queries. Fold and injection queries are optional additions.

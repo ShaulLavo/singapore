@@ -15,11 +15,7 @@ import {
   type EditorTheme,
 } from '@singapore-editor/core'
 import { Editor } from '@singapore-editor/dom'
-import {
-  createHighlightingPlugin,
-  type HighlightingService,
-  type HighlightingThemeSource,
-} from '@singapore-editor/highlighting'
+import type { HighlightingService, HighlightingThemeSource } from '@singapore-editor/highlighting'
 import { createMarkdownPlugin } from '@singapore-editor/markdown'
 import { fileLabel, type DemoWorkspaceStore } from './workspace.ts'
 
@@ -319,7 +315,6 @@ type StreamingMarkdownReplyProps = {
   readonly fullText: string
   readonly editorTheme: EditorTheme
   readonly highlightingService: HighlightingService
-  readonly highlightingTheme: HighlightingThemeSource
   readonly onStreamChunk?: () => void
 }
 
@@ -328,7 +323,6 @@ function StreamingMarkdownReply({
   fullText,
   editorTheme,
   highlightingService,
-  highlightingTheme,
   onStreamChunk,
 }: StreamingMarkdownReplyProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -353,14 +347,7 @@ function StreamingMarkdownReply({
       editability: 'readonly',
       height: 'content',
       theme: readInitialTheme(),
-      plugins: [
-        createHighlightingPlugin({
-          name: 'demo.composer.stream.highlighting',
-          service: highlightingService,
-          theme: highlightingTheme,
-        }),
-        markdown,
-      ],
+      plugins: [markdown],
       fontFamily: PROSE_FONT,
       fontSize: 14,
       lineHeight: 22,
@@ -422,7 +409,7 @@ function StreamingMarkdownReply({
       editorRef.current = null
       editor.dispose()
     }
-  }, [replyId, fullText, highlightingService, highlightingTheme, markdown])
+  }, [replyId, fullText, markdown])
 
   useEffect(() => {
     editorRef.current?.setTheme(buildStreamTheme(editorTheme))
@@ -532,7 +519,6 @@ export function ComposerShowcasePane({
           fullText={entry.markdown}
           editorTheme={editorTheme}
           highlightingService={highlightingService}
-          highlightingTheme={highlightingTheme}
           onStreamChunk={handleStreamChunk}
         />
       )

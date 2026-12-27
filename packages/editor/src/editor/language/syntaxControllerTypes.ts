@@ -26,6 +26,7 @@ import type {
   SyntaxPublicationOptions,
 } from './syntaxPublication'
 import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
+import type { EditorViewportHighlighter } from '../../runtime/extensionInputs'
 
 export type EditorPreparedTagValue = string | number | boolean | null
 /** Whether a document parses whole or only the ranges in view. */
@@ -108,6 +109,7 @@ export type PreparedSyntax = {
 }
 
 type SyntaxProviderHost = {
+  getViewportHighlighter?(): EditorViewportHighlighter | null
   getHighlighterProvider(): {
     readonly provider: EditorHighlighterProvider
     readonly themeProviders: readonly EditorHighlighterProvider[]

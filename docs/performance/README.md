@@ -22,5 +22,7 @@ Tests and checks read some of the data here, and other documents link to these p
 | [SAB transport](sab-transport-2026-09-12.md)                   | Why workers get strings instead of shared document storage                                                         |
 | [Input latency](input-latency.md)                              | The paired input-latency gate and its limits                                                                       |
 | [File-open first paint](first-paint.md)                        | How unprepared opens publish text before scanning for folds                                                        |
+| [Lexical highlighting](lexical-languages.md)                   | First-paint colors, agreement with Tree-sitter and bundle cost by language                                         |
+| [VS Code foregrounds](lexical-vscode.md)                       | Per-language color agreement across imported themes and the actual workbench handoff                               |
 
 The other reports each cover one finished piece of work. The folders `singapore-full-parse-2026-10-08/`, `singapore-viewport-first-2026-10-08/` and `singapore-open-2026-10-08/` hold run output and traces. Reproduce the browser comparison with the commands in its report.

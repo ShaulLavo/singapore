@@ -80,7 +80,7 @@ export const viewportInput: EditorInput<EditorViewportSnapshot> = {
 
 export const tokensInput: EditorInput<EditorTokenStore> = {
   id: 'tokens',
-  kinds: ['tokens'],
+  kinds: ['tokens', 'content'],
   read: (snapshot) => snapshot.tokens,
 }
 

@@ -5,11 +5,13 @@ export type KitSnippetId = 'react' | 'code' | 'markdown' | 'composer' | 'diff' |
 export const WORKBENCH_CODE_SAMPLE = `import { useState } from 'react'
 import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 
 const base = codeEditor()
-const code = { ...base, wordWrap: true, plugins: [base.plugins, tsx()] }
+const preview = createLexicalPlugin({ mode: 'preview' })
+const code = { ...base, wordWrap: true, plugins: [base.plugins, preview, tsx()] }
 const notes = markdownEditor({ mode: 'reveal' })
 
 export function Workspace({ text }: { text: string }) {
@@ -42,6 +44,11 @@ Click any formatted line to reveal its raw Markdown syntax.
 - **Persistent AVL buffer** keeps every snapshot and stable anchor.
 - *CSS Custom Highlights* paint syntax without per-token DOM spans.
 - Switch between \`reveal\`, \`preview\`, and \`source\` over the same buffer.
+
+\`\`\`ts
+const supported = ['typescript', 'rust', 'python']
+const summary = supported.join(', ')
+\`\`\`
 
 > Read the [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/) for buffer and worker details.
 
@@ -97,15 +104,17 @@ export const KIT_SNIPPETS: readonly KitSnippet[] = [
     subpath: '@singapore-editor/singapore/react',
     code: `import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 
 const code = codeEditor()
+const plugins = [code.plugins, createLexicalPlugin({ mode: 'preview' }), tsx()]
 
 export function CodePanel({ text }: { text: string }) {
   return (
     <Editor
       {...code}
-      plugins={[code.plugins, tsx()]}
+      plugins={plugins}
       documentId="App.tsx"
       languageId="tsx"
       defaultValue={text}
@@ -121,12 +130,13 @@ export function CodePanel({ text }: { text: string }) {
     subpath: '@singapore-editor/singapore/code',
     code: `import { Editor } from '@singapore-editor/singapore'
 import { codeEditor } from '@singapore-editor/singapore/code'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
 const code = codeEditor()
 const editor = new Editor(host, {
   ...code,
-  plugins: [code.plugins, typescript()],
+  plugins: [code.plugins, createLexicalPlugin({ mode: 'preview' }), typescript()],
 })
 editor.setText('const version = 1\\n')`,
   },

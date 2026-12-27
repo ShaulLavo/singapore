@@ -111,3 +111,16 @@ export const createNode = (
     subtreeLineBreaks: 0,
     subtreeMinBuffer: 0,
   })
+
+export const balancedRun = (
+  pieces: readonly Piece[],
+  from: number,
+  to: number,
+  epoch: number,
+): PieceTreeNode | null => {
+  if (from >= to) return null
+  const middle = Math.floor((from + to) / 2)
+  const left = balancedRun(pieces, from, middle, epoch)
+  const right = balancedRun(pieces, middle + 1, to, epoch)
+  return createNode(pieces[middle]!, left, right, epoch)
+}

@@ -17,6 +17,8 @@ import { createTreeSitterReviewSyntax } from '@singapore-editor/collaboration/tr
 import type { Envelope } from '@singapore-editor/collab'
 import { resolveTreeSitterLanguageContribution } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
+import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+import { lexicalPreview } from './lexicalPreview.ts'
 
 const form = document.querySelector<HTMLFormElement>('#configuration')!
 const signaling = document.querySelector<HTMLInputElement>('#signaling')!
@@ -194,9 +196,12 @@ async function mountPeer(
     cleanups.push(() => host.dispose())
     const editor = new Editor(element, {
       defaultText: initialText,
+      languageId: 'typescript',
       theme: { type: 'dark' },
       wordWrap: true,
       plugins: [
+        lexicalPreview,
+        typeScript(),
         createCollaborationPlugin({
           host,
           presence: { displayName, colour: name === 'Peer one' ? '#a8ddc4' : '#e8be82' },

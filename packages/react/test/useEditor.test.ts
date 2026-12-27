@@ -1153,6 +1153,41 @@ describe('useEditor', () => {
     }
   })
 
+  it('updates and clears the viewport language without reopening controlled text', () => {
+    const highlight = vi.fn(() => null)
+    const plugin: EditorPlugin = {
+      activate: (context) => context.registerViewportHighlighter({ mode: 'standalone', highlight }),
+    }
+    const plugins = [plugin]
+    const document = { text: 'value', languageId: 'typescript', filename: 'file.ts' }
+    const rust = { languageId: 'rust', filename: 'lib.rs' }
+    const python = { languageId: 'python', filename: 'app.py' }
+    const mounted = mountReactEditor({
+      document: { ...document, viewportHighlight: rust },
+      plugins,
+    })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const initial = editor.getTextSnapshot()
+      expect(highlight).toHaveBeenLastCalledWith(expect.objectContaining(rust))
+      mounted.render({ document: { ...document, viewportHighlight: python }, plugins })
+      expect(highlight).toHaveBeenLastCalledWith(expect.objectContaining(python))
+      expect(editor.getTextSnapshot()).toBe(initial)
+      expect(editor.getState().languageId).toBe('typescript')
+      mounted.render({
+        document: { ...document, text: 'new value', viewportHighlight: rust },
+        plugins,
+      })
+      expect(highlight).toHaveBeenLastCalledWith(expect.objectContaining(rust))
+      mounted.render({ document: { ...document, text: 'new value' }, plugins })
+      expect(highlight).toHaveBeenLastCalledWith(
+        expect.objectContaining({ languageId: 'typescript', filename: 'file.ts' }),
+      )
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('reconciles inline plugin settings and equal-value document configuration in place', () => {
     const activate = vi.fn()
     const dispose = vi.fn()

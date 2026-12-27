@@ -17,6 +17,7 @@ import type {
   EditorInitialHighlightStatus,
   EditorInitialPaintEvent,
   EditorPlugin,
+  EditorViewportHighlightRequest,
 } from '../plugins'
 
 export type { EditorThemeCommitEvent } from './language/syntaxControllerTypes'
@@ -98,8 +99,12 @@ export type EditorRangeDecoration = {
 
 export type { EditorScrollPosition } from '../scroll'
 
+type ViewportHighlightSource = Pick<EditorViewportHighlightRequest, 'languageId' | 'filename'>
+
 export type EditorSessionOptions = {
   readonly filename?: string
+  /** Source for viewport colors only, independent of the document parser. */
+  readonly viewportHighlight?: ViewportHighlightSource
   readonly analysis?: EditorDocumentAnalysis | null
   readonly documentId?: string | null
   /** Resource URI for integrations that address the attached text. */
@@ -293,6 +298,8 @@ export type EditorOptions = {
 
 type EditorDocumentTextConfiguration = {
   readonly filename?: string
+  /** Source for viewport colors only, for example when displaying selected lines from a file. */
+  readonly viewportHighlight?: ViewportHighlightSource
   readonly documentMode?: EditorDocumentMode
   /** Resource URI for integrations that address this text. */
   readonly documentUri?: string

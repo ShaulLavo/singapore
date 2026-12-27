@@ -139,6 +139,34 @@ dense index. Neither operation limits which lines the editor can reach.
 - Why. File storage and interactive analysis have different costs. A document that fits memory can still take too long to parse or analyze.
 - Outlook. These knobs already let the host change the thresholds. The host keeps that policy; syntax startup stays bounded.
 
+### Lexical highlighting
+
+The optional [viewport lexer](../packages/lexical/src/viewport.ts) reads at most
+**16,384 UTF-16 units** per paint, including up to **2,048** units of preceding
+context per window. When mounted rows exceed this budget the editor gives
+visible rows priority over offscreen rows and refreshes them as you scroll.
+It uses **8 lines** per block with the editor palette and
+**24 lines** with VS Code scopes, so more of a multiline call fits in one
+block. Either mode retains up to **128
+blocks** from the last paint. Each view keeps up to **256** checkpoints for the
+current snapshot, each with the innermost **128** open scopes. Deeper nesting
+can lose context at a block boundary. A distant jump into a multiline string, template
+or comment can begin in the wrong state. Very large visible regions may have
+plain gaps until the viewport moves or a worker answers.
+
+These limits bound synchronous work during input and scrolling. The standalone
+`highlightLexical` function scans the entire string the caller supplies. Both paths
+use local cues for identifiers, regular expressions, JSX and type syntax. Nested
+generics, macro bodies, string interpolation and incomplete declarations can differ
+from the parsed result. The optional [VS Code adapter](../packages/lexical/README.md#vs-code-themes)
+matches comma-separated scopes, dotted prefixes and parent scopes against a
+short inferred stack. Complex selectors, exact parse ancestry, arbitrary language
+injections and semantic tokens need the corresponding full provider.
+[Built-in style measurements](performance/lexical-languages.md) and
+[VS Code foreground measurements](performance/lexical-vscode.md) use different comparisons.
+The base editor adapter uses the same bounded scan and
+the base editor's asynchronous paint path.
+
 ### Recent syntax highlights
 
 Each range-mode editor keeps up to **64** recent off-screen answers within an estimated **8 MiB** budget. [RecentSyntaxRanges](../packages/editor/src/editor/language/recentSyntaxRanges.ts) counts the full backing buffers for tokens and syntax records and estimates the cost of JavaScript objects. Active viewport data has a separate lifetime.

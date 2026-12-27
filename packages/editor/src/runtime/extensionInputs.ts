@@ -3,6 +3,8 @@ import type {
   EditorSyntaxCapture,
   EditorSyntaxLanguageId,
   EditorSyntaxProvider,
+  EditorSyntaxRange,
+  EditorTokenStore,
   FoldRange,
   SelectionAffinity,
   TextOffsetRange,
@@ -92,6 +94,26 @@ export type EditorSelectionRangeProvider = (
 ) => readonly TextOffsetRange[]
 
 export type EditorSyntaxProviderRole = 'primary' | 'fallback'
+
+export type EditorViewportHighlightRequest = {
+  readonly textSnapshot: TextReadSnapshot
+  readonly languageId: EditorSyntaxLanguageId | null
+  readonly filename?: string
+  /** Uncovered parts of the mounted text, in document UTF-16 coordinates. */
+  readonly ranges: readonly EditorSyntaxRange[]
+}
+
+/** Synchronous colors for the next paint. A registered analysis provider always has priority. */
+export type EditorViewportHighlighter = {
+  /** Preview colors never settle highlighting or supply rich copy, even without a backend. */
+  readonly mode: 'standalone' | 'preview'
+  /** Allow setup diagnostics to check a language without scanning any text. */
+  supportsLanguage?(languageId: string, filename?: string): boolean
+  /** Omit offscreen rows when the mounted text would exceed this many UTF-16 units. */
+  readonly maxInputLength?: number
+  /** Return null for unsupported languages. Read only a bounded window of the snapshot. */
+  highlight(request: EditorViewportHighlightRequest): EditorTokenStore | null
+}
 
 export type EditorSyntaxRegistration = {
   readonly registrationId: symbol

@@ -44,7 +44,11 @@ Each node holds one piece and summaries of its subtree:
 
 Offset lookups use visible lengths to choose a branch. Line lookups use line-break counts. Anchor resolution descends by order, by original length for an anchor in the original text, and by oldest buffer to find the edges of a deleted piece's gap.
 
-New pieces get order labels between their neighbors. For example, a piece between `1024` and `2048` can get `1536`. When the gap becomes too small, the engine relabels the sequence and rebuilds the reverse index. Anchors keep their buffer coordinates through this change.
+New pieces get order labels between their neighbors. For example, a piece between `1024` and `2048` can get `1536`. When the allocator runs out of room, the new piece temporarily takes its predecessor's order, or its successor's at the front. This keeps the tree in nondecreasing order during the batch. Each tie includes a new key, so the edit's change list identifies every order to check.
+
+Before publishing a snapshot or looking up a character ID for the insertion half of a replacement, [the relabeller](../src/relabel.ts) finds both ends of each tie by counting pieces, including hidden ones. It starts eight pieces either side of the first tied rank and doubles the radius until the window covers the tie, admits distinct labels and has room for twelve more halvings per gap at the allocator’s minimum spacing. This leaves room for repeated inserts. At the front it can use shorter steps down to the order floor. If the window reaches both ends, the whole sequence gets fresh labels spaced 1,024 apart.
+
+Repair copies the window and its paths to the root with the edit's ownership epoch. Tree shape, summaries and anchor buffer coordinates stay fixed. A later gap is checked against the updated tree because one window can repair several ties.
 
 The sequence tree is an AVL tree: every node stores its height and sibling heights differ by at most one, so the height stays under `1.45 log2(P + 2)` for `P` pieces. The same input and edits always produce the same shape; there is no seed.
 
@@ -52,7 +56,7 @@ See [`tree.ts`](../src/tree.ts), [`join.ts`](../src/join.ts), [`node.ts`](../src
 
 ### Why an AVL tree?
 
-Deleted text stays in the tree as tombstones, so **an edit never removes a piece**; only [maintenance](#compaction) shrinks the tree. An edit therefore needs no split and no merge. An insert descends once, places its pieces beside or inside the landing piece, and rejoins each node on the way back up. A delete descends once, hides the range in place, and cuts only the two pieces its ends fall inside. Each rejoin is a `join` of two subtrees whose heights differ by at most two, which is a constant number of rotations. An edit path-copies one root-to-leaf path and nothing else.
+Deleted text stays in the tree as tombstones, so **an edit never removes a piece**; only [maintenance](#compaction) shrinks the tree. An edit therefore needs no split and no merge. An insert descends once, places its pieces beside or inside the landing piece, and rejoins each node on the way back up. A delete descends once, hides the range in place, and cuts only the two pieces its ends fall inside. Each rejoin is a `join` of two subtrees whose heights differ by at most two, which is a constant number of rotations. A single insertion with room for its order copies one root-to-leaf path.
 
 The [balanced-tree measurement](../../../docs/performance/e040-balanced-tree.md) compared a treap, AVL and weight-balanced trees, each edited through split and join and through one descent. The balance rule barely mattered; a balanced tree driven through split and join was slower than the treap, and the one-descent edits were a quarter to a third faster under either rule. AVL was marginally ahead and its invariant is the simpler one to validate.
 
@@ -67,9 +71,9 @@ An anchor names a buffer and an offset in it. Resolving one means finding the pi
 
 **Inserted buffers go in a persistent vector keyed by buffer id.** Ids are dense and the newest is always the next one, so a new buffer is an append. The vector's tail is shared along a linear history: the first snapshot to append after its parent writes the tail's free slot in place and copies nothing, because older snapshots never read past their own count. A second branch from the same parent takes a private tail. Every 16 appends the full tail becomes a leaf, which copies one short path.
 
-A slot holds **the order of the buffer's only piece**, or a small AVL tree of `start → order` once the buffer has been cut. It holds nothing else. Visibility and length live on the piece in the sequence tree, where the descent by order finds them, so hiding a piece and typing onto the end of one change no entry. Only a new key writes: inserted text, and the later parts of a cut in an inserted buffer.
+A slot holds **the order of the buffer's only piece**, or a small AVL tree of `start → order` once the buffer has been cut. It holds nothing else. Visibility and length live on the piece in the sequence tree, where the descent by order finds them, so hiding a piece and typing onto the end of one change no entry. An ordinary edit writes only new keys for inserted text and the later parts of a cut in an inserted buffer.
 
-A relabel changes every order, so the index is rebuilt from one walk of the tree, and the entries that lead to stand-ins are carried over from the index before it. `resolveAnchorLinear` is the reference: it uses no summaries and only the pieces in order, asking the index only where a compacted anchor's stand-in is. The inspector checks the two facts above, one entry per inserted piece or stand-in, and each entry's order.
+A relabel applies those new keys first, then updates the index entries and stand-in table rows for the relabelled pieces. The entries that point to stand-in identities stay shared. `resolveAnchorLinear` is the reference: it uses no summaries and only the pieces in order, asking the index only where a compacted anchor's stand-in is. The inspector checks the two facts above, one entry per inserted piece or stand-in, and each entry's order.
 
 The [reverse-index measurement](../../../docs/performance/e039-reverse-index-cost.md) compared this with two alternatives. A second AVL tree keyed by `(buffer, start)`, with entries mirroring whole pieces, copied 20 of its nodes per insert against 10 in the sequence tree, and a keystroke rewrote its deepest entry. A per-buffer tree inside the vector kept the original buffer's tree and was within 7% of the second-tree design on random edits. Deferring the writes to the first resolution was not built: an editor resolves its selections after every edit, so there would be nothing to batch.
 
@@ -238,7 +242,7 @@ See [`reads.ts`](../src/reads.ts), [`walker.ts`](../src/walker.ts), and [`diff.t
 
 Tree work depends on the number of stored pieces, including tombstones, and the tree height. Keeping a snapshot reference is constant-time. Keeping versions retains their nodes and caches; the buffer log is shared, and a version keeps only the extent it can see.
 
-Deletion visits the affected pieces. Order-gap exhaustion relabels the tree and rebuilds the reverse index. A cold line index scans its source string. Tombstones stay in a snapshot until maintenance compacts them; older snapshots keep theirs.
+Deletion visits the affected pieces. A window of `w` pieces in a tree of `P` pieces costs `O(w + log P)` sequence nodes to rewrite. Each search for its bounds costs `O(log P)`. A dense batch can still involve the whole tree. A cold line index scans its source string. Tombstones stay in a snapshot until maintenance compacts them; older snapshots keep theirs.
 
 The inspector checks buffer bounds, the store extent, order labels, balance, subtree totals, newline indexes, the order of each buffer's pieces, and agreement between the tree and the reverse index:
 

@@ -21,6 +21,37 @@ Related inline workarounds already documented at their call sites:
   during 60 wheel events from about 300 ms to about 120 ms. Verified 2026-11-24
   with Chromium 156.
 
+## Reapplying an unchanged document selection resets the textarea caret
+
+Verified 2026-12-27 in Chromium 153 and WebKit 26.6 on Linux. Focus an editor
+using the span painter, put the textarea caret at offset five and change a token
+color. The document selection can be collapsed on the editor container while
+the textarea has its own selection. Calling `setBaseAndExtent` with exactly
+the same document endpoints moved the textarea caret to zero. A fast sequence
+of edits then inserted characters at the beginning of the buffer.
+
+[Selection restoration](../../packages/editor/src/virtualization/textView/paint/selectionPaint.ts)
+checks the resolved endpoints after the repaint and writes only when they
+changed. The [browser tests](../../packages/editor/test/rowTokenPainter.browser.test.ts)
+cover both the focused input and a native selection spanning repainted text.
+No upstream issue was filed.
+
+## Chromium rounds text positions at syntax span boundaries
+
+Verified 2026-12-27 in Chromium 153.0.8010.12 on macOS and Linux. On the
+[TypeScript playground](../../site/src/content/docs/docs/start-here/playground.mdx),
+click **Make live** on the first example. With 14 px JetBrains Mono, the static
+colored spans and the live text painted with CSS Highlights have the same
+content, colors and wrapping. The glyphs after `export const MAIN_TS = ` can
+still move slightly. In a DOM range measurement the start of `MAIN_TS`
+differed by 0.03125 CSS px. The differences accumulate across inline runs.
+
+The [documentation example editor](../../site/src/manual/example-editor.ts)
+uses the editor's span painter to match the inline boundaries of its static
+capture. This keeps [the ink unchanged on activation](../../site/tests/review.browser.ts)
+without relying on a particular device's font rounding. The homepage workbench
+and full demo still use the default painter. No upstream issue was filed.
+
 ## Chromium resets an offscreen editable caret before keydown
 
 Verified 2026-12-26 in Chromium 153.0.8010.12 on macOS. In a focused

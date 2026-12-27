@@ -8,13 +8,18 @@ import { fenceLanguage } from './languages'
 
 type ExamplePaint = { paint: string; html: Record<number, string> }
 export type ExampleCapture = { light: ExamplePaint; dark: ExamplePaint }
+export type CaptureInput = { text: string; language: string; lexicalOnly: boolean }
 const inlineJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 const escape = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
 const cache = new Map<string, Promise<ExampleCapture>>()
-async function captureExample(text: string, language: string): Promise<ExampleCapture> {
+async function captureExample(
+  text: string,
+  language: string,
+  lexicalOnly = false,
+): Promise<ExampleCapture> {
   const id = fenceLanguage(language) ?? 'text'
-  const input = JSON.stringify({ text, language: id })
+  const input = JSON.stringify({ text, language: id, lexicalOnly } satisfies CaptureInput)
   let result = cache.get(input)
   if (!result) {
     result = (async () => {
@@ -70,7 +75,8 @@ export async function renderHighlightedCode(text: string, language: string): Pro
 }
 
 export async function renderWorkbenchPaint(text: string, language: string): Promise<string> {
-  const capture = await captureExample(text, language)
+  // The workbench becomes live immediately. Match its first pass before scripts load.
+  const capture = await captureExample(text, language, true)
   const variants = Object.keys(capture.light.html)
     .map(Number)
     .map(

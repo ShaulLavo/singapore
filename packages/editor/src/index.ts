@@ -281,6 +281,8 @@ export type {
   EditorSyntaxProviderRegistration,
   EditorSyntaxProviderRole,
   EditorSyntaxRegistration,
+  EditorViewportHighlighter,
+  EditorViewportHighlightRequest,
   EditorTextAnchor,
   EditorTrackedPoint,
   EditorTrackedRanges,

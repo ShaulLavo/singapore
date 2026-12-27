@@ -12,12 +12,7 @@ import {
   isNewestBuffer,
 } from './buffers'
 import { isHighSurrogate, isLowSurrogate, mendsCutAtEnd, mendsCutAtStart } from './surrogates'
-import {
-  allocateOrderBetween,
-  assignPieceOrders,
-  PIECE_ORDER_MIN_GAP,
-  PIECE_ORDER_STEP,
-} from './orders'
+import { allocateOrderBetween, assignPieceOrders, PIECE_ORDER_STEP } from './orders'
 import { join } from './join'
 import {
   createNode,
@@ -162,12 +157,12 @@ const probeLanding = (
 const orderAfter = (order: number, upper: number | null, context: EditContext): number => {
   const allocated = allocateOrderBetween(order, upper)
   context.normalizeOrders ||= allocated === null
-  return allocated ?? order + PIECE_ORDER_MIN_GAP
+  return allocated ?? order
 }
 
 // `breaksBefore` is the piece's line breaks ahead of `from`, which places the
 // slice's own breaks in the chunk's line index.
-const slicePiece = (
+export const slicePiece = (
   piece: Piece,
   from: number,
   to: number,
@@ -222,8 +217,13 @@ const piecesForInsert = (
   const appended = appendChunksToBuffers(buffers, context.probe.text)
   const ordered = assignPieceOrders(appended.pieces, lower, upper)
   context.appendedBuffers = appended.buffers
-  context.normalizeOrders ||= ordered.normalizeOrders
-  return ordered.pieces
+  if (!ordered.normalizeOrders) return ordered.pieces
+
+  // Keep provisional orders nondecreasing until the batch finishes. A tie
+  // marks the exhausted gap even after later splits and AVL rotations.
+  context.normalizeOrders = true
+  const order = lower ?? upper!
+  return appended.pieces.map((piece) => ({ ...piece, order }))
 }
 
 // Insert in one descent: no split and no merge. The landing places the new

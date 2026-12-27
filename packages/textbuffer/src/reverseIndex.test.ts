@@ -8,11 +8,15 @@ import {
   insertIntoPieceTable,
   resolveAnchor,
   resolveAnchorLinear,
+  retainPieceTableSnapshot,
 } from './index'
 import { validatePieceTreeInvariants } from './debug'
 import type { PieceTableSnapshot, RealAnchor } from './pieceTableTypes'
-import { reverseIndexEntries } from './reverseIndex'
-import { flattenPieces } from './tree'
+import { firstOrder } from './node'
+import { buildReverseIndex, reverseIndexEntries } from './reverseIndex'
+import { createSnapshot } from './snapshot'
+import { PIECE_ORDER_FLOOR } from './orders'
+import { flattenNodes, flattenPieces, normalizePieceOrders } from './tree'
 
 const expectValid = (snapshot: PieceTableSnapshot): void =>
   expect(validatePieceTreeInvariants(snapshot).issues).toEqual([])
@@ -136,8 +140,41 @@ describe('anchors resolved after every edit', () => {
   test.each([1, 2, 3, 4, 5, 6])('matches the linear resolver, seed %i', runScenario, 30_000)
 })
 
-describe('relabelling after order normalization', () => {
-  test('keeps deleted anchors and every entry through the rebuild', () => {
+describe('local order relabelling', () => {
+  test('a prepend at the order floor leaves the far end shared', () => {
+    let snapshot = createPieceTableSnapshot('ab')
+    for (let i = 0; i < 100; i++) snapshot = insertIntoPieceTable(snapshot, 0, 'x')
+    const root = normalizePieceOrders(snapshot.root, { value: PIECE_ORDER_FLOOR })
+    const before = createSnapshot(snapshot.buffers, root, buildReverseIndex(root))
+    const after = insertIntoPieceTable(before, 0, '+')
+    expect(firstOrder(after.root!)).toBeGreaterThanOrEqual(PIECE_ORDER_FLOOR)
+    expect(after.root!.right).toBe(before.root!.right)
+    expectValid(before)
+    expectValid(after)
+  })
+
+  test('distant gaps in a transient batch leave the retained middle shared', () => {
+    const edits = [100, 900].flatMap((from) =>
+      Array.from({ length: 90 }, () => ({ from, to: from, text: 'x' })),
+    )
+    const start = createPieceTableSnapshot('ab'.repeat(500), { transient: true })
+    const split = applyBatchToPieceTable(
+      start,
+      Array.from({ length: 500 }, (_, i) => ({ from: 2 * i + 1, to: 2 * i + 1, text: '+' })),
+    )
+    const retained = retainPieceTableSnapshot(split)
+    const before = flattenNodes(retained.root, [])
+    const middle = anchorAt(retained, 601, 'right')
+    const edited = applyBatchToPieceTable(retained, edits)
+    const after = flattenNodes(edited.root, [])
+    expect(after[490]).toBe(before[400])
+    expect(resolveAnchor(edited, middle)).toEqual({ offset: 691, liveness: 'live' })
+    expect(resolveAnchor(retained, middle)).toEqual({ offset: 601, liveness: 'live' })
+    expectValid(retained)
+    expectValid(edited)
+  })
+
+  test('keeps deleted anchors and every entry through a relabel', () => {
     let snapshot = createPieceTableSnapshot('ab')
     snapshot = insertIntoPieceTable(snapshot, 1, 'DELETED')
     const left = anchorAt(snapshot, 4, 'left')
@@ -148,8 +185,7 @@ describe('relabelling after order normalization', () => {
     for (let edit = 0; edit < 120; edit += 1)
       snapshot = insertIntoPieceTable(snapshot, 1, `${edit % 10}`)
 
-    const orders = flattenPieces(snapshot.root, []).map((piece) => piece.order)
-    expect(orders.every((order) => Number.isInteger(order))).toBe(true)
+    expect(firstOrder(snapshot.root!)).not.toBe(firstOrder(before.root!))
     expect(resolveAnchor(before, left)).toEqual({ offset: 1, liveness: 'deleted' })
     expectResolvesLikeLinear(snapshot, [left, right])
     expect(resolveAnchor(snapshot, left).liveness).toBe('deleted')

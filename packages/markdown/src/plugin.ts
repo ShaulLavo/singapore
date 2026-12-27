@@ -23,6 +23,8 @@ export type MarkdownPluginOptions = {
   readonly previewInput?: 'open' | 'ended'
   /** No preview images load without host approval. */
   readonly resolveImage?: (src: string) => string | null
+  /** Optional synchronous colors while highlightCode resolves, in the same UTF-16 offsets. */
+  readonly previewCode?: (value: string, language: string) => readonly Readonly<EditorToken>[]
   /** UTF-16 ranges into the supplied block value. */
   readonly highlightCode?: (
     value: string,

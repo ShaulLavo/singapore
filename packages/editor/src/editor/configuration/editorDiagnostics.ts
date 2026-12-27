@@ -43,10 +43,12 @@ export class EditorDiagnostics {
 
   private resolveLanguage(): void {
     const languageId = this.languageId
+    const viewport = this.plugins.getViewportHighlighter()
     if (
       !languageId ||
       languageId === 'plaintext' ||
       this.plugins.hasHighlighterProviders() ||
+      (viewport && viewport.supportsLanguage?.(languageId, this.document.filename) !== false) ||
       this.plugins.hasLanguagePlugin(languageId)
     ) {
       this.issues.delete('MISSING_LANGUAGE_PROVIDER')

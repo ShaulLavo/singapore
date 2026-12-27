@@ -1,5 +1,4 @@
 import type { VscodeTheme } from '@singapore-editor/core'
-import { paletteTheme } from '../manual/theme'
 import { everforestTokenRules, gruvboxTokenRules } from '@singapore-editor/example-themes'
 
 export type WorkbenchThemeId =
@@ -265,7 +264,7 @@ export function findWorkbenchTheme(id: string): WorkbenchThemePreset {
   return WORKBENCH_THEMES[0]!
 }
 
-const PAPER_LIGHT_VSCODE: VscodeTheme = {
+export const PAPER_LIGHT_VSCODE: VscodeTheme = {
   name: 'paper-light',
   type: 'light',
   colors: {
@@ -314,7 +313,7 @@ const PAPER_LIGHT_VSCODE: VscodeTheme = {
   ],
 }
 
-const PAPER_DARK_VSCODE: VscodeTheme = {
+export const PAPER_DARK_VSCODE: VscodeTheme = {
   name: 'paper-dark',
   type: 'dark',
   colors: {
@@ -363,10 +362,8 @@ const PAPER_DARK_VSCODE: VscodeTheme = {
   ],
 }
 
-/**
- * Returns the Paper VS Code theme matching the page's current light/dark palette so the Code
- * editor switches between Paper and curated VS Code presets through the unified syntax pipeline.
- */
-export function buildPaperVscodeTheme(host: HTMLElement): VscodeTheme {
-  return paletteTheme(host, 'code-bg').type === 'dark' ? PAPER_DARK_VSCODE : PAPER_LIGHT_VSCODE
+/** Resolve the requested revision even if the page changed schemes while the worker loaded. */
+export function workbenchDefinition(name: string): VscodeTheme {
+  if (name === PAPER_DARK_VSCODE.name) return PAPER_DARK_VSCODE
+  return findWorkbenchTheme(name).vscode ?? PAPER_LIGHT_VSCODE
 }

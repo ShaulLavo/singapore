@@ -335,6 +335,44 @@ describe('createEditor', () => {
     }
   })
 
+  it('applies reactive viewport filenames independently of a live document language', async () => {
+    const buffer = createEditorTextBuffer('alpha')
+    const live = { buffer, view: createEditorViewSession(buffer), languageId: 'markdown' }
+    const [filename, setFilename] = createSignal('one.rs')
+    const viewportHighlight = {
+      languageId: null,
+      get filename() {
+        return filename()
+      },
+    }
+    const [document, setDocument] = createSignal<SolidEditorDocument>({
+      ...live,
+      viewportHighlight,
+    })
+    const highlight = vi.fn(() => null)
+    const plugin: EditorPlugin = {
+      activate: (context) => context.registerViewportHighlighter({ mode: 'preview', highlight }),
+    }
+    const mounted = mountInRoot({ document, plugins: [plugin] })
+    try {
+      const editor = mounted.controller.editor()!
+      const session = editor.getBufferSession()
+      expect(highlight).toHaveBeenLastCalledWith(expect.objectContaining({ filename: 'one.rs' }))
+      setFilename('two.py')
+      await flushEffects()
+      expect(highlight).toHaveBeenLastCalledWith(expect.objectContaining({ filename: 'two.py' }))
+      setDocument(live)
+      await flushEffects()
+      expect(highlight).toHaveBeenLastCalledWith(
+        expect.objectContaining({ languageId: 'markdown', filename: undefined }),
+      )
+      expect(editor.getBufferSession()).toBe(session)
+      expect(editor.getState().languageId).toBe('markdown')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('keeps a live buffer and view attached across reactive analysis configuration', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const view = createEditorViewSession(buffer)

@@ -35,6 +35,8 @@ Change the font with `editor.update({ fontSize: 16 })`. Remove both plugins with
 
 For a ready-made setup, import `codeEditor` from `@singapore-editor/singapore/code` and use `new Editor(host, codeEditor())`. The [code preset](packages/singapore/src/code.ts) returns an ordinary options object. To extend it, use `const code = codeEditor()` and pass `{ ...code, plugins: [code.plugins, typescript()] }`.
 
+The [optional lexical plugin](packages/lexical/README.md) colors the first frame locally. Use it on its own or to preview colors while Tree-sitter or Shiki loads.
+
 ## Fixed-row prototype benchmarks
 
 These historical results measure the [fixed-row prototype](packages/editor/bench/fixedRows/README.md) in headless Chromium on a shared Linux x64 host, December 26, 2026. It remains a benchmark fixture. The [browser editor](docs/base-editor.md) above ships a larger renderer with wrapping and inline projections. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
@@ -50,7 +52,7 @@ These historical results measure the [fixed-row prototype](packages/editor/bench
 
 The [comparison and raw samples](docs/performance/modular-editor-2026-12-26/README.md) cover 1–200 MiB, each library's optional preset, different line widths and frame timing. Singapore reached the first frame sooner in all 16 pairs from 10 to 200 MiB. At 1 MiB the pairs split evenly and CodeMirror had lower p95 scroll work. Neither editor consistently led on time from keydown to a frame.
 
-## TypeScript with the full editor
+## TypeScript benchmarks
 
 The [full editor comparison](docs/performance/full-editor-2026-12-26/README.md) uses Singapore’s standard TypeScript worker and CodeMirror’s TypeScript setup. These medians measure the first opportunity to see syntax colors. Analysis of the rest of the file can continue afterward.
 

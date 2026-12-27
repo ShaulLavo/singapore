@@ -307,6 +307,17 @@ it('preserves caret geometry, selection rects, hit testing, edits, scrolling, an
   expect(view.validateMountedNativeGeometry().ok).toBe(true)
 })
 
+it('keeps the focused textarea caret when a span repaint leaves the document selection alone', () => {
+  const { view } = mountView('spans')
+  const input = view.inputElement
+  assert(input instanceof HTMLTextAreaElement)
+  input.value = 'MMMMMMMMMMMM'
+  input.focus()
+  input.setSelectionRange(5, 5)
+  view.setTokens([{ start: 2, end: 7, style: { color: 'orange' } }])
+  expect([input.selectionStart, input.selectionEnd]).toEqual([5, 5])
+})
+
 it('preserves native browser selection across async token arrival in spans mode', () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:480px;height:80px;position:relative;font:14px monospace'

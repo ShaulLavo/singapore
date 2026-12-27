@@ -64,11 +64,18 @@ export function mapTextEditBatchOffset(
 }
 
 export function firstBatchChangeEndingAtOrAfter(batch: TextEditBatch, offset: number): number {
+  return firstEditEndingAtOrAfter(batch.changes, offset)
+}
+
+export function firstEditEndingAtOrAfter(
+  edits: readonly Pick<TextEdit, 'to'>[],
+  offset: number,
+): number {
   let low = 0
-  let high = batch.changes.length
+  let high = edits.length
   while (low < high) {
     const middle = Math.floor((low + high) / 2)
-    if (batch.changes[middle]!.to >= offset) {
+    if (edits[middle]!.to >= offset) {
       high = middle
       continue
     }

@@ -137,6 +137,10 @@
         "entry": ["src/index.ts"],
         "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
       },
+      "packages/lexical": {
+        "entry": ["src/index.ts", "src/languages.ts", "src/vscode.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
       "packages/lsp": {
         "entry": [
           "src/index.ts",

@@ -63,6 +63,22 @@ For a complete code, Markdown, diff or composer setup, see the
 A language plugin such as `typescript()` supplies a grammar. If an application
 already owns a highlighting service, it can also ask for colors on mounted text.
 
+For immediate colors without a worker, install the [lexical plugin](../packages/lexical/README.md).
+To use a single scanner through the asynchronous highlighting interface, provide a
+source factory. Each view owns its cache.
+
+```ts
+import { Editor, syntaxHighlighting } from '@singapore-editor/singapore'
+import { lexicalSource, rust } from '@singapore-editor/lexical/languages'
+
+const editor = new Editor(document.getElementById('editor')!, {
+  plugins: [syntaxHighlighting(lexicalSource(rust))],
+})
+editor.setText('fn main() {}')
+```
+
+Install `@singapore-editor/highlighting` to share the Tree-sitter worker instead.
+
 ```ts
 import { Editor, syntaxHighlighting } from '@singapore-editor/singapore'
 import { createHighlightingService } from '@singapore-editor/highlighting'

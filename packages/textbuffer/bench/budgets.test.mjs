@@ -5,6 +5,7 @@ import {
   formatViolation,
   measureCounters,
   readBudgets,
+  withCounters,
 } from './budgets.mjs'
 
 describe('structural counter budgets', () => {
@@ -34,4 +35,25 @@ describe('structural counter budgets', () => {
     },
     120000,
   )
+})
+
+it('builds a large original batch with one node per Piece and one index write per insertion', async () => {
+  await withCounters((factory, counters) => {
+    const table = factory.create('ab\n'.repeat(1024))
+    const edits = Array.from({ length: 1024 }, (_, i) => ({
+      from: 3 * i,
+      to: 3 * i + 1,
+      text: 'X',
+    }))
+    counters.start()
+    table.batch(edits)
+    const counts = counters.stop()
+    expect(table.full()).toBe('Xb\n'.repeat(1024))
+    expect(counts['node.createNode.calls']).toBe(table.stats().pieces)
+    expect(counts['reverseIndex.applyReverseIndexChanges.calls']).toBe(1)
+    expect(counts['reverseIndex.appendSlot.calls']).toBe(edits.length)
+    expect(counts['join.join.calls']).toBeUndefined()
+    expect(counts['node.cloneNode.calls']).toBeUndefined()
+    expect(counts['relabel.rewrite.calls']).toBeUndefined()
+  })
 })

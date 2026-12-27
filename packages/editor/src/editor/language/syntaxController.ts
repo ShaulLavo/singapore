@@ -104,11 +104,6 @@ export type EditorSyntaxControllerFactory = (
   options: EditorSyntaxControllerOptions,
 ) => Pick<EditorSyntaxController, keyof EditorSyntaxController>
 
-export type SyntaxControllerInstaller = {
-  isInstalled(): boolean
-  install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
-}
-
 export { fallbackFoldReason, type EditorFallbackFoldReason }
 
 export class EditorSyntaxController {
@@ -152,7 +147,7 @@ export class EditorSyntaxController {
       options,
       {
         isDisposed: () => this.disposed,
-        setTokens: (tokens, current) => this.setTokens(tokens, current),
+        setTokens: (tokens, current) => this.viewport.paint.setTokens(tokens, current),
         beginInitialHighlightReplacement: (kind) => this.#beginInitialHighlightReplacement(kind),
         settlePlainInitialHighlightIfNeeded: () => this.#settlePlainInitialHighlightIfNeeded(),
         debugContext: (version) => this.#debugContext(version),
@@ -292,7 +287,11 @@ export class EditorSyntaxController {
   }
 
   get tokens(): EditorTokenStore {
-    return this.#publication.tokens
+    return this.#publication.viewport?.tokens ?? this.#publication.tokens
+  }
+
+  get highlightViewport() {
+    return this.viewport.paint.highlightViewport
   }
 
   setDisplayDemand(
@@ -607,9 +606,11 @@ export class EditorSyntaxController {
     if (this.disposed) return
 
     this.#highlighter.resetFailures()
-    this.#highlighter.reloadHighlighterSession()
+    // An absent provider and one that declines the document can both
+    // settle synchronously. Hand back paint before resolving their theme.
+    this.#highlighter.reloadHighlighterSession({ deferInactiveTheme: true })
     this.reloadSyntaxSession(false)
-    if (!this.options.getSession()) this.#highlighter.refreshHighlighterTheme()
+    if (!this.#highlighter.active) this.#highlighter.refreshHighlighterTheme()
     this.#settlePlainInitialHighlightIfNeeded()
   }
 
@@ -646,6 +647,7 @@ export class EditorSyntaxController {
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
+    this.viewport.paint.releaseRetiredColors(this.revision.session !== null)
     observeStructuralTheme(this.#color)
     observeStructuralProviderTheme(this.#color)
     this.options.clearSyntaxFolds()

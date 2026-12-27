@@ -35,6 +35,10 @@ export class EditorSnapshotReader {
     view: LineStartsView
   } | null = null
 
+  get tokenRevision(): number {
+    return this.syntaxInstallation.pipeline.tokens.revision
+  }
+
   captureState(change?: DocumentSessionChange | null): EditorState {
     const snapshot = change?.snapshot ?? this.document.session?.getSnapshot()
     const length = snapshot?.length ?? this.document.textSnapshot.length
@@ -146,6 +150,7 @@ export class EditorSnapshotReader {
         },
         lineStartsView,
         tokens: this.syntaxInstallation.pipeline.tokens,
+        viewportHighlightMode: this.syntaxInstallation.viewportHighlightMode,
         brackets: this.syntaxInstallation.pipeline.brackets,
         selections: this.inputSelection.resolveViewSelections(),
         metrics: viewState.metrics,

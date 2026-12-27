@@ -1,6 +1,6 @@
 import type { Piece, PieceBufferId, PieceTableSnapshot, PieceTreeNode } from './pieceTableTypes'
 import { join } from './join'
-import { createNode, isStandIn, ORIGINAL_BUFFER, own } from './node'
+import { balancedRun, createNode, isStandIn, ORIGINAL_BUFFER, own } from './node'
 import { redirectReverseIndex } from './reverseIndex'
 import { publishSnapshotPositions, retainPieceTableSnapshot } from './snapshot'
 import { addStandIn, foldStandIns, liveStandIn, moveStandIn, type StandInTable } from './standIns'
@@ -383,19 +383,6 @@ const splitBelow = (
   }
   const [lower, upper] = splitBelow(node.left, order, epoch)
   return [lower, join(upper, own(node, epoch), node.right, epoch)]
-}
-
-const balancedRun = (
-  pieces: readonly Piece[],
-  from: number,
-  to: number,
-  epoch: number,
-): PieceTreeNode | null => {
-  if (from >= to) return null
-  const middle = (from + to) >>> 1
-  const left = balancedRun(pieces, from, middle, epoch)
-  const right = balancedRun(pieces, middle + 1, to, epoch)
-  return createNode(pieces[middle]!, left, right, epoch)
 }
 
 // The run's pieces join in balanced blocks, a yield between each.

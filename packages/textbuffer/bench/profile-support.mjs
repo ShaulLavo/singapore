@@ -9,6 +9,8 @@ const STRUCTURAL_COUNTER =
 export function isStructuralCounter(name) {
   if (/^lineIndex\.(originalLineIndex|matches|expand|pageAt)\.loopIterations$/.test(name))
     return true
+  if (/^relabel\.(rank|orderAt)\.loopIterations$/.test(name)) return true
+  if (name === 'relabel.rewrite.calls') return true
   return STRUCTURAL_COUNTER.test(name)
 }
 

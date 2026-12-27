@@ -13,6 +13,7 @@ import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-edito
 import { createMinimapPlugin } from '@singapore-editor/minimap'
 import { createScopeLinesPlugin, createStickyScrollPlugin } from '@singapore-editor/scope-lines'
 import { createSpellcheckPlugin, SpellcheckService } from '@singapore-editor/spellcheck'
+import { lexicalPreview } from './lexicalPreview.ts'
 import { css } from '@singapore-editor/tree-sitter-languages/css'
 import { html } from '@singapore-editor/tree-sitter-languages/html'
 import { javaScript } from '@singapore-editor/tree-sitter-languages/javascript'
@@ -90,6 +91,7 @@ export function mountApp(): void {
   })
   const liveDiff = createDiffPlugin({ source: { kind: 'live', original: '' } })
   const languagePlugins: readonly EditorPlugin[] = [
+    lexicalPreview,
     javaScript(),
     typeScript(),
     tsx(),

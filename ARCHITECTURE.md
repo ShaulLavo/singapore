@@ -21,7 +21,7 @@ The [README](README.md) has a package diagram. Each layer below names its packag
 - **Positions** (`textbuffer`, `core`): offset, point, and anchor types and conversions. [Types and conversions](docs/positions/types-and-conversions.md), [Anchors](docs/positions/anchors.md).
 - **Editing** (`core`): selections, multi-cursor, batch edits, undo. [Selections and undo](docs/editing/selections-and-undo.md).
 - **Display** (`dom`): row virtualization, folds, browser-owned geometry, CSS Custom Highlight paint. [Browser layout and virtualizer](docs/display/browser-virtualization.md), [Transforms](docs/display/transforms.md).
-- **Syntax** (`tree-sitter`, `highlighting`): parsing, highlight queries, folds, structural selection, injections. [Tree-sitter](docs/syntax/tree-sitter.md).
+- **Syntax** (`tree-sitter`, `highlighting`): parsing, highlight queries, folds, structural selection, injections. The optional [lexical plugin](packages/lexical/README.md) supplies synchronous viewport colors alone or [ahead of worker results](docs/syntax/tree-sitter.md#lexical-first-paint).
 - **Workers** (`tree-sitter`, `minimap`, `spellcheck`, `typescript-lsp`, `shiki`): one owner object per worker for start, requests and disposal. [Worker topology](docs/architecture/worker-topology.md).
 - **Extension host** (`dom`): plugin lifecycle and the contribution registries. [Extension hooks](docs/architecture/extension-hooks.md).
 

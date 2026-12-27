@@ -1,3 +1,4 @@
+import { EDITOR_SYNTAX_COLOR_VARIABLES } from '@singapore-editor/core'
 import type { EditorScrollPosition } from '../types'
 
 /** Owns the scrollport while a plugin presents a document in normal flow. */
@@ -33,8 +34,15 @@ export class ContentView {
 
   private syncStyle(): void {
     const style = getComputedStyle(this.rows)
-    this.element.style.color = style.color
-    this.element.style.backgroundColor = style.backgroundColor
+    // The content view is a sibling of the rows. Its code spans use the
+    // same syntax variables, including any defaults from the stylesheet.
+    const { color, backgroundColor } = style
+    const syntax = EDITOR_SYNTAX_COLOR_VARIABLES.map((name) => style.getPropertyValue(name))
+    this.element.style.color = color
+    this.element.style.backgroundColor = backgroundColor
+    EDITOR_SYNTAX_COLOR_VARIABLES.forEach((name, index) => {
+      this.element.style.setProperty(name, syntax[index]!)
+    })
     this.element.dataset.editorHeight = this.rows.dataset.editorHeight ?? 'container'
     this.element.style.maxHeight = this.rows.style.getPropertyValue('--editor-height')
     this.element.toggleAttribute('data-height-limited', Boolean(this.element.style.maxHeight))

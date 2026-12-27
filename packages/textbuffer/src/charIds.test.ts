@@ -520,6 +520,32 @@ it('normalizes exhausted split orders within one atomic replacement', () => {
   valid(changed)
 })
 
+it('relabelling a split insert preserves hidden IDs and a retained transient snapshot', () => {
+  const start = id(0, 'peer:0')
+  const before = retainPieceTableSnapshot(
+    insertByCharId(make('ab', true), { start, text: 'XY'.repeat(50), at: { after: id(0) } }),
+  )
+  const spans = Array.from({ length: 50 }, (_, i) => ({
+    start: id(2 * i, start.bunch),
+    count: 1,
+    visible: false,
+  }))
+  const hidden = setCharIdVisibility(before, spans)
+  expect(text(hidden)).toBe('a' + 'Y'.repeat(50) + 'b')
+  expect(locateCharId(hidden, start)?.liveness).toBe('deleted')
+  expect(charIdAfter(hidden, start)).toEqual(id(1, start.bunch))
+  valid(hidden)
+  const revived = setCharIdVisibility(
+    hidden,
+    spans.map((span) => ({ ...span, visible: true })),
+  )
+  expect(hidden.consumed).toBe(true)
+  expect(ids(revived)).toEqual(ids(before))
+  expect(locateCharId(before, start)?.liveness).toBe('live')
+  valid(before)
+  valid(revived)
+})
+
 it.each([false, true])(
   'visibility edits revive retained payloads and IDs with transient=%s',
   (transient) => {

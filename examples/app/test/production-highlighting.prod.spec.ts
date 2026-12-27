@@ -84,6 +84,21 @@ async function openDemoFile(page: Page, filePath: string): Promise<void> {
   await page.getByTestId(`wb-tree-row-${filePath}`).click()
 }
 
+// The lexical preview can meet the color threshold before the worker even starts.
+async function expectHighlightSettled(page: Page, documentId: string): Promise<void> {
+  await page.waitForFunction(
+    (id) =>
+      performance.getEntriesByName('editor.authoritative_highlight_paint', 'mark').some((entry) => {
+        const detail = (entry as PerformanceMark).detail as {
+          documentId?: string
+          status?: string
+        } | null
+        return detail?.documentId === id && detail.status === 'painted'
+      }),
+    documentId,
+  )
+}
+
 test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff in built production bundle with zero warnings/errors', async ({
   page,
 }) => {
@@ -92,6 +107,7 @@ test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff i
   await page.goto('/')
   await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
   await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+  await expectHighlightSettled(page, 'src/App.tsx')
   await expectSyntaxHighlights(page, 'demo-code-editor', 4)
 
   await openDemoFile(page, 'docs/release-notes.md')
@@ -100,9 +116,38 @@ test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff i
 
   await openDemoFile(page, 'diff/avl-refactor.diff.ts')
   await expect(page.getByTestId('demo-diff-editor')).toContainText('insertAvlInOneDescent')
+  await expectHighlightSettled(page, 'diff/avl-refactor.diff.ts')
   await expectSyntaxHighlights(page, 'demo-diff-editor', 4)
 
   expect(issues).toEqual([])
+})
+
+test('renders a colored Markdown fence before its grammar arrives', async ({ page, isMobile }) => {
+  const grammar = Promise.withResolvers<void>()
+  let requested = false
+  await page.route('**/tree-sitter-typescript*.wasm*', async (route) => {
+    requested = true
+    await grammar.promise
+    await route.continue()
+  })
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+    await openDemoFile(page, 'docs/release-notes.md')
+    await page.getByTestId(isMobile ? 'demo-md-preview' : 'demo-md-split').click()
+    const code = page.locator('article pre > code[data-language]').first()
+    const keyword = code.locator('span').first()
+    await expect(keyword).toHaveText('import')
+    await expect.poll(() => requested).toBe(true)
+    await expect(keyword).toHaveAttribute('style', /var\(--editor-syntax-/)
+    const color = await keyword.evaluate((span) => getComputedStyle(span).color)
+    expect(color).not.toBe(await code.evaluate((el) => getComputedStyle(el).color))
+    grammar.resolve()
+    await expect(keyword).not.toHaveAttribute('style', /var\(--editor-syntax-/)
+    await expect(keyword).toHaveCSS('color', color)
+  } finally {
+    grammar.resolve()
+  }
 })
 
 test('recovers Tree-sitter highlighting after a transient 503 on the worker implementation chunk', async ({
@@ -123,6 +168,7 @@ test('recovers Tree-sitter highlighting after a transient 503 on the worker impl
   await page.goto('/')
   await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
   await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+  await expectHighlightSettled(page, 'src/App.tsx')
   await expectSyntaxHighlights(page, 'demo-code-editor', 4)
   expect(mainChunkRequests).toBeGreaterThanOrEqual(2)
 })
