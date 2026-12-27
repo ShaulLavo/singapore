@@ -14,6 +14,7 @@ export type SpellcheckPluginOptions = {
 export function createSpellcheckPlugin(options: SpellcheckPluginOptions): EditorPlugin {
   return {
     name: 'editor.spellcheck',
+    requiresRows: true,
     activate(context) {
       const controller = new SpellcheckController(options.service, options.scope ?? 'prose')
       return [

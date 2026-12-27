@@ -1,27 +1,41 @@
 import {
   type EditorDisposable,
+  type EditorToken,
   EditorDisposableStore,
   MutableEditorDisposable,
 } from '@singapore-editor/core'
 import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/dom'
 import { markdownAuthoringPlugin } from './authoringPlugin'
+import { PreviewMount } from './preview'
 import { MarkdownProjection } from './projection'
 
 export const MARKDOWN_PLUGIN_NAME = 'singapore.markdown'
 
-/** Source shows Markdown as typed. Reveal shows the source near the selection. Visual keeps the projection applied. */
-export type MarkdownMode = 'source' | 'reveal' | 'visual'
+/** Source shows Markdown as typed. Reveal shows the source near the selection. Preview presents a read-only article. */
+export type MarkdownMode = 'source' | 'reveal' | 'preview'
 
 export type MarkdownPluginOptions = {
   /** Defaults to reveal. */
   readonly mode?: MarkdownMode
   /** Enables Markdown editing commands. Defaults to false. */
   readonly authoring?: boolean
+  /** Use open for streamed chunks, then configure ended on completion. */
+  readonly previewInput?: 'open' | 'ended'
+  /** No preview images load without host approval. */
+  readonly resolveImage?: (src: string) => string | null
+  /** UTF-16 ranges into the supplied block value. */
+  readonly highlightCode?: (
+    value: string,
+    language: string,
+    signal: AbortSignal,
+  ) => Promise<readonly Readonly<EditorToken>[]>
   readonly openLink?: (href: string) => void
 }
 
-type Configuration = Required<Omit<MarkdownPluginOptions, 'openLink'>> &
-  Pick<MarkdownPluginOptions, 'openLink'>
+type Configuration = MarkdownPluginOptions & {
+  readonly mode: MarkdownMode
+  readonly authoring: boolean
+}
 
 /** Creates a plugin with no editor, worker, or parser registrations until activation. */
 export function createMarkdownPlugin(options: MarkdownPluginOptions = {}): MarkdownPlugin {
@@ -67,10 +81,16 @@ export class MarkdownPlugin implements EditorPlugin {
 
 function configuration(options: MarkdownPluginOptions): Configuration {
   return {
+    ...options,
     mode: options.mode ?? 'reveal',
-    authoring: options.authoring ?? false,
-    openLink: options.openLink,
+    authoring: options.mode !== 'preview' && (options.authoring ?? false),
   }
+}
+
+// Workbench 0.1.26 passes 'visual' through its JavaScript composer.
+function markerReveal(mode: MarkdownMode | 'visual') {
+  if (mode === 'visual') return 'never'
+  return 'touch'
 }
 
 class MarkdownMount implements EditorDisposable {
@@ -79,6 +99,7 @@ class MarkdownMount implements EditorDisposable {
   private readonly syntax = this.cleanup.add(new MutableEditorDisposable())
   private readonly authoring = this.cleanup.add(new MutableEditorDisposable())
   private readonly presentation = this.cleanup.add(new MutableEditorDisposable())
+  private preview: PreviewMount | null = null
   private projection: MarkdownProjection | null = null
   private syntaxRequested = false
 
@@ -88,12 +109,28 @@ class MarkdownMount implements EditorDisposable {
     const previous = this.options
     this.options = next
     if (next.authoring !== previous.authoring) this.configureAuthoring(next.authoring)
-    if (next.mode !== previous.mode || next.openLink !== previous.openLink)
+    if (
+      next.mode === 'preview' ||
+      next.mode !== previous.mode ||
+      next.openLink !== previous.openLink
+    )
       this.configureProjection(next)
     if (next.mode !== 'source') this.ensureSyntax()
   }
 
   private configureProjection(options: Configuration): void {
+    if (options.mode === 'preview') {
+      if (this.preview) return this.preview.configure(options)
+      this.projection = null
+      this.presentation.value = null
+      this.preview = new PreviewMount(this.context, options)
+      this.presentation.value = this.preview
+      return
+    }
+    if (this.preview) {
+      this.preview = null
+      this.presentation.value = null
+    }
     if (options.mode === 'source') {
       this.projection = null
       this.presentation.value = null
@@ -103,7 +140,7 @@ class MarkdownMount implements EditorDisposable {
       this.projection = new MarkdownProjection(this.context)
       this.presentation.value = this.projection
     }
-    this.projection.configure(options.mode === 'visual' ? 'never' : 'touch', {
+    this.projection.configure(markerReveal(options.mode), {
       openLink: options.openLink,
     })
   }

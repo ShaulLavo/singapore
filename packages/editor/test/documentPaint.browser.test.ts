@@ -1516,7 +1516,7 @@ it('checks shaping eligibility once per decoded run across wrapped slices', asyn
   }
 })
 
-it('refuses partial 88 KB visual Markdown with naturally retained records and restores naturally covered visual Markdown', async () => {
+it('rejects incomplete 88 KB Reveal snapshots and restores fully covered Markdown', async () => {
   const host = document.createElement('div')
   host.id = 'document-paint-proof'
   host.style.cssText = 'position:relative;width:390px'
@@ -1533,7 +1533,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
     plugins: [
       createLineGutterPlugin(),
       createPaintSnapshotPlugin(),
-      createMarkdownPlugin({ mode: 'visual' }),
+      createMarkdownPlugin({ mode: 'reveal' }),
     ],
     cursorLineHighlight: { rowBackground: false, gutterNumber: false, gutterBackground: false },
     theme: {
@@ -1554,7 +1554,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   expect(largeDoc.length).toBeGreaterThan(88_000)
 
   editor.setText(largeDoc, { languageId: 'markdown' })
-  editor.setSelection(0, 0, { reveal: false })
+  editor.setSelection(largeDoc.indexOf(filler))
   await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
   await expect
     .poll(
@@ -1571,7 +1571,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   })
 
   const smallDoc = [
-    '# Visual heading',
+    '# Reveal heading',
     '',
     '## Section overview',
     '',
@@ -1587,7 +1587,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
         host.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-1')
           ?.textContent,
     )
-    .toBe('Visual heading')
+    .toBe('Reveal heading')
   await frames()
 
   const saved = editor.captureSnapshot({ scope: 'document' })
@@ -1597,12 +1597,12 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   expect(decoded.format).toBe(6)
   if (decoded.format !== 6) return
   expect(decoded.rows[0]?.heading).toEqual({
-    id: 'visual-heading',
+    id: 'reveal-heading',
     level: 1,
-    name: 'Visual heading',
+    name: 'Reveal heading',
   })
   expect(decoded.rows[0]?.style.fontWeight).toBe('700')
-  const live = await pixels('natural-visual-markdown-live')
+  const live = await pixels('natural-reveal-markdown-live')
   const overlay = document.createElement('div')
   overlay.style.cssText = 'position:absolute;inset:0'
   host.append(overlay)
@@ -1611,7 +1611,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   expect(restored.height).toBe(editor.getContentHeight())
   const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
   scroller.style.visibility = 'hidden'
-  expect(changedPixels(live, await pixels('natural-visual-markdown-static'))).toBe(0)
+  expect(changedPixels(live, await pixels('natural-reveal-markdown-static'))).toBe(0)
   restored.dispose()
   overlay.remove()
   scroller.style.visibility = ''

@@ -276,6 +276,7 @@ export type EditorLineStartsView = {
 }
 
 export type EditorViewSnapshot = {
+  readonly rowsSuspended?: boolean
   readonly baseInlineMapVersion: number
   readonly documentId: string | null
   readonly documentUri?: string

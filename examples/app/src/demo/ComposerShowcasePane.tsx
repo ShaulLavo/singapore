@@ -1,10 +1,10 @@
+import { previewOptions } from './markdownPreview.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSubscribable } from '@shaulavo/workbench'
 import {
   findMentionRanges,
   MarkdownComposer,
   type ComposerMentionItem,
-  type ComposerPresentationMode,
   type ComposerSlashCommand,
   type MarkdownComposerHandle,
 } from '@shaulavo/workbench/editor/composer'
@@ -68,14 +68,12 @@ const PROSE_FONT = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe 
 const STREAM_CHUNK_CHARS = 24
 const STREAM_INTERVAL_MS = 24
 
-const PRESENTATION_MODES: readonly {
-  readonly id: ComposerPresentationMode
-  readonly label: string
-}[] = [
+const PRESENTATION_MODES = [
   { id: 'reveal', label: 'Reveal' },
-  { id: 'visual', label: 'Visual' },
   { id: 'source', label: 'Source' },
-]
+] as const
+
+type PromptMode = (typeof PRESENTATION_MODES)[number]['id']
 
 const SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
   {
@@ -257,7 +255,7 @@ function buildAssistantReply(text: string, mentions: readonly string[]): Structu
       { kind: 'text', text: ' with ' },
       { kind: 'em', text: 'live' },
       { kind: 'text', text: ' ' },
-      { kind: 'code', text: 'visual' },
+      { kind: 'code', text: 'preview' },
       { kind: 'text', text: '-mode Markdown streaming (' },
       { kind: 'del', text: 'raw plain text' },
       { kind: 'text', text: ' replaced by ' },
@@ -270,7 +268,7 @@ function buildAssistantReply(text: string, mentions: readonly string[]): Structu
     ],
     codeBlock: {
       language: 'ts',
-      lines: ['const markdown = createMarkdownPlugin({ mode: "visual" })'],
+      lines: ['const markdown = createMarkdownPlugin({ mode: "preview" })'],
     },
   }
 }
@@ -335,6 +333,10 @@ function StreamingMarkdownReply({
 }: StreamingMarkdownReplyProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
+  const markdown = useMemo(
+    () => createMarkdownPlugin({ mode: 'preview', previewInput: 'open' }),
+    [],
+  )
   const [completedReplyId, setCompletedReplyId] = useState<string | null>(null)
   const readInitialTheme = useEffectEvent(() => buildStreamTheme(editorTheme))
   const notifyChunk = useEffectEvent(() => {
@@ -357,12 +359,7 @@ function StreamingMarkdownReply({
           service: highlightingService,
           theme: highlightingTheme,
         }),
-        createMarkdownPlugin({
-          mode: 'visual',
-          openLink: (href) => {
-            window.open(href, '_blank', 'noopener,noreferrer')
-          },
-        }),
+        markdown,
       ],
       fontFamily: PROSE_FONT,
       fontSize: 14,
@@ -386,12 +383,13 @@ function StreamingMarkdownReply({
     const scheduler = new EditorWorkScheduler()
     let disposed = false
     let cursor = 0
-    const appendChunk = (): void => {
-      if (disposed || cursor >= fullText.length) return
-      const chunk = nextStreamChunk(fullText, cursor)
-      cursor += chunk.length
-      const end = buffer.getSnapshot().length
-      bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+    // Give the demo reader a chance to display each chunk before its revision
+    // is superseded. A slow first parse can otherwise hide the entire stream.
+    const rendered = new MutationObserver(advance)
+    function advance(): void {
+      if (disposed || hostRef.current?.querySelector('.editor-markdown-preview[aria-busy="true"]'))
+        return
+      rendered.disconnect()
       notifyChunk()
       if (cursor >= fullText.length) {
         setCompletedReplyId(replyId)
@@ -405,19 +403,34 @@ function StreamingMarkdownReply({
       })
     }
 
+    const appendChunk = (): void => {
+      if (disposed || cursor >= fullText.length) return
+      const chunk = nextStreamChunk(fullText, cursor)
+      cursor += chunk.length
+      const end = buffer.getSnapshot().length
+      bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+      rendered.observe(host, { subtree: true, childList: true, attributeFilter: ['aria-busy'] })
+      advance()
+    }
+
     appendChunk()
 
     return () => {
       disposed = true
+      rendered.disconnect()
       scheduler.dispose()
       editorRef.current = null
       editor.dispose()
     }
-  }, [replyId, fullText, highlightingService, highlightingTheme])
+  }, [replyId, fullText, highlightingService, highlightingTheme, markdown])
 
   useEffect(() => {
     editorRef.current?.setTheme(buildStreamTheme(editorTheme))
-  }, [editorTheme])
+    markdown.configure({
+      ...previewOptions(highlightingService, editorTheme),
+      previewInput: completedReplyId === replyId ? 'ended' : 'open',
+    })
+  }, [editorTheme, markdown, highlightingService, completedReplyId, replyId])
 
   return (
     <div
@@ -440,7 +453,7 @@ export function ComposerShowcasePane({
   const composerRef = useRef<MarkdownComposerHandle | null>(null)
   const timelineRef = useRef<HTMLDivElement | null>(null)
   const files = useSubscribable(workspace.fileList)
-  const [presentation, setPresentation] = useState<ComposerPresentationMode>('reveal')
+  const [presentation, setPresentation] = useState<PromptMode>('reveal')
   const [entries, setEntries] = useState<readonly ComposerEntry[]>(INITIAL_ENTRIES)
   const [activeStreamId, setActiveStreamId] = useState<string | null>(null)
   const [history, setHistory] = useState<readonly string[]>([])

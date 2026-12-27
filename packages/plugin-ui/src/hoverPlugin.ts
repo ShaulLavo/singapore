@@ -25,6 +25,7 @@ type LiveHover = {
 export function createHoverPlugin(options: HoverPluginOptions = {}): EditorPlugin {
   return {
     name: options.name ?? 'editor.hover',
+    requiresRows: true,
     activate: (plugin) => activateHover(plugin, options),
   }
 }

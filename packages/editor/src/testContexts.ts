@@ -127,6 +127,7 @@ export function createTestViewContributionContext(
     getProviders: () => [],
     registerProvider: () => noDisposal,
     log: () => undefined,
+    getRowTopForOffset: () => 0,
     revealLine: () => undefined,
     focusEditor: () => undefined,
     announce: () => undefined,

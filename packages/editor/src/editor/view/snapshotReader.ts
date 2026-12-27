@@ -76,7 +76,8 @@ export class EditorSnapshotReader {
     const sync = this.bufferBinding.currentDocumentEditChain()
     const deferredMarkerSource = this.view.captureDeferredFoldMarkerSource()
     let visibleFoldMarkers: ReadonlyMap<number, VirtualizedFoldMarker> | undefined
-    const visibleRows: EditorVisibleRowSnapshot[] = viewState.mountedRows.map((row) => {
+    const mountedRows = this.view.rowsSuspended ? [] : viewState.mountedRows
+    const visibleRows: EditorVisibleRowSnapshot[] = mountedRows.map((row) => {
       const snapshotRow: EditorVisibleRowSnapshot = {
         index: row.index,
         bufferRow: row.bufferRow,
@@ -128,6 +129,7 @@ export class EditorSnapshotReader {
         theme: this.getTheme(),
         textSnapshot,
         textVersion: this.document.textVersion,
+        rowsSuspended: this.view.rowsSuspended,
         baseInlineMapVersion: this.view.baseInlineMapVersion,
         initialHighlightStatus: this.syntaxInstallation.pipeline.initialHighlightStatus,
         syntaxStatus: this.syntaxInstallation.pipeline.status,

@@ -29,6 +29,7 @@ export function createLineGutterPlugin(options: LineGutterPluginOptions = {}): E
 
   return {
     name: 'line-gutter',
+    requiresRows: true,
     activate(context) {
       return context.registerGutterContribution(contribution)
     },

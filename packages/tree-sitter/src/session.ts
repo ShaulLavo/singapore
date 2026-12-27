@@ -1,4 +1,5 @@
 import { MarkdownLanguage, ParseResultMode } from './treeSitter/types'
+import { bindMarkdownPresentation, type PresentationRequest } from './markdownPresentation'
 import {
   type PortableAbortSignal,
   EditorSyntaxAnalysisKind,
@@ -53,6 +54,8 @@ import {
   treeSitterParseResultToEditorSyntaxResult,
   yieldMacrotask,
   type AppliedThemeMetadata,
+  type PendingRecovery,
+  type RecoveryThemeOptions,
   type TreeSitterSyntaxResultContext,
   type TreeSitterSyntaxSessionOptions,
 } from './sessionHelpers'
@@ -66,22 +69,6 @@ type LanguageRegistration =
       readonly promise: Promise<boolean>
       readonly generation: number | null
     }
-
-type PendingRecovery = {
-  readonly read: DocumentRead
-  readonly analysisVersion: number
-  readonly resultMode: ParseResultMode
-  readonly themeKey: string | null
-  readonly generation: number | null
-  readonly controller: AbortController
-  holders: number
-  readonly promise: Promise<TreeSitterParseResult | TreeSitterParseAckResult | null>
-}
-
-type RecoveryThemeOptions = {
-  readonly colorSnapshot: TreeSitterColorSnapshot | null
-  readonly requestTheme: TreeSitterRequestTheme | undefined
-}
 
 export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private readonly documentId: string
@@ -1559,11 +1546,43 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     })
   }
 
+  private readonly bindPresentation = (data: Uint32Array) => {
+    const version = this.parsedAnalysisVersion
+    const session = new WeakRef(this)
+    bindMarkdownPresentation(data, async (input) =>
+      session.deref()?.readPresentation(version, input),
+    )
+  }
+
+  private async readPresentation(version: number, input: PresentationRequest['input']) {
+    if (!this.backend.markdownPresentation || this.disposed || version !== this.analysisVersion)
+      return
+    const read = () =>
+      this.backend.markdownPresentation?.({
+        type: 'markdownPresentation',
+        languageId: MarkdownLanguage.markdown,
+        runtimeSessionId: this.runtimeSessionId,
+        snapshotVersion: this.parsedSnapshotVersion,
+        input,
+      })
+    if (this.backend.generation === this.analysedSourceGeneration) {
+      const result = await read()?.catch(() => undefined)
+      if (result || this.disposed || version !== this.analysisVersion) return result
+    }
+    // The text can stay current after its worker snapshot is lost. Recover once,
+    // using the same shared reparse as range queries, without waiting for an edit.
+    const recovered = await this.reparseCurrentRead(ParseResultMode.parseOnly)
+    if (!recovered || this.disposed || version !== this.analysisVersion) return
+    return read()
+  }
+
   private resultContext(
     length: number,
     requestedRanges: readonly EditorSyntaxRange[],
   ): TreeSitterSyntaxResultContext {
     return {
+      bindPresentation:
+        this.languageId === MarkdownLanguage.markdown ? this.bindPresentation : undefined,
       includeCaptures: this.includeCaptures,
       includeHighlights: this.includeHighlights,
       mode: this.syntaxMode,

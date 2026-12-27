@@ -32,6 +32,7 @@ export function createBracketMatchPlugin(
   const style = options.style ?? DEFAULT_BRACKET_MATCH_STYLE
   return createPlugin({
     name: EDITOR_BRACKET_MATCH_PLUGIN_ID,
+    requiresRows: true,
     view(scope) {
       const name = `${scope.view.highlightPrefix}-bracket-match`
       let painted: BracketMatch | null = null

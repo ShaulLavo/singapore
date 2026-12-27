@@ -28,6 +28,7 @@ export function createMinimapPlugin(options: EditorMinimapOptions = {}): EditorP
 
   return {
     name: 'minimap',
+    requiresRows: true,
     activate(context) {
       return [
         context.registerCapabilityContribution({

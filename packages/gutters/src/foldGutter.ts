@@ -64,6 +64,7 @@ export function createFoldGutterPlugin(options: FoldGutterPluginOptions = {}): E
 
   return {
     name: 'fold-gutter',
+    requiresRows: true,
     activate(context) {
       return context.registerGutterContribution(contribution)
     },

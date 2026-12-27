@@ -129,6 +129,12 @@ export const deferredConfigurations = [
     reason: 'Full-document capture and first-frame costs are dedicated qualification.',
   },
   {
+    directory: 'packages/markdown',
+    config: 'vitest.preview.config.ts',
+    script: 'bench:preview',
+    reason: 'Comparing typing latency with and without Preview requires a quiet machine.',
+  },
+  {
     directory: 'packages/tree-sitter',
     config: 'vitest.memory.config.ts',
     script: 'test:memory:browser',

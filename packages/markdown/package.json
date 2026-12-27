@@ -41,6 +41,7 @@
   },
   "scripts": {
     "build": "bun ../../scripts/build-package.ts",
+    "bench:preview": "vitest run --config vitest.preview.config.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "standards oxlint .",

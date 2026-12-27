@@ -450,6 +450,7 @@ export type SourcePart = {
 
 export type TreeSitterWorkerRequestPayload =
   | SourcePart
+  | import('../markdownPresentation').PresentationRequest
   | { readonly type: 'source'; readonly command: DocumentWorkerSourceCommand }
   | TreeSitterInitRequest
   | TreeSitterRegisterLanguagesRequest
@@ -473,6 +474,7 @@ export type TreeSitterWorkerRequestPayload =
 
 export type TreeSitterWorkerResult =
   | { readonly stagedUnits: number }
+  | import('../markdownPresentation').MarkdownPresentation
   | DocumentWorkerSourceResult
   | TreeSitterParseResult
   | TreeSitterParseAckResult

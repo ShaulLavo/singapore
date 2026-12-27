@@ -86,7 +86,7 @@ async function grammar(page) {
 }
 
 async function markdown(page) {
-  await visibleText(page, 'Hello Singapore')
+  await page.locator('article h1').waitFor()
   const heading = page.locator('.editor-virtualized-row').first()
   const link = page.getByRole('link', { name: 'Visit' })
   assert.equal(
@@ -94,7 +94,7 @@ async function markdown(page) {
     'underline',
   )
   await page.waitForFunction(
-    () => document.querySelector('.editor-virtualized-row')?.textContent === 'Hello Singapore',
+    () => document.querySelector('article h1')?.textContent === 'Hello Singapore',
   )
   await page.evaluate(() => window.umbrellaFixture.setMode('source'))
   await page.waitForFunction(
