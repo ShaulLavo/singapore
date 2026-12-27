@@ -124,7 +124,9 @@ export class EditorOperationController {
       }))
     }
     this.withOperation((operation) => {
-      if (this.document.pristine && isTextSessionChange(change)) {
+      const textChanged = isTextSessionChange(change)
+      if (textChanged) this.inputSelection.resetMouseSelection()
+      if (this.document.pristine && textChanged) {
         operation.record(change, totalName, totalStart, options, true)
         this.hooks.openInputDocument()
         return

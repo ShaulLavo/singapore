@@ -244,6 +244,48 @@ function switchOnFirstText() {
   return () => checks
 }
 
+test.each(['Backspace', 'Enter', 'ArrowLeft'])(
+  'a cancelled composition still owns an unflagged %s until it ends',
+  async (key) => {
+    const checks = switchOnFirstText()
+    const input = editor.getInputElement()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    expect(editor.materializeFullText()).toBe('new')
+    const before = editor.getSelections()
+    const command = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    input.dispatchEvent(command)
+    expect(command.defaultPrevented).toBe(false)
+    expect(editor.materializeFullText()).toBe('new')
+    expect(editor.getState().canUndo).toBe(false)
+    expect(editor.getSelections()).toEqual(before)
+    expect(checks()).toBe(1)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+    await userEvent.keyboard('{Backspace}')
+    expect(editor.materializeFullText()).toBe('ne')
+  },
+)
+
+test.each(['insertLineBreak', 'insertText', 'deleteContentBackward'])(
+  'does not retry a discarded candidate through an unflagged %s beforeinput',
+  (inputType) => {
+    const checks = switchOnFirstText()
+    const input = editor.getInputElement()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    const edit = new InputEvent('beforeinput', {
+      inputType,
+      data: inputType === 'insertText' ? '語' : null,
+      bubbles: true,
+      cancelable: true,
+    })
+    input.dispatchEvent(edit)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+    expect(editor.materializeFullText()).toBe('new')
+    expect(editor.getState().canUndo).toBe(false)
+    expect(edit.defaultPrevented).toBe(true)
+    expect(checks()).toBe(1)
+  },
+)
+
 test.each(['x', '{Enter}', '{Shift>}{Enter}{/Shift}'])(
   'a trusted %s checks the gate only on the path that will insert it',
   async (key) => {

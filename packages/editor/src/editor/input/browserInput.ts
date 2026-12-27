@@ -175,7 +175,7 @@ export class BrowserInput {
   }
 
   dispose(): void {
-    this.clearPendingDocumentSync()
+    this.releaseDocument()
     const { el } = this.options
     this.#releaseSelectionCopy?.()
     this.#releaseSelectionCopy = null
@@ -196,8 +196,6 @@ export class BrowserInput {
     el.removeEventListener('keyup', this.#syncSessionSelectionFromDom)
     el.removeEventListener('mouseup', this.#syncSessionSelectionFromDom)
     el.ownerDocument.removeEventListener('selectionchange', this.#syncCustomSelectionFromDom)
-    this.#clearLazyHiddenInput()
-    this.#hiddenInputDirty = false
   }
 
   private get session(): DocumentSession | null {
@@ -219,7 +217,7 @@ export class BrowserInput {
 
   applyNewlineCommand(context: EditorCommandContext): boolean {
     const session = this.session
-    if (!session || this.#inputState.compositionActive) return false
+    if (!session || this.#nativeCompositionActive) return false
     // Consume a cancelled Enter so the browser cannot retry it against a different document.
     if (!canTypeText(this.options)) return context.event !== undefined
     this.#applyKeyboardText(session, '\n', context.event ? eventStartMs(context.event) : nowMs())
@@ -277,6 +275,11 @@ export class BrowserInput {
     this.markSessionSelectionForNextInput()
   }
 
+  // Discarding the edit does not end the native gesture. Its keys still belong to the IME.
+  get #nativeCompositionActive(): boolean {
+    return this.#inputState.compositionActive || this.#discardedComposition === 'attached'
+  }
+
   #discardComposition(): void {
     this.#discardedComposition = this.#nativeInputHandlersInstalled ? 'attached' : 'detached'
     this.#compositionRange = null
@@ -320,7 +323,7 @@ export class BrowserInput {
   #refreshHiddenInputContent(options: { readonly force?: boolean } = {}): void {
     const session = this.session
     if (!session) return
-    if (this.#inputState.compositionActive || this.#discardedComposition === 'attached') return
+    if (this.#nativeCompositionActive) return
 
     if (!options.force && this.#suppressHiddenInputDuringDrag) {
       this.#hiddenInputDirty = true
@@ -454,8 +457,10 @@ export class BrowserInput {
     this.#flushDocumentSync()
   }
 
-  clearPendingDocumentSync(): void {
+  releaseDocument(): void {
     this.#pendingDocumentSync = null
+    this.#clearLazyHiddenInput()
+    this.#hiddenInputDirty = false
     // A late compositionend belongs to the session that was released.
     if (this.#inputState.compositionActive) this.#discardComposition()
   }
@@ -662,7 +667,7 @@ export class BrowserInput {
     (event: Event): void => {
       // Rewriting a native candidate here restarts composition in Chromium, losing the
       // cancellation. The end handler restores the current session's input window.
-      if (this.#discardedComposition && this.#isCompositionInput(event as InputEvent)) return
+      if (this.#discardInput(event as InputEvent)) return
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
@@ -840,7 +845,9 @@ export class BrowserInput {
     this.flushHiddenInputIfStale()
   }
 
-  #isCompositionInput(event: InputEvent): boolean {
+  #discardInput(event: InputEvent): boolean {
+    if (this.#discardedComposition === 'attached') return true
+    if (!this.#discardedComposition) return false
     return (
       event.isComposing ||
       event.inputType === 'insertFromComposition' ||
@@ -853,7 +860,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.beforeinput',
     (event: InputEvent): void => {
-      if (this.#discardedComposition && this.#isCompositionInput(event)) {
+      if (this.#discardInput(event)) {
         event.preventDefault()
         return
       }
@@ -920,7 +927,7 @@ export class BrowserInput {
    * reason for holding it.
    */
   #holdKeyForComposition = (event: KeyboardEvent): void => {
-    if (!event.isComposing && !this.#inputState.compositionActive) return
+    if (!event.isComposing && !this.#nativeCompositionActive) return
 
     event.stopPropagation()
   }
@@ -948,7 +955,7 @@ export class BrowserInput {
 
       const typedText = keyboardFallbackText(event)
       if (typedText === null) return
-      if (this.#inputState.compositionActive) return
+      if (this.#nativeCompositionActive) return
       const session = this.session
       if (!session || !canTypeText(this.options)) return
 
@@ -1156,7 +1163,7 @@ export class BrowserInput {
     if (!session || !isTextareaElement(input)) return null
     // These paths already read the replacement from the old window. The element now holds
     // the candidate or edited text, so its current caret belongs to the result of that edit.
-    if (this.#inputState.compositionActive || this.#inputState.pendingTextSource === 'composition')
+    if (this.#nativeCompositionActive || this.#inputState.pendingTextSource === 'composition')
       return null
     const written = this.#hiddenInputContent
     if (input.value !== written.value) return null

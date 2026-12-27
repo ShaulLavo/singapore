@@ -1128,8 +1128,12 @@ before `compositionend`. Treating that commit as ordinary input inserts the
 discarded candidate in the new document.
 
 [Browser input](../../packages/editor/src/editor/input/browserInput.ts) tracks
-the discarded composition until it ends or another starts. The
-[regression tests](../../packages/singapore/test/firstInput.browser.test.ts)
+the discarded composition until it ends or another starts. While the input
+remains attached, the IME still owns its keys. Synthetic key and input events
+without `isComposing` reproduced unwanted Backspace, Enter and arrow commands
+in Chromium, Firefox and WebKit. Keep the key's native default action and
+ignore its edits in the replacement document until `compositionend`.
+The [regression tests](../../packages/singapore/test/firstInput.browser.test.ts)
 also commit a fresh candidate and undo it. This is an editor lifecycle issue.
 No upstream issue was filed.
 

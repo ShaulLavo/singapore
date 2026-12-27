@@ -132,8 +132,13 @@ export class InputSelectionController {
   }
 
   releaseDocument(): void {
-    this.#browser.clearPendingDocumentSync()
+    this.#pointer.releaseDocument()
+    this.#browser.releaseDocument()
     this.#editing.resetDocument()
+  }
+
+  resetMouseSelection(): void {
+    this.#pointer.resetMouseSelection()
   }
 
   syncNativeInputHandlers(editable: boolean): void {
@@ -208,7 +213,7 @@ export class InputSelectionController {
   }
 
   clearSelectionHighlight(): void {
-    this.#pointer.clearSelectionHighlight()
+    this.options.view.clearSelection()
   }
 
   resolveViewSelections(): readonly EditorResolvedSelection[] {
