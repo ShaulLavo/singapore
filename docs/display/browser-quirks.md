@@ -1167,6 +1167,22 @@ When the textarea becomes read-only for a preview, Chromium can omit the
 end event. Re-enable window synchronization when editing resumes in that case,
 and still reject a late commit from the outgoing gesture.
 
+## A rejected edit can be delivered again
+
+In Chromium, a text gate that edited the first draft while an IME candidate was
+active left `compositionend` free to replace the gate's new selection. This
+reproduced with native IME commands on both textarea and EditContext. The
+[input controller](../../packages/editor/src/editor/input/browserInput.ts) checks
+the session, revision and selection that began the gesture and cancels the whole
+composition if a candidate is rejected. The [native tests](../../packages/editor/test/editContextInput.browser.test.ts)
+also cover a gate that edits and immediately undoes, restoring the old text.
+
+For ordinary textarea input, the browser has already changed the value when
+the `input` handler runs. A rejected change still in that value would be
+included in the next diff. Restore the input window immediately outside IME
+composition. The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+reproduce the leak with synthetic input events on Chromium, Firefox and WebKit.
+
 ## Reassigning an attached EditContext ends a composition
 
 Verified on macOS with Chromium's native IME commands on 2026-12-27. Start

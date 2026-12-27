@@ -574,6 +574,21 @@ function spyOnNativeSelection() {
   }
 }
 
+function changeDragTarget(editor: Editor, action: string): void {
+  if (action === 'clear') {
+    editor.clear()
+    editor.edit({ from: 0, to: 0, text: 'hello world' })
+    return
+  }
+  if (action === 'load') return editor.setText('hello world')
+  if (action === 'attach') return editor.attachSession(createDocumentSession('hello world'))
+  if (action === 'edit') {
+    editor.edit({ from: 0, to: 11, text: 'hello world' })
+    return
+  }
+  editor.setEditability('readonly')
+}
+
 function pressMouse(init: MouseEventInit): MouseEvent {
   const event = new MouseEvent('mousedown', {
     bubbles: true,
@@ -5249,14 +5264,7 @@ describe('Editor', () => {
       'does not carry the old selection into a changed drag target after %s',
       (action) => {
         dragSelectedWord()
-        if (action === 'clear') {
-          editor.clear()
-          editor.edit({ from: 0, to: 0, text: 'hello world' })
-        }
-        if (action === 'load') editor.setText('hello world')
-        if (action === 'attach') editor.attachSession(createDocumentSession('hello world'))
-        if (action === 'edit') editor.edit({ from: 0, to: 11, text: 'hello world' })
-        if (action === 'read-only') editor.setEditability('readonly')
+        changeDragTarget(editor, action)
         const before = editor.getSelections()
         releaseMouse({ clientX: 88, clientY: 10 })
         const expected = action === 'read-only' ? 'alpha bravo' : 'hello world'

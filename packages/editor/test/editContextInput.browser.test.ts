@@ -26,6 +26,20 @@ const frames = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   )
 
+function textGate(accepts: () => boolean) {
+  return createPlugin({
+    name: 'test.ime-target',
+    view(scope) {
+      scope.textGate(accepts)
+    },
+  })
+}
+
+function protectDraft(editor: Editor, undo: boolean) {
+  editor.edit({ from: 0, to: 0, text: 'protected' }, { selection: { anchor: 0, head: 9 } })
+  if (undo) editor.dispatchCommand('undo')
+}
+
 // Each case runs on both routes: the textarea is the control the EditContext route must match.
 describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', (route) => {
   let host: HTMLDivElement
@@ -85,14 +99,9 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
 
   it('keeps every candidate out of a document opened by a composition gate', async () => {
     let checks = 0
-    const gate = createPlugin({
-      name: 'test.ime-target',
-      view(scope) {
-        scope.textGate(() => {
-          if (++checks === 1) editor.setText('new')
-          return true
-        })
-      },
+    const gate = textGate(() => {
+      if (++checks === 1) editor.setText('new')
+      return true
     })
     editor = new Editor(host, { inputRoute: route, plugins: [gate] })
     editor.focus()
@@ -105,6 +114,47 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     await commands.proofType('x')
     expect(editor.materializeFullText()).toBe('newx')
   })
+
+  it.each(['edit', 'edit then undo', 'deny'])(
+    'cancels a native commit if the gate intervenes mid-composition with %s',
+    async (action) => {
+      let armed = false
+      const gate = textGate(() => {
+        if (!armed) return true
+        armed = false
+        if (action === 'deny') return false
+        protectDraft(editor, action === 'edit then undo')
+        return true
+      })
+      editor = new Editor(host, { inputRoute: route, plugins: [gate] })
+      editor.focus()
+      await commands.proofImeComposition('に')
+      armed = true
+      await commands.proofInsertText('日本')
+      expect(armed).toBe(false)
+      expect(editor.materializeFullText()).toBe(action === 'edit' ? 'protected' : '')
+      expect(editor.getState().canRedo).toBe(action === 'edit then undo')
+      expect(host.querySelector('.editor-virtualized-composition')).toBeNull()
+      expect(editor.getState().canUndo).toBe(action === 'edit')
+      await commands.proofType('x')
+      expect(editor.materializeFullText()).toBe('x')
+    },
+  )
+
+  it.each(['edit', 'edit then undo'])(
+    'ignores a stale native candidate after a host %s',
+    async (action) => {
+      editor = new Editor(host, { inputRoute: route })
+      editor.focus()
+      await commands.proofImeComposition('に')
+      protectDraft(editor, action === 'edit then undo')
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe(action === 'edit' ? 'protected' : '')
+      expect(editor.getState().canRedo).toBe(action === 'edit then undo')
+      await commands.proofType('x')
+      expect(editor.materializeFullText()).toBe('x')
+    },
+  )
 
   it.each(['clear', 'replace'])('isolates continued native candidates after %s', async (action) => {
     editor = new Editor(host, { inputRoute: route })

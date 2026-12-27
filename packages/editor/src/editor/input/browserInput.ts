@@ -59,6 +59,7 @@ type BrowserInputOptions = Pick<
   InputSelectionControllerOptions,
   | 'el'
   | 'getSession'
+  | 'trackInputTarget'
   | 'isPristine'
   | 'view'
   | 'selectionSyncMode'
@@ -116,6 +117,7 @@ export class BrowserInput {
   readonly #hiddenInputKey: string
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
+  #compositionTarget: (() => boolean) | null = null
   #discardedComposition: 'attached' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
@@ -281,11 +283,28 @@ export class BrowserInput {
   }
 
   #discardComposition(): void {
+    this.#compositionTarget = null
     this.#discardedComposition = this.#nativeInputHandlersInstalled ? 'attached' : 'detached'
     this.#compositionRange = null
     this.#editContextComposition = null
     this.transitionInputState({ type: 'composition-end' })
     this.options.view.setCompositionPreedit('')
+  }
+
+  #acceptNativeText(): boolean {
+    if (this.#compositionTarget?.() !== false && canTypeText(this.options)) return true
+    // A rejected candidate can still be delivered again at compositionend. For ordinary
+    // native edits the browser has already changed its window, so discard that diff now.
+    if (this.#inputState.compositionActive) this.#discardComposition()
+    else this.#refreshHiddenInputContent({ force: true })
+    return false
+  }
+
+  #takeCompositionTarget(): boolean {
+    const current = this.#compositionTarget
+    this.#compositionTarget = null
+    this.#discardedComposition = null
+    return current?.() ?? false
   }
 
   syncSessionSelectionHighlight(): void {
@@ -582,7 +601,7 @@ export class BrowserInput {
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) return
+      if (!this.#acceptNativeText()) return
       if (this.#inputState.compositionActive) {
         this.#updateEditContextComposition(update)
         return
@@ -619,7 +638,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionend',
     (event: Event): void => {
-      this.#discardedComposition = null
+      const current = this.#takeCompositionTarget()
       if (!this.#nativeInputHandlersInstalled) return
       const composition = this.#editContextComposition
       this.#editContextComposition = null
@@ -628,12 +647,14 @@ export class BrowserInput {
       this.transitionInputState({ type: 'composition-end' })
       const session = this.session
       const replaces = composition && composition.rangeEnd > composition.rangeStart
-      if (!session || !composition || (text.length === 0 && !replaces)) {
+      if (!current || !session || !composition || (text.length === 0 && !replaces)) {
         this.#refreshHiddenInputContent()
         return
       }
 
+      if (!this.#acceptNativeText()) return
       this.#commitComposition(
+        session,
         text,
         { start: composition.rangeStart, end: composition.rangeEnd },
         eventStartMs(event),
@@ -671,7 +692,7 @@ export class BrowserInput {
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) return
+      if (!this.#acceptNativeText()) return
       // A composition writes each intermediate candidate into the input on its way to the text it
       // finally commits. Diffing those would type every candidate the reader passed through.
       if (this.#inputState.compositionActive) return
@@ -693,9 +714,11 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionstart',
     (event: CompositionEvent): void => {
-      if (!canTypeText(this.options)) return this.#discardComposition()
+      const session = this.session
+      if (!session || !canTypeText(this.options)) return this.#discardComposition()
       this.#discardedComposition = null
       const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
+      this.#compositionTarget = this.options.trackInputTarget(session)
       this.#clearLazyHiddenInput()
       const input = this.options.view.inputElement
       // Keep the browser's window intact as composition begins, but measure its replacement
@@ -732,7 +755,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionend',
     (event: CompositionEvent): void => {
-      this.#discardedComposition = null
+      const current = this.#takeCompositionTarget()
       const text = event.data || this.#inputState.compositionText
       const shouldCommit = shouldCommitCompositionEnd(this.#inputState, text)
       const range = this.#compositionRange
@@ -742,7 +765,7 @@ export class BrowserInput {
       // was never the document's at all.
       this.options.view.setCompositionPreedit('')
       this.transitionInputState({ type: 'composition-end' })
-      if (!shouldCommit) {
+      if (!current || !shouldCommit) {
         // The document is already right — the text arrived as a beforeinput and was written from
         // there — but the hidden input is not: every refresh between the compositionstart and here
         // returned rather than write over a candidate the reader was still assembling. Nothing else
@@ -752,7 +775,9 @@ export class BrowserInput {
         return
       }
 
-      this.#commitComposition(text, range, eventStartMs(event))
+      const session = this.session
+      if (session && this.#acceptNativeText())
+        this.#commitComposition(session, text, range, eventStartMs(event))
     },
   )
 
@@ -866,7 +891,7 @@ export class BrowserInput {
       }
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) {
+      if (!this.#acceptNativeText()) {
         event.preventDefault()
         return
       }
@@ -880,7 +905,7 @@ export class BrowserInput {
       const start = eventStartMs(event)
       if (this.#inputState.compositionActive) {
         event.preventDefault()
-        this.#commitComposition(inserted, this.#compositionRange, start)
+        this.#commitComposition(session, inserted, this.#compositionRange, start)
         return
       }
       const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
@@ -1022,6 +1047,7 @@ export class BrowserInput {
    * neither is typed text, so neither closes a bracket.
    */
   #commitComposition(
+    session: DocumentSession,
     text: string,
     range: { readonly start: number; readonly end: number } | null,
     start: number,
@@ -1036,13 +1062,9 @@ export class BrowserInput {
       return
     }
     if (plain) {
-      this.#applyCompositionText(text, start)
+      this.#applyCompositionText(session, text, start)
       return
     }
-
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
 
     this.transitionInputState({ text, type: 'composition-pending' })
     const selectionChange = this.selectionChangeBeforeEdit()
@@ -1057,12 +1079,7 @@ export class BrowserInput {
     )
   }
 
-  #applyCompositionText(text: string, start: number): void {
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
-    if (text.length === 0) return
-
+  #applyCompositionText(session: DocumentSession, text: string, start: number): void {
     this.transitionInputState({ text, type: 'composition-pending' })
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),

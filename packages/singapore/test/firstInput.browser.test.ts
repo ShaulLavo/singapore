@@ -228,6 +228,46 @@ test.each(['read-only', 'preview', 'replacement'])(
   },
 )
 
+test('a compositionend without another input event cannot overwrite a new selection', async () => {
+  editor = new Editor(host, { defaultText: 'keep', inputRoute: 'textarea' })
+  editor.focus()
+  const input = editor.getInputElement()
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  editor.setSelection(0, 4)
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+  expect(editor.materializeFullText()).toBe('keep')
+  expect(editor.getState().canUndo).toBe(false)
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 4 }])
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('x')
+})
+
+function supplyNativeEdit(input: HTMLTextAreaElement, text: string) {
+  input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end')
+  input.dispatchEvent(
+    new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }),
+  )
+}
+
+test('a rejected native textarea edit cannot leak into the next allowed input', () => {
+  let allowed = false
+  const gate = createPlugin({
+    name: 'test.reject-native',
+    view: (scope) => scope.textGate(() => allowed),
+  })
+  editor = new Editor(host, { inputRoute: 'textarea', plugins: [gate] })
+  editor.focus()
+  const input = editor.getInputElement() as HTMLTextAreaElement
+  supplyNativeEdit(input, 'x')
+  expect(editor.materializeFullText()).toBe('')
+  expect(editor.getPresentationState()).toBe('empty')
+  allowed = true
+  supplyNativeEdit(input, 'y')
+  expect(editor.materializeFullText()).toBe('y')
+  expect(editor.dispatchCommand('undo')).toBe(true)
+  expect(editor.materializeFullText()).toBe('')
+})
+
 function switchOnFirstText() {
   let checks = 0
   const gate = createPlugin({
