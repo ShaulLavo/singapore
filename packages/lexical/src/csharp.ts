@@ -1,4 +1,4 @@
-import { Frame, Word } from './context'
+import { Frame, LanguageId, Word } from './context'
 import { codeLanguage, isUpper, lineEnd, match, skipSpace, type Input } from './code'
 import * as Kind from './kinds'
 
@@ -128,7 +128,7 @@ function csharpSpecial(input: Input, ch: string) {
 }
 
 export const csharp = codeLanguage({
-  id: 'csharp',
+  id: LanguageId.csharp,
   aliases: 'cs c-sharp c#',
   words: [
     [

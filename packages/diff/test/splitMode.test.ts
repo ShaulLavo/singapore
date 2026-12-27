@@ -5,6 +5,7 @@ import { EditorTokenStore } from '@singapore-editor/core'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
 import { createDiffRegionStore } from '../src'
+import { PreparedDiffSyntaxSource } from '../src/diffSyntax'
 
 const mounted: { editor: Editor; host: HTMLElement }[] = []
 
@@ -57,6 +58,50 @@ it('allows a viewport preview on the original until a pending diff answers, even
   waiting.resolve(null)
   await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
   expect(original['syntax'].tokens.length).toBe(0)
+})
+
+it('releases original paint and copy when a new syntax generation waits on the same rows', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const highlight = () =>
+    EditorTokenStore.fromTokens([{ start: 40, end: 43, style: { color: 'green' } }])
+  const preview: EditorPlugin = {
+    activate: (context) => context.registerViewportHighlighter({ mode: 'preview', highlight }),
+  }
+  const options = {
+    source: { ...source, original: 'old\n'.repeat(100), modified: 'new\n'.repeat(100) },
+    mode: 'split',
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  } as const
+  const reader = new PreparedDiffSyntaxSource(
+    'old',
+    Array.from({ length: 101 }, (_, i) => i * 4),
+  )
+  reader.setTokens([{ start: 40, end: 43, style: { color: 'red' } }])
+  const diff = createDiffPlugin({
+    ...options,
+    borrowPreparedSyntax: ({ side }) => (side === 'old' ? [reader] : null),
+  })
+  const { editor: modified } = mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  expect(editor['syntax'].copyTokens.styleAt(0).color).toBe('red')
+  const snapshot = editor.getTextSnapshot()
+  editor.setSelection(40, 43)
+  modified.setScrollPosition({ top: 120 })
+  editor.setScrollPosition({ top: 120 })
+  const selection = editor.getSelections()
+  const scroll = editor.getScrollPosition()
+  expect(scroll.top).toBeGreaterThan(0)
+  diff.configure({ ...options, borrowPreparedSyntax: () => waiting.promise })
+  expect(diff.getPaneProjection('original')?.syntaxReady).toBe(false)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor.getSelections()).toEqual(selection)
+  expect(editor.getScrollPosition()).toEqual(scroll)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  expect(editor['syntax'].tokens.toTokens()).toEqual(highlight().toTokens())
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(editor['syntax'].tokens.length).toBe(0)
 })
 
 it('uses one active store subscription across both panes and releases it on removal', () => {

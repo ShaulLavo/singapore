@@ -1,3 +1,4 @@
+import { previewRows } from './previewRows'
 import { EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import {
   type DocumentSessionChange,
@@ -18,7 +19,12 @@ import {
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
 } from '@singapore-editor/core/internals'
-import type { CopyTokenOwner, SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
+import {
+  EditorInitialHighlightStatus,
+  type CopyTokenOwner,
+  type SettledHighlightStatus,
+  type SyntaxPublication,
+} from './syntaxPublication'
 import { type CachedSyntaxRangeEntry, ViewportCompositionKind } from './syntaxRangeCache'
 import type {
   EditorViewportHighlighter,
@@ -80,7 +86,8 @@ export class SyntaxRangePaint {
   } | null = null
   // Range paint can outlive the cache while a replacement parse is in flight.
   #carriedStrips: readonly EditorSyntaxRange[] | null = null
-  #previewEdits: readonly EditorSyntaxRange[] | null = null
+  #previewEdits: { readonly rows: readonly EditorSyntaxRange[]; readonly ranged: boolean } | null =
+    null
   #awaitingProjection = false
   #rangeCopyTokens = EditorTokenStore.empty()
   private rangeCopyOwner: {
@@ -92,7 +99,7 @@ export class SyntaxRangePaint {
     private readonly options: RangePaintHost,
     private readonly publication: SyntaxPublication,
     private readonly highlighter: Pick<SyntaxHighlighter, 'active' | 'commit'>,
-    private readonly rangeCoverage: () => readonly EditorSyntaxRange[] | null,
+    private readonly rangeCoverage: () => readonly EditorSyntaxRange[],
   ) {}
 
   get copyContributor(): CachedSyntaxRangeEntry | null {
@@ -107,16 +114,18 @@ export class SyntaxRangePaint {
   ) => {
     const base = this.publication.tokens
     // Coverage includes spans left plain by the worker. Preserve these too.
-    const covered = this.highlighter.active ? null : this.rangeCoverage()
-    let ranges = subtractSyntaxRanges(request.ranges, covered ?? [])
-    if (this.#previewEdits && base.length) {
-      const changed = intersectSyntaxRanges(ranges, this.#previewEdits)
-      const missing = covered ? subtractSyntaxRanges(ranges, this.#carriedStrips ?? []) : []
+    const covered = this.highlighter.active ? [] : this.rangeCoverage()
+    let ranges = subtractSyntaxRanges(request.ranges, covered)
+    if (this.#previewEdits) {
+      const changed = intersectSyntaxRanges(ranges, this.#previewEdits.rows)
+      const missing = this.#previewEdits.ranged
+        ? subtractSyntaxRanges(ranges, this.#carriedStrips ?? [])
+        : []
       ranges = missing.length ? mergeSyntaxRanges(missing.concat(changed)) : changed
     }
     if (!ranges.length) return null
     const tokens = provider.highlight({ ...request, ranges })
-    if (!tokens || (!base.length && !covered?.length)) return tokens
+    if (!tokens || (!base.length && !covered.length)) return tokens
     return mergeTokensOnStrips(base, tokens, ranges, base.styles)
   }
 
@@ -184,33 +193,38 @@ export class SyntaxRangePaint {
   }
 
   /** Keep projected colors outside edited rows until a fresh worker answer replaces them. */
-  #markPreviewEdit(change: DocumentSessionChange): void {
+  #markPreviewEdit(change: DocumentSessionChange, hasRanges: boolean): void {
     const { textSnapshot, edits } = change
-    if (!edits.length || !this.publication.tokens.length) {
+    // A settled answer can be entirely plain, or its last token can be
+    // deleted. Keep its coverage through subsequent edits in either case.
+    const settled = this.publication.hasCurrentCopyTokens()
+    const hasPaint =
+      settled || hasRanges || this.#previewEdits !== null || this.publication.tokens.length > 0
+    if (
+      !edits.length ||
+      !hasPaint ||
+      this.publication.initialHighlightStatus === EditorInitialHighlightStatus.error
+    ) {
       this.#previewEdits = null
       return
     }
-    const pending =
-      this.#previewEdits && !this.publication.hasCurrentCopyTokens()
-        ? projectRangesThroughEdits(this.#previewEdits, edits, textSnapshot.length)
-        : []
-    // Edits use the old snapshot's offsets. Project each cursor separately so
-    // the lexer doesn't replace correct worker colors between unrelated edits.
-    const ordered = edits.length === 1 ? edits : edits.toSorted((a, b) => a.from - b.from)
-    let delta = 0
-    const rows = ordered.map((edit) => {
-      const start = edit.from + delta
-      delta += edit.text.length - (edit.to - edit.from)
-      return {
-        startIndex: textSnapshot.lineStart(textSnapshot.lineAt(start)),
-        endIndex: textSnapshot.lineRange(textSnapshot.lineAt(edit.to + delta)).end,
-      }
-    })
-    this.#previewEdits = mergeSyntaxRanges(pending.concat(rows))
+    const pending = settled ? [] : (this.#previewEdits?.rows ?? [])
+    const rows = previewRows(textSnapshot, edits, pending)
+    // Retained leases expose queryRange even for full-only providers. Use
+    // actual ownership from the last answer across successive edits.
+    const ranged =
+      !this.highlighter.active &&
+      (hasRanges || this.#carriedStrips !== null || this.#previewEdits?.ranged === true)
+    this.#previewEdits = { rows, ranged }
   }
 
   acceptEdit(change: DocumentSessionChange, entries: readonly CachedSyntaxRangeEntry[]): void {
-    if (this.options.pluginHost.getViewportHighlighter?.()) this.#markPreviewEdit(change)
+    const host = this.options.pluginHost
+    if (host.getViewportHighlighter?.() && (this.highlighter.active || host.hasSyntaxProviders())) {
+      this.#markPreviewEdit(change, entries.length > 0)
+    } else {
+      this.#previewEdits = null
+    }
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
     if (this.highlighter.active) return
@@ -252,6 +266,7 @@ export class SyntaxRangePaint {
     if (carry && !this.highlighter.active) {
       if (carry.length > 0) this.#carriedStrips = this.#stripsToCarry(carry)
     } else {
+      this.#previewEdits = null
       this.#rangeTokenOwner = null
       this.#carriedStrips = null
       this.#awaitingProjection = false
@@ -531,6 +546,7 @@ export class SyntaxRangePaint {
     copyTokens: EditorTokenStore,
     owner: CopyTokenOwner,
   ): void {
+    if (current && owner !== 'range') this.#previewEdits = null
     if (current && owner === 'external') {
       this.#rangeTokenOwner = null
       this.#carriedStrips = null

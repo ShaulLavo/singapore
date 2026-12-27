@@ -1,4 +1,4 @@
-import { createDocumentSession, importVscodeTheme, type EditorTheme } from '@singapore-editor/core'
+import { createDocumentSession, importVscodeTheme } from '@singapore-editor/core'
 import { Editor, type EditorScrollPosition } from '@singapore-editor/dom'
 import { createVscodeLexicalTheme } from '@singapore-editor/lexical/vscode'
 import { codeEditor } from '@singapore-editor/singapore/code'
@@ -17,42 +17,67 @@ type OpenSample = {
   scrollPosition?: EditorScrollPosition
 }
 
+function themeSignal() {
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    notify() {
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
 function codeTheme(root: HTMLElement, pane: HTMLElement, host: HTMLElement) {
   const select = root.querySelector<HTMLSelectElement>('[data-theme-select]')!
-  const listeners = new Set<() => void>()
-  const current = () => findWorkbenchTheme(select.value)
+  const preview = themeSignal()
+  const worker = themeSignal()
   function readTheme() {
-    const preset = current()
+    const preset = findWorkbenchTheme(select.value)
     const value = preset.vscode ? importVscodeTheme(preset.vscode) : paletteTheme(host, 'code-bg')
     const name = preset.vscode ? preset.id : 'paper-' + value.type
-    return { value, name, definition: workbenchDefinition(name) }
+    return { preset, value, name, definition: workbenchDefinition(name) }
   }
-  let active = readTheme()
-  function subscribe(listener: () => void) {
-    listeners.add(listener)
-    return () => listeners.delete(listener)
-  }
-  const lexical = createVscodeLexicalTheme({ current: () => active.definition, subscribe })
+  let requested = readTheme()
+  let displayed = requested
+  let workerOwnsColors = false
+  const lexical = createVscodeLexicalTheme({
+    current: () => displayed.definition,
+    subscribe: preview.subscribe,
+  })
   const theme: TreeSitterThemeOptions = {
-    current: () => ({ format: 'vscode', theme: active.name }),
+    current: () => ({ format: 'vscode', theme: requested.name }),
     resolveTheme: async (name) => workbenchDefinition(name),
-    onThemeChanged: subscribe,
+    onThemeChanged: worker.subscribe,
   }
-  function surface(value: EditorTheme | null) {
-    pane.dataset.workbenchSurface = current().mode
-    if (current().vscode) pane.style.setProperty('--wb-code-bg', value?.backgroundColor ?? '')
+  function display(editor: Editor) {
+    displayed = requested
+    pane.dataset.workbenchSurface = displayed.preset.mode
+    if (displayed.preset.vscode)
+      pane.style.setProperty('--wb-code-bg', displayed.value.backgroundColor ?? '')
     else pane.style.removeProperty('--wb-code-bg')
+    editor.setTheme(displayed.value)
+    preview.notify()
   }
   function apply(editor: Editor) {
-    surface(active.value)
-    editor.setTheme(active.value)
+    workerOwnsColors = false
+    display(editor)
+  }
+  function commit(editor: Editor, themeId: string | null) {
+    if (themeId !== requested.name) return
+    workerOwnsColors = true
+    if (displayed !== requested) display(editor)
   }
   function refresh(editor: Editor) {
-    active = readTheme()
-    apply(editor)
-    for (const listener of listeners) listener()
+    requested = readTheme()
+    // During startup the preview can switch immediately. Once a worker owns
+    // the colors, keep its whole palette until a matching recolor commits.
+    if (!workerOwnsColors) display(editor)
+    worker.notify()
   }
-  return { select, theme, lexical, surface, apply, refresh }
+  return { select, theme, lexical, commit, apply, refresh }
 }
 
 export function mountCodePane(
@@ -73,7 +98,6 @@ export function mountCodePane(
   const editor = new Editor(host, {
     presentationReady: false,
     onInitialPaint: times.record,
-    onDidCommitTheme: ({ theme: committed }) => theme.surface(committed),
     kit: codeEditor({ lineNumbers: { minWidth: 40 }, foldGutter: false, wordWrap: true }),
     wordWrapBreak: 'word',
     fontFamily,
@@ -84,6 +108,7 @@ export function mountCodePane(
     cursorLineHighlight: { gutterNumber: true },
     inputLabel: 'Interactive Singapore code editor',
   })
+  editor.onDidCommitTheme(({ themeId }) => theme.commit(editor, themeId))
   editor.setTabMovesFocus(true)
 
   function open() {

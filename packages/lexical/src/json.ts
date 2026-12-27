@@ -1,4 +1,4 @@
-import { Word } from './context'
+import { LanguageId, Word } from './context'
 import type { LexicalLanguage } from './language'
 import * as Kind from './kinds'
 import { Input, blockComment } from './code'
@@ -37,4 +37,4 @@ function data(id: string, aliases: string, relaxed: boolean): LexicalLanguage {
 }
 
 export const json = /* @__PURE__ */ data('json', 'json', false)
-export const jsonc = /* @__PURE__ */ data('jsonc', 'json5', true)
+export const jsonc = /* @__PURE__ */ data(LanguageId.jsonc, 'json5', true)

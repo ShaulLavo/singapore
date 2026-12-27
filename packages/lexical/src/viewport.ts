@@ -1,4 +1,5 @@
 import {
+  type EditorDisposable,
   type EditorSyntaxRange,
   EditorTokenStore,
   type PackedEditorTokens,
@@ -175,6 +176,14 @@ export class LexicalViewport<T> {
   }
 }
 
+function releaseViewport(registration: EditorDisposable, unsubscribe: () => void) {
+  try {
+    unsubscribe()
+  } finally {
+    registration.dispose()
+  }
+}
+
 export function viewportPlugin(
   options: LexicalPluginOptions,
   resolve: ResolveLanguage,
@@ -189,15 +198,7 @@ export function viewportPlugin(
       })
       const unsubscribe = options.theme?.subscribe?.(registration.invalidate)
       if (!unsubscribe) return registration
-      return {
-        dispose() {
-          try {
-            unsubscribe()
-          } finally {
-            registration.dispose()
-          }
-        },
-      }
+      return { dispose: () => releaseViewport(registration, unsubscribe) }
     },
   }
 }

@@ -396,7 +396,8 @@ export class Editor {
       getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
       getMountedSyntaxRange: () => this.viewportSyntax.syntaxRangeAroundMountedRows(0, 0),
       adoptTokens: (tokens) => {
-        this.view.adoptTokens(this.viewportSyntax.tokensForPaint(tokens))
+        const painted = this.viewportSyntax.tokensForPaint(tokens)
+        this.view.adoptTokens(painted, this.syntaxInstallation.hasViewportTokens)
         this.notifyViewContributions('tokens', null)
       },
       clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
@@ -764,6 +765,11 @@ export class Editor {
 
   setTokens(tokens: EditorTokenInput): void {
     this.syntax.setExternalTokens(toEditorTokenStore(tokens))
+  }
+
+  /** Withdraw explicitly supplied tokens without replacing the text or selection. */
+  releaseHostTokens(): void {
+    this.syntaxInstallation.releaseHostTokens()
   }
 
   /**

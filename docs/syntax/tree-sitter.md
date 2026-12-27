@@ -163,6 +163,9 @@ The optional [lexical plugin](../../packages/lexical/README.md) can show colors 
 the first text frame. A plain editor can use it
 without starting the analysis controller or a worker. The plugin also works with
 `setText(text)` and no document id. Explicitly supplied host tokens take priority.
+`editor.setTokens([])` supplies a plain result. `editor.releaseHostTokens()` releases
+that result and lets the installed plugins recolor the existing text without
+replacing the buffer or resetting the selection and scroll position.
 
 With a syntax or highlighter provider, the [viewport hook](../../packages/editor/src/editor/language/viewportSyntax.ts)
 asks for the gaps left after restoring cached colors. It uses the mounted text

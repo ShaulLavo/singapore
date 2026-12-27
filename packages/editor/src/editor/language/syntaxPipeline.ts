@@ -2,7 +2,7 @@ import {
   type DocumentSessionChange,
   type EditorSyntaxInjection,
   type BracketInfo,
-  type EditorTokenStore,
+  EditorTokenStore,
   type EditorSyntaxRange,
   type TextReadSnapshot,
   recordEditorPerformanceDiagnostic,
@@ -62,10 +62,33 @@ export class EditorSyntaxInstallation {
     return this.#options.pluginHost.getViewportHighlighter?.() ?? null
   }
 
+  get hasViewportTokens(): boolean {
+    return this.#options.publication.viewport !== null
+  }
+
   refreshViewportHighlighter(): void {
     if (this.#disposed || !this.#options.getSession()) return
-    this.#options.publication.viewport = null
-    this.#options.publication.publishTokens()
+    const { publication, pluginHost } = this.#options
+    // A retired worker must not reappear when a preview declines this
+    // language, is removed, or leaves rich copy to the base store.
+    if (this.installed && !publication.hostColors && !hasAnalysisProviders(pluginHost))
+      this.#releaseBase()
+    publication.viewport = null
+    publication.publishTokens()
+  }
+
+  #releaseBase(): void {
+    const { publication } = this.#options
+    publication.clearTokenOwnership()
+    publication.stageTokens(EditorTokenStore.empty())
+  }
+
+  releaseHostTokens(): void {
+    const { publication, pluginHost } = this.#options
+    if (this.#disposed || !publication.hostColors) return
+    this.#releaseBase()
+    if (hasAnalysisProviders(pluginHost)) this.#pipeline.reloadHighlighterAndSyntax()
+    publication.publishTokens()
   }
 
   paintViewport(
@@ -76,23 +99,29 @@ export class EditorSyntaxInstallation {
     const { publication, pluginHost } = this.#options
     publication.viewport = null
     if (publication.hostColors || !publication.document) return publication.tokens
-    const standalone = provider.mode === 'standalone' && !hasAnalysisProviders(pluginHost)
+    const hasBackend = hasAnalysisProviders(pluginHost)
+    const standalone = provider.mode === 'standalone' && !hasBackend
     if (
-      !standalone &&
+      hasBackend &&
       publication.hasCurrentCopyTokens() &&
       publication.copyOwner !== 'range' &&
-      publication.initialHighlightStatus !== 'error'
+      publication.initialHighlightStatus !== EditorInitialHighlightStatus.error
     )
       return publication.tokens
     const version = this.#options.getTextVersion()
     const id = this.#options.getDocumentId()
     try {
-      const tokens = this.#pipeline.highlightViewport(provider, {
+      const request: EditorViewportHighlightRequest = {
         textSnapshot,
         languageId: this.#options.getLanguageId(),
         filename: this.#options.getFilename?.() ?? (id?.includes('.') ? id : undefined),
         ranges,
-      })
+      }
+      // The controller can outlive a removed backend. Its projected tokens
+      // no longer own any part of a standalone viewport.
+      const tokens = hasBackend
+        ? this.#pipeline.highlightViewport(provider, request)
+        : provider.highlight(request)
       if (
         tokens &&
         version === this.#options.getTextVersion() &&

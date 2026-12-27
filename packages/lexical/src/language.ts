@@ -1,9 +1,9 @@
-import { Script } from './context'
+import { LanguageId } from './context'
 import { EditorTokenStore, type EditorTokenStyle } from '@singapore-editor/core'
 import { Runs, type TokenSink } from './runs'
 
 export type LexicalOptions = {
-  /** Overrides the editor's language. Bare text uses the first selected language, normally TypeScript. */
+  /** Overrides the editor's language. Bare text uses the first selected language, normally TypeLanguageId. */
   readonly language?: string
   readonly filename?: string
   /** Optional compiled scope rules, shared by snippets and viewport scans. */
@@ -48,7 +48,7 @@ export function resolveLanguages(languages: readonly LexicalLanguage[]): Resolve
         : filename?.slice(filename.lastIndexOf('.') + 1).toLowerCase()
     const id = language?.toLowerCase() ?? extension ?? fallback
     if (!id) return null
-    if ((id === 'ts' || id === Script.typescript) && extension === Script.tsx)
+    if ((id === 'ts' || id === LanguageId.typescript) && extension === LanguageId.tsx)
       return names.get('tsx') ?? null
     return names.get(id) ?? null
   }

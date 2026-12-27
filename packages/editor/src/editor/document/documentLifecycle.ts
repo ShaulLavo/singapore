@@ -206,8 +206,10 @@ export class EditorDocumentLifecycle {
     const syntax = this.syntaxInstallation.pipeline
     this.host.view.runAtomicRender(() => {
       this.host.inline.invalidateCaptures()
-      this.host.renderer.adoptTokens(EditorTokenStore.empty(), false)
       syntax.startDocument(source, prepared)
+      // Publish the viewport after startDocument clears the previous
+      // language's ownership, even when no text or geometry has changed.
+      this.host.renderer.adoptTokens(EditorTokenStore.empty(), false)
       this.host.folds.clearSyntaxFolds()
       const range = this.getPrefetchRange()
       if (prepared) syntax.adoptPreparedReadyResults(prepared, range)

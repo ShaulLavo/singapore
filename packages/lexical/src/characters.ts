@@ -6,6 +6,11 @@ ascii.fill(letter, 65, 91)
 ascii.fill(letter, 97, 123)
 ascii[36] = ascii[95] = letter
 
+export function skipSpace(text: string, index: number) {
+  while (text.charCodeAt(index) <= 32) index++
+  return index
+}
+
 const identifier = /[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/uy
 export function identifierEnd(text: string, start: number, tag = false): number {
   let end = start

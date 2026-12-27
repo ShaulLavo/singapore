@@ -34,7 +34,9 @@ export const Word = {
   type: 'type',
 } as const
 
-export const Script = {
+export const LanguageId = {
+  csharp: 'csharp',
+  jsonc: 'jsonc',
   javascript: 'javascript',
   typescript: 'typescript',
   tsx: 'tsx',

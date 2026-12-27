@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { type EditorPerformanceDiagnostic } from '@singapore-editor/core'
+import { EditorTokenStore, type EditorPerformanceDiagnostic } from '@singapore-editor/core'
 import { type EditorInitialPaintEvent, type EditorPlugin } from '@singapore-editor/dom'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
 import {
@@ -47,6 +47,75 @@ function recordPaints(probe: () => boolean, act: () => void) {
   }
 }
 
+function bindingPaint(host: HTMLElement, painter: 'css-highlight' | 'spans') {
+  const row = host.querySelector('[data-editor-virtual-row="0"]')!
+  if (painter === 'spans') {
+    const token = Array.from(row.querySelectorAll('.editor-token')).find(
+      (node) => node.textContent === 'fn',
+    )
+    return token?.className
+  }
+  for (const [name, ranges] of CSS.highlights) {
+    if (!name.includes('-token-')) continue
+    for (const range of ranges) {
+      if (row.contains(range.startContainer) && range.startOffset === 6 && range.endOffset === 8)
+        return name
+    }
+  }
+}
+
+test.each(['css-highlight', 'spans'] as const)(
+  'repaints a comment continuing past an edited row with %s',
+  (tokenPainting) => {
+    const { host, editor } = mount([createLexicalPlugin()], { tokenPainting, folding: false })
+    editor.setText('// note\nvalue', { languageId: 'rust' })
+    expect(colored(host, tokenPainting, 1, 'value')).toBe(false)
+    editor.edit({ from: 1, to: 2, text: '*' })
+    expect(colored(host, tokenPainting, 1, 'value')).toBe(true)
+    editor.dispatchCommand('undo')
+    expect(colored(host, tokenPainting, 1, 'value')).toBe(false)
+  },
+)
+
+test.each(['css-highlight', 'spans'] as const)(
+  'clears the last color on an earlier row when a scan returns the empty store with %s',
+  (tokenPainting) => {
+    const token = EditorTokenStore.fromTokens([{ start: 0, end: 4, style: { color: 'red' } }])
+    const plugin: EditorPlugin = {
+      activate: (context) =>
+        context.registerViewportHighlighter({
+          mode: 'standalone',
+          highlight: ({ textSnapshot }) =>
+            textSnapshot.length === 6 ? token : EditorTokenStore.empty(),
+        }),
+    }
+    const { host, editor, snapshot } = mount([plugin], { tokenPainting, folding: false })
+    editor.setText('name\n1')
+    expect(colored(host, tokenPainting, 0, 'name')).toBe(true)
+    editor.edit({ from: 6, to: 6, text: '2' })
+    expect(snapshot().tokens.length).toBe(0)
+    expect(colored(host, tokenPainting, 0, 'name')).toBe(false)
+    editor.dispatchCommand('undo')
+    expect(colored(host, tokenPainting, 0, 'name')).toBe(true)
+  },
+)
+
+test.each(['css-highlight', 'spans'] as const)(
+  'repaints syntax inferred from the next row with %s',
+  (tokenPainting) => {
+    const { host, editor } = mount([createLexicalPlugin()], { tokenPainting, folding: false })
+    editor.setText('const fn =\n1', { languageId: 'typescript' })
+    const previous = bindingPaint(host, tokenPainting)
+    expect(previous).toBeTruthy()
+    editor.edit({ from: 11, to: 12, text: '() => 1' })
+    const current = bindingPaint(host, tokenPainting)
+    expect(current).toBeTruthy()
+    expect(current).not.toBe(previous)
+    editor.dispatchCommand('undo')
+    expect(bindingPaint(host, tokenPainting)).toBe(previous)
+  },
+)
+
 test.each(['css-highlight', 'spans'] as const)(
   'paints the initial text, a same-line edit and a jump synchronously with %s',
   (tokenPainting) => {
@@ -64,6 +133,8 @@ test.each(['css-highlight', 'spans'] as const)(
     expect(snapshot().tokens.length).toBeLessThan(1000)
     editor.edit([{ from: 0, to: 5, text: 'let' }])
     expect(colored(host, tokenPainting, 0, 'let')).toBe(true)
+    editor.edit({ from: 0, to: 3, text: 'var' })
+    expect(colored(host, tokenPainting, 0, 'var')).toBe(true)
     const jump = recordPaints(
       () => colored(host, tokenPainting, 30_000, 'const'),
       () => editor.setScrollPosition({ top: 600_000 }),

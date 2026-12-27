@@ -99,7 +99,6 @@ export type VirtualizedTextHighlightGroup = {
 
 export type SameLineTokenEdit = {
   readonly rowIndex: number
-  readonly editedRowPatchedInPlace: boolean
   readonly kind?: 'same-line' | 'multi-line'
 }
 

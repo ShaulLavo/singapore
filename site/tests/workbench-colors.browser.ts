@@ -77,6 +77,78 @@ async function compareSample(page: Page, language: string, scheme?: string) {
   expect(first, language).toEqual(await read(page, 'tree-sitter'))
 }
 
+async function compareSamples(page: Page, paper: string | undefined) {
+  for (const sample of CODE_SAMPLES) await compareSample(page, sample.language, paper)
+}
+
+// Hold only the requested recolor. The original page opened and painted
+// through the real worker, so it has an authoritative old palette to keep.
+function holdRecolor(theme: string) {
+  const send = Worker.prototype.postMessage
+  const held: { worker: Worker; request: { id: number } }[] = []
+  Worker.prototype.postMessage = function (this: Worker, request, ...rest) {
+    if (request?.payload?.theme?.themeName !== theme)
+      return Reflect.apply(send, this, [request].concat(rest))
+    held.push({ worker: this, request })
+    document.documentElement.dataset.recolorHeld = theme
+  }
+  window.addEventListener(
+    'settle-recolor',
+    (event) => {
+      Worker.prototype.postMessage = send
+      for (const { worker, request } of held) {
+        if ((event as CustomEvent).detail === 'release') worker.postMessage(request)
+        else
+          worker.dispatchEvent(
+            new MessageEvent('message', {
+              data: { id: request.id, ok: false, error: 'recolor unavailable' },
+            }),
+          )
+      }
+    },
+    { once: true },
+  )
+}
+
+async function themePaint(page: Page) {
+  const host = page.locator('[data-wb-host="code"]')
+  return {
+    surface: await host
+      .locator('.editor')
+      .evaluate((node) => getComputedStyle(node).backgroundColor),
+    rows: await host.evaluate(foregrounds),
+  }
+}
+
+async function verifySettledSwitch(preview: Preview, outcome: 'release' | 'reject') {
+  const page = await preview.browser.newPage({ colorScheme: 'light' })
+  try {
+    await page.goto(preview.base + '/#highlighting')
+    await read(page, 'tree-sitter')
+    const before = await themePaint(page)
+    await page.evaluate(holdRecolor, 'gruvbox-dark')
+    await page.selectOption('[data-theme-select]', 'gruvbox-dark')
+    await page.locator('[data-recolor-held]').waitFor({ state: 'attached' })
+    expect(await themePaint(page)).toEqual(before)
+    await page.evaluate(
+      (result) => window.dispatchEvent(new CustomEvent('settle-recolor', { detail: result })),
+      outcome,
+    )
+    if (outcome === 'reject') {
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+      )
+      expect(await themePaint(page)).toEqual(before)
+      await page.selectOption('[data-theme-select]', 'github-dark')
+    }
+    const expected = outcome === 'release' ? 'rgb(40, 40, 40)' : 'rgb(36, 41, 46)'
+    await expect.poll(async () => (await themePaint(page)).surface).toBe(expected)
+    expect((await themePaint(page)).rows[0]!.colors[0]).not.toEqual(before.rows[0]!.colors[0])
+  } finally {
+    await page.close()
+  }
+}
+
 describe.skipIf(!hasChromium())('workbench foregrounds', () => {
   let preview: Preview
   beforeAll(async () => {
@@ -85,6 +157,11 @@ describe.skipIf(!hasChromium())('workbench foregrounds', () => {
   afterAll(async () => {
     await preview?.stop()
   })
+
+  test.each(['release', 'reject'] as const)(
+    'keeps settled colors and surface together on recolor %s',
+    (outcome) => verifySettledSwitch(preview, outcome),
+  )
 
   test.each(schemes)(
     'compares every mounted sample in $id ($colorScheme)',
@@ -99,7 +176,7 @@ describe.skipIf(!hasChromium())('workbench foregrounds', () => {
         await page.selectOption('[data-theme-select]', id)
         await page.evaluate(() => document.fonts.ready)
         const paper = id === 'paper' ? colorScheme : undefined
-        for (const sample of CODE_SAMPLES) await compareSample(page, sample.language, paper)
+        await compareSamples(page, paper)
       } finally {
         await page.close()
       }

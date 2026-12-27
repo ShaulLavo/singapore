@@ -1,4 +1,4 @@
-import { Frame, Script, Word } from '../context'
+import { Frame, LanguageId, Word } from '../context'
 import * as Kind from '../kinds'
 import { isUpper, match, skipSpace } from '../code'
 import { Previous } from '../words'
@@ -53,13 +53,14 @@ function member(t: ScopeWriter): Role {
   if (word === 'meta' && prefix(t, 7) === 'import.') return 'plain'
   if (kindIsAssignment(t)) return 'fn'
   if ((word === 'length' || word === 'prototype') && t.next !== '.') {
-    if (t.id === Script.typescript) return t.scope === '$' ? 'templateProperty' : 'supportProperty'
+    if (t.id === LanguageId.typescript)
+      return t.scope === '$' ? 'templateProperty' : 'supportProperty'
     if (t.scope === 'object' || t.scope === '$' || /[)\]]\.$/.test(prefix(t, 2))) return 'property'
     return t.inCall ? 'call' : 'supportProperty'
   }
-  if (t.id === Script.tsx && typeQuery.test(prefix(t))) return 'plain'
+  if (t.id === LanguageId.tsx && typeQuery.test(prefix(t))) return 'plain'
   if (
-    t.id !== Script.javascript &&
+    t.id !== LanguageId.javascript &&
     isUpper(word) &&
     (t.scope === Frame.generic ||
       (t.scope !== 'object' && typeMember.test(prefix(t))) ||
@@ -67,7 +68,7 @@ function member(t: ScopeWriter): Role {
   )
     return 'type'
   if (t.next === '.' || text.startsWith('?.', end)) {
-    if (t.id === Script.tsx && /[)\]]\??\.$/.test(prefix(t, 3))) return 'property'
+    if (t.id === LanguageId.tsx && /[)\]]\??\.$/.test(prefix(t, 3))) return 'property'
     return 'path'
   }
   return 'property'
@@ -128,7 +129,7 @@ function binding(t: ScopeWriter): Role | undefined {
 }
 
 function typeContext(t: ScopeWriter) {
-  if (t.id === Script.javascript) return false
+  if (t.id === LanguageId.javascript) return false
   const { scope, previous } = t
   if (scope === Frame.generic || previous === Previous.typeBody || typePosition.test(previous))
     return true
@@ -139,12 +140,12 @@ function typeContext(t: ScopeWriter) {
 }
 
 function typeRole(t: ScopeWriter): Role | undefined {
-  if (t.id === Script.javascript) return
+  if (t.id === LanguageId.javascript) return
   const { kind, word, previous } = t
   if (previous === 'as' && /\b(import|export)\s+\*\s+as\s*$/.test(prefix(t))) return 'variable'
   if (
     previous === 'typeof' &&
-    t.id === Script.tsx &&
+    t.id === LanguageId.tsx &&
     (t.scope === Frame.generic || t.scope === Frame.type || /[:=|&]\s+typeof\s*$/.test(prefix(t)))
   )
     return 'plain'
@@ -159,7 +160,7 @@ function typeRole(t: ScopeWriter): Role | undefined {
   if (t.scope === Frame.generic && t.next !== '.') return 'generic'
   if (kind !== Kind.definition && !typeContext(t)) return
   if (t.next === '.')
-    return t.id === Script.tsx && isUpper(word) && previous !== '|' && previous !== '&'
+    return t.id === LanguageId.tsx && isUpper(word) && previous !== '|' && previous !== '&'
       ? 'plain'
       : 'variable'
   return 'type'
@@ -169,7 +170,7 @@ function typeRole(t: ScopeWriter): Role | undefined {
 // chains the enclosing expression supplies the foreground up to the callee.
 function longChain(t: ScopeWriter): Role | undefined {
   if (t.path) return t.path
-  if (t.id !== Script.tsx || t.previous === '.' || t.text[t.end] !== '.') return
+  if (t.id !== LanguageId.tsx || t.previous === '.' || t.text[t.end] !== '.') return
   const end = match(qualified, t.text, t.end)
   if (!end) return
   const call = t.text[end] === '(' || t.text[end] === '<'
@@ -261,7 +262,7 @@ function brace(t: ScopeWriter, scope: string, previous: string) {
   if (previous === '{' && scope === 'object') return replaceScope(t, 'object')
   if (previous === ',' && /\bimport\s+[$\w]+\s*,\s*$/.test(prefix(t)))
     return replaceScope(t, Frame.imports)
-  if (previous === 'readonly' && t.id !== Script.javascript) return replaceScope(t, Frame.type)
+  if (previous === 'readonly' && t.id !== LanguageId.javascript) return replaceScope(t, Frame.type)
   if (scope === 'pattern' && previous === ':') return replaceScope(t, 'pattern')
   if (t.scope === '{' && /\binterface\s+\w+[^;{}()]*$/.test(prefix(t)))
     return replaceScope(t, Frame.type)
@@ -274,7 +275,7 @@ function brace(t: ScopeWriter, scope: string, previous: string) {
     previous === ':' &&
     scope !== 'object' &&
     scope !== 'jsx' &&
-    t.id !== Script.javascript &&
+    t.id !== LanguageId.javascript &&
     !/\?[^?;:]+:\s*$/.test(prefix(t))
   )
     return replaceScope(t, Frame.type)
@@ -287,7 +288,7 @@ function angle(t: ScopeWriter, scope: string, previous: string): Role {
   if (scope === '<' || scope === '/' || t.scope === '<' || t.scope === '/' || previous === '</')
     return 'delimiter'
   if (ch === '>' && text[start - 1] === '=') return 'arrow'
-  if (t.id === Script.javascript) return 'operator'
+  if (t.id === LanguageId.javascript) return 'operator'
   if (
     ch === '<' &&
     text[start + 1] !== '=' &&
@@ -327,7 +328,7 @@ export function symbol(t: ScopeWriter, scope: string, previous: string): Role {
   if (
     ch === '.' &&
     (previous === Word.import ||
-      (t.id === Script.tsx &&
+      (t.id === LanguageId.tsx &&
         (scope === Frame.generic || scope === Frame.type) &&
         typeQuery.test(prefix(t))))
   )
@@ -353,7 +354,7 @@ export function symbol(t: ScopeWriter, scope: string, previous: string): Role {
   if (ch === '}' && scope === 'jsx') return 'expressionEnd'
   if (ch === ';') return 'terminator'
   if (ch === '{' || ch === '}' || ch === ',') return 'punctuation'
-  if (ch === ':' && (scope === 'object' || scope === 'pattern' || t.id === Script.javascript)) {
+  if (ch === ':' && (scope === 'object' || scope === 'pattern' || t.id === LanguageId.javascript)) {
     if (/\?[^?;:{,]+\s*$/.test(prefix(t))) return 'operator'
     return scope === 'object' ? 'keySeparator' : 'separator'
   }

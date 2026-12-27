@@ -1,5 +1,5 @@
-import { Frame, Script } from './context'
-import { ascii, letter, digits, identifierEnd } from './characters'
+import { Frame, LanguageId } from './context'
+import { ascii, letter, digits, identifierEnd, skipSpace } from './characters'
 import * as Kind from './kinds'
 import type { TokenSink } from './runs'
 import { type Dialect, Previous, at, braceScope, rememberWord, wordKind } from './words'
@@ -11,13 +11,13 @@ function script(id: string, aliases: string, types: boolean, jsx: boolean): Lexi
 }
 
 export const javascript = /* @__PURE__ */ script(
-  Script.javascript,
+  LanguageId.javascript,
   'js jsx cjs mjs javascriptreact node',
   false,
   true,
 )
-export const typescript = /* @__PURE__ */ script(Script.typescript, 'ts cts mts', true, false)
-export const tsx = /* @__PURE__ */ script(Script.tsx, 'typescriptreact', true, true)
+export const typescript = /* @__PURE__ */ script(LanguageId.typescript, 'ts cts mts', true, false)
+export const tsx = /* @__PURE__ */ script(LanguageId.tsx, 'typescriptreact', true, true)
 
 const numeric =
   /(?:0x[\da-f_]+|0o[0-7_]+|0b[01_]+|(?:[\d_]+(?:\.[\d_]*)?|\.\d[\d_]*)(?:e[+-]?[\d_]+)?)n?/iy
@@ -183,8 +183,7 @@ function scan(text: string, language: Dialect, state: ScanState, runs: TokenSink
   while (i < text.length) {
     const code = text.charCodeAt(i)
     if (code <= 32 && !state.continued) {
-      do i++
-      while (text.charCodeAt(i) <= 32)
+      i = skipSpace(text, i + 1)
       continue
     }
     const length = state.stack.length

@@ -216,15 +216,23 @@ export class EditorSyntaxPublication {
     if (!this.#disposed) this.options.adoptTokens(this.#tokens)
   }
 
-  resetDocument(document: SyntaxDocumentContext | null): void {
+  clearTokenOwnership(): void {
     this.hostColors = false
+    this.#acceptedDocumentVersion = -1
+    this.#acceptedTextVersion = -1
+    this.#acceptedCopyTokens = EditorTokenStore.empty()
+    this.#externalBaseTokens = null
+    this.#copyOwner = 'none'
+    this.viewport = null
+  }
+
+  resetDocument(document: SyntaxDocumentContext | null): void {
+    this.clearTokenOwnership()
     this.document = document && {
       analysis: document.analysis,
       structuralConfigurationTag: document.structuralConfigurationTag,
       highlighterConfigurationTag: document.highlighterConfigurationTag,
     }
-    this.#externalBaseTokens = null
-    this.#copyOwner = 'none'
     this.advanceColorReplacementEpoch()
     this.advanceContentVersion()
   }

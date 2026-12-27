@@ -885,8 +885,8 @@ export class VirtualizedTextView {
     setViewTokens(this.view, tokens)
   }
 
-  public adoptTokens(tokens: EditorTokenStore): void {
-    adoptViewTokens(this.view, tokens)
+  public adoptTokens(tokens: EditorTokenStore, rescanned = false): void {
+    adoptViewTokens(this.view, tokens, rescanned)
   }
 
   public restorePresentationHighlights(): void {
@@ -1593,16 +1593,10 @@ export class VirtualizedTextView {
       return
     }
     updateContentWidth(view, snapshot.virtualItems)
-    const editedRowPatchedInPlace = updateMountedRowsAfterSameLineEdit(
-      view,
-      snapshot.virtualItems,
-      patch,
-      snapshot,
-    )
+    updateMountedRowsAfterSameLineEdit(view, snapshot.virtualItems, patch, snapshot)
     if (view.disposed) return
     view.overlays.sameLineTokenEdit = {
       rowIndex: patch.rowIndex,
-      editedRowPatchedInPlace,
       kind: 'same-line',
     }
     renderHiddenCharacters(view)
@@ -1629,7 +1623,6 @@ export class VirtualizedTextView {
     rows.lastRenderedRowsKey = ''
     overlays.sameLineTokenEdit = {
       rowIndex: patch.startRow,
-      editedRowPatchedInPlace: false,
       kind: 'multi-line',
     }
     overlays.tokenProjectionDirtyStartRow = Math.min(

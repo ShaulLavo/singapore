@@ -1,3 +1,4 @@
+import { LanguageId } from '../context'
 import type { EditorTokenStyle, VscodeTheme, VscodeThemeTokenSetting } from '@singapore-editor/core'
 
 // Each entry is a short scope stack, from enclosing to most specific. Resolve
@@ -129,6 +130,7 @@ const scopes = {
   templateAccessor: 'string.template meta.embedded.line punctuation.accessor',
   templateProperty: 'string.template meta.embedded.line support.variable.property',
   comment: 'comment.line.double-slash',
+  rawComment: 'comment',
   blockComment: 'comment.block',
   doc: 'comment.block.documentation',
   commentMark: 'comment punctuation.definition.comment',
@@ -145,13 +147,18 @@ function selectors(setting: VscodeThemeTokenSetting) {
   return list.flatMap((scope) => scope.split(',')).map((s) => s.trim())
 }
 
+function selectorParts(selector: string, suffixes: Set<string>) {
+  const parts = selector.split(/\s+/)
+  for (const part of parts) suffixes.add(part.slice(part.lastIndexOf('.') + 1))
+  return parts
+}
+
 function compileRules(theme: VscodeTheme, suffixes: Set<string>): Rules {
   const rules: Rules = new Map()
   for (const item of theme.tokenColors ?? theme.settings ?? []) {
     if (!item.settings) continue
     for (const selector of selectors(item)) {
-      const parents = selector.split(/\s+/)
-      for (const part of parents) suffixes.add(part.slice(part.lastIndexOf('.') + 1))
+      const parents = selectorParts(selector, suffixes)
       const leaf = parents.pop()!
       const entries = rules.get(leaf) ?? []
       entries.push({ parents, settings: item.settings })
@@ -200,14 +207,18 @@ function style({ foreground, background, fontStyle }: Setting): EditorTokenStyle
   return result
 }
 
-function resolvePalette(rules: Rules, suffix: string, foreground: string | undefined) {
+function resolvePalette(
+  rules: Rules,
+  root: string,
+  suffix: string,
+  foreground: string | undefined,
+) {
   const styles: EditorTokenStyle[] = []
   const ids = new Map<string, number>([['{}', -1]])
   // The editor already paints this foreground. Avoid creating a DOM range
   // for it, while retaining styles that also change background or emphasis.
   if (foreground) ids.set(JSON.stringify({ color: foreground }), -1)
   const palette = { plain: -1 } as Palette
-  const root = 'source' + suffix
   const base: Setting = {}
   applyScope(rules, root, [], base)
   for (const [role, target] of Object.entries(scopes)) {
@@ -224,7 +235,13 @@ function resolvePalette(rules: Rules, suffix: string, foreground: string | undef
   return { palette, styles }
 }
 
-const scriptSuffix: Record<string, string> = { typescript: 'ts', javascript: 'js' }
+// These match the worker's pack and fallback metadata without importing a grammar.
+const languageSuffix: Record<string, string> = {
+  typescript: 'ts',
+  javascript: 'js',
+  [LanguageId.csharp]: 'cs',
+  [LanguageId.jsonc]: 'json',
+}
 
 /** Reuse one palette for languages with no language-specific selectors. */
 export function compilePalette(theme: VscodeTheme) {
@@ -233,12 +250,14 @@ export function compilePalette(theme: VscodeTheme) {
   const cache = new Map<string, ReturnType<typeof resolvePalette>>()
   const foreground = theme.fg ?? theme.colors?.['editor.foreground']
   return (id: string) => {
-    const name = scriptSuffix[id] ?? id
-    const suffix = suffixes.has(name) ? '.' + name : ''
-    const cached = cache.get(suffix)
+    const name = languageSuffix[id] ?? id
+    const comments = id === LanguageId.jsonc && suffixes.has('comments')
+    const suffix = suffixes.has(name) || comments ? '.' + name : ''
+    const root = comments ? 'source.json.comments' : 'source' + suffix
+    const cached = cache.get(root)
     if (cached) return cached
-    const result = resolvePalette(rules, suffix, foreground)
-    cache.set(suffix, result)
+    const result = resolvePalette(rules, root, suffix, foreground)
+    cache.set(root, result)
     return result
   }
 }

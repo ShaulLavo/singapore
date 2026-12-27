@@ -1,4 +1,4 @@
-import { Frame, Script } from '../context'
+import { Frame, LanguageId } from '../context'
 import * as Kind from '../kinds'
 import type { ScanState } from '../language'
 import type { StringForm, TokenSink } from '../runs'
@@ -148,12 +148,16 @@ export class ScopeWriter implements TokenSink {
 
   private comment() {
     const { start, end, text } = this
+    if (this.id === LanguageId.csharp || this.id === LanguageId.jsonc)
+      return this.paint(start, end, 'rawComment')
     const block = text.startsWith('/*', start)
     const doc = text.startsWith('/**', start) || text.startsWith('///', start)
     if (
       block &&
       doc &&
-      (this.id === Script.tsx || this.id === Script.typescript || this.id === Script.javascript)
+      (this.id === LanguageId.tsx ||
+        this.id === LanguageId.typescript ||
+        this.id === LanguageId.javascript)
     )
       return docComment(this)
     const role = block ? 'blockComment' : 'comment'

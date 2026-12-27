@@ -13,6 +13,7 @@ import { createVscodeLexicalTheme } from '../src/vscode'
 import { mount } from './editorFixture'
 import { startState } from '../src/language'
 import { Runs } from '../src/runs'
+import { ScopeWriter } from '../src/scopes/writer'
 
 const definition: VscodeTheme = {
   colors: { 'editor.foreground': '#abc' },
@@ -158,6 +159,24 @@ test('a themed viewport stays bounded on a long line and reuses an unchanged fra
   read.mockClear()
   expect(view.highlight(request)).toBe(first)
   expect(read).not.toHaveBeenCalled()
+})
+
+test('Python classifies each dotted path once, with or without a call', () => {
+  const calls = createVscodeLexicalTheme({
+    tokenColors: [{ scope: 'meta.function-call', settings: { foreground: '#aabb00' } }],
+  })
+  const path = 'member.'.repeat(1024) + 'last'
+  const source = path + '\n' + path + '()'
+  const paths = vi.spyOn(ScopeWriter.prototype, 'startPath')
+  try {
+    const tokens = highlightLexical(source, { language: 'python', theme: calls })
+    expect(styleAt(tokens, 0)).toBeUndefined()
+    expect(styleAt(tokens, path.length + 1)?.color).toBe('#aabb00')
+    expect(styleAt(tokens, source.lastIndexOf('last'))?.color).toBe('#aabb00')
+    expect(paths).toHaveBeenCalledTimes(2)
+  } finally {
+    paths.mockRestore()
+  }
 })
 
 test('a slash at the start of a resumed template stays inside the template', () => {

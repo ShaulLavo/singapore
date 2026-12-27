@@ -194,7 +194,9 @@ export class DiffPane {
           tokens: ready ? (this.syntax?.getTokens() ?? []) : undefined,
         })
         this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live && ready && (this.syntax || hadSyntax)) {
+      } else if (!live && !ready) {
+        scope.editor.releaseHostTokens()
+      } else if (!live && (this.syntax || hadSyntax)) {
         scope.editor.setTokens(this.syntax?.getTokens() ?? [])
       }
       this.setDecorations?.(rows)

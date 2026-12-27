@@ -36,6 +36,36 @@ const theme = createVscodeLexicalTheme(definition)
 const reference = createReference(definition)
 afterAll(() => reference.dispose())
 
+test('C# and JSONC use the same language roots and suffixes as the worker', async () => {
+  const custom: VscodeTheme = {
+    name: 'language-scopes',
+    colors: definition.colors,
+    tokenColors: [
+      { scope: 'source.cs comment', settings: { foreground: '#ab1234' } },
+      { scope: 'source.json.comments comment', settings: { foreground: '#ffcc00' } },
+      { scope: 'variable.other.readwrite.cs', settings: { foreground: '#123456' } },
+      { scope: 'constant.numeric.decimal.json', settings: { foreground: '#aa00bb' } },
+    ],
+  }
+  const worker = createReference(custom)
+  const theme = createVscodeLexicalTheme(custom)
+  const programs = [
+    { language: 'csharp', text: '// hello\nint answer = 42;' },
+    { language: 'jsonc', text: '// hello\n{"answer":42}' },
+  ]
+  try {
+    for (const { language, text } of programs) {
+      const { tokens } = await worker.parse(language, text, language)
+      const first = highlightLexical(text, { language, theme })
+      const delta = compareForegrounds(text, first, tokens, custom)
+      expect(delta.units, language).toBeGreaterThan(7)
+      expect(delta.different, language).toBe(0)
+    }
+  } finally {
+    await worker.dispose()
+  }
+})
+
 const programs = [
   {
     language: 'rust',

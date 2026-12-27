@@ -1,4 +1,4 @@
-import { Frame, Word } from '../context'
+import { Frame, LanguageId, Word } from '../context'
 import * as Kind from '../kinds'
 import { isUpper, match } from '../code'
 import type { Role } from './palette'
@@ -255,7 +255,11 @@ export function fallback(t: ScopeWriter): Role {
   if (t.kind === Kind.constant && /^[A-Z_]/.test(t.ch) && t.word !== 'NULL') return 'namedConstant'
   if (t.id === 'java' && t.previous === 'record') return 'variable'
   if (t.id === 'java' && t.word === 'var') return 'type'
-  if (t.kind === Kind.type && (t.id === 'java' || t.id === 'csharp') && /^[a-z]/.test(t.ch))
+  if (
+    t.kind === Kind.type &&
+    (t.id === 'java' || t.id === LanguageId.csharp) &&
+    /^[a-z]/.test(t.ch)
+  )
     return 'builtinType'
   if (t.kind !== Kind.punctuation) return t.fallback
   if (';.,'.includes(t.ch)) return 'separator'

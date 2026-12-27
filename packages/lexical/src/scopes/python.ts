@@ -12,7 +12,8 @@ const types =
   /^(?:int|str|float|bool|bytes|bytearray|list|dict|set|frozenset|tuple|object|type|complex|slice|range|memoryview)$/
 const builtin =
   /^(?:abs|aiter|all|anext|any|ascii|bin|breakpoint|callable|chr|classmethod|compile|delattr|dir|divmod|enumerate|eval|exec|filter|format|getattr|globals|hasattr|hash|help|hex|id|input|isinstance|issubclass|iter|len|locals|map|max|min|next|oct|open|ord|pow|print|property|repr|reversed|round|setattr|sorted|staticmethod|sum|super|vars|zip|__import__)$/
-const method = /(?:\.\w+)+\s*\(/y
+const members = /(?:\.\w+)+/y
+const callStart = /\s*\(/y
 const format = /\{\{|\}\}|\{([^{}\r\n]*)\}/g
 const part = /\w+|[.,:()[\]]/g
 const quote = /^([rubft]{0,2})("""|'''|"|')/i
@@ -42,6 +43,17 @@ function ambient(t: ScopeWriter): Role {
   return t.inCall ? 'call' : 'plain'
 }
 
+// Cache both outcomes. Testing every suffix of a long dotted name for a
+// trailing call would rescan most of the line for each identifier.
+function methodReceiver(t: ScopeWriter): boolean {
+  if (t.path) return t.path === 'call'
+  const end = match(members, t.text, t.end)
+  if (!end) return false
+  const called = match(callStart, t.text, end) !== 0
+  t.startPath(end, called ? 'call' : 'plain')
+  return called
+}
+
 function pythonName(t: ScopeWriter): Role {
   const { previous, scope, word, kind, next } = t
   if (previous === Word.class) return 'className'
@@ -58,7 +70,7 @@ function pythonName(t: ScopeWriter): Role {
   if (kind === Kind.callable && previous !== '.' && (types.test(word) || builtin.test(word)))
     return 'supportFunction'
   if (kind === Kind.callable) return 'genericCall'
-  if (next === '.' && match(method, t.text, t.end)) return 'call'
+  if (next === '.' && methodReceiver(t)) return 'call'
   if (next === '=' && scope === Frame.arguments && t.text[t.end + 1] !== '=') return 'parameter'
   if (types.test(word) && next !== '[' && (kind === Kind.type || scope === typeScope))
     return 'supportType'

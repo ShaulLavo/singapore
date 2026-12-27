@@ -9,4 +9,4 @@ Add optional synchronous highlighting for JavaScript, JSX, TypeScript, TSX, Rust
 
 Import `createVscodeLexicalTheme` from `@singapore-editor/lexical/vscode` to use the same VS Code token rules for synchronous snippets, the standalone plugin and the preview before Tree-sitter.
 
-Allow a viewport preview while a split diff waits for its original colors. Markdown previews can supply `previewCode` to color fenced code until `highlightCode` answers. Repainting syntax spans now preserves the focused textarea's caret.
+Allow a viewport preview while a split diff waits for its original colors. Use `editor.releaseHostTokens()` to return coloring to installed plugins without replacing the text. Markdown previews can supply `previewCode` to color fenced code until `highlightCode` answers. Repainting syntax spans now preserves the focused textarea's caret.

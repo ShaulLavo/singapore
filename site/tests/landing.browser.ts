@@ -13,6 +13,11 @@ function coloredRanges(editor: Locator) {
   )
 }
 
+async function expectColoredPanes(panes: Locator) {
+  for (const pane of await panes.all())
+    await expect.poll(() => coloredRanges(pane)).toBeGreaterThan(0)
+}
+
 async function waitForParsedDiff(page: Page) {
   await page.waitForFunction(() =>
     performance.getEntriesByName('editor.authoritative_highlight_paint').some((entry) => {
@@ -65,11 +70,10 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       const panes = page.locator('[data-wb-pane="diff"] .editor-diff-pane .editor')
       await expect.poll(() => panes.count()).toBe(2)
       await expect.poll(grammar.intercepted).toBe(true)
-      for (const pane of await panes.all())
-        await expect.poll(() => coloredRanges(pane)).toBeGreaterThan(0)
+      await expectColoredPanes(panes)
       grammar.release()
       await waitForParsedDiff(page)
-      for (const pane of await panes.all()) expect(await coloredRanges(pane)).toBeGreaterThan(0)
+      await expectColoredPanes(panes)
     } finally {
       grammar.release()
       await page.close()
