@@ -239,6 +239,19 @@ describe('browser text metrics', () => {
     expect(measureWhitespaceDotGlyph(container)).toBe('·')
   })
 
+  it('waits until a whitespace marker needs the fallback glyph and measures it once per face', () => {
+    const measured = new Set<string>()
+    advanceOf = (character) => {
+      measured.add(character)
+      return 8
+    }
+    measureBrowserTextMetrics(container)
+    expect(measured.has('⸱')).toBe(false)
+    expect(countLayoutsDuring(() => measureWhitespaceDotGlyph(container))).toBe(1)
+    expect(measured.has('⸱')).toBe(true)
+    expect(countLayoutsDuring(() => measureWhitespaceDotGlyph(container))).toBe(0)
+  })
+
   it('measures at most once on mount with an explicit theme and reuses cache on a second mount', () => {
     const firstLayouts = countLayoutsDuring(() => {
       editor = new Editor(container, {

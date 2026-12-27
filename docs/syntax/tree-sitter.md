@@ -82,6 +82,13 @@ The session numbers its range requests. Each caller is answered with the range i
 
 ## Incremental Parse Pipeline
 
+On a viewport-first open, a fresh worker source can start with the first
+65,536 UTF-16 units. The existing bootstrap parse still starts at offset zero
+and uses the same lookahead, recovery and coverage checks. In particular, a
+prefix cut is not evidence that a construct ends there. A distant query or
+complete analysis requests the entire revision. See [source delivery](../architecture/worker-topology.md#opening-a-large-source)
+for pin lifetime and the handoff to the complete document.
+
 1. Worker receives an edit batch against snapshot `S`.
 2. Piece table produces snapshot `S+1`.
 3. The syntax system translates the edit batch into Tree-sitter input edits.

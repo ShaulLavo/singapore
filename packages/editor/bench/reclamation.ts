@@ -25,7 +25,7 @@ export function storageExtent(snapshot: PieceTableSnapshot) {
   if (!extent) throw new RangeError('expected piece buffer storage')
   let lineIndexCapacityBytes = 0
   for (const index of snapshot.buffers.lineIndexes.values()) {
-    lineIndexCapacityBytes += index.offsets.byteLength
+    lineIndexCapacityBytes += index.pages?.byteLength ?? index.offsets.byteLength
   }
   const validation = validatePieceTreeInvariants(snapshot)
   return {

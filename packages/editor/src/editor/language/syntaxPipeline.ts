@@ -52,6 +52,19 @@ export class EditorSyntaxInstallation {
     return !(this.#pipeline instanceof EditorPlainSyntax)
   }
 
+  prepareLanguage(languageId: string | null, filename?: string): void {
+    if (this.#disposed || !languageId) return
+    const provider = this.#options.pluginHost.getSyntaxProvider()
+    if (!provider?.prepareLanguage) return
+    // The versioned operation remains the only owner of results and failures.
+    // A failed speculative load must not prevent attaching the text.
+    try {
+      void provider.prepareLanguage(languageId, filename).catch(() => undefined)
+    } catch {
+      return
+    }
+  }
+
   install(create: EditorSyntaxControllerFactory, isActive: () => boolean = () => true): boolean {
     const plain = this.#pipeline
     if (!(plain instanceof EditorPlainSyntax) || this.#disposed || !isActive()) return false

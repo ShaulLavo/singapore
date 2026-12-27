@@ -21,6 +21,134 @@ Related inline workarounds already documented at their call sites:
   during 60 wheel events from about 300 ms to about 120 ms. Verified 2026-11-24
   with Chromium 156.
 
+## Chromium resets an offscreen editable caret before keydown
+
+Verified 2026-12-26 in Chromium 153.0.8010.12 on macOS. In a focused
+`contenteditable`, remove the row containing the caret and clear the native
+selection. On the next keydown Chromium supplies a new caret at the first
+remaining row. Reading that caret back can put a keystroke thousands of lines
+away from the insertion point.
+
+The [base selection adapter](../../packages/editor/src/base/selection.ts)
+keeps the real selection in the buffer and places a native endpoint
+inside overscan. The input handler can then reveal the original location.
+The [editing test](../../packages/editor/test/baseEditor.browser.test.ts)
+places the caret on the first line, scrolls 10,000 px without moving it and
+types. It also covers WebKit 26.6. No upstream issue was filed.
+
+## Native editing commands see only the mounted text
+
+Verified 2026-12-26 in Chromium 153.0.8010.12 and WebKit 26.6 on macOS.
+The [base editor tests](../../packages/editor/test/baseEditor.browser.test.ts)
+exercise these cases. No upstream issues were filed.
+
+- Press Option+Backspace after `one two` inside `contenteditable="plaintext-only"`.
+  Chromium can return no target ranges in `beforeinput`. In WebKit a range
+  can span hidden rows when deleting from the line below a fold. At the
+  start of the document WebKit can omit the event, even with a secondary
+  caret elsewhere. Control+K can arrive as a one-character deletion.
+  The [input handler](../../packages/editor/src/base/deletion.ts) handles
+  these keys and resolves each word and line deletion against source text.
+- Use the Edit menu to select all in a 5,000-line file. The browser selects
+  only the mounted rows. Shift+End, Control+Shift+E or Control+Shift+F on
+  macOS, a double-click, a context click or a touch hold on a one-word
+  folded header can select the same text. Expanding that range based on
+  its size can erase hidden text on the next keystroke.
+  The [input handler](../../packages/editor/src/base/input.ts) and
+  [selection adapter](../../packages/editor/src/base/selection.ts) check
+  for a native Select All. In Chromium and WebKit the browser sends
+  `selectstart` on the editing host and spans the mounted window. In
+  Firefox 155 the native range selects the host's child list directly.
+  A press in the fold gutter or host padding can also target the host.
+  The handler tracks that press through release, including multi-clicks,
+  so a gutter drag keeps its anchor and a double-click selects the word.
+  If the same text was already selected, a frame callback checks the
+  command even when the browser omits `selectionchange`.
+- With a focused read-only view, choose Select All in the Edit menu.
+  Chromium and WebKit send `selectstart` to the body. The editor expands
+  the range only when it spans the mounted rows with both endpoints in
+  the view. Copy leaves selections that cross the view boundary to the
+  browser. Firefox 155 selects the page itself. Use the
+  [keyboard shortcut](../limitations.md#base-editor) to target the view.
+- On macOS, Control-click or right-click inside a word. WebKit selects the
+  word before `contextmenu`. Chromium can select it afterward. The editor
+  leaves the word boundaries to the browser and releases the drag anchor
+  on `contextmenu`, even if the menu takes the mouse release. The
+  [context-click tests](../../packages/editor/test/baseDrag.browser.test.ts)
+  include Select All while the Control-click is held. The
+  [touch test](../../packages/editor/test/baseInput.browser.test.ts)
+  uses Chromium's touch gesture on a folded heading on macOS. Playwright
+  Firefox on macOS does not perform the native Control+Shift letter
+  motions or select a word on a context click in these tests. In headless
+  Chromium on Linux the same gesture delivered touch events without
+  selecting a word. The editing tests also apply the resulting text
+  selection directly in all engines.
+- Drag a selection until the first line scrolls out of view.
+  While dragging, recycling the pressed row
+  can also move the browser's selection anchor to the row now under the
+  pointer. The input handler keeps the original press offset until release.
+  Firefox 155 can send a mouse move to the scrollable page around the old
+  rows during a wheel scroll. When a drag extends outside the mounted
+  window, the scroller resolves the moving endpoint from the pointer
+  position on mouse move and release.
+  To reproduce, drag a selection while scrolling 6,000 px, then reverse the
+  wheel or extend to either file boundary. The [selection tests](../../packages/editor/test/baseDrag.browser.test.ts)
+  cover both directions, Shift-click and Select All with a clipped caret.
+  The wheel test measures actual travel and sends more ticks as needed.
+  A single 6,000 px tick stopped after 144 px in Firefox 155 and 192 px in
+  WebKit 26.6 on Linux.
+- Blur the view, move its selection programmatically, then tab back or
+  click on the old caret. The browser can retain the earlier DOM caret.
+  Conversely, a Chromium touch hold, a Firefox context click or a native
+  Find match in Chromium and WebKit can place a new selection before
+  focus. Before replacing rows while unfocused, the editor compares the
+  native endpoints with the ones it last saw. It saves a new match as
+  buffer anchors, so an intervening redraw or peer edit keeps the match.
+  An explicit host selection or a replacement document supersedes it.
+  Moving the browser selection to another input or page text also
+  abandons the match. The editor observes this while blurred because Tab
+  can already have put a default caret at zero by the time focus arrives.
+  Calling `focus()` on an inert or hidden panel can leave focus unchanged.
+  The native focus event synchronizes the selection. If the editor already
+  has focus, the browser sends no event. A page's copy helper can move or
+  clear the native selection without blurring the editor. In that case
+  `focus()` restores the logical caret only when the editor has focus
+  and the browser selection is missing or outside the view. Failed and
+  redundant requests preserve an in-view Find match.
+- In Linux WebKit 27.2, the [Find tests](../../packages/editor/test/baseFocus.browser.test.ts)
+  can receive only `keyup` when Playwright types immediately after focus
+  returns from the outer page to Vitest's iframe. On December 27, 2026,
+  this reproduced with a single CPU even though the native and logical
+  carets agreed. The tests check frame and editor focus, then wait for a
+  frame before sending a single keystroke. The editor adds no input delay.
+- Press inside an old highlight after moving the buffer caret while the
+  editor is blurred. Firefox can keep the same range on right-click,
+  as can Chromium on a touch hold. If the host moves the selection to a
+  different range while blurred, the editor saves the anchors of the
+  previous highlight. A press inside that highlight can restore the
+  original range. A newer native Find match takes its place, even if
+  the editor redraws or the host moves the caret again. Reapplying the
+  same selection, scrolling or editing the text does not create a new
+  saved range. For example, select all,
+  blur, scroll 700 px and right-click inside the highlight. Copy still
+  includes the unmounted text. The editor checks pointer and touch
+  cancellation on focus so that an ancestor can cancel the press after
+  the editor receives it, even if the browser omits the mouse release. Mouse release is observed during
+  window capture because an ancestor can stop bubbling. The
+  [focus tests](../../packages/editor/test/baseFocus.browser.test.ts)
+  use `window.find` for the match and cover first focus, refocus, peer
+  edits and a host that stops `mouseup`.
+- Press Enter at the end of a 500-character line. Chromium can return no
+  rectangle for the collapsed range on the new empty line. The editor
+  [measures the line break](../../packages/editor/src/base/rows.ts) to
+  scroll the caret into view, including when a gutter is installed.
+- Drag `alpha` in `alpha bravo charlie` to the start of `charlie`. Applying
+  `deleteByDrag` before `insertFromDrop` can remove the destination node
+  and split the undo history. The [drag handler](../../packages/editor/src/base/drag.ts)
+  hit-tests the drop before applying the move in one edit. The
+  [pointer test](../../packages/editor/test/baseDrag.browser.test.ts) holds the
+  mouse down before moving, since a quick drag can begin a new selection in WebKit.
+
 ## Chromium canvas measures spaces between Hangul words too narrowly
 
 Verified 2026-11-30 in Chromium 156 on Linux. With `white-space: pre` and

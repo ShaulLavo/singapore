@@ -52,13 +52,17 @@ export function normalizeTokenStyle(style: EditorTokenStyle): EditorTokenStyle |
   return Object.keys(normalized).length > 0 ? normalized : null
 }
 
-export function buildHighlightRule(name: string, style: EditorTokenStyle): string {
+export function buildHighlightRule(
+  name: string,
+  style: EditorTokenStyle,
+  selector = '.editor-virtualized-row',
+): string {
   const declarations: string[] = []
   for (const { key, cssProperty } of HIGHLIGHT_DECLARATIONS) {
     if (style[key]) declarations.push(`${cssProperty}: ${style[key]};`)
   }
   // A universal highlight selector recalculates pseudo styles across the entire page.
-  return `.editor-virtualized-row::highlight(${name}) { ${declarations.join(' ')} }`
+  return `${selector}::highlight(${name}) { ${declarations.join(' ')} }`
 }
 
 type SharedStyleEntry = {

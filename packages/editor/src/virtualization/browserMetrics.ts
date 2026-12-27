@@ -24,7 +24,8 @@ type WatchedSize = {
 
 // The measured record carries more than callers may hand in as an override, so it stays internal.
 type MeasuredTextMetrics = BrowserTextMetrics & {
-  readonly whitespaceDotGlyph: WhitespaceDotGlyph
+  readonly spaceWidth: number | null
+  whitespaceDotGlyph?: WhitespaceDotGlyph
   readonly monospace: boolean
   readonly watchedSize: WatchedSize
 }
@@ -62,7 +63,16 @@ export function measureBrowserTextMetrics(element: HTMLElement): BrowserTextMetr
  * next column and shifts every glyph after it along the line.
  */
 export function measureWhitespaceDotGlyph(element: HTMLElement): WhitespaceDotGlyph {
-  return measureTextMetrics(element).whitespaceDotGlyph
+  const metrics = measureTextMetrics(element)
+  if (metrics.whitespaceDotGlyph) return metrics.whitespaceDotGlyph
+  // A rare dot can load a fallback font. Only ask for it when a space is actually marked.
+  const probes = WHITESPACE_DOT_GLYPHS.map((glyph) =>
+    appendProbe(element, glyph.repeat(PROBE_LENGTH)),
+  )
+  const widths = probes.map(measuredAdvance)
+  for (const probe of probes) probe.remove()
+  metrics.whitespaceDotGlyph = nearestWhitespaceDotGlyph(metrics.spaceWidth, widths)
+  return metrics.whitespaceDotGlyph
 }
 
 /**
@@ -116,9 +126,6 @@ function measureTextMetrics(element: HTMLElement): MeasuredTextMetrics {
   const probe = appendProbe(element, PROBE_TEXT)
   const spaceProbe = appendProbe(element, SPACE_PROBE_TEXT)
   const watchedProbe = appendProbe(element, WATCHED_PROBE_TEXT)
-  const dotProbes = WHITESPACE_DOT_GLYPHS.map((glyph) =>
-    appendProbe(element, glyph.repeat(PROBE_LENGTH)),
-  )
   const monospaceProbes = MONOSPACE_PROBE_TEXTS.map((text) => appendProbe(element, text))
 
   // Every probe is attached before the first read, so the whole set costs one layout.
@@ -126,16 +133,15 @@ function measureTextMetrics(element: HTMLElement): MeasuredTextMetrics {
   const watchedRect = watchedProbe.getBoundingClientRect()
   const style = readComputedStyle(probe)
   const spaceWidth = measuredAdvance(spaceProbe)
-  const dotWidths = dotProbes.map(measuredAdvance)
   const monospaceWidths = [spaceWidth].concat(monospaceProbes.map(measuredAdvance))
-  for (const attached of [probe, spaceProbe, watchedProbe].concat(dotProbes, monospaceProbes)) {
+  for (const attached of [probe, spaceProbe, watchedProbe].concat(monospaceProbes)) {
     attached.remove()
   }
 
   const metrics: MeasuredTextMetrics = {
     rowHeight: measuredRowHeight(rect, style),
     characterWidth: measuredCharacterWidth(rect),
-    whitespaceDotGlyph: nearestWhitespaceDotGlyph(spaceWidth, dotWidths),
+    spaceWidth,
     monospace: advancesAgree(rect.width / PROBE_LENGTH, monospaceWidths),
     watchedSize: { width: watchedRect.width, height: watchedRect.height },
   }

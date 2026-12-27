@@ -110,7 +110,6 @@ export type FoldBlockTree =
       readonly kind: 'leaf'
       readonly block: IndentationBlock
       readonly rows: number
-      readonly length: number
       readonly count: number
       readonly leaves: number
       readonly maxEnd: FoldLineReference | null
@@ -120,7 +119,6 @@ export type FoldBlockTree =
       readonly left: FoldBlockTree
       readonly right: FoldBlockTree
       readonly rows: number
-      readonly length: number
       readonly count: number
       readonly leaves: number
       readonly maxEnd: FoldLineReference | null
@@ -133,7 +131,6 @@ function foldBlockLeaf(block: IndentationBlock): FoldBlockTree {
     kind: 'leaf',
     block,
     rows: block.facts.facts.length,
-    length: block.facts.length,
     count: block.accepted.length,
     leaves: 1,
     maxEnd: block.maxEnd,
@@ -156,7 +153,6 @@ function branch(
     left,
     right,
     rows: left.rows + right.rows,
-    length: left.length + right.length,
     count: left.count + right.count,
     leaves: left.leaves + right.leaves,
     maxEnd,
@@ -238,7 +234,6 @@ export type LocatedFoldBlock = {
   readonly block: IndentationBlock
   readonly index: number
   readonly row: number
-  readonly offset: number
 }
 
 export function locateFoldBlock(
@@ -248,7 +243,6 @@ export function locateFoldBlock(
 ): LocatedFoldBlock {
   let node = tree
   let row = 0
-  let offset = 0
   let index = 0
   while (node.kind === 'branch') {
     const amount = by === 'row' ? node.left.rows : node.left.leaves
@@ -258,9 +252,8 @@ export function locateFoldBlock(
     }
     target -= amount
     row += node.left.rows
-    offset += node.left.length
     index += node.left.leaves
     node = node.right
   }
-  return { block: node.block, index, row, offset }
+  return { block: node.block, index, row }
 }

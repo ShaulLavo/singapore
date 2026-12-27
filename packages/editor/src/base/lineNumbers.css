@@ -1,0 +1,10 @@
+.sg-base-input[data-line-numbers] .sg-base-line::before {
+  content: attr(data-line);
+  display: inline-block;
+  user-select: none;
+  box-sizing: border-box;
+  width: var(--sg-line-numbers);
+  text-align: right;
+  padding-right: 1ch;
+  opacity: 0.55;
+}

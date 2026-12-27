@@ -20,6 +20,7 @@ export function bufferColumnToVisualColumn(
   const text = typeof content === 'string' ? content : content.text
   let visual = 0
   const end = clampColumn(column, text.length)
+  if (typeof text === 'string' && end === text.length && !text.includes('\t')) return end
 
   for (let index = 0; index < end; index += 1) {
     visual += visualWidthForChar(text.charAt(index), visual, tabSize)

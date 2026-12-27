@@ -601,6 +601,10 @@ export class EditorRegionMarkerClassifier {
     this.#hashAllowed = rules.optionalHash
   }
 
+  get done(): boolean {
+    return this.stage === 'done'
+  }
+
   push(code: number): void {
     if (this.stage === 'done') return
     const character = String.fromCharCode(code)

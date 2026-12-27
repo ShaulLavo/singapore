@@ -21,14 +21,7 @@ import {
   snapshotRowsKey,
   updateMutableRow,
 } from './virtualizedTextViewHelpers'
-import {
-  bufferRowForOffset,
-  bufferRowForVirtualRow,
-  lineEndOffset,
-  lineStartOffset,
-  lineText,
-  lineContent,
-} from './virtualizedTextViewLayout'
+import { bufferRowForOffset } from './virtualizedTextViewLayout'
 import type {
   MountedVirtualizedTextRow,
   SameLineEditPatch,
@@ -345,9 +338,9 @@ function foldMarkersForPass(
 }
 
 /** A mounted row the projection cannot place would paint as line 1, so it fails instead. */
-function mountedBufferRow(view: VirtualizedTextViewInternal, index: number): number {
-  const bufferRow = bufferRowForVirtualRow(view, index)
-  if (bufferRow !== null) return bufferRow
+function mountedDisplayRow(view: VirtualizedTextViewInternal, index: number): DisplayRow {
+  const row = view.rows.model.projection.getRow(index)
+  if (row) return row
   throw createError({
     code: 'EDITOR_ROW_UNMAPPED',
     message: 'The editor mounted a display row its projection does not have',
@@ -362,22 +355,22 @@ function rowUpdateState(
   index: number,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
-  const displayRow = view.rows.model.projection.getRow(index)
-  const bufferRow = mountedBufferRow(view, index)
+  const displayRow = mountedDisplayRow(view, index)
+  const bufferRow = displayRow.bufferRow
   const primaryText = isDocumentTextDisplayRow(displayRow) && displayRow.sourceStartColumn === 0
 
   return {
     index,
     bufferRow,
-    source: displayRowSource(displayRow),
+    source: displayRow.source,
     injectedTextRowId: injectedTextRowId(displayRow),
     metadata: displayRowMetadata(displayRow),
-    startOffset: lineStartOffset(view, index),
-    endOffset: lineEndOffset(view, index),
-    text: displayRow?.text ?? '',
-    measurements: displayRow?.measurements,
+    startOffset: displayRow.startOffset,
+    endOffset: displayRow.endOffset,
+    text: displayRow.text,
+    measurements: displayRow.measurements,
     inlineMapping: rowInlineMappingForDisplayRow(displayRow),
-    kind: displayRow?.kind ?? 'text',
+    kind: displayRow.kind,
     primaryText,
     cursorLine: isDocumentTextDisplayRow(displayRow) && bufferRow === updatePass.cursorBufferRow,
     cursorLineHighlight: updatePass.cursorLineHighlight,
@@ -388,11 +381,10 @@ function rowUpdateState(
 }
 
 function mountedRowUpdateState(
-  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
-  const primaryText = isPrimaryTextRow(view, row.index)
+  const primaryText = row.primaryText
   return {
     index: row.index,
     bufferRow: row.bufferRow,
@@ -452,11 +444,6 @@ function sameInlineRow(left: InlineRow | undefined, right: InlineRow | undefined
     }
   }
   return true
-}
-
-function displayRowSource(row: DisplayRow | undefined): EditorGutterRowContext['source'] {
-  if (!row) return 'document'
-  return row.source
 }
 
 function injectedTextRowId(row: DisplayRow | undefined): string | undefined {
@@ -521,7 +508,7 @@ function updateUnchangedRow(
     rowShiftCount += 1
     shiftRowOffsets(row, view.rows.model.projection.getRow(item.index))
   }
-  const state = mountedRowUpdateState(view, row, updatePass)
+  const state = mountedRowUpdateState(row, updatePass)
   updateCursorLineContentClass(view, row, state.cursorLine)
   updateGutterRowElement(view, row, item, state)
   if (view.disposed) return
@@ -618,7 +605,7 @@ export function updateMountedRowsAfterSameLineEdit(
 export function updateMountedFoldMarkers(view: VirtualizedTextViewInternal): void {
   const pass = createRowUpdatePass(view, view.rows.rowElements.values())
   for (const row of view.rows.rowElements.values()) {
-    const state = mountedRowUpdateState(view, row, pass)
+    const state = mountedRowUpdateState(row, pass)
     const marker = state.foldMarker
     // A marker keeps its key while its extent moves, and gutter contributions read the extent.
     if (sameFoldMarker(row.foldMarker, marker)) continue
@@ -752,7 +739,7 @@ export function refreshCursorLineRows(
   )
   const updatePass = createRowUpdatePass(view, rows)
   for (const row of rows) {
-    const state = mountedRowUpdateState(view, row, updatePass)
+    const state = mountedRowUpdateState(row, updatePass)
     updateCursorLineContentClass(view, row, state.cursorLine)
     updateMountedGutterFacts(view, row, state)
     if (view.viewport.gutterContributions.length === 0) continue
@@ -770,12 +757,6 @@ function updateCursorLineContentClass(
 
   setCursorLineContentActive(row, enabled)
   row.element.classList.toggle(CURSOR_LINE_ROW_CLASS, enabled)
-}
-
-function isPrimaryTextRow(view: ReadonlyVirtualizedView, row: number): boolean {
-  const displayRow = view.rows.model.projection.getRow(row)
-  if (!isDocumentTextDisplayRow(displayRow)) return false
-  return displayRow.sourceStartColumn === 0
 }
 
 /**
@@ -802,11 +783,9 @@ function rowFreshness(
   if (row.top !== item.start) return 'stale'
   if (row.height !== item.size) return 'stale'
 
-  const bufferRow = bufferRowForVirtualRow(view, item.index)
-  if (row.bufferRow !== bufferRow) return 'stale'
-
   const displayRow = view.rows.model.projection.getRow(item.index)
-  if (row.source !== displayRowSource(displayRow)) return 'stale'
+  if (!displayRow || row.bufferRow !== displayRow.bufferRow) return 'stale'
+  if (row.source !== displayRow.source) return 'stale'
   if (row.injectedTextRowId !== injectedTextRowId(displayRow)) return 'stale'
   if (row.metadata !== displayRowMetadata(displayRow)) return 'stale'
   const offsets = rowOffsetFreshness(row, displayRow)
@@ -814,11 +793,14 @@ function rowFreshness(
   // A wrap segment draws facts read from its whole logical line — trailing whitespace, mixed-script
   // warnings — which an edit to another segment changes without touching this one's text. The edit
   // may sit in a segment that is not even mounted, so any edit since the row was written rebuilds it.
-  if (row.textRevision !== view.rows.textRevision && isWrapSegment(view, item.index, displayRow))
+  if (
+    view.viewport.wrapEnabled &&
+    row.textRevision !== view.rows.textRevision &&
+    isWrapSegment(view, item.index, displayRow)
+  )
     return 'stale'
 
-  const text = lineText(view, item.index)
-  if (row.text !== text) return 'stale'
+  if (row.text !== displayRow.text) return 'stale'
   // Display text alone does not say what is behind it: a run that changed only how it paints — the
   // box it asks for, the node it renders — leaves every column of the row exactly where it was.
   const nextInlineRow = inlineRowForDisplayRow(displayRow)
@@ -831,15 +813,14 @@ function rowFreshness(
     row.inlineMapping?.displayStartColumn !== nextDisplayStartColumn
   )
     return 'stale'
-  if (
-    row.chunkKey !==
-    rowChunkKey(view, lineContent(view, item.index), snapshot, row.inlineMapping ?? null)
-  )
+  if (row.chunkKey !== rowChunkKey(view, displayRow, snapshot, row.inlineMapping ?? null))
     return 'stale'
-  if (row.rowDecorationKey !== rowDecorationKey(view, item.index)) return 'stale'
+  const decoration = rowDecorationForDisplayRow(view, displayRow)
+  if (row.rowDecorationKey !== rowDecorationKeyForDecoration(decoration)) return 'stale'
 
   const primaryText = isDocumentTextDisplayRow(displayRow) && displayRow.sourceStartColumn === 0
-  const foldMarker = primaryText ? updatePass.foldMarkers.get(bufferRow) : undefined
+  if (primaryText !== row.primaryText) return 'stale'
+  const foldMarker = primaryText ? updatePass.foldMarkers.get(row.bufferRow) : undefined
   if (row.foldMarkerKey !== (foldMarker?.key ?? '')) return 'stale'
   if (row.foldCollapsed !== (foldMarker?.collapsed ?? false)) return 'stale'
   return offsets
@@ -901,7 +882,7 @@ function applyRowDecoration(
   row: MountedVirtualizedTextRow,
   virtualRow: number,
 ): void {
-  const decoration = rowDecorationForVirtualRow(view, virtualRow)
+  const decoration = rowDecorationForDisplayRow(view, view.rows.model.projection.getRow(virtualRow))
   ;(
     row as { rowDecorationSnapshotStyle: 'colors' | 'typography' | null }
   ).rowDecorationSnapshotStyle = resolvedRowDecorationSnapshotStyle(decoration)
@@ -926,20 +907,13 @@ function resolvedRowDecorationSnapshotStyle(
   return null
 }
 
-function rowDecorationKey(view: VirtualizedTextViewInternal, virtualRow: number): string {
-  return rowDecorationKeyForDecoration(rowDecorationForVirtualRow(view, virtualRow))
-}
-
-function rowDecorationForVirtualRow(
+function rowDecorationForDisplayRow(
   view: VirtualizedTextViewInternal,
-  virtualRow: number,
+  displayRow: DisplayRow | undefined,
 ): VirtualizedTextRowDecoration | undefined {
-  const displayRow = view.rows.model.projection.getRow(virtualRow)
+  if (!displayRow) return undefined
   if (isInjectedTextDisplayRow(displayRow)) return injectedRowDecoration(displayRow)
-
-  const bufferRow = bufferRowForVirtualRow(view, virtualRow)
-  if (bufferRow === null) return undefined
-  return view.rows.rowDecorations.get(bufferRow)
+  return view.rows.rowDecorations.get(displayRow.bufferRow)
 }
 
 function injectedRowDecoration(

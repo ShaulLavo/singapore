@@ -70,7 +70,7 @@ import {
   type RetainedRangeContributor,
   EditorAnalysisDisplayDemandKind,
 } from './entry'
-import { HighlighterEntry, highlighterLease } from './highlighter'
+import type { HighlighterEntry } from './highlighter'
 import { DelegatingDocumentWorkScheduler } from './delegatingScheduler'
 
 export {
@@ -97,6 +97,12 @@ export {
 } from './highlighter'
 
 export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
+  readonly family = 'structural'
+
+  borrow(signal?: PortableAbortSignal, full = false) {
+    return structuralLease(this, signal, full)
+  }
+
   private readonly produced = new EditorEventSource<'runtime' | 'base-published'>({
     action: 'document.syntax.produced',
   })
@@ -1287,6 +1293,14 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   }
 }
 
+// The operation constructs the entry. A constructor check here would pull both
+// syntax implementations into every plain text editor that owns a buffer.
+function retainsSyntax(
+  entry: ContributionEntry<unknown>,
+): entry is StructuralEntry | HighlighterEntry {
+  return 'family' in entry && (entry.family === 'structural' || entry.family === 'highlighter')
+}
+
 type AnalysisOwner = {
   readonly analysis: EditorDocumentAnalysis
   readonly scheduler: DelegatingDocumentWorkScheduler
@@ -1411,7 +1425,7 @@ function createAnalysis(
       entry.dispose()
       entry = bindDocumentOperation(request.provider.operation, host, input, request)
     }
-    return entry ? structuralLease(entry, request.signal, request.syntaxMode === 'full') : null
+    return entry?.borrow(request.signal, request.syntaxMode === 'full') ?? null
   }
   function borrowHighlighter(request: EditorAnalysisHighlighterRequest) {
     if (lifecycle.signal.aborted || request.signal?.aborted) return null
@@ -1425,7 +1439,7 @@ function createAnalysis(
       entry.dispose()
       entry = bindDocumentOperation(request.provider.operation, host, input, request)
     }
-    return entry ? highlighterLease(entry, entry.highlighterSession, request.signal) : null
+    return entry?.borrow(request.signal) ?? null
   }
   const analysis: EditorDocumentAnalysis = {
     buffer,
@@ -1437,7 +1451,7 @@ function createAnalysis(
     inspectLeases() {
       const leases = []
       for (const entry of entries) {
-        if (!(entry instanceof StructuralEntry || entry instanceof HighlighterEntry)) continue
+        if (!retainsSyntax(entry)) continue
         leases.push({
           runtimeSessionId: entry.runtimeSessionId,
           leaseCount: entry.leaseCount,
@@ -1451,10 +1465,8 @@ function createAnalysis(
       const tokenStores = new Set<EditorTokenStore>()
       const retained = []
       for (const entry of entries) {
-        if (entry instanceof StructuralEntry)
-          retained.push(inspectEntry('structural', entry, records, tokenStores))
-        if (entry instanceof HighlighterEntry)
-          retained.push(inspectEntry('highlighter', entry, records, tokenStores))
+        if (!retainsSyntax(entry)) continue
+        retained.push(inspectEntry(entry, records, tokenStores))
       }
       return {
         entries: retained,
@@ -1504,7 +1516,7 @@ function reclaimEntries(
   for (const entry of Array.from(entries)) {
     if (entry.leaseCount > 0 || (requested && !requested.has(entry.runtimeSessionId))) continue
     runtimeSessionIds.push(entry.runtimeSessionId)
-    if (entry instanceof StructuralEntry) {
+    if (retainsSyntax(entry) && entry.family === 'structural') {
       cachedRangeCount += entry.cachedRangeCount
       pendingRangeCount += entry.pendingRangeCount
     }

@@ -28,7 +28,7 @@ import type {
 
 import { EditorTokenStore, type EditorTokenInput } from '../../syntax/tokenStore'
 import type { EditorHighlighterProvider } from '../../syntax/highlighter'
-import type { EditorRetainedHighlighterSession } from './highlighter'
+import type { EditorRetainedHighlighterSession, HighlighterEntry } from './highlighter'
 import type { IncrementalInvalidationStep } from '../../editor/language/syntaxRangeProjection'
 import {
   DocumentContributionAudience,
@@ -784,13 +784,12 @@ export function contributions(host: DocumentOperationHost): EditorDocumentContri
   }
 }
 
-export function inspectEntry<T extends RetentionResult>(
-  family: AnalysisRetentionEntry['family'],
-  entry: AnalysisEntry<T>,
+export function inspectEntry(
+  entry: StructuralEntry | HighlighterEntry,
   sharedRecords: Set<ArrayBufferLike>,
   sharedTokenStores: Set<EditorTokenStore>,
 ): AnalysisRetentionEntry {
-  const results = new Set(entry.retainedResults())
+  const results = new Set<RetentionResult>(entry.retainedResults())
   const tokens = new Set<EditorTokenInput>()
   const records = new Set<ArrayBufferLike>()
   const tokenStores = new Set<EditorTokenStore>()
@@ -808,7 +807,7 @@ export function inspectEntry<T extends RetentionResult>(
   }
   const state = entry.read()
   return {
-    family,
+    family: entry.family,
     runtimeSessionId: entry.runtimeSessionId,
     leaseCount: entry.leaseCount,
     lastLeaseReleasedAt: entry.lastLeaseReleasedAt,

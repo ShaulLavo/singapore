@@ -62,7 +62,13 @@ export class TreeSitterWorkerResource {
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal
     this.cancelIdleTimer()
-    this.disposal = Promise.resolve().then(() => this.retireWorker())
+    // Close admission before terminate can re-enter the provider, but start
+    // shutdown in this turn even when a grammar failed during preparation.
+    let finish!: (shutdown: Promise<void>) => void
+    this.disposal = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    finish(this.retireWorker())
     return this.disposal
   }
 

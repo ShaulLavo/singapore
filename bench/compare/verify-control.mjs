@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { editors, percentile } from './protocol.mjs'
+import { comparisonEditors, percentile } from './protocol.mjs'
 
 function mutationTimes(result, editor, mib, role) {
   const rows = result.samples.filter(
@@ -24,7 +24,9 @@ export function verifyControl(baseline, control) {
     throw new RangeError('Use a control delay of at least 100 ms to exceed frame scheduling waits')
   if (!Array.isArray(baseline?.samples) || !Array.isArray(control?.samples))
     throw new RangeError('Baseline and control require recorded samples')
-  return editors.flatMap((editor) => {
+  if ((baseline.config.variant ?? 'typescript') !== (control.config.variant ?? 'typescript'))
+    throw new RangeError('Baseline and control require the same editor variant')
+  return comparisonEditors(control.config).flatMap((editor) => {
     const fixtures = [
       ...new Set(control.samples.filter((row) => row.editor === editor).map((row) => row.mib)),
     ]

@@ -1,3 +1,4 @@
+import { detectPlatform } from '@shaulavo/hotkeys'
 import { expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
@@ -6,11 +7,19 @@ import '../src/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
-    proofPointerDrag(start: { x: number; y: number }, end: { x: number; y: number }): Promise<void>
+    proofPointerDrag(
+      start: { x: number; y: number },
+      end: { x: number; y: number },
+      holdMs?: number,
+    ): Promise<void>
   }
 }
 
-it('records one pointer jump, survives an edit, and binds Alt+Left and Alt+Right', async () => {
+const mac = detectPlatform() === 'mac'
+const backKey = mac ? 'Control+Minus' : 'Alt+ArrowLeft'
+const forwardKey = mac ? 'Control+Shift+Minus' : 'Alt+ArrowRight'
+
+it('records one pointer jump, survives an edit, and binds the platform history keys', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:180px'
   document.body.append(host)
@@ -26,10 +35,10 @@ it('records one pointer jump, survives an edit, and binds Alt+Left and Alt+Right
     expect(editor.getState().cursor.row).toBe(1)
     editor.edit({ from: 0, to: 0, text: 'prefix ' })
     const destination = editor.getState().cursor
-    await commands.proofKeyPress('Alt+ArrowLeft')
+    await commands.proofKeyPress(backKey)
     expect(editor.getState().cursor).toMatchObject({ row: 0, column: 8 })
     expect(editor.jumpBack()).toBe(false)
-    await commands.proofKeyPress('Alt+ArrowRight')
+    await commands.proofKeyPress(forwardKey)
     expect(editor.getState().cursor).toMatchObject(destination)
     await commands.proofKeyPress('ArrowRight')
     expect(editor.jumpBack()).toBe(true)
@@ -125,18 +134,21 @@ it('prevents browser navigation with an empty trail and at both ends', async () 
   const editor = new Editor(host, { defaultText: 'alpha beta gamma' })
   const observed: KeyboardEvent[] = []
   const observe = (event: KeyboardEvent) => {
-    if (event.altKey && event.key.startsWith('Arrow')) observed.push(event)
+    const history = mac
+      ? event.ctrlKey && event.code === 'Minus'
+      : event.altKey && event.key.startsWith('Arrow')
+    if (history) observed.push(event)
   }
   document.addEventListener('keydown', observe, true)
   try {
     editor.setSelection(0)
     editor.focus()
-    await commands.proofKeyPress('Alt+ArrowLeft')
-    await commands.proofKeyPress('Alt+ArrowRight')
+    await commands.proofKeyPress(backKey)
+    await commands.proofKeyPress(forwardKey)
     editor.jumpTo(7)
-    await commands.proofKeyPress('Alt+ArrowRight')
-    await commands.proofKeyPress('Alt+ArrowLeft')
-    await commands.proofKeyPress('Alt+ArrowLeft')
+    await commands.proofKeyPress(forwardKey)
+    await commands.proofKeyPress(backKey)
+    await commands.proofKeyPress(backKey)
     expect(observed.map((event) => event.defaultPrevented)).toEqual([true, true, true, true, true])
     expect(editor.getState().cursor.column).toBe(0)
   } finally {

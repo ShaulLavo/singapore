@@ -12,7 +12,10 @@ function replaceRequired(code, before, after) {
 
 // The benchmark selects the existing full-result path without adding a shipping editor option.
 export function fullDocumentTransform(code, id) {
-  if (id.endsWith('/editor/src/editor/language/syntaxController.ts'))
+  if (
+    id.endsWith('/editor/src/editor/language/syntaxController.ts') ||
+    id.endsWith('/editor/src/editor/language/syntaxRevision.ts')
+  )
     return replaceRequired(code, "syntaxMode: 'range'", "syntaxMode: 'full'").replaceAll(
       "syntaxMode: 'range'",
       "syntaxMode: 'full'",
@@ -20,8 +23,8 @@ export function fullDocumentTransform(code, id) {
   if (id.endsWith('/tree-sitter/src/session.ts')) {
     return replaceRequired(
       code,
-      "this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
-      "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
+      'this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&',
+      "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&",
     )
   }
   if (id.endsWith('/tree-sitter/src/sessionHelpers.ts')) {
@@ -93,7 +96,21 @@ export function fullDocumentTransform(code, id) {
   }
 }
 
+export function verifyFullDocumentRequests(requests) {
+  if (
+    requests.some(
+      (request) =>
+        request.type === 'queryRange' ||
+        request.resultMode === 'parseOnly' ||
+        request.resultMode === 'bootstrap' ||
+        request.prefixOf !== undefined,
+    )
+  )
+    throw new RangeError('Full-document probe dispatched range or parse-only work or used a prefix')
+}
+
 export function verifyFullDocumentRow(row) {
+  verifyFullDocumentRequests(row.openProfile.requests)
   const full = row.openProfile.requests.findLast(
     (request) => request.resultMode === 'full' && request.returnedResult,
   )
@@ -199,12 +216,6 @@ export function verifyFullDocumentRow(row) {
     )
   )
     throw new RangeError('Full-document layer coverage is invalid')
-  if (
-    row.openProfile.requests.some(
-      (request) => request.type === 'queryRange' || request.resultMode === 'parseOnly',
-    )
-  )
-    throw new RangeError('Full-document probe dispatched range or parse-only work')
 }
 
 async function nativeBenchmark(source, destination) {

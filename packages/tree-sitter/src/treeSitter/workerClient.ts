@@ -1,4 +1,5 @@
 import { ParseAckStatus, ReviewRequest } from './types'
+import { SourceSender } from './sourceTransfer'
 import type { MarkdownPresentation, PresentationRequest } from '../markdownPresentation'
 import type { PortableAbortSignal } from '@singapore-editor/core'
 import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
@@ -7,7 +8,6 @@ import {
   type DocumentSourceConnection,
   type DocumentSourceEndpoint,
   type DocumentWorkerReadReference,
-  decodeDocumentWorkerReply,
   waitForDocumentWork,
   WorkerTaskTracker,
 } from '@singapore-editor/core/internals'
@@ -251,6 +251,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private connection: DocumentSourceConnection | null = null
   private nextRegistration = 0
   public readonly sourceEndpoint: DocumentSourceEndpoint = {
+    acceptsPrefixes: true,
     connect: () => this.connectSource(),
   }
   private readonly registeredLanguages = new Map<
@@ -1248,16 +1249,18 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     if (!worker) return null
     if (this.connection) return this.connection
     const generation = this.workerGeneration
+    const sender = new SourceSender(async (payload, signal) => {
+      if (this.worker !== worker)
+        throw new DOMException('Document worker was replaced', 'AbortError')
+      return this.postRequest(payload, false, signal)
+    })
     this.connection = {
       generation,
       nextRegistration: () => ++this.nextRegistration,
       send: async (command, signal) => {
         if (this.worker !== worker)
           return { kind: 'rejected', identity: command.identity, reason: 'generation' }
-        const result = await this.tasks.trackClientTask(
-          this.postRequest({ type: 'source', command }, false, signal),
-        )
-        return decodeDocumentWorkerReply(command, result)
+        return this.tasks.trackClientTask(sender.send(command, signal))
       },
       release: (identity) => {
         if (this.worker !== worker) return

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync, brotliCompressSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { build } from 'vite'
-import { editors } from './protocol.mjs'
+import { buildTargets } from './protocol.mjs'
 import { fullDocumentTransform } from './full-document.mjs'
 import { sourceIdentity } from './provenance.mjs'
 
@@ -13,7 +13,7 @@ export const output = resolve(root, 'dist')
 
 async function aliases() {
   const result = []
-  for (const folder of ['editor', 'textbuffer', 'tree-sitter', 'tree-sitter-languages']) {
+  for (const folder of ['core', 'editor', 'textbuffer', 'tree-sitter', 'tree-sitter-languages']) {
     const directory = resolve(root, '../../packages', folder)
     const manifest = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
     for (const [key, target] of Object.entries(manifest.exports)) {
@@ -42,7 +42,18 @@ async function aliases() {
   return result.sort((a, b) => b.find.source.length - a.find.source.length)
 }
 
-function minimalEntry(editor, highlighted) {
+function minimalEntry(editor, variant) {
+  const highlighted = variant === 'typescript'
+  if (variant === 'base' || variant === 'setup') {
+    const setup = variant === 'setup'
+    if (editor === 'singapore')
+      return `import { Editor${setup ? ', basicSetup' : ''} } from '@singapore-editor/dom/base';
+        new Editor(document.body${setup ? ', { plugins: basicSetup }' : ''});`
+    return `import { EditorView } from '@codemirror/view';
+      import { EditorState } from '@codemirror/state';
+      ${setup ? "import { basicSetup } from 'codemirror';" : ''}
+      new EditorView({ parent: document.body, state: EditorState.create({ extensions: ${setup ? 'basicSetup' : '[]'} }) });`
+  }
   const entries = {
     singapore: `import { Editor } from '@singapore-editor/dom';
       ${highlighted ? "import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript';" : ''}
@@ -60,124 +71,136 @@ function minimalEntry(editor, highlighted) {
   return entries[editor]
 }
 
-export async function buildAll({ fullDocument = false } = {}) {
+export async function buildAll({ fullDocument = false, modular = false } = {}) {
+  if (fullDocument && modular) throw new RangeError('Full-document profiles require TypeScript')
   const sourceSha256 = await sourceIdentity(root)
   const sizes = []
   const template = await readFile(resolve(root, 'page.html'), 'utf8')
   const page = await readFile(resolve(root, 'page.js'), 'utf8')
-  for (const editor of editors) {
-    for (const highlighted of [false, true]) {
-      const id = `${editor}-${highlighted ? 'typescript' : 'core'}`
-      const outDir = resolve(output, id)
-      for (const minimal of [true, false]) {
-        const destination = minimal ? resolve(output, `bundle-${id}`) : outDir
-        await build({
-          root,
-          configFile: false,
-          logLevel: 'warn',
-          base: './',
-          publicDir: false,
-          resolve: { alias: await aliases() },
-          plugins: [
-            {
-              name: 'compare-entry',
-              enforce: 'pre',
-              resolveId(id) {
-                if (id === 'virtual:compare') return '\0compare'
-              },
-              load(id) {
-                if (id === '\0compare')
-                  return (minimal ? minimalEntry(editor, highlighted) : page)
-                    .replace("'ACTOR'", JSON.stringify(resolve(root, `${editor}.js`)))
-                    .replace("'FIXTURE'", JSON.stringify(resolve(root, 'fixture.mjs')))
-                    .replace(
-                      "'./output-proof.mjs'",
-                      JSON.stringify(resolve(root, 'output-proof.mjs')),
-                    )
-                    .replaceAll('HIGHLIGHTED', JSON.stringify(highlighted))
-              },
-              transform(code, id) {
-                if (fullDocument) {
-                  const transformed = fullDocumentTransform(code, id)
-                  if (transformed !== undefined) return transformed
-                }
-                if (highlighted || !id.endsWith(`${editor}.js`)) return
-                return code
-                  .replace(
-                    /^import.*(?:tree-sitter-languages|lang-javascript|typescript.contribution|typescript\/register|from 'codemirror').*\n/gm,
-                    '',
-                  )
-                  .replace(/\[basicSetup\]/g, '[]')
-                  .replace(/\[typeScript\(\)\]/g, '[]')
-                  .replace(/\[javascript\(\{ typescript: true \}\)\]/g, '[]')
-              },
+  for (const { editor, variant } of buildTargets(modular)) {
+    const highlighted = variant === 'typescript'
+    const configured = variant === 'setup'
+    const actor = editor === 'singapore' && modular ? 'singapore-base' : editor
+    const id = `${editor}-${variant}`
+    const outDir = resolve(output, id)
+    for (const minimal of [true, false]) {
+      const destination = minimal ? resolve(output, `bundle-${id}`) : outDir
+      await build({
+        root,
+        configFile: false,
+        logLevel: 'warn',
+        base: './',
+        define: {
+          'import.meta.env.COMPARE_SETUP': JSON.stringify(configured),
+          'import.meta.env.COMPARE_SYNTAX': JSON.stringify(highlighted),
+          'import.meta.env.COMPARE_FULL_DOCUMENT': JSON.stringify(fullDocument),
+        },
+        publicDir: false,
+        resolve: { alias: await aliases() },
+        plugins: [
+          {
+            name: 'compare-entry',
+            enforce: 'pre',
+            resolveId(id) {
+              if (id === 'virtual:compare') return '\0compare'
             },
-          ],
-          build: {
-            outDir: destination,
-            emptyOutDir: true,
-            assetsInlineLimit: 0,
-            target: 'es2023',
-            rollupOptions: { input: 'virtual:compare', output: { entryFileNames: 'entry.js' } },
+            load(id) {
+              if (id === '\0compare')
+                return (minimal ? minimalEntry(editor, variant) : page)
+                  .replace("'ACTOR'", JSON.stringify(resolve(root, `${actor}.js`)))
+                  .replace("'FIXTURE'", JSON.stringify(resolve(root, 'fixture.mjs')))
+                  .replace(
+                    "'./output-proof.mjs'",
+                    JSON.stringify(resolve(root, 'output-proof.mjs')),
+                  )
+                  .replaceAll('HIGHLIGHTED', JSON.stringify(highlighted))
+            },
+            transform(code, id) {
+              if (fullDocument) {
+                const transformed = fullDocumentTransform(code, id)
+                if (transformed !== undefined) return transformed
+              }
+              if (highlighted || modular || editor === 'codemirror' || !id.endsWith(`${actor}.js`))
+                return
+              return code
+                .replace(
+                  /^import.*(?:tree-sitter-languages|typescript.contribution|typescript\/register).*\n/gm,
+                  '',
+                )
+                .replace(/\[typeScript\(\)\]/g, '[]')
+            },
           },
-          worker: {
-            format: 'es',
-            plugins: () =>
-              fullDocument
-                ? [
-                    {
-                      name: 'full-document-worker-probe',
-                      enforce: 'pre',
-                      transform: fullDocumentTransform,
-                    },
-                  ]
-                : [],
-          },
-        })
-      }
-      const files = []
-      for (const file of (
-        await readdir(resolve(output, `bundle-${id}`), { recursive: true })
-      ).sort()) {
-        if (!(await stat(resolve(output, `bundle-${id}`, file))).isFile() || file.endsWith('.map'))
-          continue
-        const bytes = await readFile(resolve(output, `bundle-${id}`, file))
-        files.push({
-          file,
-          kind: file.split('.').at(-1),
-          bytes: bytes.length,
-          gzip: gzipSync(bytes, { level: 9 }).length,
-          brotli: brotliCompressSync(bytes).length,
-          sha256: createHash('sha256').update(bytes).digest('hex'),
-        })
-      }
-      const styles = (await readdir(outDir, { recursive: true }))
-        .filter((file) => file.endsWith('.css'))
-        .map((file) => `<link rel="stylesheet" href="./${file}">`)
-        .join('\n')
-      await writeFile(
-        resolve(outDir, 'index.html'),
-        template.replace('<div id="editor">', `${styles}\n<div id="editor">`),
-      )
-      sizes.push({
-        id,
-        files,
-        totals: Object.fromEntries(
-          ['bytes', 'gzip', 'brotli'].map((key) => [
-            key,
-            files.reduce((sum, file) => sum + file[key], 0),
-          ]),
-        ),
+        ],
+        build: {
+          outDir: destination,
+          emptyOutDir: true,
+          assetsInlineLimit: 0,
+          target: 'es2023',
+          rollupOptions: { input: 'virtual:compare', output: { entryFileNames: 'entry.js' } },
+        },
+        worker: {
+          format: 'es',
+          plugins: () =>
+            fullDocument
+              ? [
+                  {
+                    name: 'full-document-worker-probe',
+                    enforce: 'pre',
+                    transform: fullDocumentTransform,
+                  },
+                ]
+              : [],
+        },
       })
     }
+    const files = []
+    for (const file of (
+      await readdir(resolve(output, `bundle-${id}`), { recursive: true })
+    ).sort()) {
+      if (!(await stat(resolve(output, `bundle-${id}`, file))).isFile() || file.endsWith('.map'))
+        continue
+      const bytes = await readFile(resolve(output, `bundle-${id}`, file))
+      files.push({
+        file,
+        kind: file.split('.').at(-1),
+        bytes: bytes.length,
+        gzip: gzipSync(bytes, { level: 9 }).length,
+        brotli: brotliCompressSync(bytes).length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      })
+    }
+    const styles = (await readdir(outDir, { recursive: true }))
+      .filter((file) => file.endsWith('.css'))
+      .map((file) => `<link rel="stylesheet" href="./${file}">`)
+      .join('\n')
+    await writeFile(
+      resolve(outDir, 'index.html'),
+      template.replace('<div id="editor">', `${styles}\n<div id="editor">`),
+    )
+    sizes.push({
+      id,
+      files,
+      totals: Object.fromEntries(
+        ['bytes', 'gzip', 'brotli'].map((key) => [
+          key,
+          files.reduce((sum, file) => sum + file[key], 0),
+        ]),
+      ),
+    })
   }
   if (sourceSha256 !== (await sourceIdentity(root)))
     throw new RangeError('Benchmark sources changed during build')
   await mkdir(output, { recursive: true })
-  await writeFile(resolve(output, 'mode.json'), JSON.stringify({ fullDocument, sourceSha256 }))
+  await writeFile(
+    resolve(output, 'mode.json'),
+    JSON.stringify({ fullDocument, modular, sourceSha256 }),
+  )
   await writeFile(resolve(output, 'bundles.json'), JSON.stringify(sizes, null, 2))
   return sizes
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
-  await buildAll({ fullDocument: process.argv.includes('--full-document') })
+  await buildAll({
+    fullDocument: process.argv.includes('--full-document'),
+    modular: process.argv.includes('--modular'),
+  })

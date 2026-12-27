@@ -68,7 +68,6 @@ type ReadTask = {
   readonly afterStart: number
   afterEnd: number
   row: number
-  started: boolean
   installedRows: number
   replacements: Iterator<FoldLineFact> | null
   readonly blocks: IndentationBlock[]
@@ -86,7 +85,6 @@ type FoldMetadataWork =
       index: number
       readonly directory: Map<FoldLineOwner, OwnerLocation[]>
     }
-type LinePosition = { readonly row: number; readonly end: number }
 const snapshotIdentities = new WeakMap<object, number>()
 const ruleIdentities = new WeakMap<object, number>()
 let identitySequence = 0
@@ -123,6 +121,7 @@ export class IndentationFoldIndex {
   readonly tabSize: number
   readonly rules: EditorFoldingRules
   private blocks: IndentationBlock[] = []
+  private sharedBlocks = false
   private tree: FoldBlockTree | null = null
   private directory = new Map<FoldLineOwner, readonly OwnerLocation[]>()
   private reader: FoldFactReader | null = null
@@ -220,7 +219,7 @@ export class IndentationFoldIndex {
       propagationRows: this.propagation,
       foldCount: this.count,
       materializations: 0,
-      retainedBytes: this.snapshot.lineCount * 40 + this.blocks.length * 256 + this.count * 80,
+      retainedBytes: this.snapshot.lineCount * 8 + this.blocks.length * 256 + this.count * 80,
       durationMs: this.elapsed,
       outcome,
       coldReason: this.coldReason,
@@ -308,7 +307,7 @@ export class IndentationFoldIndex {
     result: FoldRange[],
   ): void {
     for (const fold of block.accepted) {
-      const row = this.position(fold.start).row
+      const row = this.position(fold.start)
       if (row < start || row > end) continue
       result.push(this.range(fold))
     }
@@ -359,7 +358,6 @@ export class IndentationFoldIndex {
         afterStart: 0,
         afterEnd: this.snapshot.lineCount,
         row: 0,
-        started: false,
         installedRows: 0,
         replacements: null,
         blocks: [],
@@ -369,7 +367,8 @@ export class IndentationFoldIndex {
   }
 
   private adopt(previous: IndentationFoldIndex): void {
-    this.blocks = previous.blocks.slice()
+    this.blocks = previous.blocks
+    this.sharedBlocks = true
     this.tree = previous.tree
     this.directory = previous.directory
   }
@@ -405,14 +404,10 @@ export class IndentationFoldIndex {
       return
     }
     this.reader ??= new FoldFactReader(this.snapshot, this.rules, this.tabSize)
-    if (!task.started) {
-      this.reader.seek(this.snapshot.lineStart(task.afterStart))
-      task.started = true
-    }
     const before = this.reader.codeUnitsRead
-    const fact = this.reader.next(codeUnits)
+    const fact = this.reader.next(task.row, codeUnits)
     this.codeUnitsRead += this.reader.codeUnitsRead - before
-    if (!fact) return
+    if (fact === null) return
     this.rowsRead += 1
     task.pending.push(fact)
     task.row += 1
@@ -434,6 +429,7 @@ export class IndentationFoldIndex {
     const total = this.tree?.rows ?? 0
     const suffix = this.sliceBlocks(task.afterStart + oldCount, total)
     this.blocks = prefix.concat(task.blocks, suffix)
+    this.sharedBlocks = false
     this.rebuilt += task.blocks.length
     this.topologyChanged = true
     this.directoryChanged = true
@@ -473,14 +469,19 @@ export class IndentationFoldIndex {
       semanticChange ||= !sameFoldFacts(facts[index]!, fact)
       facts[index] = fact
     }
+    if (!semanticChange) return
+    if (this.sharedBlocks) {
+      this.blocks = this.blocks.slice()
+      this.sharedBlocks = false
+    }
     const nextFacts = createFoldFactBlock(facts, old.facts.owner, old.facts.startSlot)
-    const next = { ...old, facts: nextFacts, analyzed: old.analyzed && !semanticChange }
+    const next = { ...old, facts: nextFacts, analyzed: false }
     this.blocks[blockIndex] = next
     this.tree = updateFoldBlockTree(this.tree!, blockIndex, next, (left, right) =>
       this.compareLines(left, right),
     )
-    this.topologyChanged ||= semanticChange
-    if (semanticChange) this.noteDirty(blockIndex)
+    this.topologyChanged = true
+    this.noteDirty(blockIndex)
     this.rebuilt += 1
   }
 
@@ -563,7 +564,7 @@ export class IndentationFoldIndex {
   }
 
   private compareLines(left: FoldLineReference, right: FoldLineReference): number {
-    return this.position(left).row - this.position(right).row
+    return this.position(left) - this.position(right)
   }
 
   private beginAcceptance(): void {
@@ -617,23 +618,25 @@ export class IndentationFoldIndex {
   ): Generator<void, void> | undefined {
     const fact = block.facts[index]!
     const line = foldLineReference(block, index)
-    if (fact.indent === -1) {
+    if (fact === -1) {
       if (this.rules.offSide)
         this.bottom = stackNode(this.bottom.indent, line, this.bottom.line, this.bottom.parent)
       return
     }
-    if (fact.marker === EditorRegionMarker.end) {
+    const indent = typeof fact === 'number' ? fact : fact.indent
+    const region = typeof fact === 'number' ? null : fact.marker
+    if (region === EditorRegionMarker.end) {
       this.bottom = stackNode(-2, line, line, this.bottom)
       return
     }
     const marker = this.bottom.indent === -2 ? this.bottom : this.bottom.marker
-    if (fact.marker === EditorRegionMarker.start && marker) {
+    if (region === EditorRegionMarker.start && marker) {
       folds.push({ start: line, end: marker.line, endBefore: false, type: 'region' })
-      this.bottom = stackNode(fact.indent, line, line, marker.parent)
+      this.bottom = stackNode(indent, line, line, marker.parent)
       return
     }
-    if (this.bottom.indent > fact.indent) return this.consumeDedent(fact.indent, line, folds)
-    this.finishIndent(fact.indent, line)
+    if (this.bottom.indent > indent) return this.consumeDedent(indent, line, folds)
+    this.finishIndent(indent, line)
   }
 
   private *consumeDedent(
@@ -646,7 +649,7 @@ export class IndentationFoldIndex {
       yield
     }
     const end = this.bottom.endAbove
-    if (this.position(end).row - 1 > this.position(line).row)
+    if (this.position(end) - 1 > this.position(line))
       folds.push({ start: line, end, endBefore: true, type: 'indent' })
     this.finishIndent(indent, line)
   }
@@ -694,7 +697,7 @@ export class IndentationFoldIndex {
     fold: IndentationRegion,
     accepted: IndentationRegion[],
   ): Generator<void, void> | undefined {
-    const start = this.position(fold.start).row
+    const start = this.position(fold.start)
     const end = this.endRow(fold)
     if (end <= start) return
     if (this.accepted && this.endRow(this.accepted.fold) <= start)
@@ -738,41 +741,28 @@ export class IndentationFoldIndex {
     )
   }
 
-  private position(reference: FoldLineReference): LinePosition {
-    if (reference.owner === EOF_OWNER)
-      return { row: this.snapshot.lineCount, end: this.snapshot.length }
+  private position(reference: FoldLineReference): number {
+    if (reference.owner === EOF_OWNER) return this.snapshot.lineCount
     const location = this.directory
       .get(reference.owner)
       ?.find((item) => reference.slot >= item.first && reference.slot < item.end)
-    if (!location || !this.tree) return { row: -1, end: -1 }
+    if (!location || !this.tree) return -1
     const found = locateFoldBlock(this.tree, location.index, 'index')
     const local = reference.slot - found.block.facts.startSlot
-    const row = found.row + local
-    return {
-      row,
-      end:
-        found.offset +
-        found.block.facts.offsets[local + 1]! -
-        Number(row < this.snapshot.lineCount - 1),
-    }
+    return found.row + local
   }
 
   private endRow(fold: IndentationRegion): number {
-    return this.position(fold.end).row - Number(fold.endBefore)
+    return this.position(fold.end) - Number(fold.endBefore)
   }
 
   private range(fold: IndentationRegion): FoldRange {
-    const start = this.position(fold.start)
+    const startRow = this.position(fold.start)
     const endRow = this.endRow(fold)
-    const block = locateFoldBlock(this.tree!, endRow, 'row')
-    const end =
-      block.offset +
-      block.block.facts.offsets[endRow - block.row + 1]! -
-      Number(endRow < this.snapshot.lineCount - 1)
     return {
-      startIndex: start.end,
-      endIndex: end,
-      startLine: start.row,
+      startIndex: this.snapshot.lineRange(startRow).end,
+      endIndex: this.snapshot.lineRange(endRow).end,
+      startLine: startRow,
       endLine: endRow,
       type: fold.type,
       ...(this.languageId ? { languageId: this.languageId } : {}),
@@ -786,7 +776,7 @@ export class IndentationFoldIndex {
     end: number,
     result: FoldRange[],
   ): void {
-    if (row > end || !tree.maxEnd || this.position(tree.maxEnd).row < start) return
+    if (row > end || !tree.maxEnd || this.position(tree.maxEnd) < start) return
     if (tree.kind === 'branch') {
       this.collect(tree.left, row, start, end, result)
       this.collect(tree.right, row + tree.left.rows, start, end, result)
@@ -819,7 +809,6 @@ function readTasks(batch: TextEditBatch): ReadTask[] {
       afterStart: change.afterStartRow,
       afterEnd: change.afterEndRow + 1,
       row: change.afterStartRow,
-      started: false,
       installedRows: 0,
       replacements: null,
       blocks: [],

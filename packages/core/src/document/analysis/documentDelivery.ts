@@ -54,6 +54,8 @@ export type DocumentSourceConnection = {
 }
 
 export type DocumentSourceEndpoint = {
+  /** Supports isolated prefix pins before the first full source is admitted. */
+  readonly acceptsPrefixes?: boolean
   connect(): Promise<DocumentSourceConnection | null>
 }
 
@@ -92,6 +94,7 @@ export type DocumentContributionSource = Pick<DocumentDelivery, 'read' | 'change
     endpoint: DocumentSourceEndpoint,
     read: DocumentRead,
     signal?: PortableAbortSignal,
+    prefixUnits?: number,
   ): Promise<PreparedDocumentWorkerRead | null>
   prepareProjection(
     endpoint: DocumentProjectionEndpoint,
@@ -199,12 +202,12 @@ export class DocumentDelivery {
           scope.cancellation.signal.aborted
             ? null
             : this.changesBetween(base, target, logicalScope),
-        prepareReader: (endpoint, read, signal) =>
+        prepareReader: (endpoint, read, signal, prefixUnits) =>
           signal
             ? withAbortSignals([scope.cancellation.signal, signal], (waitSignal) =>
-                this.prepareReader(endpoint, read, scope, waitSignal),
+                this.prepareReader(endpoint, read, scope, waitSignal, prefixUnits),
               )
-            : this.prepareReader(endpoint, read, scope, scope.cancellation.signal),
+            : this.prepareReader(endpoint, read, scope, scope.cancellation.signal, prefixUnits),
         prepareProjection: (endpoint, read) => this.prepareProjection(endpoint, read, scope),
       },
       dispose: () => this.releaseScope(scope),
@@ -237,6 +240,7 @@ export class DocumentDelivery {
     read: DocumentRead,
     scope: SourceScope,
     waitSignal: PortableAbortSignal,
+    prefixUnits?: number,
   ): Promise<PreparedDocumentWorkerRead | null> {
     if (waitSignal.aborted || this.disposed) return null
     const scopes = this.sourceScopes.get(endpoint) ?? new Set<SourceScope>()
@@ -274,7 +278,7 @@ export class DocumentDelivery {
     progress.pending = new Promise<void>((resolve) => {
       settle = resolve
     })
-    const admission = this.prepareSource(endpoint, progress, read).finally(() => {
+    const admission = this.prepareSource(endpoint, progress, read, prefixUnits).finally(() => {
       progress.pending = null
       settle()
     })
@@ -393,15 +397,25 @@ export class DocumentDelivery {
     endpoint: DocumentSourceEndpoint,
     progress: ReaderProgress,
     read: DocumentRead,
+    prefixUnits?: number,
   ): Promise<PreparedDocumentWorkerRead | null> {
+    const prefix =
+      endpoint.acceptsPrefixes &&
+      !progress.point &&
+      prefixUnits !== undefined &&
+      Number.isSafeInteger(prefixUnits) &&
+      prefixUnits > 0 &&
+      prefixUnits < read.text.length
+        ? prefixUnits
+        : undefined
     const registration = progress.registered ? null : this.registerSource(progress)
-    const source = this.sourceCommand(progress, read)
+    const source = prefix ? undefined : this.sourceCommand(progress, read)
     if (source === null) {
       if (registration) await registration
       return null
     }
     const applied = source ? progress.connection.send(source, progress.cancellation.signal) : null
-    const pin = this.sendPin(progress, read)
+    const pin = this.sendPin(progress, read, prefix)
     // Both replies are awaited only after the steps before them succeed; until then a transport
     // failure must not surface as an unhandled rejection. The awaits below still see the error.
     void applied?.catch(() => undefined)
@@ -482,14 +496,13 @@ export class DocumentDelivery {
       : resetSource(progress.identity, base, this.wirePoint(target), text)
   }
 
-  private sendPin(progress: ReaderProgress, read: DocumentRead): Promise<SentPin> {
+  private sendPin(progress: ReaderProgress, read: DocumentRead, prefix?: number): Promise<SentPin> {
     const readId = `${this.documentId}:${++this.nextRead}`
-    const command: Extract<DocumentWorkerSourceCommand, { kind: 'pin' }> = {
-      kind: 'pin',
-      identity: progress.identity,
-      point: this.wirePoint(read.revision.point),
-      readId,
-    }
+    const point = this.wirePoint(read.revision.point)
+    const text = prefix ? this.snapshot(read) : null
+    const command: SentPin['command'] = text
+      ? importRead(progress.identity, point, readId, text, prefix)
+      : { kind: 'pin', identity: progress.identity, point, readId }
     return progress.connection
       .send(command, progress.cancellation.signal)
       .then((result) => ({ command, readId, result }))
@@ -521,17 +534,7 @@ export class DocumentDelivery {
     ) {
       const snapshot = this.snapshot(read)
       if (!snapshot) return null
-      const source = resetSource(progress.identity, null, this.wirePoint(point), snapshot)
-      command = {
-        kind: 'importRead',
-        identity: progress.identity,
-        point: this.wirePoint(point),
-        readId,
-        chunks: source.chunks,
-        lineEnding: source.lineEnding,
-        byteOrderMark: source.byteOrderMark,
-        containsUnusualLineTerminators: source.containsUnusualLineTerminators,
-      }
+      command = importRead(progress.identity, this.wirePoint(point), readId, snapshot)
       result = await progress.connection.send(command, progress.cancellation.signal)
     }
     if (
@@ -602,9 +605,26 @@ export class DocumentDelivery {
 }
 
 type SentPin = {
-  readonly command: DocumentWorkerSourceCommand
+  readonly command: Extract<DocumentWorkerSourceCommand, { kind: 'pin' | 'importRead' }>
   readonly readId: string
   readonly result: DocumentWorkerSourceResult
+}
+
+function importRead(
+  identity: DocumentWorkerIdentity,
+  point: DocumentWorkerPoint,
+  readId: string,
+  text: DocumentTextSnapshot,
+  prefix?: number,
+): Extract<DocumentWorkerSourceCommand, { kind: 'importRead' }> {
+  return {
+    kind: 'importRead',
+    identity,
+    point,
+    readId,
+    ...(prefix ? { prefixOf: text.length } : {}),
+    ...sourcePayload(text, prefix),
+  }
 }
 
 function resetSource(
@@ -613,13 +633,14 @@ function resetSource(
   target: DocumentWorkerPoint,
   text: DocumentTextSnapshot,
 ): Extract<DocumentWorkerSourceCommand, { kind: 'reset' }> {
+  return { kind: 'reset', identity, base, target, ...sourcePayload(text) }
+}
+
+function sourcePayload(text: DocumentTextSnapshot, prefix?: number) {
   const chunks: string[] = []
-  text.forEachTextChunk((value) => chunks.push(value))
+  if (prefix) chunks.push(text.readRange(0, prefix))
+  else text.forEachTextChunk((value) => chunks.push(value))
   return {
-    kind: 'reset',
-    identity,
-    base,
-    target,
     chunks,
     lineEnding: pieceTableLineEnding(text.snapshot),
     byteOrderMark: pieceTableByteOrderMark(text.snapshot),

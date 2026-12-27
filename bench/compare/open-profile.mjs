@@ -1,20 +1,29 @@
 export function installOpenProbe() {
-  const probe = { diagnostics: [], messages: [], outputs: [], outputCount: 0 }
+  const probe = {
+    diagnostics: [],
+    messages: [],
+    outputs: [],
+    outputCount: 0,
+    terminatedWorkers: [],
+  }
   globalThis.__compareOpenProbe = probe
   globalThis.__EDITOR_PERFORMANCE_DIAGNOSTICS__ = (event) => {
     probe.diagnostics.push(event)
   }
-  const workers = []
+  const workers = new Set()
   let nextInspection = -1
   probe.inspectRetention = async () =>
     Promise.all(
-      workers.map(
+      Array.from(
+        workers,
         (worker) =>
           new Promise((resolve, reject) => {
             const id = nextInspection--
             const timer = setTimeout(() => {
               worker.removeEventListener('message', receive)
-              reject(new RangeError('Worker retention inspection exceeded 30 seconds'))
+              reject(
+                new RangeError(`Worker ${worker.probeId} retention inspection exceeded 30 seconds`),
+              )
             }, 30000)
             const receive = ({ data }) => {
               if (data?.id !== id) return
@@ -37,7 +46,7 @@ export function installOpenProbe() {
     constructor(...args) {
       super(...args)
       this.probeId = ++nextWorker
-      workers.push(this)
+      workers.add(this)
       this.addEventListener('message', ({ data }) => {
         if (data?.result?.tokensPacked) {
           probe.outputCount++
@@ -61,6 +70,10 @@ export function installOpenProbe() {
         })
       })
     }
+    terminate() {
+      super.terminate()
+      if (workers.delete(this)) probe.terminatedWorkers.push(this.probeId)
+    }
     postMessage(...args) {
       const [data] = args
       const command = data?.payload?.command
@@ -75,6 +88,10 @@ export function installOpenProbe() {
         documentId: data?.payload?.documentId,
         runtimeSessionId: data?.payload?.runtimeSessionId,
         sourceCommand: command?.kind,
+        prefixOf: command?.prefixOf,
+        sourceRegistration: command?.identity?.registrationId,
+        sourceOffset: data?.payload?.offset,
+        sourceTotalUnits: data?.payload?.total,
         sourceCodeUnits: command?.chunks?.reduce((sum, chunk) => sum + chunk.length, 0),
       }
       probe.messages.push(sent)

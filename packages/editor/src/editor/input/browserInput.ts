@@ -1,3 +1,4 @@
+import { beforeInputText, DeleteInput } from './domInput'
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
 import {
@@ -763,24 +764,24 @@ export class BrowserInput {
 
   #applyStaleBeforeInputDelete(event: InputEvent): boolean {
     switch (event.inputType) {
-      case 'deleteContentBackward':
+      case DeleteInput.backward:
         event.preventDefault()
         return this.editing.applyDeleteCommand('backward', {})
-      case 'deleteContentForward':
+      case DeleteInput.forward:
         event.preventDefault()
         return this.editing.applyDeleteCommand('forward', {})
-      case 'deleteWordBackward':
+      case DeleteInput.wordBackward:
         event.preventDefault()
         return this.editing.applyEditActionCommand('deleteWordLeft', {})
-      case 'deleteWordForward':
+      case DeleteInput.wordForward:
         event.preventDefault()
         return this.editing.applyEditActionCommand('deleteWordRight', {})
-      case 'deleteSoftLineBackward':
-      case 'deleteHardLineBackward':
+      case DeleteInput.softLineBackward:
+      case DeleteInput.hardLineBackward:
         event.preventDefault()
         return this.editing.applyLineBoundaryDelete('backward', eventStartMs(event))
-      case 'deleteSoftLineForward':
-      case 'deleteHardLineForward':
+      case DeleteInput.softLineForward:
+      case DeleteInput.hardLineForward:
         event.preventDefault()
         return this.editing.applyLineBoundaryDelete('forward', eventStartMs(event))
       default:
@@ -1288,15 +1289,6 @@ function writeAccessibleWindow(input: HTMLElement, content: HiddenInputState): v
   const anchor = backward ? content.selectionEnd : content.selectionStart
   const focus = backward ? content.selectionStart : content.selectionEnd
   selection.setBaseAndExtent(node, anchor, node, focus)
-}
-
-function beforeInputText(event: InputEvent): string | null {
-  // A textarea's Enter is insertLineBreak; an EditContext host's is insertParagraph.
-  if (event.inputType === 'insertLineBreak') return '\n'
-  if (event.inputType === 'insertParagraph') return '\n'
-  if (event.inputType === 'insertText') return event.data ?? ''
-  if (event.inputType === 'insertFromComposition') return event.data ?? ''
-  return null
 }
 
 function isPlainAsciiCode(code: number): boolean {

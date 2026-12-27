@@ -240,6 +240,41 @@ describe('Tree-sitter syntax capture conversion', () => {
     }
   })
 
+  it('closes the owned worker on disposal before a second view can be torn down', async () => {
+    const provider = createTreeSitterSyntaxProvider()
+    const lease = borrowWorker(provider)
+    const owner = lease.workerOwner
+    lease.dispose()
+    const done = provider.dispose()
+    expect(provider.acquireWorker()).toBeNull()
+    expect(owner.inspect().lifecycle).toBe('disposed')
+    await done
+  })
+
+  it('a pending language load cannot hold the last view lease', async () => {
+    let finish = () => {}
+    const loading = new Promise<{ wasmUrl: string }>((resolve) => {
+      finish = () => resolve({ wasmUrl: '/example.wasm' })
+    })
+    const provider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 0 })
+    const plugin = createTreeSitterLanguagePlugin([{ id: 'sql', load: () => loading }], {
+      provider,
+    })
+    const host = new EditorPluginHost([plugin])
+    const lease = borrowWorker(provider)
+    const owner = lease.workerOwner
+    lease.dispose()
+    const ready = provider.prepareLanguage!('sql').catch(() => undefined)
+    try {
+      host.dispose()
+      expect(owner.inspect().lifecycle).toBe('disposed')
+    } finally {
+      finish()
+      await ready
+      await provider.dispose()
+    }
+  })
+
   it('retires a worker only after the last view and the configured idle timeout', async () => {
     vi.useFakeTimers()
     const provider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 100 })

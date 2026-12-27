@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { preview } from 'vite'
 
-const scenarios = { code, grammar, markdown, composer, snapshot, patch, live }
+const scenarios = { base, code, grammar, markdown, composer, snapshot, patch, live }
 const root = process.argv[2]
 assert(root, 'Pass a built umbrella fixture root')
 
@@ -25,10 +25,11 @@ try {
       await page.goto(`http://127.0.0.1:${address.port}/?scenario=${scenario}`)
       await verify(page)
       const fetchedGrammar =
-        scenario === 'code' && requests.some((url) => new URL(url).pathname.endsWith('.wasm'))
-      assert(!fetchedGrammar, 'Plain code must not fetch a grammar')
+        (scenario === 'base' || scenario === 'code') &&
+        requests.some((url) => new URL(url).pathname.endsWith('.wasm'))
+      assert(!fetchedGrammar, 'Plain editors must not fetch a grammar')
       await page.evaluate(() => window.umbrellaFixture.dispose())
-      await page.locator('.editor-virtualized').first().waitFor({ state: 'detached' })
+      await page.locator('.editor-virtualized, .sg-base').first().waitFor({ state: 'detached' })
       assert.deepEqual(errors, [], `${scenario} must load and run without errors`)
       console.log(`Verified ${scenario}`)
     } catch (error) {
@@ -49,6 +50,23 @@ try {
       server.httpServer.close((error) => (error ? reject(error) : resolve())),
     )
   }
+}
+
+async function base(page) {
+  const input = page.getByRole('textbox')
+  await input.waitFor()
+  assert.equal(await input.evaluate((element) => getComputedStyle(element).whiteSpace), 'pre')
+  const label = page.locator('.sg-base-line').first()
+  assert.equal(
+    await label.evaluate((element) => getComputedStyle(element, '::before').content),
+    '"1"',
+  )
+  await page.getByRole('button', { name: 'Fold line 1', exact: true }).click()
+  await page.getByText('nested', { exact: true }).waitFor({ state: 'detached' })
+  await page.keyboard.type('!')
+  await page.getByText('head!', { exact: true }).waitFor()
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+  await page.getByText('head', { exact: true }).waitFor()
 }
 
 async function code(page) {
@@ -115,7 +133,7 @@ async function patch(page) {
 async function live(page) {
   await snapshot(page)
   const input = page.locator('.editor-virtualized-input')
-  await input.press('Control+Home')
+  await input.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home')
   await input.press('End')
   await page.keyboard.type(' edited')
   await visibleText(page, 'after edited')

@@ -1,0 +1,33 @@
+.sg-base {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  box-sizing: border-box;
+  contain: strict;
+  font: 14px / var(--sg-line-height, 20px) monospace;
+  text-align: start;
+  cursor: text;
+}
+.sg-base-page {
+  position: relative;
+  min-width: 100%;
+  width: max-content;
+}
+.sg-base-input {
+  position: relative;
+  outline: none;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  min-width: 1ch;
+  min-height: var(--sg-line-height);
+}
+.sg-base-line {
+  height: var(--sg-line-height);
+  line-height: var(--sg-line-height);
+}

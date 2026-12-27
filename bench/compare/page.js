@@ -131,7 +131,7 @@ window.bench = {
     performance.mark('compare-open-settled')
     return {
       firstFrameMs,
-      highlightedFrameMs,
+      highlightedFrameMs: HIGHLIGHTED ? highlightedFrameMs : null,
       geometry: geometry(),
       facts: editor.facts(),
       length: editor.length(),

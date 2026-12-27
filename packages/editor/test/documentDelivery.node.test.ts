@@ -98,6 +98,92 @@ function endpoint() {
   return { reader, commands, connection, transport }
 }
 
+it('isolates a prefix pin from full reads of the same point, including through a reset', async () => {
+  const buffer = createEditorTextBuffer('abc😀def\nsecond')
+  const delivery = new DocumentDelivery(buffer, 'prefix')
+  const scope = delivery.createScope()
+  const external = endpoint()
+  const transport = { ...external.transport, acceptsPrefixes: true }
+  const read = delivery.current()!
+  const partial = await scope.source.prepareReader(transport, read, undefined, 4)
+  const ref = partial!.reference
+  expect(ref.prefixOf).toBe(read.text.length)
+  expect(external.commands.map((c) => c.kind)).toEqual(['register', 'importRead'])
+  expect(external.reader.inspect()).toMatchObject({ pins: 1, sourceUnits: 4 })
+  expect(external.reader.acquire(ref)).toBeNull()
+  const point = { identity: ref.identity, point: ref.point }
+  expect(external.reader.acquire(point)).toBeNull()
+  expect(external.reader.acquirePrefix(ref, 5)).toBeNull()
+  expect(external.reader.acquirePrefix({ ...ref, prefixOf: 99 }, 4)).toBeNull()
+  const prefix = external.reader.acquirePrefix(ref, 4)!
+  expect(prefix.text.readRange(0, 4)).toBe('abc\ud83d')
+  const complete = await scope.source.prepareReader(transport, read)
+  expect(external.commands.map((c) => c.kind)).toEqual(['register', 'importRead', 'reset', 'pin'])
+  const full = external.reader.acquire(complete!.reference)!
+  expect(full.text.readRange(0, full.text.length)).toBe('abc😀def\nsecond')
+  expect(external.reader.acquire({ ...point, readId: ref.readId })).toBeNull()
+  expect(external.reader.acquirePrefix(complete!.reference, 4)).toBeNull()
+  await partial!.dispose()
+  expect(external.reader.acquirePrefix(ref, 4)).toBeNull()
+  const retained = prefix.retain()!
+  expect(retained.text.length).toBe(4)
+  const reused = await scope.source.prepareReader(transport, read, undefined, 4)
+  expect(reused!.reference.prefixOf).toBeUndefined()
+  expect(external.commands.filter((c) => c.kind === 'importRead')).toHaveLength(1)
+  await complete!.dispose()
+  await reused!.dispose()
+  prefix.dispose()
+  full.dispose()
+  scope.dispose()
+  expect(retained.isValid()).toBe(false)
+  expect(external.reader.inspect()).toEqual({ documents: 0, reads: 0, pins: 0, sourceUnits: 0 })
+  delivery.dispose()
+})
+
+it('keeps the ordinary admission protocol for endpoints without prefix support', async () => {
+  const delivery = new DocumentDelivery(createEditorTextBuffer('complete'), 'full')
+  const scope = delivery.createScope()
+  const external = endpoint()
+  const pin = await scope.source.prepareReader(
+    external.transport,
+    delivery.current()!,
+    undefined,
+    2,
+  )
+  expect(external.commands.map((c) => c.kind)).toEqual(['register', 'reset', 'pin'])
+  expect(external.reader.inspect().sourceUnits).toBe(8)
+  await pin!.dispose()
+  scope.dispose()
+  delivery.dispose()
+})
+
+it('an edit after the prefix sends the new full revision before any incremental delivery', async () => {
+  const buffer = createEditorTextBuffer('initial')
+  const delivery = new DocumentDelivery(buffer, 'changed')
+  const unsubscribe = buffer.subscribe((event) => delivery.accept(event))
+  const scope = delivery.createScope()
+  const external = endpoint()
+  const transport = { ...external.transport, acceptsPrefixes: true }
+  const partial = await scope.source.prepareReader(transport, delivery.current()!, undefined, 3)
+  const session = createEditorBufferSession(buffer)
+  session.applyText('!')
+  const full = await scope.source.prepareReader(transport, delivery.current()!)
+  const current = external.reader.acquire(full!.reference)!
+  expect(current.text.readRange(0, current.text.length)).toBe('initial!')
+  expect(external.commands.find((c) => c.kind === 'reset')?.base).toBeNull()
+  expect(external.commands.some((c) => c.kind === 'advance')).toBe(false)
+  session.applyText('?')
+  const next = await scope.source.prepareReader(transport, delivery.current()!)
+  expect(external.commands.filter((c) => c.kind === 'advance')).toHaveLength(1)
+  await partial!.dispose()
+  await full!.dispose()
+  await next!.dispose()
+  current.dispose()
+  unsubscribe()
+  scope.dispose()
+  delivery.dispose()
+})
+
 it('cancels computation waits independently of a shared source ACK and releases a late pin', async () => {
   const buffer = createEditorTextBuffer('stable')
   const delivery = new DocumentDelivery(buffer, 'work-cancel')

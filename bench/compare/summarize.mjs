@@ -2,35 +2,40 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
-import { editors, summarize, percentile, verifyGeometry } from './protocol.mjs'
+import { comparisonEditors, summarize, percentile, verifyGeometry } from './protocol.mjs'
 
 export function summary(result) {
   if (result.config.profileOpen)
     throw new RangeError('Use summarize-open.mjs for diagnostic profiles')
   const rows = []
+  const editors = comparisonEditors(result.config)
+  const variant = result.config.variant ?? 'typescript'
   for (const mib of result.config.selected) {
     for (const editor of editors) {
       const samples = result.samples.filter((row) => row.editor === editor && row.mib === mib)
       const successful = samples.filter((row) => row.status === 'ok')
-      const typing = (where) =>
-        summarize(
-          successful.flatMap((row) => row.typing[where].raw.map((key) => key.inputToFrameMs)),
-        )
+      const typing = (where, metric = 'inputToFrameMs') =>
+        summarize(successful.flatMap((row) => row.typing[where].raw.map((key) => key[metric])))
       rows.push({
         editor,
         mib,
         successful: successful.length,
         attempted: samples.length,
-        openMs: percentile(
-          successful.map((row) => row.open.highlightedFrameMs),
-          0.5,
-        ),
+        openMs:
+          variant !== 'typescript'
+            ? null
+            : percentile(
+                successful.map((row) => row.open.highlightedFrameMs),
+                0.5,
+              ),
         firstFrameMs: percentile(
           successful.map((row) => row.open.firstFrameMs),
           0.5,
         ),
         endMs: typing('end'),
         middleMs: typing('middle'),
+        endMutationMs: typing('end', 'mutationMs'),
+        middleMutationMs: typing('middle', 'mutationMs'),
         scrollRenderingMs: summarize(successful.flatMap((row) => row.scroll.rendering.samplesMs)),
         scrollIntervalMs: summarize(successful.flatMap((row) => row.scroll.rawIntervalsMs)),
         heapMiB: percentile(
@@ -47,13 +52,14 @@ export function summary(result) {
       })
     }
   }
-  return { rows, bundles: result.bundles.map(({ id, totals }) => ({ id, ...totals })) }
+  return { variant, rows, bundles: result.bundles.map(({ id, totals }) => ({ id, ...totals })) }
 }
 
 export function verify(result) {
   if (result.config.profileOpen)
     throw new RangeError('Use summarize-open.mjs for diagnostic profiles')
-  const expected = result.config.selected.length * result.config.repetitions * 3
+  const editors = comparisonEditors(result.config)
+  const expected = result.config.selected.length * result.config.repetitions * editors.length
   if (result.samples.length !== expected)
     throw new RangeError(`Expected ${expected} samples, got ${result.samples.length}`)
   const identities = new Set(
@@ -87,12 +93,22 @@ export function verify(result) {
   }
   for (const sample of result.samples.filter((row) => row.status === 'ok')) {
     verifyGeometry(sample.open)
+    if (
+      result.config.variant &&
+      result.config.variant !== 'typescript' &&
+      sample.open.highlightedFrameMs !== null
+    )
+      throw new RangeError('Core comparison contains a highlighted open')
     for (const where of ['end', 'middle']) {
       if (sample.typing[where].raw.length !== result.config.keys)
         throw new RangeError('Missing keystroke samples')
       if (
         sample.typing[where].raw.some(
-          (key) => !key.trusted || !key.rendered || !Number.isFinite(key.inputToFrameMs),
+          (key) =>
+            !key.trusted ||
+            !key.rendered ||
+            !Number.isFinite(key.mutationMs) ||
+            !Number.isFinite(key.inputToFrameMs),
         )
       )
         throw new RangeError('Invalid input evidence')

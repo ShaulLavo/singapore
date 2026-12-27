@@ -12,7 +12,8 @@ import {
   resolveAnchorLinear,
 } from './index'
 import { validatePieceTreeInvariants } from './inspection'
-import { BUFFER_CHUNK_SIZE, chunkOfBuffer, getBufferText } from './buffers'
+import { BUFFER_CHUNK_SIZE, chunkOfBuffer, getBufferText, pieceLineBreakOffsets } from './buffers'
+import { reclaimPieceTableText } from './reclamation'
 import { flattenPieces } from './tree'
 import type { PieceTableSnapshot } from './pieceTableTypes'
 
@@ -77,6 +78,109 @@ const randomInserts = (
   }
   return { snapshot: next, text: expected, history }
 }
+
+describe('paged newline offsets in immutable text', () => {
+  test('bounds cached pages for irregular lines and rebuilds dropped offsets before reclaiming', () => {
+    const random = createRandom(324)
+    const rows = Array.from({ length: 36000 }, () => 'x'.repeat(Math.floor(random() * 29)))
+    rows[32004] = 'z'.repeat(70_000)
+    const text = rows.join('\n')
+    const starts = [0]
+    for (const row of rows) starts.push(starts.at(-1)! + row.length + 1)
+    const snapshot = createPieceTableSnapshot(text)
+    const index = snapshot.buffers.lineIndexes.get(0)!
+    expect(index.pages?.source).toBeDefined()
+    expect(index.pages!.byteLength).toBeLessThan(40 * 1024)
+    expect(index.pages!.counts).toBeInstanceOf(Uint16Array)
+    for (let n = 0; n < 3000; n++) {
+      const row = Math.floor(random() * rows.length)
+      const column = rows[row]!.length
+      const offset = starts[row]! + column
+      expect(offsetToPoint(snapshot, offset)).toEqual({ row, column })
+      expect(pointToOffset(snapshot, { row, column })).toBe(offset)
+    }
+    const left = starts[12018]!
+    const right = starts[28106]!
+    const cut = deleteFromPieceTable(snapshot, left, right - left)
+    const sparse = reclaimPieceTableText(cut)
+    expect(sparse.buffers.lineIndexes.get(0)!.pages?.source).toBeUndefined()
+    expect(index.pages?.source).toBeDefined()
+    expectValid(sparse)
+    expectValid(snapshot)
+    const changed = insertIntoPieceTable(sparse, left, 'new\n')
+    expect(materializePieceTableFullText(changed)).toBe(
+      text.slice(0, left) + 'new\n' + text.slice(right),
+    )
+    expect(offsetToPoint(changed, left + 4)).toEqual({ row: 12019, column: 0 })
+    expectValid(changed)
+    expect(Array.from(index.offsets)).toEqual(starts.slice(1, -1).map((start) => start - 1))
+  })
+
+  test('shares equal layouts without depending on the line contents or retaining source text', () => {
+    const rows = Array.from({ length: 6000 }, (_, i) => String(i).padStart(5, '0'))
+    const text = 'id\n' + rows.join('\n') + '\nend'
+    const initial = createPieceTableSnapshot(text)
+    const index = initial.buffers.lineIndexes.get(0)!
+    expect(index.pages?.counts).toBeInstanceOf(Uint16Array)
+    expect(index.pages?.byteLength).toBeLessThan(12000)
+    expectEveryOffsetMapped(initial, text)
+    const inserted = insertIntoPieceTable(initial, 41, 'new\nrow\n')
+    const next = text.slice(0, 41) + 'new\nrow\n' + text.slice(41)
+    const sparse = reclaimPieceTableText(deleteFromPieceTable(inserted, 77, 5500))
+    const stored = sparse.buffers.lineIndexes.get(0)!.pages!
+    expect(stored.source).toBeUndefined()
+    expect(stored.offsets![0]).toBe(stored.offsets![3])
+    expectEveryOffsetMapped(sparse, next.slice(0, 77) + next.slice(5577))
+    expectValid(sparse)
+    expectValid(initial)
+    expect(index.pages).toBeDefined()
+    const offsets = pieceLineBreakOffsets(initial.buffers, initial.root!.piece)
+    expect(offsets.length).toBe(6001)
+    expect(offsets[6000]).toBe(36002)
+    expect(index.offsets).toBe(offsets)
+    expect(index.pages).toBeUndefined()
+    expectEveryOffsetMapped(initial, text)
+  })
+
+  test('compares every relative offset before sharing pages after reclamation', () => {
+    const block = 'abc\n'.repeat(1024)
+    const other = 'abc\nx\nabcde\n' + 'abc\n'.repeat(1021)
+    const original = createPieceTableSnapshot(block + other + block + block + '!')
+    const snapshot = reclaimPieceTableText(deleteFromPieceTable(original, 16384, 1))
+    const pages = snapshot.buffers.lineIndexes.get(0)!.pages!.offsets!
+    expect(pages[0]![0]).toBe(pages[1]![0])
+    expect(pages[0]!.at(-1)).toBe(pages[1]!.at(-1))
+    expect(pages[0]).not.toBe(pages[1])
+    expect(pages[2]).toBe(pages[3])
+    const text = block + other + block + block
+    expectEveryOffsetMapped(snapshot, text)
+    expectValid(snapshot)
+  })
+
+  test('jumps across blocks without newlines and handles a non-repeating tail', () => {
+    const random = createRandom(129)
+    const rows = Array.from({ length: 1793 }, () => 'x'.repeat(Math.floor(random() * 37)))
+    rows[517] = 'a'.repeat(70000)
+    const text = rows.join('\n')
+    const snapshot = createPieceTableSnapshot(text)
+    const pages = snapshot.buffers.lineIndexes.get(0)!.pages!
+    expect(pages.counts).toBeInstanceOf(Uint8Array)
+    expect(pages.counts.filter((count) => count === 0).length).toBeGreaterThan(14)
+    expectEveryOffsetMapped(snapshot, text)
+    const changed = randomInserts(snapshot, text, random, 100)
+    expectEveryOffsetMapped(changed.snapshot, changed.text)
+    expectValid(changed.snapshot)
+  })
+
+  test.each(['\n'.repeat(16384), 'x'.repeat(17000), 'first\n' + '😀\n'.repeat(8000)])(
+    'resolves every offset across page boundaries',
+    (text) => {
+      const snapshot = createPieceTableSnapshot(text)
+      expectEveryOffsetMapped(snapshot, text)
+      expectValid(snapshot)
+    },
+  )
+})
 
 describe('filling chunks before opening new ones', () => {
   test('unrelated inserts share the newest chunk under distinct buffer ids', () => {

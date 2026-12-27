@@ -5,10 +5,7 @@ import {
   type DocumentTextSnapshot,
 } from '@singapore-editor/core'
 import { createTextEditBatch } from '../../syntax/textEditBatch'
-import {
-  compactSyntaxRangeTokens,
-  type EditorDocumentAnalysis,
-} from '@singapore-editor/core/internals'
+import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
 
 /** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
@@ -118,14 +115,17 @@ export class EditorSyntaxPublication {
     this.#copyOwner = owner
   }
 
-  externalTokensFor(snapshot: DocumentTextSnapshot | null): EditorTokenStore {
+  externalTokensFor(
+    snapshot: DocumentTextSnapshot | null,
+    compact: (store: EditorTokenStore) => EditorTokenStore,
+  ): EditorTokenStore {
     const base = this.#externalBaseTokens
     if (!base || base.snapshot !== snapshot) return EditorTokenStore.empty()
     // Hand-built tokens can have a distinct style object per token. Pay for merging
     // equal styles once, when range paint first needs the host palette.
     if (!base.compacted) {
       const original = base.store
-      base.store = compactSyntaxRangeTokens(original, [{ startIndex: 0, endIndex: Infinity }])
+      base.store = compact(original)
       base.compacted = true
       if (this.#tokens === original) this.#tokens = base.store
     }

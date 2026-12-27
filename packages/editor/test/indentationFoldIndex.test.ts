@@ -39,7 +39,8 @@ function index(text: string, languageId: string | null = null, tabSize = 4): Ind
 }
 
 function guardedSnapshot(text: string): TextSnapshot {
-  const snapshot = createDocumentTextSnapshot(createPieceTableSnapshot(text))
+  // Chunks and line offsets must describe the same text, including literal CRLF pairs.
+  const snapshot = createStringTextSnapshot(text)
   return {
     length: snapshot.length,
     lineCount: snapshot.lineCount,
@@ -84,6 +85,38 @@ function edit(
 }
 
 describe('snapshot indentation fold index', () => {
+  it('keeps normalized piece table line endings consistent with the fold coordinates', () => {
+    const text = 'head\r\n\tchild\r\n\tmore\r\n\r\nend'
+    const snapshot = createDocumentTextSnapshot(createPieceTableSnapshot(text))
+    const folds = new IndentationFoldIndex({ snapshot, languageId: null, tabSize: 4 })
+    expect(folds.all()).toEqual(oracle(text.replaceAll('\r\n', '\n')))
+  })
+
+  it('reads only the prefixes that can affect indentation or a region marker', () => {
+    const body = 'body'.repeat(10_000)
+    const text = [body, '\t' + body, '// #region foo', body, '// #endregion', body].join('\n')
+    const value = index(text)
+    expect(value.all()).toEqual(oracle(text))
+    expect(value.diagnostics.codeUnitsRead).toBeLessThan(50)
+    expect(value.diagnostics.rowsRead).toBe(6)
+  })
+
+  it('resolves fold endpoints against each snapshot after a body edit', () => {
+    const text = 'start\n  body\nnext\n  more\nend'
+    const previous = new IndentationFoldIndex({
+      snapshot: createDocumentTextSnapshot(createPieceTableSnapshot(text)),
+      languageId: null,
+      tabSize: 4,
+    }).complete()
+    const extra = 'x'.repeat(40_000)
+    const next = edit(previous, 10, 10, extra).complete()
+    expect(next.diagnostics.outcome).toBe('reused')
+    expect(next.diagnostics.codeUnitsRead).toBeLessThan(10)
+    expect(next.all()).toEqual(oracle(text.slice(0, 10) + extra + text.slice(10)))
+    expect(previous.all()).toEqual(oracle(text))
+    expect(next.ancestors(3)).toEqual(next.all().slice(1))
+  })
+
   it('matches the frozen scanner across shipped languages and chunk boundaries', () => {
     const texts = [
       '',

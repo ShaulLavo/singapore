@@ -9,17 +9,14 @@ import { createPieceTableWalker } from '@singapore-editor/textbuffer'
 export const FOLD_FACT_BLOCK_SIZE = 128
 export type FoldLineOwner = { readonly id: number }
 export type FoldLineReference = { readonly owner: FoldLineOwner; readonly slot: number }
-export type FoldLineFact = {
-  readonly length: number
-  readonly indent: number
-  readonly marker: EditorRegionMarker
-}
+// Ordinary rows need only their indentation. The snapshot already indexes line endings.
+export type FoldLineFact =
+  | number
+  | { readonly indent: number; readonly marker: NonNullable<EditorRegionMarker> }
 export type FoldFactBlock = {
   readonly owner: FoldLineOwner
   readonly startSlot: number
   readonly facts: readonly FoldLineFact[]
-  readonly offsets: readonly number[]
-  readonly length: number
 }
 
 let ownerSequence = 0
@@ -34,13 +31,7 @@ export function createFoldFactBlock(
   owner: FoldLineOwner = nextFoldLineOwner(),
   startSlot = 0,
 ): FoldFactBlock {
-  const offsets = [0]
-  let length = 0
-  for (const fact of facts) {
-    length += fact.length
-    offsets.push(length)
-  }
-  return { owner, startSlot, facts, offsets, length }
+  return { owner, startSlot, facts }
 }
 
 export function sliceFoldFactBlock(
@@ -61,6 +52,7 @@ export function sameFoldLine(left: FoldLineReference, right: FoldLineReference):
 }
 
 export function sameFoldFacts(left: FoldLineFact, right: FoldLineFact): boolean {
+  if (typeof left === 'number' || typeof right === 'number') return left === right
   return left.indent === right.indent && left.marker === right.marker
 }
 
@@ -103,73 +95,59 @@ function firstChunkAfter(chunks: readonly BorrowedChunk[], offset: number): numb
   return low
 }
 
-/** A resumable line scan; even a single enormous line fits the caller's code-unit budget. */
+/** Seek past line bodies and resume long indentation or marker prefixes across slices. */
 export class FoldFactReader {
   private readonly cursor: SnapshotCursor
-  private marker: EditorRegionMarkerClassifier
-  private length = 0
-  private indent = 0
-  #hasContent = false
+  private readonly openers: Set<number>
+  private marker: EditorRegionMarkerClassifier | null = null
+  private row = -1
   private column = 0
   codeUnitsRead = 0
 
   constructor(
-    snapshot: TextSnapshot,
+    private readonly snapshot: TextSnapshot,
     private readonly rules: EditorFoldingRules,
     private readonly tabSize: number,
   ) {
     this.cursor = snapshotCursor(snapshot)
-    this.marker = new EditorRegionMarkerClassifier(rules.regionMarkers)
+    this.openers = new Set(rules.regionMarkers.openers.map((opener) => opener.charCodeAt(0)))
   }
 
-  seek(offset: number): void {
-    this.cursor.seek(offset)
-    this.reset()
-  }
-
-  next(budget: number): FoldLineFact | null {
+  next(row: number, budget: number): FoldLineFact | null {
+    if (this.row !== row) {
+      this.row = row
+      this.cursor.seek(this.snapshot.lineStart(row))
+      this.marker = null
+      this.column = 0
+    }
     const end = this.codeUnitsRead + budget
     while (this.codeUnitsRead < end) {
       const code = this.cursor.next()
-      if (code === -1 || code === 10) return this.finish(code === 10)
+      if (code === -1) return this.finish()
       this.codeUnitsRead += 1
-      this.length += 1
-      this.#consume(code)
+      if (code === 10) return this.finish()
+      if (!this.marker && this.indent(code)) continue
+      if (!this.marker && code > 32 && code < 127 && !this.openers.has(code)) return this.column
+      this.marker ??= new EditorRegionMarkerClassifier(this.rules.regionMarkers)
+      this.marker.push(code)
+      if (this.marker.done) return this.finish()
     }
     return null
   }
 
-  #consume(code: number): void {
-    this.marker.push(code)
-    if (this.#hasContent) return
+  private indent(code: number): boolean {
     if (code === 32) {
       this.column += 1
-      return
+      return true
     }
-    if (code === 9) {
-      this.column += this.tabSize - (this.column % this.tabSize)
-      return
-    }
-    this.#hasContent = true
-    this.indent = this.column
+    if (code !== 9) return false
+    this.column += this.tabSize - (this.column % this.tabSize)
+    return true
   }
 
-  private finish(lineBreak: boolean): FoldLineFact {
-    if (lineBreak) this.codeUnitsRead += 1
-    const fact = {
-      length: this.length + Number(lineBreak),
-      indent: this.#hasContent ? this.indent : -1,
-      marker: this.#hasContent ? this.marker.finish() : null,
-    }
-    this.reset()
-    return fact
-  }
-
-  private reset(): void {
-    this.marker = new EditorRegionMarkerClassifier(this.rules.regionMarkers)
-    this.length = 0
-    this.indent = 0
-    this.#hasContent = false
-    this.column = 0
+  private finish(): FoldLineFact {
+    if (!this.marker) return -1
+    const marker = this.marker.finish()
+    return marker ? { indent: this.column, marker } : this.column
   }
 }

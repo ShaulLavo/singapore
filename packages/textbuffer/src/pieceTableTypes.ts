@@ -88,7 +88,27 @@ export type PieceTableBuffers = {
   readonly lineIndexes: Map<number, PieceBufferLineIndex>
 }
 
+export type LineBreakPage = {
+  block: number
+  first: number
+  loaded: number
+  offsets: Uint16Array
+}
+
+export type LineBreakPages = {
+  readonly counts: Uint8Array | Uint16Array
+  readonly ends: Uint32Array
+  readonly slots: readonly LineBreakPage[]
+  cursor: LineBreakPage
+  readonly byteLength: number
+} & (
+  | { readonly source: string; readonly offsets?: never }
+  | { readonly source?: never; readonly offsets: readonly Uint16Array[] }
+)
+
 export type PieceBufferLineIndex = {
+  /** Immutable original chunks may store offsets relative to page starts. */
+  readonly pages?: LineBreakPages
   // Grown by doubling, so `offsets.length` is capacity and `count` is the only
   // safe bound to read or search within.
   offsets: Uint32Array

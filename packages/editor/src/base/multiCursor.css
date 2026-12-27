@@ -1,0 +1,13 @@
+.sg-base-multiple {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+}
+.sg-base-multiple > span {
+  position: absolute;
+  background: currentColor;
+}
+.sg-base-multiple > span[data-selection] {
+  background: Highlight;
+  opacity: 0.3;
+}

@@ -3,6 +3,7 @@ const line = 'export const value: number = 123; // deterministic TypeScript fixt
 export const corpora = [
   'repeated',
   'realistic',
+  'mixed',
   'long-line',
   'unicode',
   'malformed',
@@ -13,8 +14,28 @@ export const corpora = [
   'markdown',
 ]
 
+// Pick lines with different widths in a deterministic, non-periodic order.
+// Generate outside the clock and join once to keep fixture setup bounded.
+function mixedLines(units) {
+  const choices = Array.from(
+    { length: 96 },
+    (_, i) => 'export const item' + i + ' = "' + 'x'.repeat(i) + '"\n',
+  )
+  const lines = []
+  let remaining = units
+  let state = 451
+  while (remaining > 0) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    const line = choices[Math.floor((state / 4294967296) * choices.length)]
+    lines.push(remaining < line.length ? line.slice(0, remaining) : line)
+    remaining -= line.length
+  }
+  return lines.join('')
+}
+
 export function fixture(mib, corpus = 'repeated') {
   const units = mib * 1024 * 1024
+  if (corpus === 'mixed') return mixedLines(units)
   const blocks = {
     repeated: line,
     realistic:

@@ -7,6 +7,8 @@ const STRUCTURAL_COUNTER =
   /cloneNode\.calls|createNode\.calls|node\.own\.calls|join\.join\.calls|join\.rotate(?:Left|Right)\.calls|reverseIndex\.(?:appendSlot|copyBranch|privateTail|splitNode)\.calls|copiedArraySlots|indexInputCodeUnits|typedArrayCapacityBytes|typedArrayCopiedBytes|normalizePieceOrders\.calls|tryCoalesceInsert\.calls|extendTailChunk\.calls|splitsSurrogatePair\.calls|readPieceTableTextRange\.calls|collectTextInRange\.calls|mixString\.calls|snapBatchEditRanges\.calls|codeUnitAt\.calls|lineStartOffset\.calls|findLineRange\.calls|PieceBufferChunkView\.(?:fork|fill|open)\.calls|getPositionAt\.calls|getOffsetAt\.calls|getLineContent\.calls|cachedLineHits|TreeNode\.constructor\.calls|leftRotate\.calls|rightRotate\.calls|createLineStarts.*loopIterations|countLineBreaks\.loopIterations|extendBufferLineIndex\.loopIterations/
 
 export function isStructuralCounter(name) {
+  if (/^lineIndex\.(originalLineIndex|matches|expand|pageAt)\.loopIterations$/.test(name))
+    return true
   return STRUCTURAL_COUNTER.test(name)
 }
 

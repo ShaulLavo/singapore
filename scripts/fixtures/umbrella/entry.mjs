@@ -2,11 +2,14 @@ import { mountEditor } from './framework.mjs'
 
 const host = document.querySelector('main')
 const scenario = new URL(location.href).searchParams.get('scenario')
-const { update, dispose } = mountEditor(host)
+const { update, dispose } = scenario === 'base' ? {} : mountEditor(host)
 
 Object.assign(window, { umbrellaFixture: { dispose } })
 
 switch (scenario) {
+  case 'base':
+    await mountBase()
+    break
   case 'code':
   case 'grammar':
     await mountCode()
@@ -26,6 +29,14 @@ switch (scenario) {
     break
   default:
     throw new Error(`Unknown scenario ${scenario}`)
+}
+
+async function mountBase() {
+  const { Editor, basicSetup } = await import('@singapore-editor/singapore/base')
+  const editor = new Editor(host)
+  editor.setText('head\n  nested\ntail')
+  editor.setPlugins(basicSetup)
+  window.umbrellaFixture.dispose = () => editor.dispose()
 }
 
 async function mountCode() {

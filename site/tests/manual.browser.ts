@@ -240,6 +240,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             '1. Build the workspace',
             '2. Give the editor a container',
             '3. Mount it',
+            'Choose individual editing features',
             'Open a named document',
             'If it doesn’t work',
             'The editor has no visible rows',
@@ -260,7 +261,11 @@ for (const engine of ['chromium', 'webkit'] as const) {
             .poll(() => page.locator('.search ol').getAttribute('data-query'))
             .toBe(noMatch)
           expect(await page.locator('.search ol').innerText()).toBe('No matches')
-          for (const query of ['Quick start', 'Open a named document']) {
+          for (const query of [
+            'Quick start',
+            'Choose individual editing features',
+            'Open a named document',
+          ]) {
             await input.fill(query)
             await expect
               .poll(() => page.locator('.search ol').getAttribute('data-query'))

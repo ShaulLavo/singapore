@@ -48,6 +48,19 @@ All subtree aggregates (`subtreeVisibleLength`, `subtreePieces`, `subtreeLineBre
 **Line breaks:**
 
 - Each piece records `lineBreaks`, the newline count in its buffer slice
+- For original buffers of at least 16,384 UTF-16 units, the
+  [line index](../../packages/textbuffer/src/lineIndex.ts) counts newlines in
+  blocks of 4,096 units. Every 16 blocks it records a cumulative count. A block
+  count takes one byte, or two for all blocks if any count exceeds 255. The
+  directory works with arbitrary line lengths, including empty blocks crossed
+  by very long lines.
+- Lookup chooses a block from the directory and reads local offsets from
+  the immutable source on demand. Eight cache slots retain recently read
+  offsets. Reclaiming part of the original first saves the offsets for every
+  block, sharing identical layouts after an exact comparison. The replacement
+  index holds no reference to the deleted text. Small sources and growing
+  chunks use a flat array. Explicit access to the low-level `offsets` array
+  expands the directory once.
 - Each piece records `firstLineBreak`, the position of its first break in its chunk's line index.
   A chunk only grows at its end, so the position never moves. A cut gives the right part the left
   part's position plus the left part's count, and an appended piece takes the tail's running count

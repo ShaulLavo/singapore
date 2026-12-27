@@ -54,6 +54,8 @@ import {
   treeSitterParseResultToEditorSyntaxResult,
   yieldMacrotask,
   type AppliedThemeMetadata,
+  type PendingRecovery,
+  type RecoveryThemeOptions,
   type TreeSitterSyntaxResultContext,
   type TreeSitterSyntaxSessionOptions,
 } from './sessionHelpers'
@@ -67,22 +69,6 @@ type LanguageRegistration =
       readonly promise: Promise<boolean>
       readonly generation: number | null
     }
-
-type PendingRecovery = {
-  readonly read: DocumentRead
-  readonly analysisVersion: number
-  readonly resultMode: ParseResultMode
-  readonly themeKey: string | null
-  readonly generation: number | null
-  readonly controller: AbortController
-  holders: number
-  readonly promise: Promise<TreeSitterParseResult | TreeSitterParseAckResult | null>
-}
-
-type RecoveryThemeOptions = {
-  readonly colorSnapshot: TreeSitterColorSnapshot | null
-  readonly requestTheme: TreeSitterRequestTheme | undefined
-}
 
 export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private readonly documentId: string
@@ -189,7 +175,16 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         return this.updateFromUnavailableLanguage(read)
       if (this.disposed) return this.result
 
-      const prepared = await this.source.prepareReader(this.backend.sourceEndpoint, read, signal)
+      const opening =
+        !this.analysedRead &&
+        this.syntaxMode === 'range' &&
+        this.initialParseMode(read) === ParseResultMode.bootstrap
+      const prepared = await this.source.prepareReader(
+        this.backend.sourceEndpoint,
+        read,
+        signal,
+        opening ? TREE_SITTER_BOOTSTRAP_UNITS : undefined,
+      )
       if (!prepared || this.disposed) {
         await prepared?.dispose()
         throw new DOMException('Document source was released', 'AbortError')

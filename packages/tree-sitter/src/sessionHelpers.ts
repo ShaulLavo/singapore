@@ -54,6 +54,22 @@ export type TreeSitterSyntaxSessionOptions = {
   readonly onDispose?: () => void
 }
 
+export type PendingRecovery = {
+  readonly read: DocumentRead
+  readonly analysisVersion: number
+  readonly resultMode: ParseResultMode
+  readonly themeKey: string | null
+  readonly generation: number | null
+  readonly controller: AbortController
+  holders: number
+  readonly promise: Promise<TreeSitterParseResult | TreeSitterParseAckResult | null>
+}
+
+export type RecoveryThemeOptions = {
+  readonly colorSnapshot: TreeSitterColorSnapshot | null
+  readonly requestTheme: TreeSitterRequestTheme | undefined
+}
+
 export type AppliedThemeMetadata = {
   readonly colorKey?: string | null
   readonly theme?: EditorSyntaxResult['theme']
