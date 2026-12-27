@@ -53,6 +53,8 @@ Preview view takes a read-only hold. Switching back releases that hold.
 - `highlightCode(value, language, signal)` returns a promise of editor tokens relative to
   the exact block value. Replace the callback on theme changes. Blocks over 16,384 UTF-16
   units and unknown languages stay plain.
+- `previewCode(value, language)` can return synchronous tokens while `highlightCode` runs.
+  A successful answer replaces all preview colors, even when it returns no tokens.
 - Above 131,072 UTF-16 units the reader shows read-only source. Shrink the same document below
   122,880 units to resume the article. Full-page printing requires a current, ended article.
 

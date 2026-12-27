@@ -6,6 +6,7 @@ import {
   type EditorViewportPaintCapture,
 } from './paintCapture'
 import type { EditorSyntaxPipeline } from '../language/syntaxPipeline'
+import type { SettledHighlightStatus } from '../language/syntaxPublication'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorOptions, EditorScrollPosition } from '../types'
 import type { EditorViewContributionController } from './viewContributions'
@@ -334,12 +335,13 @@ export class EditorPresentation {
     )
   }
 
-  private recordPresentation(name: string): void {
+  private recordPresentation(name: string, status?: SettledHighlightStatus): void {
     const detail = {
       documentKey: this.snapshotDocumentKey,
       documentId: this.document.documentId,
       documentGeneration: this.document.documentVersion,
       textVersion: this.document.textVersion,
+      ...(status && { status }),
     }
     recordEditorPerformanceDiagnostic(name, detail)
     this.view.scrollElement.ownerDocument.defaultView?.performance.mark(name, { detail })
@@ -388,7 +390,7 @@ export class EditorPresentation {
       event.phase === 'text'
         ? 'editor.authoritative_text_paint'
         : 'editor.authoritative_highlight_paint'
-    this.recordPresentation(name)
+    this.recordPresentation(name, event.phase === 'highlight-settled' ? event.status : undefined)
     this.options.onInitialPaint?.(event)
   }
 

@@ -3,6 +3,8 @@ import {
   type EditorSyntaxInjection,
   type BracketInfo,
   type EditorTokenStore,
+  type EditorSyntaxRange,
+  type TextReadSnapshot,
   recordEditorPerformanceDiagnostic,
   DocumentSessionChangeKind,
 } from '@singapore-editor/core'
@@ -12,6 +14,10 @@ import type {
   EditorPreparedDocumentPayload,
 } from '../preparedDocument'
 import type { EditorDocumentConfiguration } from '../types'
+import type {
+  EditorViewportHighlighter,
+  EditorViewportHighlightRequest,
+} from '../../runtime/extensionInputs'
 
 import type {
   EditorFallbackFoldReason,
@@ -46,6 +52,62 @@ export class EditorSyntaxInstallation {
 
   get pipeline(): EditorSyntaxPipeline {
     return this.#pipeline
+  }
+
+  get baseTokens(): EditorTokenStore {
+    return this.#options.publication.tokens
+  }
+
+  get viewportHighlighter(): EditorViewportHighlighter | null {
+    return this.#options.pluginHost.getViewportHighlighter?.() ?? null
+  }
+
+  refreshViewportHighlighter(): void {
+    if (this.#disposed || !this.#options.getSession()) return
+    this.#options.publication.viewport = null
+    this.#options.publication.publishTokens()
+  }
+
+  paintViewport(
+    provider: EditorViewportHighlighter,
+    textSnapshot: TextReadSnapshot,
+    ranges: readonly EditorSyntaxRange[],
+  ): EditorTokenStore {
+    const { publication, pluginHost } = this.#options
+    publication.viewport = null
+    if (publication.hostColors || !publication.document) return publication.tokens
+    const standalone = provider.mode === 'standalone' && !hasAnalysisProviders(pluginHost)
+    if (
+      !standalone &&
+      publication.hasCurrentCopyTokens() &&
+      publication.copyOwner !== 'range' &&
+      publication.initialHighlightStatus !== 'error'
+    )
+      return publication.tokens
+    const version = this.#options.getTextVersion()
+    const id = this.#options.getDocumentId()
+    try {
+      const tokens = this.#pipeline.highlightViewport(provider, {
+        textSnapshot,
+        languageId: this.#options.getLanguageId(),
+        filename: this.#options.getFilename?.() ?? (id?.includes('.') ? id : undefined),
+        ranges,
+      })
+      if (
+        tokens &&
+        version === this.#options.getTextVersion() &&
+        provider === this.viewportHighlighter
+      ) {
+        publication.viewport = { tokens, standalone }
+      }
+    } catch (error) {
+      this.#options.log?.({
+        action: 'editor.syntax.viewport_highlight_failed',
+        level: 'warn',
+        error: { message: String(error) },
+      })
+    }
+    return publication.viewport?.tokens ?? publication.tokens
   }
 
   get installed(): boolean {
@@ -177,7 +239,11 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
   }
 
   get tokens(): EditorTokenStore {
-    return this.#publication.tokens
+    return this.#publication.viewport?.tokens ?? this.#publication.tokens
+  }
+
+  highlightViewport(provider: EditorViewportHighlighter, request: EditorViewportHighlightRequest) {
+    return provider.highlight(request)
   }
 
   get brackets(): readonly BracketInfo[] {
@@ -198,6 +264,7 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
     // The plain renderer projects only host tokens. A provider may attach after this edit.
+    if (current) this.#publication.hostColors = true
     if (!current) this.#publication.setExternalBaseTokens(tokens)
     this.#publication.setTokens(tokens, current, copyTokens, 'external')
     this.#publication.publishTokens()

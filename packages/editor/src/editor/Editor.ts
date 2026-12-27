@@ -396,7 +396,7 @@ export class Editor {
       getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
       getMountedSyntaxRange: () => this.viewportSyntax.syntaxRangeAroundMountedRows(0, 0),
       adoptTokens: (tokens) => {
-        this.view.adoptTokens(tokens)
+        this.view.adoptTokens(this.viewportSyntax.tokensForPaint(tokens))
         this.notifyViewContributions('tokens', null)
       },
       clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
@@ -660,6 +660,7 @@ export class Editor {
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
+      onViewportHighlighterChanged: () => this.syntaxInstallation.refreshViewportHighlighter(),
       onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) =>

@@ -9,6 +9,7 @@ import {
 } from '@singapore-editor/core'
 import {
   compactSyntaxRangeTokens,
+  intersectSyntaxRanges,
   mergeSyntaxRanges,
   mergeTokensOnStrips,
   projectRangesThroughEdits,
@@ -19,6 +20,10 @@ import {
 } from '@singapore-editor/core/internals'
 import type { CopyTokenOwner, SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
 import { type CachedSyntaxRangeEntry, ViewportCompositionKind } from './syntaxRangeCache'
+import type {
+  EditorViewportHighlighter,
+  EditorViewportHighlightRequest,
+} from '../../runtime/extensionInputs'
 import type { SyntaxHighlighter } from './syntaxHighlighter'
 import type { SyntaxHostOptions } from './syntaxControllerTypes'
 import { EditorSyntaxMode } from './syntaxControllerTypes'
@@ -61,7 +66,7 @@ export function tokenCoverage(
   return mergeSyntaxRanges(tokenStrips(entries))
 }
 
-type RangePaintHost = Pick<SyntaxHostOptions, 'getVisibleSyntaxRange' | 'getSession'>
+type RangePaintHost = Pick<SyntaxHostOptions, 'getVisibleSyntaxRange' | 'getSession' | 'pluginHost'>
 
 function compactPalette(store: EditorTokenStore): EditorTokenStore {
   return compactSyntaxRangeTokens(store, [{ startIndex: 0, endIndex: Infinity }])
@@ -75,6 +80,7 @@ export class SyntaxRangePaint {
   } | null = null
   // Range paint can outlive the cache while a replacement parse is in flight.
   #carriedStrips: readonly EditorSyntaxRange[] | null = null
+  #previewEdits: readonly EditorSyntaxRange[] | null = null
   #awaitingProjection = false
   #rangeCopyTokens = EditorTokenStore.empty()
   private rangeCopyOwner: {
@@ -86,12 +92,32 @@ export class SyntaxRangePaint {
     private readonly options: RangePaintHost,
     private readonly publication: SyntaxPublication,
     private readonly highlighter: Pick<SyntaxHighlighter, 'active' | 'commit'>,
+    private readonly rangeCoverage: () => readonly EditorSyntaxRange[] | null,
   ) {}
 
   get copyContributor(): CachedSyntaxRangeEntry | null {
     return this.rangeCopyOwner?.store === this.publication.copyTokens
       ? this.rangeCopyOwner.contributor
       : null
+  }
+
+  readonly highlightViewport = (
+    provider: EditorViewportHighlighter,
+    request: EditorViewportHighlightRequest,
+  ) => {
+    const base = this.publication.tokens
+    // Coverage includes spans left plain by the worker. Preserve these too.
+    const covered = this.highlighter.active ? null : this.rangeCoverage()
+    let ranges = subtractSyntaxRanges(request.ranges, covered ?? [])
+    if (this.#previewEdits && base.length) {
+      const changed = intersectSyntaxRanges(ranges, this.#previewEdits)
+      const missing = covered ? subtractSyntaxRanges(ranges, this.#carriedStrips ?? []) : []
+      ranges = missing.length ? mergeSyntaxRanges(missing.concat(changed)) : changed
+    }
+    if (!ranges.length) return null
+    const tokens = provider.highlight({ ...request, ranges })
+    if (!tokens || (!base.length && !covered?.length)) return tokens
+    return mergeTokensOnStrips(base, tokens, ranges, base.styles)
   }
 
   ownsRange(snapshot: DocumentTextSnapshot | null): boolean {
@@ -157,7 +183,34 @@ export class SyntaxRangePaint {
     return this.#carriedStrips ? fresh.concat(this.#carriedStrips) : fresh
   }
 
+  /** Keep projected colors outside edited rows until a fresh worker answer replaces them. */
+  #markPreviewEdit(change: DocumentSessionChange): void {
+    const { textSnapshot, edits } = change
+    if (!edits.length || !this.publication.tokens.length) {
+      this.#previewEdits = null
+      return
+    }
+    const pending =
+      this.#previewEdits && !this.publication.hasCurrentCopyTokens()
+        ? projectRangesThroughEdits(this.#previewEdits, edits, textSnapshot.length)
+        : []
+    // Edits use the old snapshot's offsets. Project each cursor separately so
+    // the lexer doesn't replace correct worker colors between unrelated edits.
+    const ordered = edits.length === 1 ? edits : edits.toSorted((a, b) => a.from - b.from)
+    let delta = 0
+    const rows = ordered.map((edit) => {
+      const start = edit.from + delta
+      delta += edit.text.length - (edit.to - edit.from)
+      return {
+        startIndex: textSnapshot.lineStart(textSnapshot.lineAt(start)),
+        endIndex: textSnapshot.lineRange(textSnapshot.lineAt(edit.to + delta)).end,
+      }
+    })
+    this.#previewEdits = mergeSyntaxRanges(pending.concat(rows))
+  }
+
   acceptEdit(change: DocumentSessionChange, entries: readonly CachedSyntaxRangeEntry[]): void {
+    if (this.options.pluginHost.getViewportHighlighter?.()) this.#markPreviewEdit(change)
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
     if (this.highlighter.active) return
@@ -633,6 +686,7 @@ export class SyntaxRangePaint {
   }
 
   beginDocument(): void {
+    this.#previewEdits = null
     this.#preparedInitialTokensInstalled = false
   }
 

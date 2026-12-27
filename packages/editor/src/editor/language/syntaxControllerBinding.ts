@@ -1,3 +1,11 @@
+import type { EditorDisposable } from '@singapore-editor/core'
+import { notifyRegistrationAdded } from '../../runtime/disposables'
+
+export type SyntaxControllerInstaller<Factory> = {
+  isInstalled(): boolean
+  install(create: Factory, isActive: () => boolean): boolean
+}
+
 export type SyntaxControllerLoader<Factory extends (...args: never[]) => unknown> = {
   load(): Promise<Factory>
 }
@@ -27,15 +35,43 @@ export function resolveSyntaxControllerSync<Factory extends (...args: never[]) =
   return resolvedSyntaxControllerFactories.get(binding) as Factory | undefined
 }
 
-export function cacheSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
+function cacheSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
   binding: SyntaxControllerLoader<Factory>,
   factory: Factory,
 ): void {
   resolvedSyntaxControllerFactories.set(binding, factory)
 }
 
-export function assertSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
+function assertSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
   factory: unknown,
 ): asserts factory is Factory {
   if (typeof factory !== 'function') throw new TypeError('Invalid syntax controller factory')
+}
+
+export async function loadSyntaxController<Factory extends (...args: never[]) => unknown>(
+  installer: SyntaxControllerInstaller<Factory> | undefined,
+  binding: SyntaxControllerLoader<Factory>,
+  isActive: () => boolean,
+  registration: EditorDisposable,
+  onInstalled: () => void,
+): Promise<void> {
+  await Promise.resolve()
+  if (!installer || !isActive() || installer.isInstalled()) return
+
+  let create: Factory
+  try {
+    create = await binding.load()
+    assertSyntaxControllerFactory(create)
+  } catch (error) {
+    if (!isActive() || installer.isInstalled()) return
+    registration.dispose()
+    throw error
+  }
+
+  if (!isActive() || installer.isInstalled()) return
+  notifyRegistrationAdded(registration, () => {
+    if (!installer.install(create, isActive)) return
+    cacheSyntaxControllerFactory(binding, create)
+    onInstalled()
+  })
 }

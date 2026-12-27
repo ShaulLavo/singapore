@@ -99,6 +99,40 @@ it('keeps selected text while updating siblings and flushes on print', async () 
   selection.removeAllRanges()
 })
 
+it('shows a fast first pass in fenced code and replaces the entire preview on success', async () => {
+  let finish!: (value: []) => void
+  const worker = new Promise<[]>((resolve) => {
+    finish = resolve
+  })
+  const previewCode = vi.fn(() => [{ start: 0, end: 5, style: { color: 'red' } }])
+  const { set, text } = mount({ previewCode, highlightCode: () => worker })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  expect(previewCode).toHaveBeenCalledWith('const total = 42', 'ts')
+  finish([])
+  await expect.poll(() => text('pre code span')).toBeUndefined()
+  expect(text('pre code')).toBe('const total = 42')
+})
+
+it('keeps preview colors on worker failure and recovers from a failed preview', async () => {
+  const { set, text, plugin } = mount({
+    previewCode: () => [{ start: 0, end: 5, style: { color: 'red' } }],
+    highlightCode: async () => {
+      throw new Error('worker unavailable')
+    },
+  })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  plugin.configure({
+    mode: 'preview',
+    previewCode: () => {
+      throw new Error('preview unavailable')
+    },
+    highlightCode: async () => [{ start: 14, end: 16, style: { color: 'green' } }],
+  })
+  await expect.poll(() => text('pre code span')).toBe('42')
+})
+
 it('highlights the exact nested code value and ignores late colors after a theme switch', async () => {
   type Colors = readonly { start: number; end: number; style: { color: string } }[]
   let resolve!: (value: Colors) => void

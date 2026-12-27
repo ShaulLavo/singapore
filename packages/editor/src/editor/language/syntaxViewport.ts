@@ -162,7 +162,9 @@ export class SyntaxViewport {
     private readonly warm: WarmSyntax,
     private readonly isDisposed: () => boolean,
   ) {
-    this.paint = new SyntaxRangePaint(options, publication, highlighter)
+    this.paint = new SyntaxRangePaint(options, publication, highlighter, () =>
+      this.revision.session?.queryRange ? this.tokenCoverage() : null,
+    )
   }
 
   updateDisplayDemand(demand: EditorAnalysisDisplayDemand): EditorTokenStore | null {

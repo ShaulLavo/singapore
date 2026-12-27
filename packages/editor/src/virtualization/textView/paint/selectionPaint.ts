@@ -333,14 +333,21 @@ export function preserveNativeSelectionAroundDomMutation<T>(
   const result = mutate()
   const restoredAnchor = resolveSelectionEndpoint(view, anchor)
   const restoredFocus = resolveSelectionEndpoint(view, focus)
-  if (restoredAnchor && restoredFocus) {
-    selection.setBaseAndExtent(
-      restoredAnchor.node,
-      restoredAnchor.offset,
-      restoredFocus.node,
-      restoredFocus.offset,
-    )
-  }
+  if (!restoredAnchor || !restoredFocus) return result
+  // Writing an unchanged document selection can reset a focused textarea's caret.
+  if (
+    selection.anchorNode === restoredAnchor.node &&
+    selection.anchorOffset === restoredAnchor.offset &&
+    selection.focusNode === restoredFocus.node &&
+    selection.focusOffset === restoredFocus.offset
+  )
+    return result
+  selection.setBaseAndExtent(
+    restoredAnchor.node,
+    restoredAnchor.offset,
+    restoredFocus.node,
+    restoredFocus.offset,
+  )
   return result
 }
 

@@ -490,6 +490,15 @@ export class VirtualizedTextView {
     return this.atomicRenderDepth > 0 || this.flushingAtomicRender
   }
 
+  /** Initial measurement can still be mounting the outgoing document's rows. */
+  canPaintViewportTokens(snapshot: TextSnapshot): boolean {
+    return (
+      !this.atomicRenderPending &&
+      !this.view.provisional &&
+      this.view.rows.model.textSnapshot === snapshot
+    )
+  }
+
   get isPageScrolled(): boolean {
     return this.view.viewport.scrollMode === VirtualizedTextViewScrollMode.content
   }
@@ -1499,12 +1508,7 @@ export class VirtualizedTextView {
 
   private stageMountedTokens(): PreparedRowPaint | undefined {
     const { overlays, rows } = this.view
-    if (
-      this.flushingAtomicRender ||
-      overlays.sameLineTokenEdit ||
-      overlays.tokenProjectionDirtyStartRow !== null
-    )
-      return
+    if (overlays.sameLineTokenEdit || overlays.tokenProjectionDirtyStartRow !== null) return
     if (
       overlays.highlightOverlaySnapshot &&
       overlays.highlightOverlaySnapshot !== rows.model.textSnapshot

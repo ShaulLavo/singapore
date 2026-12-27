@@ -69,6 +69,10 @@ const replacementPriority: Record<InitialHighlightReplacement, number> = {
 /** Owns the current document's tokens and first-paint events for the lifetime of the editor. */
 export class EditorSyntaxPublication {
   document: SyntaxDocumentContext | null = null
+  /** A view-local paint. Never part of the worker's range store or the host's base. */
+  viewport: { readonly tokens: EditorTokenStore; readonly standalone: boolean } | null = null
+  /** Explicit host colors keep their priority when an edit projects them. */
+  hostColors = false
   #tokens = EditorTokenStore.empty()
   #copyOwner: CopyTokenOwner = 'none'
   #externalBaseTokens: {
@@ -163,6 +167,7 @@ export class EditorSyntaxPublication {
   }
 
   get initialHighlightStatus(): EditorInitialHighlightStatus {
+    if (this.viewport?.standalone && this.#initialHighlightStatus === 'plain') return 'painted'
     return this.#initialHighlightStatus
   }
 
@@ -171,6 +176,7 @@ export class EditorSyntaxPublication {
   }
 
   get copyTokens(): EditorTokenStore {
+    if (this.viewport?.standalone) return this.viewport.tokens
     return this.hasCurrentCopyTokens() ? this.#acceptedCopyTokens : EditorTokenStore.empty()
   }
 
@@ -211,6 +217,7 @@ export class EditorSyntaxPublication {
   }
 
   resetDocument(document: SyntaxDocumentContext | null): void {
+    this.hostColors = false
     this.document = document && {
       analysis: document.analysis,
       structuralConfigurationTag: document.structuralConfigurationTag,
@@ -223,6 +230,7 @@ export class EditorSyntaxPublication {
   }
 
   advanceContentVersion(): void {
+    this.viewport = null
     this.contentVersion += 1
     this.pendingReplacement = null
     this.#pendingThemeTerminal = null
@@ -325,12 +333,13 @@ export class EditorSyntaxPublication {
 
   dispose(): void {
     this.#disposed = true
+    this.viewport = null
     this.document = null
   }
 
   #emitHighlightPaint(): void {
     if (this.#disposed || !this.#textPainted || this.#highlightPaintEmitted) return
-    const status = this.#initialHighlightStatus
+    const status = this.initialHighlightStatus
     if (
       status === EditorInitialHighlightStatus.loading ||
       status === EditorInitialHighlightStatus.idle

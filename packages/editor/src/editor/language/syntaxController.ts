@@ -104,11 +104,6 @@ export type EditorSyntaxControllerFactory = (
   options: EditorSyntaxControllerOptions,
 ) => Pick<EditorSyntaxController, keyof EditorSyntaxController>
 
-export type SyntaxControllerInstaller = {
-  isInstalled(): boolean
-  install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
-}
-
 export { fallbackFoldReason, type EditorFallbackFoldReason }
 
 export class EditorSyntaxController {
@@ -152,7 +147,7 @@ export class EditorSyntaxController {
       options,
       {
         isDisposed: () => this.disposed,
-        setTokens: (tokens, current) => this.setTokens(tokens, current),
+        setTokens: (tokens, current) => this.viewport.paint.setTokens(tokens, current),
         beginInitialHighlightReplacement: (kind) => this.#beginInitialHighlightReplacement(kind),
         settlePlainInitialHighlightIfNeeded: () => this.#settlePlainInitialHighlightIfNeeded(),
         debugContext: (version) => this.#debugContext(version),
@@ -292,7 +287,11 @@ export class EditorSyntaxController {
   }
 
   get tokens(): EditorTokenStore {
-    return this.#publication.tokens
+    return this.#publication.viewport?.tokens ?? this.#publication.tokens
+  }
+
+  get highlightViewport() {
+    return this.viewport.paint.highlightViewport
   }
 
   setDisplayDemand(
@@ -344,6 +343,7 @@ export class EditorSyntaxController {
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
+    if (current) this.#publication.hostColors = true
     this.viewport.paint.applyTokens(tokens, current, copyTokens, 'external')
   }
 

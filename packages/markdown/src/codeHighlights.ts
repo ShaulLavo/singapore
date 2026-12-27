@@ -36,14 +36,16 @@ export class CodeHighlights {
   private readonly pending = new Set<HTMLElement>()
   private finished = new WeakSet<HTMLElement>()
   private highlight?: Highlight
+  private preview?: MarkdownPluginOptions['previewCode']
 
   update(
     article: HTMLElement,
-    highlight: Highlight | undefined,
+    { highlightCode: highlight, previewCode }: MarkdownPluginOptions,
     defer: (code: HTMLElement) => boolean,
   ) {
-    if (highlight !== this.highlight) this.reset()
+    if (highlight !== this.highlight || previewCode !== this.preview) this.reset()
     this.highlight = highlight
+    this.preview = previewCode
     this.pending.clear()
     for (const [code, job] of this.active) {
       if (article.contains(code)) continue
@@ -71,6 +73,18 @@ export class CodeHighlights {
     }
   }
 
+  private paintPreview(code: HTMLElement, value: string, language: string) {
+    try {
+      const tokens = this.preview?.(value, language)
+      if (!tokens?.length) return false
+      styledCode(code, value, tokens)
+      return true
+    } catch {
+      // A preview failure must still allow the highlighter to answer.
+      return false
+    }
+  }
+
   private async run(
     code: HTMLElement,
     highlight: Highlight,
@@ -80,14 +94,17 @@ export class CodeHighlights {
     await Promise.resolve()
     if (signal.aborted) return
     const value = code.textContent ?? ''
+    const language = code.dataset.language!
+    const previewed =
+      this.preview !== undefined && !defer(code) && this.paintPreview(code, value, language)
     try {
-      const tokens = await highlight(value, code.dataset.language!, signal)
+      const tokens = await highlight(value, language, signal)
       if (signal.aborted || defer(code)) return
       styledCode(code, value, tokens)
       this.finished.add(code)
     } catch {
       if (signal.aborted || defer(code)) return
-      if (code.childElementCount) code.textContent = value
+      if (!previewed && code.childElementCount) code.textContent = value
       this.finished.add(code)
     } finally {
       if (!signal.aborted) {

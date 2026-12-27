@@ -160,14 +160,48 @@ export class EditorViewportSyntax {
 
   prepareMountedTokens(): { tokens?: EditorTokenStore } | undefined {
     const installation = this.getInstallation()
-    if (!installation?.installed) return
-    const demand = this.frameDemand()
-    if (!demand) return
+    if (!installation) return
+    const demand = installation.installed ? this.frameDemand() : null
+    const provider = installation.viewportHighlighter
+    if (!demand && !provider) return
     const prepared: { tokens?: EditorTokenStore } = {}
-    installation.pipeline.setDisplayDemand(demand, (tokens) => {
-      prepared.tokens = tokens
-    })
+    const previous = installation.pipeline.tokens
+    if (demand) {
+      installation.pipeline.setDisplayDemand(demand, (tokens) => {
+        prepared.tokens = tokens
+      })
+    }
+    if (provider) {
+      const paint = this.tokensForPaint(installation.baseTokens)
+      if (paint !== previous || prepared.tokens) prepared.tokens = paint
+    }
     return prepared
+  }
+
+  /** Same-line edits publish without remounting rows. A queued remount prepares its own colors. */
+  tokensForPaint(base: EditorTokenStore): EditorTokenStore {
+    const installation = this.getInstallation()
+    const provider = installation.viewportHighlighter
+    const snapshot = this.document.textSnapshot
+    if (!provider || !this.view.canPaintViewportTokens(snapshot)) return base
+    const ranges: EditorSyntaxRange[] = []
+    for (const row of this.view.getState().mountedRows) {
+      if (row.source !== 'document') continue
+      const start = row.chunks[0]?.startOffset ?? row.startOffset
+      const end = row.chunks.at(-1)?.endOffset ?? row.endOffset
+      if (end <= start) continue
+      const last = ranges.at(-1)
+      if (last && start <= last.endIndex + 2) {
+        ranges[ranges.length - 1] = {
+          startIndex: last.startIndex,
+          endIndex: Math.max(end, last.endIndex),
+        }
+        continue
+      }
+      ranges.push({ startIndex: start, endIndex: end })
+    }
+    if (ranges.length === 0) ranges.push({ startIndex: 0, endIndex: snapshot.length })
+    return installation.paintViewport(provider, snapshot, ranges)
   }
 
   publishSyntaxDisplayDemand(): void {

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserDispatcher, type BrowserDispatcher } from '@shaulavo/hotkeys'
-import { defaultEditorPacks, type Editor } from '@singapore-editor/dom'
+import { defaultEditorPacks, type Editor, type EditorPlugin } from '@singapore-editor/dom'
+import { EditorTokenStore } from '@singapore-editor/core'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
 import { createDiffRegionStore } from '../src'
@@ -33,6 +34,30 @@ function mount(plugin: DiffPlugin) {
 function keyOf(plugin: DiffPlugin) {
   return plugin.getPaneProjection('modified')!.rows.find((row) => row.expandKey)!.expandKey!
 }
+
+it('allows a viewport preview on the original until a pending diff answers, even with no colors', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const highlight = vi.fn(() =>
+    EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'green' } }]),
+  )
+  const preview: EditorPlugin = {
+    activate: (context) => context.registerViewportHighlighter({ mode: 'preview', highlight }),
+  }
+  const diff = createDiffPlugin({
+    source,
+    mode: 'split',
+    borrowPreparedSyntax: () => waiting.promise,
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  })
+  mount(diff)
+  const original = diff.originalEditor!
+  expect(diff.getPaneProjection('original')?.syntaxReady).toBe(false)
+  expect(original['syntax'].tokens.length).toBe(1)
+  expect(original['syntax'].copyTokens.length).toBe(0)
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(original['syntax'].tokens.length).toBe(0)
+})
 
 it('uses one active store subscription across both panes and releases it on removal', () => {
   const regions = createDiffRegionStore()

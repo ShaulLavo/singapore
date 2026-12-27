@@ -184,14 +184,17 @@ export class DiffPane {
     scope.editor.runInPresentationUpdate(() => {
       this.ensureGutter(changedSide)
       if (!this.snippet || backendChanged) this.registerSnippet(scope)
+      // An explicit empty token list is a final answer. Leave room for a
+      // viewport preview until the projected syntax actually arrives.
+      const ready = this.syntax?.isReady() !== false
       if (!live && !staticTextUnchanged) {
         const nextText = rows.text
         scope.editor.setText(joinRenderLines([{ text: nextText }]), {
           documentMode: 'static',
-          tokens: this.syntax?.getTokens() ?? [],
+          tokens: ready ? (this.syntax?.getTokens() ?? []) : undefined,
         })
         this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live && (this.syntax || hadSyntax)) {
+      } else if (!live && ready && (this.syntax || hadSyntax)) {
         scope.editor.setTokens(this.syntax?.getTokens() ?? [])
       }
       this.setDecorations?.(rows)
