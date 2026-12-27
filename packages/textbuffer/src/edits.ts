@@ -341,16 +341,27 @@ export const deleteFromPieceTable = (
   return finishEdit(snapshot, state)
 }
 
-// Snapped once, against this snapshot: re-snapping per edit as the tree
-// changes underneath would measure offsets against a document that no longer
-// matches the one the caller asked about. A caller that already ran
-// snapBatchEditRanges on this snapshot is not made to pay for it again.
+// Snapping may keep caller-owned edit objects. Even with the same array and
+// snapshot, a moved endpoint can invalidate the order or split a surrogate.
+// Recheck before editingEpoch consumes a transient snapshot.
 const snappedEdits = (
   snapshot: PieceTableTreeSnapshot,
   edits: readonly PieceTableEdit[],
 ): readonly PieceTableEdit[] => {
-  if (snappedAgainst.get(edits) === snapshot) return edits
-  return snapBatchEditRanges(snapshot, edits)
+  if (snappedAgainst.get(edits) !== snapshot) return snapBatchEditRanges(snapshot, edits)
+
+  const checkPairs = snapshot.buffers.containsSurrogates
+  let previousEnd = 0
+  for (const { from, to } of edits) {
+    ensureValidRange(snapshot, from, to)
+    const cutsPair =
+      checkPairs &&
+      ((from !== previousEnd && splitsSurrogatePair(snapshot, from)) ||
+        (to !== from && splitsSurrogatePair(snapshot, to)))
+    if (from < previousEnd || cutsPair) return snapBatchEditRanges(snapshot, edits)
+    previousEnd = to
+  }
+  return edits
 }
 
 const applyUnsnappedEdit = (

@@ -161,3 +161,37 @@ test('consumes a transient root once and isolates retained roots across divergen
   for (const root of [built, changed, sibling])
     expect(validatePieceTreeInvariants(root).issues).toEqual([])
 })
+
+test('orders a previously snapped batch again when a caller moves a range', () => {
+  const base = createPieceTableSnapshot('ab'.repeat(256))
+  const input = Array.from({ length: 256 }, (_, i) => ({ from: i * 2, to: i * 2 + 1, text: 'x' }))
+  const snapped = snapBatchEditRanges(base, input)
+  Object.assign(input[0]!, { from: 3, to: 4 })
+  const next = applyBatchToPieceTable(base, snapped)
+  expect(text(next)).toBe('abxx' + 'xb'.repeat(254))
+  expect(validatePieceTreeInvariants(next).issues).toEqual([])
+  expect(text(base)).toBe('ab'.repeat(256))
+})
+
+test('rejects stale overlapping and out-of-bounds ranges before consuming a transient root', () => {
+  const base = createPieceTableSnapshot(source, { transient: true })
+  const input = edits.map((edit) => ({ ...edit }))
+  const snapped = snapBatchEditRanges(base, input)
+  input[0]!.to = input[1]!.to
+  expect(() => applyBatchToPieceTable(base, snapped)).toThrow(/overlap/)
+  input[0]!.to = 1
+  input[255]!.to = base.length + 1
+  expect(() => applyBatchToPieceTable(base, snapped)).toThrow(/invalid range/)
+  input[255]!.to = base.length - 2
+  expect(text(applyBatchToPieceTable(base, snapped))).toBe('XYb\n'.repeat(256))
+})
+
+test('repairs an aliased range moved inside a surrogate pair without changing sort order', () => {
+  const base = createPieceTableSnapshot('🎨a'.repeat(256))
+  const input = edits.map((edit) => ({ ...edit, to: edit.from + 2 }))
+  const snapped = snapBatchEditRanges(base, input)
+  input[0]!.from = 1
+  const next = applyBatchToPieceTable(base, snapped)
+  expect(text(next)).toBe('XYa'.repeat(256))
+  expect(validatePieceTreeInvariants(next).issues).toEqual([])
+})
