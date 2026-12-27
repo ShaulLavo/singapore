@@ -38,9 +38,9 @@ Each scored position has equal weight. The two minimum columns give the lowest u
 | JSON       |     7 |  99.998% |   100.000% |      99.990% |       100.000% |       61 / 63 |
 | JSONC      |    16 | 100.000% |   100.000% |     100.000% |       100.000% |     144 / 144 |
 
-The viewport had 57,498 differences across 15,740,593 scored positions. Whole files had 140,908 differences across 36,932,920 positions, or 99.62% agreement. 5,107 whole-file comparisons were exact.
+The viewport had 57,498 differences across 15,740,593 scored positions. Whole files had 140,908 differences across 36,934,413 positions, or 99.62% agreement. 5,107 whole-file comparisons were exact.
 
-The [original manifest](../../packages/lexical/bench/corpus.json) contributes 503 files. The [React manifest](../../packages/lexical/bench/react.json) adds 40 TSX files each from Radix Primitives, TanStack Query, React Hook Form, SWR, Headless UI and Recharts. Each project contributed regular TSX files from 512 through 64,000 bytes, sorted by the SHA-256 digest of the repository-relative path. Tests, demos and library code were eligible. Both manifests include pinned Git revisions and a checksum of the inputs. The remaining 301 files are TypeScript from the editor, JavaScript from the comparison harness and TSX from the demo at `83533e3dd`. Use that revision to reproduce the local file counts.
+The [original manifest](../../packages/lexical/bench/corpus.json) contributes 503 files. The [React manifest](../../packages/lexical/bench/react.json) adds 40 TSX files each from Radix Primitives, TanStack Query, React Hook Form, SWR, Headless UI and Recharts. Each project contributed regular TSX files from 512 through 64,000 bytes, sorted by the SHA-256 digest of the repository-relative path. Tests, demos and library code were eligible. Both manifests include pinned Git revisions and a checksum of the inputs. The remaining 301 files are TypeScript from the editor, JavaScript from the comparison harness and TSX from the demo at `1b4d505eb`. Use that revision to reproduce the local file counts.
 
 These files helped refine the scanners. They measure regression coverage. Expect different results on other code or themes, especially for nested generic calls, destructuring, Rust macro bodies, and scroll positions that start far from a delimiter. See the [window limits](../limitations.md#lexical-highlighting).
 
@@ -60,7 +60,7 @@ At `066a38a0c`, headless Chromium 153.0.8010.12 ran the production homepage at 1
 
 The scan includes creating the token store. Text ready includes the scan, row layout, editor setup during session attachment and CSS range registration. Both end before rasterization or display. A cold React text update can exceed the 16.7 ms frame budget at 60 Hz. The machine was running other jobs, and the readout reports tenths of a millisecond.
 
-The [packed consumer check](../../scripts/release-tarballs.ts) at `83533e3dd` measured 280,706 gzip bytes for the plain DOM editor, 286,480 with Rust alone, 295,606 with the full lexer and 306,148 with VS Code scope support. The optional module added 10,542 gzip bytes. These figures cover minified JavaScript and exclude the theme data supplied by the app.
+The [packed consumer check](../../scripts/release-tarballs.ts) at `1b4d505eb` measured 280,712 gzip bytes for the plain DOM editor, 286,484 with Rust alone, 295,609 with the full lexer and 306,155 with VS Code scope support. The optional module added 10,546 gzip bytes. These figures cover minified JavaScript and exclude the theme data supplied by the app.
 
 ## Reproduce
 
