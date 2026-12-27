@@ -59,6 +59,7 @@ function cssToken(input: Input, ch: string) {
 
 export const css = codeLanguage({
   id: 'css',
+  slashLineComments: false,
   aliases: 'css',
   punctuation: '#,.;:(){}~>+-*/=^|$',
   words: [],

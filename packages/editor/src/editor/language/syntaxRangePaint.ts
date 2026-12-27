@@ -111,8 +111,16 @@ export class SyntaxRangePaint {
   // Retire paint and copy with the provider, even if the viewport plugin
   // was removed first. An explicit host answer belongs to the host.
   releaseRetiredColors(hasStructuralSession: boolean): void {
-    if (this.highlighter.active || this.publication.hostColors) return
+    if (this.highlighter.active) return
     if (hasStructuralSession && this.publication.copyOwner !== CopyTokenOwner.highlighter) return
+    if (this.publication.hostColors) {
+      const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
+      const base = this.publication.externalTokensFor(snapshot, compactPalette)
+      if (this.publication.tokens === base) return
+      this.publication.stageTokens(base)
+      this.publication.publishTokens()
+      return
+    }
     this.publication.releaseTokens()
     this.publication.publishTokens()
   }

@@ -1029,7 +1029,7 @@ export class Editor {
 
   /** Applies a projection’s document and presentation changes in one render. */
   runInPresentationUpdate<T>(update: () => T): T {
-    return this.runInOperation(() => this.view.runAtomicRender(update))
+    return this.runInOperation(() => this.presentation.runUpdate(update))
   }
 
   /** Each logical edit, before view updates can coalesce it. The registration survives document swaps. */

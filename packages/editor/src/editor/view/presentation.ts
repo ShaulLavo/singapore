@@ -23,7 +23,10 @@ type PresentationOptions = Pick<
 type PresentationHooks = {
   readonly isDisposed: () => boolean
   readonly paintSupport: () => EditorPaintSnapshotSupport | null
-  readonly syntax: () => Pick<EditorSyntaxPipeline, 'renderDataReady' | 'notifyBaseTextPainted'>
+  readonly syntax: () => Pick<
+    EditorSyntaxPipeline,
+    'renderDataReady' | 'notifyBaseTextPainted' | 'tokens'
+  >
   readonly capture: () => EditorPaintCapture
   readonly contributions: () => Pick<
     EditorViewContributionController,
@@ -57,6 +60,8 @@ export class EditorPresentation {
   private snapshotGeneration: number | null = null
 
   private presentationReady = true
+
+  private pendingSyntaxUpdate = false
 
   private snapshotSettled = false
 
@@ -369,7 +374,32 @@ export class EditorPresentation {
     this.finishSyntaxUpdate()
   }
 
+  /** Only the outer pass sees the mounted rows and final viewport colors. */
+  runUpdate<T>(update: () => T): T {
+    if (this.view.isRenderingAtomically) return this.view.runAtomicRender(update)
+    const documentVersion = this.document.documentVersion
+    const textVersion = this.document.textVersion
+    const tokens = this.hooks.syntax().tokens
+    try {
+      return this.view.runAtomicRender(update)
+    } finally {
+      this.finishUpdate(documentVersion, textVersion, tokens !== this.hooks.syntax().tokens)
+    }
+  }
+
+  private finishUpdate(documentVersion: number, textVersion: number, tokensChanged: boolean): void {
+    if (this.hooks.isDisposed()) return
+    // Changes to text already carry their token notification on the content pass.
+    if (documentVersion !== this.document.documentVersion)
+      this.hooks.contributions().notify(this.document.session ? 'document' : 'clear')
+    else if (tokensChanged && textVersion === this.document.textVersion)
+      this.hooks.contributions().notify('tokens')
+    if (this.pendingSyntaxUpdate) this.finishSyntaxUpdate()
+  }
+
   finishSyntaxUpdate(): void {
+    this.pendingSyntaxUpdate = this.view.isRenderingAtomically
+    if (this.pendingSyntaxUpdate) return
     if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
       this.hooks.syntax().notifyBaseTextPainted()
   }

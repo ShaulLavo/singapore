@@ -18,6 +18,7 @@ type CodeRules = {
   readonly charKind?: number
   readonly backticks?: boolean
   readonly hashComments?: boolean
+  readonly slashLineComments?: boolean
   readonly nestedComments?: boolean
   readonly multilineStrings?: boolean
   readonly word?: (input: Input, word: string, end: number) => number
@@ -153,7 +154,12 @@ function scan(input: Input, rules: CodeRules, words: Record<string, number>) {
       input.line(Kind.comment)
       continue
     }
-    if (ch === '/' && !rules.hashComments && input.next === '/') {
+    if (
+      ch === '/' &&
+      !rules.hashComments &&
+      rules.slashLineComments !== false &&
+      input.next === '/'
+    ) {
       input.line(Kind.comment)
       continue
     }

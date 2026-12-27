@@ -5,7 +5,10 @@ import {
   EditorTokenStore,
   type EditorSyntaxRange,
 } from '@singapore-editor/core'
-import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
+import {
+  createEditorHighlighterOperation,
+  createEditorStructuralOperation,
+} from '@singapore-editor/core/internals'
 import { createPlugin, tokensInput } from '../src/createPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
@@ -135,6 +138,78 @@ test('viewport metadata can change without setting a language for the document p
   editor.configureDocument({ viewportHighlight: undefined })
   expect(highlight.mock.calls.at(-1)?.[0]).toMatchObject({ languageId: null, filename: undefined })
 })
+
+test('removing structural paint restores the host colors still used for copy', async () => {
+  const ready = Promise.withResolvers<void>()
+  const host = [{ start: 0, end: 3, style: { color: 'purple' } }]
+  const structural = [{ start: 0, end: 3, style: { color: 'blue' } }]
+  const parser = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async analyze() {
+      await ready.promise
+      return { ...createEmptySyntaxResult(), tokens: structural }
+    },
+  }))
+  const editor = mountVisibleEditor({ plugins: [viewport(), parser] })
+  editor.setText('one', { languageId: 'typescript', tokens: host })
+  expect(editor['syntax'].tokens.toTokens()).toEqual(host)
+  ready.resolve()
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(structural)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(host)
+  editor.removePlugin(parser)
+  expect(editor['syntax'].tokens.toTokens()).toEqual(host)
+  expect(editor['view']['view'].overlays.tokens.toTokens()).toEqual(host)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(host)
+  editor.releaseHostTokens()
+  expect(editor['syntax'].tokens.styleAt(0).color).toBe('orange')
+})
+
+test('nested presentation updates publish initial paint only after mounting the final document', () => {
+  const paints: string[] = []
+  const editor = mountVisibleEditor({
+    plugins: [viewport()],
+    onInitialPaint(event) {
+      paints.push(event.phase === 'text' ? 'text' : event.status)
+    },
+  })
+  editor.runInPresentationUpdate(() => {
+    editor.setText('old')
+    editor.runInPresentationUpdate(() => editor.setText('const x = 1'))
+    expect(paints).toEqual([])
+  })
+  expect(paints).toEqual(['text', 'painted'])
+  expect(editor.getState().initialHighlightStatus).toBe('painted')
+  expect(editor['syntax'].copyTokens.endAt(0)).toBe(11)
+})
+
+test.each(['remove', 'reject'])(
+  'lazy parser %s restores standalone ownership before settlement',
+  async (how) => {
+    const pending = Promise.withResolvers<typeof createEditorSyntaxController>()
+    const operation = createEditorStructuralOperation(() => createEmptySyntaxRuntime())
+    const load = vi.fn(() => pending.promise)
+    const parser: EditorPlugin = {
+      activate: (context) => context.registerSyntaxProvider({ operation }, { load }),
+    }
+    const settled: string[] = []
+    const editor = mountVisibleEditor({
+      plugins: [viewport(), parser],
+      onInitialPaint(event) {
+        if (event.phase === 'highlight-settled') settled.push(event.status)
+      },
+    })
+    editor.setText('one', { languageId: 'typescript' })
+    await expect.poll(() => load.mock.calls.length).toBe(1)
+    expect(settled).toEqual([])
+    expect(editor['syntax'].copyTokens.length).toBe(0)
+    if (how === 'remove') editor.removePlugin(parser)
+    else pending.reject(new Error('controller failed'))
+    await expect.poll(() => editor['syntax'].copyTokens.length).toBe(1)
+    pending.resolve(createEditorSyntaxController)
+    expect(editor.getState().initialHighlightStatus).toBe('painted')
+    expect(settled).toEqual(['painted'])
+  },
+)
 
 test('a worker answer superseding host colors is released when its provider leaves', async () => {
   const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
@@ -467,6 +542,37 @@ test('standalone edits notify token watchers once after the atomic render', () =
   expect(watched.at(-1)).toBe(editor['syntax'].tokens)
   expect(contributions).toEqual(watched)
   expect(watched).toHaveLength(2)
+})
+
+test('an atomic scroll delivers the new window to token-only subscriptions once', () => {
+  const watched: EditorTokenStore[] = []
+  const observer = createPlugin({
+    name: 'atomic-scroll-tokens',
+    view(scope) {
+      scope.watch(tokensInput, (tokens) => watched.push(tokens))
+    },
+  })
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), observer],
+    folding: false,
+    lineHeight: 20,
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('const value = 1\n'.repeat(2000))
+  watched.length = 0
+  editor.runInPresentationUpdate(() => {
+    editor.setScrollPosition({ top: 7000 })
+    editor.runInPresentationUpdate(() => editor.setScrollPosition({ top: 10_000 }))
+    expect(watched.length).toBe(0)
+  })
+  expect(editor['syntax'].tokens.startAt(0)).toBeGreaterThan(5000)
+  expect(watched).toEqual([editor['syntax'].tokens])
+  watched.length = 0
+  editor.runInPresentationUpdate(() => {
+    editor.edit({ from: 0, to: 5, text: 'let' })
+    editor.setScrollPosition({ top: 18_000 })
+  })
+  expect(watched).toEqual([editor['syntax'].tokens])
 })
 
 test('an all-empty mounted window does not rescan or copy the start of the document', () => {

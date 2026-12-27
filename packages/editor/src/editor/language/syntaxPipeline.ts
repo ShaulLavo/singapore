@@ -426,7 +426,14 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
 
   #settlePlainInitialHighlight(): void {
     if (!this.options.getSession() || hasAnalysisProviders(this.options.pluginHost)) return
-    this.#publication.commit('plain', () => this.options.notifyViewUpdate())
+    // An abandoned controller load leaves the viewport in preview mode.
+    // Restore standalone ownership before the settled event is emitted.
+    this.#publication.commit('plain', () => {
+      const provider = this.options.pluginHost.getViewportHighlighter?.()
+      if (provider?.mode === 'standalone' && !this.#publication.viewport?.standalone)
+        return this.#publication.publishTokens()
+      this.options.notifyViewUpdate()
+    })
   }
 
   #logStatus(action: string): void {

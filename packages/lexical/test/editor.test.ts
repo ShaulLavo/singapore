@@ -125,6 +125,19 @@ test('a document path can select TSX and an explicit filename takes precedence',
   )
 })
 
+test('static export uses normalized offsets after a BOM and CRLF', () => {
+  const { editor, snapshot } = mount([])
+  editor.setText('\uFEFFconst a=1\r\nlet b=2')
+  editor.setTokens(highlightLexical(editor.materializeFullText(), { language: 'typescript' }))
+  const source = editor.materializeFullText()
+  expect(source).toBe('const a=1\nlet b=2')
+  expect(
+    snapshot()
+      .tokens.toTokens()
+      .some((t) => t.start === 10 && t.end === 13),
+  ).toBe(true)
+})
+
 test('viewport failures do not interrupt editing', () => {
   const plugin: EditorPlugin = {
     activate: (context) =>

@@ -108,6 +108,14 @@ test.each(['c', 'cpp'])(
   },
 )
 
+test('CSS keeps declarations after URLs and still recognizes block comments', () => {
+  const source = '.a{background:url(https://example.com/a.png);color:red}.b{display:none}/* ok */'
+  const probe = check(source, { language: 'css' })
+  probe('color', 'property')
+  probe('display', 'property')
+  probe('/* ok */', 'comment')
+})
+
 test('tells common regex literals apart from division, comments and strings', () => {
   const probe = check('const re = /[a/b]+\\/\\d/gi; let result = a / b / 2; /* alert(\ntrue) */')
   probe('/[a/b]+\\/\\d/gi', 'string.special')
