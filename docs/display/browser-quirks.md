@@ -115,6 +115,12 @@ exercise these cases. No upstream issues were filed.
   `focus()` restores the logical caret only when the editor has focus
   and the browser selection is missing or outside the view. Failed and
   redundant requests preserve an in-view Find match.
+- In Linux WebKit 27.2, the [Find tests](../../packages/editor/test/baseFocus.browser.test.ts)
+  can receive only `keyup` when Playwright types immediately after focus
+  returns from the outer page to Vitest's iframe. On December 27, 2026,
+  this reproduced with a single CPU even though the native and logical
+  carets agreed. The tests check frame and editor focus, then wait for a
+  frame before sending a single keystroke. The editor adds no input delay.
 - Press inside an old highlight after moving the buffer caret while the
   editor is blurred. Firefox can keep the same range on right-click,
   as can Chromium on a touch hold. If the host moves the selection to a

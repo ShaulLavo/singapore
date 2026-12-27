@@ -5,6 +5,7 @@ type PagefindResult = {
   readonly meta: { readonly title?: string }
 }
 type Pagefind = {
+  options(options: { ranking: { pageLength: number } }): Promise<void>
   debouncedSearch(
     query: string,
     options: object,
@@ -15,6 +16,13 @@ type Pagefind = {
 const base = import.meta.env.BASE_URL
 let pagefind: Promise<Pagefind> | null = null
 let dialog: HTMLDialogElement | null = null
+
+async function loadPagefind(): Promise<Pagefind> {
+  const index = (await import(/* @vite-ignore */ `${base}pagefind/pagefind.js`)) as Pagefind
+  // A long guide with code examples should still rank for its own headings.
+  await index.options({ ranking: { pageLength: 0.25 } })
+  return index
+}
 
 function createDialog() {
   const element = document.createElement('dialog')
@@ -29,7 +37,7 @@ function createDialog() {
     if (event.target === element) element.close()
   })
   const showResults = async () => {
-    pagefind ??= import(/* @vite-ignore */ `${base}pagefind/pagefind.js`) as Promise<Pagefind>
+    pagefind ??= loadPagefind()
     const query = input.value.trim()
     const search = await (await pagefind).debouncedSearch(query, {}, 120)
     if (!search) return

@@ -231,6 +231,16 @@ async function findBeforeFocus() {
   return peer
 }
 
+async function focusAfterFind() {
+  editor.focus()
+  // On WebKit, typing immediately after switching frames can deliver only
+  // keyup to the test iframe, even when its caret is already correct.
+  await expect
+    .poll(() => document.hasFocus() && document.activeElement === editor.content)
+    .toBe(true)
+  await frame()
+}
+
 test.each(['layout', 'plugin', 'peer'])(
   'a pending find selection survives a %s redraw before focus',
   async (action) => {
@@ -241,7 +251,7 @@ test.each(['layout', 'plugin', 'peer'])(
       peer.setSelection(text.length)
       peer.applyText('!')
     }
-    editor.focus()
+    await focusAfterFind()
     await commands.proofType('X')
     expect(read()).toBe('alpha X charlie' + (action === 'peer' ? '!' : ''))
   },
@@ -252,7 +262,7 @@ test('a pending match follows peer edits before it and survives more than one re
   peer.setSelection(0)
   peer.applyText('new ')
   editor.requestLayout()
-  editor.focus()
+  await focusAfterFind()
   await commands.proofType('X')
   expect(read()).toBe('new alpha X charlie')
 })
@@ -264,7 +274,8 @@ test.each(['selection', 'document'])(
     editor.requestLayout()
     if (change === 'document') editor.setText('replacement')
     else editor.setSelection(12)
-    editor.focus()
+    await focusAfterFind()
+    caret(change === 'document' ? 0 : 12)
     await commands.proofType('X')
     expect(read()).toBe(change === 'document' ? 'Xreplacement' : 'alpha bravo Xcharlie')
   },
@@ -427,7 +438,7 @@ async function selectOutsideText() {
   document.getSelection()?.selectAllChildren(previous)
   await frame()
   await frame()
-  editor.focus()
+  await focusAfterFind()
 }
 
 test.each([true, false])(
@@ -592,7 +603,7 @@ test('failed focus cannot consume the newer of two Find matches', async () => {
   expect(document.getSelection()?.toString()).toBe('charlie')
   expect(editor.content.matches(':focus')).toBe(false)
   tryBlockedFocus('inert')
-  editor.focus()
+  await focusAfterFind()
   await commands.proofType('X')
   expect(read()).toBe('alpha bravo X')
 })
