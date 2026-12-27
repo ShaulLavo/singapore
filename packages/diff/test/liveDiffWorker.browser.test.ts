@@ -4,7 +4,6 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   EditorTokenStore,
-  toEditorTokenStore,
 } from '@singapore-editor/core'
 import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 import {
@@ -440,35 +439,15 @@ test('removing a snapshot diff syntaxBackend clears stale editor tokens when pan
     kind: 'highlighter' as const,
     provider: { operation: createEditorHighlighterOperation(createSession) },
   }
-  const setTokensSpy = vi.spyOn(Editor.prototype, 'setTokens')
-  try {
-    const { diff } = mountLive({
-      source,
-      mode: 'unified',
-      syntaxBackend,
-      syntaxHighlight: true,
-    })
-
-    await expect.poll(() => diff.getProjection()?.modified.tokens.length ?? 0).toBe(4)
-    await expect
-      .poll(() => {
-        const last = setTokensSpy.mock.calls.at(-1)?.[0]
-        return last ? toEditorTokenStore(last).toTokens().length : 0
-      })
-      .toBe(4)
-
-    diff.configure({
-      source,
-      mode: 'unified',
-      syntaxBackend: undefined,
-      syntaxHighlight: true,
-    })
-
-    expect(diff.getProjection()?.modified.tokens).toHaveLength(0)
-    const lastAfterClear = setTokensSpy.mock.calls.at(-1)?.[0]
-    expect(lastAfterClear).toBeDefined()
-    expect(toEditorTokenStore(lastAfterClear!).toTokens()).toHaveLength(0)
-  } finally {
-    setTokensSpy.mockRestore()
-  }
+  const options = { source, mode: 'unified', syntaxHighlight: true } as const
+  const { diff, editor } = mountLive({ ...options, syntaxBackend })
+  await expect.poll(() => diff.getProjection()?.modified.tokens.length ?? 0).toBe(4)
+  expect(editor['view']['view'].overlays.tokens.length).toBe(4)
+  expect(editor['syntax'].copyTokens.length).toBe(4)
+  const snapshot = editor.getTextSnapshot()
+  diff.configure(options)
+  expect(diff.getProjection()?.modified.tokens).toHaveLength(0)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor['view']['view'].overlays.tokens.length).toBe(0)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
 })

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserDispatcher, type BrowserDispatcher } from '@shaulavo/hotkeys'
 import { defaultEditorPacks, type Editor, type EditorPlugin } from '@singapore-editor/dom'
 import { EditorTokenStore } from '@singapore-editor/core'
+import { createLexicalPlugin, highlightLexical } from '@singapore-editor/lexical'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
 import { createDiffRegionStore } from '../src'
@@ -35,6 +36,68 @@ function mount(plugin: DiffPlugin) {
 function keyOf(plugin: DiffPlugin) {
   return plugin.getPaneProjection('modified')!.rows.find((row) => row.expandKey)!.expandKey!
 }
+
+const rustSource = {
+  ...source,
+  path: 'main.rs',
+  languageId: 'rust',
+  original: 'fn run() { let value = 42; }',
+  modified: 'fn run() { let value = 43; }',
+} as const
+
+it('uses the file dialect during a pending preview and reconfigures unchanged rows', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const preview = createLexicalPlugin({ mode: 'preview' })
+  const options = {
+    mode: 'split',
+    source: rustSource,
+    borrowPreparedSyntax: () => waiting.promise,
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  } as const
+  const diff = createDiffPlugin(options)
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  const snapshot = editor.getTextSnapshot()
+  const expected = (language: string) =>
+    highlightLexical(rustSource.original, { language }).toTokens()
+  expect(expected('rust')).not.toEqual(expected('python'))
+  expect(editor.getState().languageId).toBeNull()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(expected('rust'))
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  diff.configure({ ...options, source: { ...rustSource, languageId: 'python', path: 'main.py' } })
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor.getState().languageId).toBeNull()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(expected('python'))
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(editor['syntax'].tokens.length).toBe(0)
+})
+
+it('lets a standalone lexer color a static diff by filename unless explicitly disabled', () => {
+  const lexical = createLexicalPlugin()
+  const options = {
+    mode: 'split',
+    source: { ...rustSource, languageId: undefined },
+    splitLayout: { paneOptions: { original: { plugins: [lexical] } } },
+  } as const
+  const diff = createDiffPlugin(options)
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  const snapshot = editor.getTextSnapshot()
+  const rust = highlightLexical(rustSource.original, { language: 'rust' }).toTokens()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(rust)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(rust)
+  diff.configure({ ...options, syntaxHighlight: false })
+  expect(editor['syntax'].tokens.length).toBe(0)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  diff.configure({ ...options, source: { ...options.source, path: 'main.py' } })
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  const python = highlightLexical(rustSource.original, { language: 'python' }).toTokens()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(python)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(python)
+})
 
 it('allows a viewport preview on the original until a pending diff answers, even with no colors', async () => {
   const waiting = Promise.withResolvers<null>()

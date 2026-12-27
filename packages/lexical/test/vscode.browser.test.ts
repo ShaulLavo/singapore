@@ -36,6 +36,38 @@ const theme = createVscodeLexicalTheme(definition)
 const reference = createReference(definition)
 afterAll(() => reference.dispose())
 
+async function compareJsxDialect(selector: string) {
+  const custom: VscodeTheme = {
+    name: 'jsx-scopes',
+    colors: definition.colors,
+    tokenColors: [{ scope: selector, settings: { foreground: '#00cc77' } }],
+  }
+  const text = 'const v = <div />'
+  const theme = createVscodeLexicalTheme(custom)
+  const worker = createReference(custom)
+  try {
+    const { tokens } = await worker.parse('view.jsx', text, 'jsx')
+    for (const options of [
+      { language: 'jsx' },
+      { language: 'javascriptreact' },
+      { filename: 'view.JSX' },
+      { language: ' JS ', filename: 'file:///work/view.JSX#rev=2' },
+    ]) {
+      const lexical = highlightLexical(text, { ...options, theme })
+      const delta = compareForegrounds(text, lexical, tokens, custom)
+      expect(delta.units).toBeGreaterThan(0)
+      expect(delta.different).toBe(0)
+    }
+  } finally {
+    await worker.dispose()
+  }
+}
+
+test.each(['source.js.jsx entity.name.tag', 'entity.name.tag.js.jsx'])(
+  'matches the worker for %s with JSX labels and filenames',
+  compareJsxDialect,
+)
+
 test('C# and JSONC use the same language roots and suffixes as the worker', async () => {
   const custom: VscodeTheme = {
     name: 'language-scopes',

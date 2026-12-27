@@ -21,7 +21,7 @@ import type {
 import { publishDiffPane, type DiffPaneRows } from './browserProjection'
 import type { DiffOptions, DiffPaneProjection, DiffRowMapping } from './browserTypes'
 import { createDiffGutterContribution } from './diffGutter'
-import { DiffSyntaxController } from './diffSyntax'
+import { DiffSyntaxController, diffSyntaxLanguageId } from './diffSyntax'
 import type { DiffGutterSide } from './gutters'
 import { joinRenderLines } from './lines'
 import type { DiffFile, DiffRenderRow } from './types'
@@ -172,7 +172,6 @@ export class DiffPane {
     this.expandable = rows.expandable
     if (!this.expandable) this.clearPointerCursor()
     this.syntaxOptions = options
-    const hadSyntax = this.syntax !== null
     this.ensureSyntax(refreshSyntax)
     const staticTextUnchanged =
       !live &&
@@ -184,25 +183,44 @@ export class DiffPane {
     scope.editor.runInPresentationUpdate(() => {
       this.ensureGutter(changedSide)
       if (!this.snippet || backendChanged) this.registerSnippet(scope)
-      // An explicit empty token list is a final answer. Leave room for a
-      // viewport preview until the projected syntax actually arrives.
-      const ready = this.syntax?.isReady() !== false
-      if (!live && !staticTextUnchanged) {
-        const nextText = rows.text
-        scope.editor.setText(joinRenderLines([{ text: nextText }]), {
-          documentMode: 'static',
-          tokens: ready ? (this.syntax?.getTokens() ?? []) : undefined,
-        })
-        this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live && !ready) {
-        scope.editor.releaseHostTokens()
-      } else if (!live && (this.syntax || hadSyntax)) {
-        scope.editor.setTokens(this.syntax?.getTokens() ?? [])
-      }
+      if (!live) this.applyStaticRows(scope, file, rows.text, staticTextUnchanged)
       this.setDecorations?.(rows)
       this.injectedChanged?.()
       scope.view.setRangeHighlight(this.highlightName(scope), rows.inlineRanges, INLINE_STYLE)
     })
+  }
+
+  private applyStaticRows(
+    scope: EditorViewScope,
+    file: DiffFile,
+    text: string,
+    unchanged: boolean,
+  ) {
+    const { editor } = scope
+    const configuration = {
+      documentMode: 'static',
+      // The pane interleaves or omits rows. Only the viewport highlighter
+      // should scan it. Structural syntax uses the source files.
+      languageId: null,
+      viewportHighlight: { languageId: diffSyntaxLanguageId(file), filename: file.path },
+    } as const
+    const tokens = this.staticTokens()
+    if (!unchanged) {
+      editor.setText(joinRenderLines([{ text }]), { ...configuration, tokens })
+      this.applied = { text, snapshot: editor.getTextSnapshot() }
+      return
+    }
+    editor.configureDocument(configuration)
+    if (tokens === undefined) editor.releaseHostTokens()
+    else editor.setTokens(tokens)
+  }
+
+  // No provider and a pending answer both leave room for a viewport
+  // highlighter. A completed empty answer or an explicit opt-out is final.
+  private staticTokens() {
+    if (this.syntaxOptions.syntaxHighlight === false) return []
+    if (!this.syntax?.isReady()) return undefined
+    return this.syntax.getTokens()
   }
 
   projection(tokens?: EditorTokenStore): DiffPaneProjection | null {

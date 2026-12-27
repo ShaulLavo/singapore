@@ -2,9 +2,7 @@ import {
   type DocumentSessionChange,
   type EditorSyntaxInjection,
   type BracketInfo,
-  EditorTokenStore,
-  type EditorSyntaxRange,
-  type TextReadSnapshot,
+  type EditorTokenStore,
   recordEditorPerformanceDiagnostic,
   DocumentSessionChangeKind,
 } from '@singapore-editor/core'
@@ -68,33 +66,22 @@ export class EditorSyntaxInstallation {
 
   refreshViewportHighlighter(): void {
     if (this.#disposed || !this.#options.getSession()) return
-    const { publication, pluginHost } = this.#options
-    // A retired worker must not reappear when a preview declines this
-    // language, is removed, or leaves rich copy to the base store.
-    if (this.installed && !publication.hostColors && !hasAnalysisProviders(pluginHost))
-      this.#releaseBase()
+    const { publication } = this.#options
     publication.viewport = null
     publication.publishTokens()
-  }
-
-  #releaseBase(): void {
-    const { publication } = this.#options
-    publication.clearTokenOwnership()
-    publication.stageTokens(EditorTokenStore.empty())
   }
 
   releaseHostTokens(): void {
     const { publication, pluginHost } = this.#options
     if (this.#disposed || !publication.hostColors) return
-    this.#releaseBase()
+    publication.releaseTokens()
     if (hasAnalysisProviders(pluginHost)) this.#pipeline.reloadHighlighterAndSyntax()
     publication.publishTokens()
   }
 
   paintViewport(
     provider: EditorViewportHighlighter,
-    textSnapshot: TextReadSnapshot,
-    ranges: readonly EditorSyntaxRange[],
+    request: EditorViewportHighlightRequest,
   ): EditorTokenStore {
     const { publication, pluginHost } = this.#options
     publication.viewport = null
@@ -109,14 +96,7 @@ export class EditorSyntaxInstallation {
     )
       return publication.tokens
     const version = this.#options.getTextVersion()
-    const id = this.#options.getDocumentId()
     try {
-      const request: EditorViewportHighlightRequest = {
-        textSnapshot,
-        languageId: this.#options.getLanguageId(),
-        filename: this.#options.getFilename?.() ?? (id?.includes('.') ? id : undefined),
-        ranges,
-      }
       // The controller can outlive a removed backend. Its projected tokens
       // no longer own any part of a standalone viewport.
       const tokens = hasBackend

@@ -167,6 +167,11 @@ without starting the analysis controller or a worker. The plugin also works with
 that result and lets the installed plugins recolor the existing text without
 replacing the buffer or resetting the selection and scroll position.
 
+For excerpts or diff rows, pass `viewportHighlight: { languageId, filename }`
+to `setText`, `configureDocument` or `attachSession`. The synchronous highlighter
+receives the source language and filename. Leave the document's own `languageId`
+null to keep the parser from treating interleaved rows as a whole source file.
+
 With a syntax or highlighter provider, the [viewport hook](../../packages/editor/src/editor/language/viewportSyntax.ts)
 asks for the gaps left after restoring cached colors. It uses the mounted text
 chunks, including horizontal windows on long lines. The controller composes those

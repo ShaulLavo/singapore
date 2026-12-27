@@ -781,7 +781,7 @@ function syntaxDocument(
   return { ...source, documentId, languageId, request, snippet, textSnapshot }
 }
 
-function diffSyntaxLanguageId(file: DiffFile): string | null {
+export function diffSyntaxLanguageId(file: DiffFile): string | null {
   return file.languageId ?? languageIdForPath(file.path)
 }
 

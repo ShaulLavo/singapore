@@ -1612,7 +1612,14 @@ export class Editor {
       this.presentation.commitSnapshotIfReady()
       return
     }
-    this.viewContributions.notify(kind, change ?? null, also)
+    // The viewport scan runs inside the atomic edit. Deliver it with the
+    // content pass once both the new text and the new colors are visible.
+    const includesPaint = kind === 'content' && this.syntaxInstallation.viewportHighlighter
+    this.viewContributions.notify(
+      kind,
+      change ?? null,
+      includesPaint ? also.concat('tokens') : also,
+    )
   }
 
   private requestViewUpdate(contribution: EditorViewContribution | null): void {

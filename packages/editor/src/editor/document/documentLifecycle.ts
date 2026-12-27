@@ -179,6 +179,11 @@ export class EditorDocumentLifecycle {
       const changed = this.document.configure(configuration)
       if (!changed) return
       if (changed === DocumentConfigurationChange.syntax) this.restartSyntax(session, previous)
+      if (
+        changed === DocumentConfigurationChange.viewport &&
+        this.syntaxInstallation.viewportHighlighter
+      )
+        this.syntaxInstallation.refreshViewportHighlighter()
       this.syncViewEditability()
       this.host.notify('layout')
       this.operations.notifyChange(null)

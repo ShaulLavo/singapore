@@ -11,6 +11,12 @@ export function skipSpace(text: string, index: number) {
   return index
 }
 
+export function lineEnd(text: string, start: number) {
+  let end = start
+  while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++
+  return end
+}
+
 const identifier = /[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/uy
 export function identifierEnd(text: string, start: number, tag = false): number {
   let end = start

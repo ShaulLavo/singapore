@@ -36,7 +36,14 @@ export type EditorInitialPaintEvent =
 
 export type InitialHighlightReplacement = 'all' | 'syntax' | 'theme'
 export type SettledHighlightStatus = Exclude<EditorInitialHighlightStatus, 'idle' | 'loading'>
-export type CopyTokenOwner = 'none' | 'range' | 'external'
+export const CopyTokenOwner = {
+  none: 'none',
+  range: 'range',
+  external: 'external',
+  highlighter: 'highlighter',
+} as const
+
+export type CopyTokenOwner = (typeof CopyTokenOwner)[keyof typeof CopyTokenOwner]
 
 type SyntaxConfigurationTag = Parameters<
   EditorDocumentAnalysis['borrowStructural']
@@ -205,8 +212,9 @@ export class EditorSyntaxPublication {
     if (!current) return
 
     this.#copyOwner = owner
-    if (owner === 'external') this.setExternalBaseTokens(tokens)
-    if (owner === 'none') this.clearExternalBaseTokens()
+    if (owner === CopyTokenOwner.external) this.setExternalBaseTokens(tokens)
+    if (owner === CopyTokenOwner.none || owner === CopyTokenOwner.highlighter)
+      this.clearExternalBaseTokens()
     this.#acceptedCopyTokens = copyTokens
     this.#acceptedDocumentVersion = this.options.getDocumentVersion()
     this.#acceptedTextVersion = this.options.getTextVersion()
@@ -216,7 +224,12 @@ export class EditorSyntaxPublication {
     if (!this.#disposed) this.options.adoptTokens(this.#tokens)
   }
 
-  clearTokenOwnership(): void {
+  releaseTokens(): void {
+    this.#tokens = EditorTokenStore.empty()
+    this.#clearTokenOwnership()
+  }
+
+  #clearTokenOwnership(): void {
     this.hostColors = false
     this.#acceptedDocumentVersion = -1
     this.#acceptedTextVersion = -1
@@ -227,7 +240,7 @@ export class EditorSyntaxPublication {
   }
 
   resetDocument(document: SyntaxDocumentContext | null): void {
-    this.clearTokenOwnership()
+    this.#clearTokenOwnership()
     this.document = document && {
       analysis: document.analysis,
       structuralConfigurationTag: document.structuralConfigurationTag,

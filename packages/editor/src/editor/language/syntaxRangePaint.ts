@@ -21,7 +21,7 @@ import {
 } from '@singapore-editor/core/internals'
 import {
   EditorInitialHighlightStatus,
-  type CopyTokenOwner,
+  CopyTokenOwner,
   type SettledHighlightStatus,
   type SyntaxPublication,
 } from './syntaxPublication'
@@ -106,6 +106,15 @@ export class SyntaxRangePaint {
     return this.rangeCopyOwner?.store === this.publication.copyTokens
       ? this.rangeCopyOwner.contributor
       : null
+  }
+
+  // Retire paint and copy with the provider, even if the viewport plugin
+  // was removed first. An explicit host answer belongs to the host.
+  releaseRetiredColors(hasStructuralSession: boolean): void {
+    if (this.highlighter.active || this.publication.hostColors) return
+    if (hasStructuralSession && this.publication.copyOwner !== CopyTokenOwner.highlighter) return
+    this.publication.releaseTokens()
+    this.publication.publishTokens()
   }
 
   readonly highlightViewport = (
@@ -547,7 +556,7 @@ export class SyntaxRangePaint {
     owner: CopyTokenOwner,
   ): void {
     if (current && owner !== 'range') this.#previewEdits = null
-    if (current && owner === 'external') {
+    if (current && (owner === CopyTokenOwner.external || owner === CopyTokenOwner.highlighter)) {
       this.#rangeTokenOwner = null
       this.#carriedStrips = null
     } else if (!current && this.#awaitingProjection) {
@@ -802,7 +811,7 @@ export class SyntaxRangePaint {
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
-    this.applyTokens(tokens, current, copyTokens, 'external')
+    this.applyTokens(tokens, current, copyTokens, CopyTokenOwner.highlighter)
   }
 
   #primaryCopyContributor(

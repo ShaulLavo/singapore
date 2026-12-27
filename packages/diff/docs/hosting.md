@@ -25,6 +25,15 @@ A patch alone shows the hunk text and line numbers. Supply both `originalText`
 and `modifiedText` on the source to enable expansion and syntax for the full
 files. Configure language syntax with `syntaxBackend`.
 
+For [lexical highlighting](../../lexical/README.md), add `createLexicalPlugin()`
+to the main editor's plugins. In split mode, add it to
+`splitLayout.paneOptions.original.plugins` too. Each static pane forwards the
+file's language and path to the lexer, including when the text stays the same.
+Without a backend the lexer supplies its own colors. Use `mode: 'preview'` on
+the lexer when waiting for `syntaxBackend` or `borrowPreparedSyntax`. A completed
+empty answer leaves the pane plain. Set `syntaxHighlight: false` to turn off
+colors on read-only panes.
+
 The plugin mounts and updates the pane text. Both read-only panes support the
 editor's selection and copy commands. Skipped-region labels and alignment rows
 take up display space outside the buffer.

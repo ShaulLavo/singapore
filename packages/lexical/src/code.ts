@@ -1,5 +1,5 @@
-import { ascii, letter, digits, identifierEnd, match, skipSpace } from './characters'
-export { match, skipSpace } from './characters'
+import { ascii, letter, digits, identifierEnd, lineEnd, match, skipSpace } from './characters'
+export { lineEnd, match, skipSpace } from './characters'
 import type { LexicalLanguage, ScanState } from './language'
 import * as Kind from './kinds'
 import type { TokenSink } from './runs'
@@ -28,12 +28,6 @@ type CodeRules = {
 
 const number =
   /(?:0x[\da-f_]+(?:\.[\da-f_]+)?(?:p[+-]?[\d_]+)?|0o[0-7_]+|0b[01_]+|(?:[\d_]+(?:\.(?!\.)[\d_]*)?|\.\d[\d_]*)(?:e[+-]?[\d_]+)?)/iy
-
-export function lineEnd(text: string, start: number) {
-  let end = start
-  while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++
-  return end
-}
 
 export function isUpper(word: string) {
   const code = word.charCodeAt(0)

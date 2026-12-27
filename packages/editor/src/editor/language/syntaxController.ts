@@ -646,6 +646,7 @@ export class EditorSyntaxController {
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
+    this.viewport.paint.releaseRetiredColors(this.revision.session !== null)
     observeStructuralTheme(this.#color)
     observeStructuralProviderTheme(this.#color)
     this.options.clearSyntaxFolds()

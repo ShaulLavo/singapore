@@ -40,7 +40,7 @@ function compile(theme: VscodeTheme): LexicalTheme['resolve'] {
     const cached = cache.get(language)
     if (cached) return cached
     const { id } = language
-    const { styles, palette } = paletteFor(id)
+    const { styles, palette } = paletteFor(language.packLanguageId ?? id)
     const classify = classifiers[id] ?? fallback
     const literal = literals[id] ?? fallbackString
     const themed: LexicalLanguage = {

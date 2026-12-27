@@ -38,6 +38,7 @@ export const LanguageId = {
   csharp: 'csharp',
   jsonc: 'jsonc',
   javascript: 'javascript',
+  jsx: 'jsx',
   typescript: 'typescript',
   tsx: 'tsx',
 } as const

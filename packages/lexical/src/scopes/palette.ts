@@ -239,6 +239,7 @@ function resolvePalette(
 const languageSuffix: Record<string, string> = {
   typescript: 'ts',
   javascript: 'js',
+  [LanguageId.jsx]: 'js',
   [LanguageId.csharp]: 'cs',
   [LanguageId.jsonc]: 'json',
 }
@@ -252,7 +253,8 @@ export function compilePalette(theme: VscodeTheme) {
   return (id: string) => {
     const name = languageSuffix[id] ?? id
     const comments = id === LanguageId.jsonc && suffixes.has('comments')
-    const suffix = suffixes.has(name) || comments ? '.' + name : ''
+    let suffix = suffixes.has(name) || comments ? '.' + name : ''
+    if (id === LanguageId.jsx && suffixes.has('jsx')) suffix = '.js.jsx'
     const root = comments ? 'source.json.comments' : 'source' + suffix
     const cached = cache.get(root)
     if (cached) return cached

@@ -8,6 +8,7 @@ import {
 import type { EditorPlugin, EditorViewportHighlightRequest } from '@singapore-editor/dom'
 import {
   startState,
+  type LexicalLanguage,
   type Scanner,
   type ResolveLanguage,
   type LexicalOptions,
@@ -46,6 +47,7 @@ type Frame<T> = {
 function sameState(a: ScanState, b: ScanState): boolean {
   return (
     a.previous === b.previous &&
+    a.blockComment === b.blockComment &&
     a.continued === b.continued &&
     a.stack.length === b.stack.length &&
     a.stack.every((scope, i) => scope === b.stack[i])
@@ -129,7 +131,7 @@ function scanRange(window: ScanWindow, range: EditorSyntaxRange) {
 export class LexicalViewport<T> {
   private frame = new WeakMap<TextReadSnapshot, Frame<T>>()
   private blocks = new Map<number, Block>()
-  private language: Scanner | null = null
+  private language: LexicalLanguage | null = null
 
   constructor(
     private readonly options: LexicalOptions,
@@ -144,7 +146,8 @@ export class LexicalViewport<T> {
     )
     if (!selected) return null
     const language = this.options.theme?.resolve(selected) ?? selected
-    const sameLanguage = this.language === language.scan
+    const sameLanguage =
+      this.language?.scan === language.scan && this.language.styles === language.styles
     const last = sameLanguage ? this.frame.get(textSnapshot) : undefined
     if (last && sameRanges(last.ranges, ranges)) return last.tokens
 
@@ -165,7 +168,7 @@ export class LexicalViewport<T> {
       if (window.remaining <= 0 || window.blocks.size >= MAX_BLOCKS) break
       scanRange(window, range)
     }
-    this.language = language.scan
+    this.language = language
     this.blocks = window.blocks
     const tokens = this.publish(window.runs.finish(language.styles))
     const checkpoints = window.checkpoints

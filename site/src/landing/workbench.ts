@@ -257,7 +257,7 @@ function mountComposerPane(
   return { element: pane, editor }
 }
 
-const originalPreview = createLexicalPlugin({ mode: 'preview', language: 'typescript' })
+const originalPreview = createLexicalPlugin({ mode: 'preview' })
 
 function diffPluginOptions(state: WorkbenchState, theme: EditorTheme) {
   return {

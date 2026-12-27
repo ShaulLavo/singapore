@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { styleForTreeSitterCapture, type EditorTokenStore } from '@singapore-editor/core'
 import { highlightLexical, type LexicalOptions } from '../src/index'
+import * as characters from '../src/characters'
 
 function check(source: string, options?: LexicalOptions) {
   const tokens = highlightLexical(source, options)
@@ -68,6 +69,25 @@ test('scans substitutions, nested templates and escapes without absorbing follow
   probe('after', 'string')
   probe('const', 'keyword.declaration')
   probe('ok', 'string')
+})
+
+test.each([
+  ['javascript', '/['.repeat(8192)],
+  ['python', '@f("' + '\\"'.repeat(8000)],
+  ['python', "@f('" + "\\'".repeat(8000)],
+] as const)('attempts an unfinished %s literal only once per line', (language, text) => {
+  const attempts = vi.spyOn(characters, 'match')
+  try {
+    highlightLexical(text, { language })
+    expect(attempts).toHaveBeenCalledTimes(1)
+  } finally {
+    attempts.mockRestore()
+  }
+})
+
+test('resumes matching regular expressions on the next line after an unfinished class', () => {
+  const probe = check('const broken = /[x\nconst next = /[a/b]+/gi', { language: 'javascript' })
+  probe('/[a/b]+/gi', 'string.special')
 })
 
 test('tells common regex literals apart from division, comments and strings', () => {

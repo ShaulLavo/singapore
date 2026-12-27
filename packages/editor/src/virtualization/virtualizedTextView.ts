@@ -1508,7 +1508,9 @@ export class VirtualizedTextView {
 
   private stageMountedTokens(): PreparedRowPaint | undefined {
     const { overlays, rows } = this.view
-    if (overlays.sameLineTokenEdit || overlays.tokenProjectionDirtyStartRow !== null) return
+    // Once the edit is consumed, new rows can use a fresh viewport scan.
+    // The dirty start still protects later projections that lose provenance.
+    if (overlays.sameLineTokenEdit) return
     if (
       overlays.highlightOverlaySnapshot &&
       overlays.highlightOverlaySnapshot !== rows.model.textSnapshot

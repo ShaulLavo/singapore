@@ -1,5 +1,5 @@
 import { Frame, Word } from './context'
-import { codeLanguage, typeScope, isUpper, match, skipSpace, type Input } from './code'
+import { codeLanguage, typeScope, isUpper, lineEnd, match, skipSpace, type Input } from './code'
 import * as Kind from './kinds'
 
 const prefix = /(?:[rubft]|br|rb|fr|rf|rt|tr)?(?:"""|'''|"|')/iy
@@ -8,8 +8,8 @@ const caps = /^[A-Z][A-Z_]*$/
 const numeric =
   /(?:0x[\da-f_]+|0o[0-7_]+|0b[01_]+|(?:[\d_]+(?:\.[\d_]*)?|\.\d[\d_]*)(?:e[+-]?[\d_]+)?j?)/iy
 const importPrefix = /\b(?:from|import)\s+[.\w, ]*$/
-const decorationToken =
-  /\b(?:True|False|None|[A-Z][A-Z_]*)\b|#.*|"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|[()[\]{}\n\r]/g
+const decorationToken = /\b(?:True|False|None|[A-Z][A-Z_]*)\b|#.*|["'()[\]{}\n\r]/g
+const decorationString = /"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'/y
 const formatted = /\{\{|\}\}|[{}]|[a-zA-Z_]\w*/g
 
 function pythonWord(input: Input, word: string, end: number) {
@@ -46,6 +46,11 @@ function decorator(input: Input, depth: number) {
     if (part[0].length > 1) continue
     const at = part.index
     const ch = text[at]!
+    if (ch === '"' || ch === "'") {
+      // A failed match consumed the line, including any escaped quotes.
+      decorationToken.lastIndex = match(decorationString, text, at) || lineEnd(text, at + 1)
+      continue
+    }
     if (ch === '\n' || ch === '\r') {
       if (depth > 0) continue
       end = at

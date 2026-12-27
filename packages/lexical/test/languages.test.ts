@@ -64,10 +64,25 @@ test('a selected set supports aliases and keeps other languages plain', () => {
   expect(lexer.highlight('package main', { language: 'golang' }).length).toBe(1)
 })
 
+test('URI suffixes, literal path punctuation and trimmed language labels select the worker dialect', () => {
+  const uri = 'file:///work/view.TSX?rev=2'
+  expect(languageFor(undefined, uri)).toBe(tsx)
+  expect(languageFor(' ts ', 'file:///work/view.tsx#rev=2')).toBe(tsx)
+  expect(languageFor(' TYPESCRIPT ', 'src/Widget#1.tsx')).toBe(tsx)
+  expect(languageFor('TS', 'src/Widget?1.tsx')).toBe(tsx)
+  expect(languageFor('ts', 'file:///work/view.ts?file=other.tsx')).toBe(typescript)
+  expect(languageFor(undefined, 'file:///work/bun.lock#v2')?.id).toBe('jsonc')
+  expect(languageFor(' tsx ', 'view.ts')).toBe(tsx)
+})
+
 test('explicit dialects and TSX filenames select only an installed grammar', () => {
   const code = 'const el = <p>test</p>'
   const onlyTs = createLexicalHighlighter([typescript])
   expect(onlyTs.highlight(code, { language: 'ts', filename: 'Card.tsx' }).length).toBe(0)
+  const onlyTsx = createLexicalHighlighter([tsx])
+  expect(onlyTsx.highlight(code, { language: 'ts', filename: 'Card.tsx' }).length).toBeGreaterThan(
+    0,
+  )
   const both = createLexicalHighlighter([typescript, tsx])
   expect(
     both

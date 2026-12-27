@@ -185,7 +185,8 @@ export class EditorViewportSyntax {
     const snapshot = this.document.textSnapshot
     if (!provider || !this.view.canPaintViewportTokens(snapshot)) return base
     const ranges: EditorSyntaxRange[] = []
-    for (const row of this.view.getState().mountedRows) {
+    const mounted = this.view.getState().mountedRows
+    for (const row of mounted) {
       if (row.source !== 'document') continue
       const start = row.chunks[0]?.startOffset ?? row.startOffset
       const end = row.chunks.at(-1)?.endOffset ?? row.endOffset
@@ -200,8 +201,15 @@ export class EditorViewportSyntax {
       }
       ranges.push({ startIndex: start, endIndex: end })
     }
-    if (ranges.length === 0) ranges.push({ startIndex: 0, endIndex: snapshot.length })
-    return installation.paintViewport(provider, snapshot, ranges)
+    if (!mounted.length) ranges.push({ startIndex: 0, endIndex: snapshot.length })
+    const id = this.document.documentId
+    const source = this.document.viewportHighlight ?? this.document
+    return installation.paintViewport(provider, {
+      textSnapshot: snapshot,
+      languageId: source.languageId,
+      filename: source.filename ?? (id?.includes('.') ? id : undefined),
+      ranges,
+    })
   }
 
   publishSyntaxDisplayDemand(): void {

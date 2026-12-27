@@ -60,6 +60,7 @@
   },
   "devDependencies": {
     "@shaulavo/hotkeys": "catalog:",
+    "@singapore-editor/lexical": "workspace:*",
     "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
     "typescript": "7.0.2",

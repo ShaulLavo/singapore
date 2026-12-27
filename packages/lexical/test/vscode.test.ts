@@ -14,6 +14,7 @@ import { mount } from './editorFixture'
 import { startState } from '../src/language'
 import { Runs } from '../src/runs'
 import { ScopeWriter } from '../src/scopes/writer'
+import { styles } from '../src/kinds'
 
 const definition: VscodeTheme = {
   colors: { 'editor.foreground': '#abc' },
@@ -139,6 +140,50 @@ test('mounted views repaint on a theme signal and release the subscription when 
   expect(styleAt(view.snapshot().tokens, 3)?.color).toBe('#aaccee')
   view.editor.removePlugin(plugin)
   expect(listeners.size).toBe(0)
+})
+
+test('a palette-only theme change refreshes a mounted frame even with the same scanner', () => {
+  let current = styles.map(() => ({ color: '#227799' }))
+  const listeners = new Set<() => void>()
+  const plugin = createLexicalHighlighter([rust]).plugin({
+    theme: {
+      resolve: (language) => ({ ...language, styles: current }),
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  })
+  const view = mount([plugin])
+  view.editor.setText('fn run() {}')
+  const first = view.snapshot().tokens
+  expect(first.styleAt(0).color).toBe('#227799')
+  current = styles.map(() => ({ color: '#ff55cc' }))
+  for (const notify of listeners) notify()
+  expect(view.snapshot().tokens.styleAt(0).color).toBe('#ff55cc')
+  expect(first.styleAt(0).color).toBe('#227799')
+})
+
+test.each(['/*', '/**'])('preserves %s scope and delimiters through block boundaries', (open) => {
+  const comments = createVscodeLexicalTheme({
+    tokenColors: [
+      { scope: 'comment.block', settings: { foreground: '#003300' } },
+      { scope: 'comment.block.documentation', settings: { foreground: '#009900' } },
+      { scope: 'comment.line', settings: { foreground: '#aa6600' } },
+      { scope: 'punctuation.definition.comment', settings: { foreground: '#990033' } },
+    ],
+  })
+  const text = open + '\n' + 'body\n'.repeat(60) + '*/\n// done'
+  const textSnapshot = createStringTextSnapshot(text)
+  const view = new LexicalViewport({ theme: comments }, languageFor, EditorTokenStore.fromPacked)
+  const painted = view.highlight({
+    languageId: 'typescript',
+    textSnapshot,
+    ranges: [{ startIndex: 0, endIndex: text.length }],
+  })!
+  const whole = highlightLexical(text, { language: 'typescript', theme: comments })
+  expect(styleAt(painted, textSnapshot.lineStart(24))).toEqual(styleAt(whole, text.indexOf('body')))
+  expect(painted.toTokens()).toEqual(whole.toTokens())
 })
 
 test('a themed viewport stays bounded on a long line and reuses an unchanged frame', () => {

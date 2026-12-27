@@ -6,6 +6,7 @@ import {
   type EditorSyntaxRange,
 } from '@singapore-editor/core'
 import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
+import { createPlugin, tokensInput } from '../src/createPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
 import { previewRows } from '../src/editor/language/previewRows'
@@ -113,6 +114,26 @@ test('a language-only change republishes standalone colors and copy without a re
   editor.syncText(text, { languageId: 'rust' })
   expect(editor['syntax'].copyTokens.length).toBe(1)
   expect(editor.getState().initialHighlightStatus).toBe('painted')
+})
+
+test('viewport metadata can change without setting a language for the document parser', () => {
+  const highlight = vi.fn(tint)
+  const editor = mountVisibleEditor({ plugins: [viewport(highlight)], folding: false })
+  const viewportHighlight = { languageId: 'rust', filename: 'main.rs' }
+  editor.setText('fn main() {}', { viewportHighlight })
+  const snapshot = editor.getTextSnapshot()
+  expect(editor.getState().languageId).toBeNull()
+  expect(highlight.mock.calls.at(-1)?.[0]).toMatchObject(viewportHighlight)
+  highlight.mockClear()
+  editor.configureDocument({ viewportHighlight: { ...viewportHighlight } })
+  expect(highlight).not.toHaveBeenCalled()
+  const next = { languageId: 'python', filename: 'main.py' }
+  editor.configureDocument({ viewportHighlight: next })
+  expect(highlight.mock.calls.at(-1)?.[0]).toMatchObject(next)
+  expect(editor.getState().languageId).toBeNull()
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  editor.configureDocument({ viewportHighlight: undefined })
+  expect(highlight.mock.calls.at(-1)?.[0]).toMatchObject({ languageId: null, filename: undefined })
 })
 
 test('a pending same-text language change drops the previous worker acceptance', async () => {
@@ -246,6 +267,89 @@ test('an edit keeps untouched rows plain after an empty full answer', async () =
   await expect.poll(() => editor['syntax'].tokens.length).toBe(0)
 })
 
+test('a multiline replacement previews inserted rows while the worker is paused', async () => {
+  const answer = EditorTokenStore.fromTokens([
+    { start: 0, end: 3, style: { color: 'blue' } },
+    { start: 4, end: 7, style: { color: 'blue' } },
+  ])
+  const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
+  let paused = false
+  const editor = mountVisibleEditor({
+    folding: false,
+    wordWrap: false,
+    plugins: [viewport(), backend(async () => (paused ? reply.promise : { tokens: answer }))],
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one\ntwo', { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+  paused = true
+  try {
+    editor.edit({ from: 0, to: 3, text: 'new\nrow' })
+    expect(editor['syntax'].tokens.toTokens()).toEqual([
+      { start: 0, end: 7, style: { color: 'orange' } },
+      { start: 8, end: 11, style: { color: 'blue' } },
+    ])
+    expect(editor['view']['view'].overlays.tokens).toBe(editor['syntax'].tokens)
+  } finally {
+    reply.resolve({ tokens: EditorTokenStore.empty() })
+  }
+  await expect.poll(() => editor['syntax'].tokens.length).toBe(0)
+})
+
+test('standalone edits notify token watchers once after the atomic render', () => {
+  const watched: EditorTokenStore[] = []
+  const contributions: EditorTokenStore[] = []
+  const observer = createPlugin({
+    name: 'watch-viewport-tokens',
+    view(scope) {
+      scope.watch(tokensInput, (tokens) => watched.push(tokens))
+    },
+  })
+  const raw: EditorPlugin = {
+    activate: (context) =>
+      context.registerViewContribution({
+        createContribution: () => ({
+          inputs: ['tokens'],
+          update: (snapshot) => contributions.push(snapshot.tokens),
+          dispose() {},
+        }),
+      }),
+  }
+  const editor = mountVisibleEditor({ plugins: [viewport(), observer, raw], folding: false })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('const x = 1')
+  watched.length = 0
+  contributions.length = 0
+  editor.edit({ from: 0, to: 5, text: 'let' })
+  expect(editor['syntax'].tokens.endAt(0)).toBe(9)
+  expect(watched).toEqual([editor['syntax'].tokens])
+  expect(contributions).toEqual(watched)
+  editor.edit({ from: 3, to: 3, text: '\n' })
+  expect(watched.at(-1)).toBe(editor['syntax'].tokens)
+  expect(contributions).toEqual(watched)
+  expect(watched).toHaveLength(2)
+})
+
+test('an all-empty mounted window does not rescan or copy the start of the document', () => {
+  const requested: EditorSyntaxRange[] = []
+  const plugin = viewport((request) => {
+    for (const range of request.ranges) requested.push(range)
+    return tint(request)
+  })
+  const editor = mountVisibleEditor({ lineHeight: 20, plugins: [plugin], folding: false })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one' + '\n'.repeat(700))
+  expect(editor['syntax'].copyTokens.length).toBe(1)
+  requested.length = 0
+  editor.setScrollPosition({ top: 6000 })
+  expect(editor['view'].getState().mountedRows[0]!.index).toBeGreaterThan(0)
+  expect(requested).toEqual([])
+  expect(editor['syntax'].tokens.length).toBe(0)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  editor.setScrollPosition({ top: 0 })
+  expect(editor['syntax'].copyTokens.endAt(0)).toBe(3)
+})
+
 test('deleting the last colored token does not recolor unrelated rows', async () => {
   const answer = EditorTokenStore.fromTokens([{ start: 4, end: 7, style: { color: 'blue' } }])
   const editor = mountVisibleEditor({
@@ -350,6 +454,40 @@ test('removing the worker preserves explicit host colors until the host releases
   expect(editor['syntax'].copyTokens.toTokens()).toEqual(tokens)
   editor.releaseHostTokens()
   expect(editor['syntax'].tokens.styleAt(0).color).toBe('orange')
+})
+
+test.each(['lexer', 'worker'] as const)(
+  'removing both plugins drops worker colors and rich copy with %s installed first',
+  async (first) => {
+    const answer = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+    const worker = backend(async () => ({ tokens: answer }))
+    const plugins = first === 'lexer' ? [viewport(), worker] : [worker, viewport()]
+    const editor = mountVisibleEditor({ plugins })
+    editor.setText('one', { languageId: 'typescript' })
+    await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+    editor.setPlugins([])
+    expect(editor['syntax'].tokens.length).toBe(0)
+    expect(editor['syntax'].copyTokens.length).toBe(0)
+    expect(editor['view']['view'].overlays.tokens.length).toBe(0)
+  },
+)
+
+test('removing a highlighter returns both paint and copy to structural syntax', async () => {
+  const red = [{ start: 0, end: 3, style: { color: 'red' } }]
+  const blue = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+  const parser = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async analyze() {
+      return { ...createEmptySyntaxResult(), tokens: red }
+    },
+  }))
+  const worker = backend(async () => ({ tokens: blue }))
+  const editor = mountVisibleEditor({ plugins: [viewport(), parser, worker] })
+  editor.setText('one', { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(blue.toTokens())
+  editor.removePlugin(worker)
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(red)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(red)
 })
 
 test('pending rows follow unsorted edits that split and join lines', () => {

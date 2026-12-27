@@ -150,8 +150,13 @@ export class ScopeWriter implements TokenSink {
     const { start, end, text } = this
     if (this.id === LanguageId.csharp || this.id === LanguageId.jsonc)
       return this.paint(start, end, 'rawComment')
-    const block = text.startsWith('/*', start)
-    const doc = text.startsWith('/**', start) || text.startsWith('///', start)
+    const resumed = this.state.blockComment
+    const block = resumed !== undefined || text.startsWith('/*', start)
+    const doc = resumed
+      ? resumed === 'doc'
+      : text.startsWith('/**', start) || text.startsWith('///', start)
+    this.state.blockComment = undefined
+    if (block && this.state.continued) this.state.blockComment = doc ? 'doc' : 'block'
     if (
       block &&
       doc &&
@@ -161,6 +166,7 @@ export class ScopeWriter implements TokenSink {
     )
       return docComment(this)
     const role = block ? 'blockComment' : 'comment'
+    if (resumed) return this.paint(start, end, doc ? 'doc' : role)
     const mark = text[start] === '#' ? 1 : 2
     this.paint(start, Math.min(end, start + mark), 'commentMark')
     if (this.id === 'rust' && !block && (doc || text.startsWith('//!', start))) {

@@ -1,5 +1,5 @@
 import { Frame, LanguageId } from './context'
-import { ascii, letter, digits, identifierEnd, skipSpace } from './characters'
+import { ascii, letter, digits, identifierEnd, lineEnd, match, skipSpace } from './characters'
 import * as Kind from './kinds'
 import type { TokenSink } from './runs'
 import { type Dialect, Previous, at, braceScope, rememberWord, wordKind } from './words'
@@ -70,11 +70,7 @@ function quoted(text: string, i: number, state: ScanState, runs: TokenSink): num
 
 function commentEnd(text: string, i: number, state: ScanState): number {
   const continued = state.continued !== ''
-  if (!continued && text[i + 1] === '/') {
-    let end = i + 2
-    while (end < text.length && text[end] !== '\r' && text[end] !== '\n') end++
-    return end
-  }
+  if (!continued && text[i + 1] === '/') return lineEnd(text, i + 2)
   const end = text.indexOf('*/', continued ? i : i + 2)
   state.continued = end < 0 ? '*/' : ''
   return end < 0 ? text.length : end + 2
@@ -180,6 +176,7 @@ function regexStart(state: ScanState, scope: string): boolean {
 // The stack also holds template substitutions ($), JSX tags (< and /) and children (>).
 function scan(text: string, language: Dialect, state: ScanState, runs: TokenSink): void {
   let i = 0
+  let retryRegexAt = 0
   while (i < text.length) {
     const code = text.charCodeAt(i)
     if (code <= 32 && !state.continued) {
@@ -218,12 +215,17 @@ function scan(text: string, language: Dialect, state: ScanState, runs: TokenSink
       state.previous = 'value'
       continue
     }
-    if (ch === '/' && regexStart(state, scope) && at(regexLiteral, text, i)) {
-      i = regexLiteral.lastIndex
+    const candidate = ch === '/' && i >= retryRegexAt && regexStart(state, scope)
+    const close = candidate && match(regexLiteral, text, i)
+    if (close) {
+      i = close
       runs.add(start, i, Kind.string, 'regex')
       state.previous = 'value'
       continue
     }
+    // A failed literal has already searched this line. In an unclosed
+    // character class each subsequent slash could rescan the whole suffix.
+    if (candidate) retryRegexAt = lineEnd(text, i + 1)
     i = scanSymbol(text, start, state, runs, language, scope)
   }
 }
