@@ -104,7 +104,7 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
       ...ordinary('packages/tree-sitter', browser),
       args: ['--browser.enabled', '--browser.headless', '.browser.test.ts'],
     },
-    ordinary('packages/singapore', browser),
+    ordinary('packages/singapore', engines),
     ordinary('packages/typescript-lsp'),
     { directory: 'packages/typescript-lsp', config: 'vitest.browser.config.ts', projects: engines },
   ],

@@ -81,9 +81,9 @@ function focusEmpty(kind: (typeof emptyEditors)[number]): HTMLElement {
 function paste(input: HTMLElement): void {
   const clipboardData = new DataTransfer()
   clipboardData.setData('text/plain', 'first paste')
-  input.dispatchEvent(
-    new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
-  )
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+  input.dispatchEvent(event)
 }
 
 test.each(emptyEditors)('a fresh %s can paste and undo', (kind) => {

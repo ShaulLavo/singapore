@@ -1104,3 +1104,17 @@ Regression coverage lives in:
 - `packages/tree-sitter/test/worker-bundle-invariant.test.ts`
 - `examples/app/test/production-highlighting.prod.spec.ts` (Playwright WebKit against the built
   production bundle on desktop and 390 px mobile viewports)
+
+## Synthetic paste events can lose their payload in Firefox
+
+Verified on macOS with Firefox 157.0 and WebKit 27.2 on 2026-12-27.
+Populate a `DataTransfer` with plain text, pass it as `clipboardData` to
+`new ClipboardEvent('paste', ...)` and dispatch the event on a textarea.
+Firefox delivered a different, empty transfer to the listener. WebKit kept the
+original transfer. The Firefox result made a working editor look unable to paste.
+
+The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+attach the transfer directly to a cancelable paste event, as the
+[base tests](../../packages/editor/test/baseEditor.browser.test.ts) do. This checks
+the editor's paste handling without reading or changing the system clipboard.
+No upstream issue was filed.
