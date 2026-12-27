@@ -7,7 +7,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
 } from '@singapore-editor/core'
-import { Editor as DOMEditor } from '@singapore-editor/dom'
+import { captureMaterializations } from '../../editor/test/factories/materializations'
 import {
   createEditor,
   Editor,
@@ -21,11 +21,12 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('Solid Editor', () => {
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const [defaultValue, setDefaultValue] = createSignal('alpha')
     const dispose = vi.fn()
     const mounted = mount({
@@ -99,7 +100,7 @@ describe('Solid Editor', () => {
   })
 
   it('materializes text only while a reactive callback is present', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const onTextChange = vi.fn<(text: string) => void>()
     const [active, setActive] = createSignal<(text: string) => void>()
     const mounted = mount({

@@ -17,7 +17,9 @@ console.log(savedText)
 
 ## 2. Save through your application
 
-Read the text when your application's save action runs. The editor's document id supplies identity; your application owns disk, network and persistence policy.
+Read the text when your application's save action runs. The editor's document ID supplies identity. Your application owns disk, network and persistence policy.
+
+In the checkout, `getText()` is the short name for `materializeFullText()`. Use `replaceText(next)` for an undoable replacement in the same buffer, or `syncText(next)` to apply an authoritative value without adding undo history. Calling `setText(next)` opens a different document. Peers keep their existing buffer.
 
 ## 3. Share deliberately
 

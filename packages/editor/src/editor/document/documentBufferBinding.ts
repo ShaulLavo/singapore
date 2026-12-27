@@ -206,10 +206,13 @@ export class EditorDocumentBufferBinding {
     this.transactions.deliverBufferChange(event, () => {
       try {
         const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
-        if (
-          event.change.kind !== DocumentSessionChangeKind.synchronize &&
-          event.sourceViewId !== session.view.viewId
-        ) {
+        const peer = event.sourceViewId !== session.view.viewId
+        const external =
+          peer ||
+          event.origin === 'remote' ||
+          event.origin === 'external' ||
+          event.origin === 'replay'
+        if (event.change.kind !== DocumentSessionChangeKind.synchronize && peer) {
           session.view.acceptBufferSelections(markSelectionSetDirty(session.view.getSelections()))
         }
         this.pendingBufferChangeOptions.delete(event.change.textSnapshot)
@@ -223,7 +226,7 @@ export class EditorDocumentBufferBinding {
           change,
           pending?.totalName ?? 'editor.bufferChange',
           pending?.totalStart ?? nowMs(),
-          pending?.options ?? {},
+          external ? { ...pending?.options, external: true } : (pending?.options ?? {}),
         )
       } finally {
         if (this.bufferPublication === event) this.bufferPublication = null

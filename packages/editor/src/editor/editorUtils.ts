@@ -12,6 +12,8 @@ export type SessionChangeOptions = {
   readonly revealBlock?: EditorSetSelectionOptions['revealBlock']
   /** The change is keyboard text input, which contributions keep instant. */
   readonly typing?: boolean
+  /** A host sync or a change authored outside this view must not echo through onTextChange. */
+  readonly external?: boolean
 }
 
 export function viewContributionKindForChange(

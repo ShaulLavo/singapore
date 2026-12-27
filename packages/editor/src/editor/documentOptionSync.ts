@@ -1,6 +1,7 @@
 import {
   createEditorBufferSession,
   type DocumentSession,
+  type DocumentSessionChange,
   type EditorBufferSession,
   type EditorTextBuffer,
   type EditorViewSession,
@@ -10,6 +11,7 @@ import type { Editor } from './Editor'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
+  EditorOptions,
   EditorSessionOptions,
 } from './types'
 
@@ -127,6 +129,32 @@ export function createEditorDocumentOptionSync() {
     return knownSource === editor.getTextSnapshot()
   }
 
+  function bindTextChanges(
+    editor: () => Editor | null,
+    read: () => EditorOptions['onTextChange'],
+    warnUnheardEdit: () => void,
+  ) {
+    const receive = (text: string) => {
+      const view = editor()
+      if (!view || applying) return
+      knownText = text
+      knownSource = view.getTextSnapshot()
+      read()?.(text)
+    }
+    return {
+      // A binding with no string listener must not materialize text on each edit.
+      get listener() {
+        return read() ? receive : undefined
+      },
+      checkControlled(change: DocumentSessionChange | null) {
+        if (applying || !change?.edits.length || read()) return
+        knownText = null
+        knownSource = null
+        warnUnheardEdit()
+      },
+    }
+  }
+
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
@@ -145,6 +173,7 @@ export function createEditorDocumentOptionSync() {
 
   return {
     generation: () => generation,
+    bindTextChanges,
     knownText: () => knownText,
     hasKnownSource,
     setKnownText: (text: string | null, source: TextSnapshot | null = null) => {

@@ -60,7 +60,7 @@ export function FileEditor({ path, contents }: { path: string; contents: string 
 
 ### Replace the text from outside
 
-To load new contents into the open document, for example after the file changed on disk, call `commands.setText`.
+Use `commands.setText` to open different text with fresh history. To replace text in a shared buffer and keep an undo step, use `commands.replaceText`. To type at the current selections, use `commands.insertText`.
 
 ```tsx
 import { useEditor } from '@singapore-editor/react'
@@ -101,7 +101,7 @@ export function JsonPreview({ value }: { value: unknown }) {
 
 ### Keep the text in React state
 
-`text` with `onTextChange` makes React state the source of the text. Each keystroke copies the whole document into a string and re-renders your component, so use this for small fields. For files, use `defaultText` and read the text when you need it with `controller.materializeFullText()`.
+`text` with `onTextChange` makes React state the source of the text. Each local edit copies the whole document into a string and re-renders your component, so use this for small fields. For files, use `defaultText` and read the text when you need it with `controller.getText()`.
 
 ```tsx
 import { useState } from 'react'
@@ -117,7 +117,7 @@ export function ConfigField() {
 }
 ```
 
-`onTextChange` also works with `defaultText`. It never fires for text the adapter applied from `text` or `defaultText`. If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit, because the next `text` will replace it.
+`onTextChange` also works with `defaultText`. It fires once for a local edit batch, including undo and redo. Loading through `setText`, applying props, moving a caret and receiving a peer edit stay out of that callback. Use `onStateChange(state, change)` to follow the broader editor state. If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit because the next `text` will replace it.
 
 ### Read editor state
 

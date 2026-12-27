@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { createDocumentSession } from '@singapore-editor/core'
-import { Editor as DOMEditor } from '@singapore-editor/dom'
+import { captureMaterializations } from '../../editor/test/factories/materializations'
 import { Editor, type EditorProps } from '@singapore-editor/react'
 
 let cleanup: (() => void) | undefined
@@ -12,11 +12,12 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('React Editor', () => {
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const dispose = vi.fn()
     const plugins = [{ name: 'lifecycle-probe', activate: () => undefined, dispose }]
     const mounted = mount({ defaultValue: 'alpha', plugins })
@@ -38,6 +39,7 @@ describe('React Editor', () => {
   })
 
   it('forwards controlled edits and displays parent updates without an echo', async () => {
+    const materialize = captureMaterializations()
     const onChange = vi.fn<(text: string) => void>()
     const mounted = mount({ value: 'alpha', onChange })
 
@@ -45,6 +47,7 @@ describe('React Editor', () => {
     const editor = mounted.editor()
     await typeAtEnd(editor, 'x')
     expect(onChange).toHaveBeenCalledExactlyOnceWith('alphax')
+    expect(materialize).toHaveBeenCalledTimes(1)
 
     mounted.render({ value: 'alphax', onChange })
     await expect.poll(mounted.text).toBe('alphax')

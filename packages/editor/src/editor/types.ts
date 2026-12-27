@@ -182,6 +182,11 @@ export type EditorOptions = {
   readonly readOnly?: boolean | undefined
   readonly editability?: EditorEditability
   readonly theme?: EditorTheme | null | undefined
+  /** Selection, load, syntax and document state notifications without copying the text. */
+  readonly onStateChange?: EditorChangeHandler
+  /** Copy the whole string once per local edit batch, including undo and redo. O(document length). */
+  readonly onTextChange?: ((text: string) => void) | undefined
+  /** @deprecated Use onStateChange for state or onTextChange for local text edits. */
   readonly onChange?: EditorChangeHandler
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
   readonly onDidCommitTheme?: (event: EditorThemeCommitEvent) => void

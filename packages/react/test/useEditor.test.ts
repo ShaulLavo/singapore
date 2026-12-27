@@ -452,6 +452,36 @@ describe('useEditor', () => {
     expect(commands.undo()).toBe(false)
   })
 
+  it('uses current text and state listeners without reopening the editor', () => {
+    const document = { defaultText: 'alpha' }
+    const texts: string[] = []
+    const lengths: number[] = []
+    const mounted = mountReactEditor({ document })
+    const initial = mounted.controller.getEditor()
+    const { commands } = mounted.controller
+    mounted.render({
+      document,
+      onTextChange: (next) => texts.push(next),
+      onStateChange: (state) => lengths.push(state.length),
+    })
+    act(() => commands.setSelection(1, 4))
+    expect(texts).toEqual([])
+    expect(lengths.at(-1)).toBe(5)
+    act(() => {
+      commands.insertText('!')
+    })
+    expect(texts).toEqual(['a!a'])
+    expect(lengths.at(-1)).toBe(3)
+    mounted.render({ document })
+    act(() => {
+      commands.undo()
+    })
+    expect(texts).toEqual(['a!a'])
+    expect(lengths.at(-1)).toBe(3)
+    expect(mounted.controller.getEditor()).toBe(initial)
+    mounted.dispose()
+  })
+
   it('syncs state and last change after editor commands', () => {
     const mounted = mountReactEditor({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
@@ -756,7 +786,7 @@ describe('useEditor', () => {
     mounted.dispose()
   })
 
-  it('reports user edits through onTextChange but not text applied from props', () => {
+  it('reports local edits through onTextChange and keeps document loads out of autosave', () => {
     const onTextChange = vi.fn()
     const mounted = mountReactEditor({
       document: { documentId: 'a.ts', text: 'alpha' },
@@ -774,7 +804,11 @@ describe('useEditor', () => {
     expect(onTextChange).toHaveBeenLastCalledWith('gamma!')
 
     act(() => mounted.controller.commands.setText('reloaded'))
-    expect(onTextChange).toHaveBeenLastCalledWith('reloaded')
+    expect(onTextChange.mock.calls).toEqual([['gamma!']])
+    act(() => {
+      mounted.controller.commands.replaceText('revised')
+    })
+    expect(onTextChange.mock.calls).toEqual([['gamma!'], ['revised']])
 
     mounted.dispose()
   })

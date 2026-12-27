@@ -1085,6 +1085,7 @@ export class Editor {
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
+      external: true,
     })
     this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
@@ -1176,7 +1177,6 @@ export class Editor {
 
   clearDocument(): void {
     this.clear()
-    this.operations.notifyChange(null)
   }
 
   /** Every selection as document offsets, primary first. */
@@ -1629,8 +1629,10 @@ export class Editor {
   }
 
   clear(): void {
+    if (this.disposed) return
     this.lifecycle.clear()
     this.diagnostics.checkLanguage()
+    this.operations.notifyChange(null)
   }
 
   dispose(): void {

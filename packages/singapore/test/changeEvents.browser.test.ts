@@ -1,0 +1,120 @@
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { Editor } from '@singapore-editor/singapore'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
+
+let host: HTMLDivElement
+let editor: Editor
+
+beforeEach(() => {
+  host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:360px;height:180px'
+  document.body.append(host)
+})
+
+afterEach(() => {
+  editor?.dispose()
+  host.remove()
+})
+
+test('a state listener can follow the caret without sending loads or selections to autosave', async () => {
+  const texts: string[] = []
+  const states: number[] = []
+  editor = new Editor(host, {
+    defaultText: 'abc',
+    onTextChange: (text) => texts.push(text),
+    onStateChange: (state) => states.push(state.length),
+  })
+  expect(states).toEqual([])
+  editor.setSelection(1, 2)
+  expect(states.at(-1)).toBe(3)
+  editor.setText('hello')
+  expect(states.at(-1)).toBe(5)
+  editor.syncText('world!')
+  expect(states.at(-1)).toBe(6)
+  editor.setSelection(0, 5)
+  expect(texts).toEqual([])
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(texts).toEqual(['x!'])
+  editor.undo()
+  editor.redo()
+  editor.update({ readOnly: true })
+  expect(editor.replaceText('lost')).toBe(false)
+  editor.clear()
+  expect(states.at(-1)).toBe(0)
+  expect(texts).toEqual(['x!', 'world!', 'x!'])
+})
+
+test('a text listener receives one complete string for a batch and transactions preserve every edit', () => {
+  const texts: string[] = []
+  const edits: string[] = []
+  editor = new Editor(host, { onTextChange: (text) => texts.push(text) })
+  editor.onDidTransaction((change) => edits.push(change.edits[0]!.text))
+  editor.runInOperation(() => {
+    editor.insertText('a')
+    editor.edit({ from: 1, to: 1, text: 'b' })
+    editor.setSelection(0)
+  })
+  expect(edits).toEqual(['a', 'b'])
+  expect(texts).toEqual(['ab'])
+  editor.replaceText('ab')
+  editor.edit([])
+  expect(texts).toEqual(['ab'])
+  editor.replaceText('different')
+  expect(texts).toEqual(['ab', 'different'])
+})
+
+test('only the writing view emits local text and peer changes still update state', () => {
+  const left: string[] = []
+  const right: string[] = []
+  const lengths: number[] = []
+  const buffer = createEditorTextBuffer('a')
+  const peerHost = host.cloneNode() as HTMLElement
+  host.after(peerHost)
+  editor = new Editor(host, { onTextChange: (text) => left.push(text) })
+  const peer = new Editor(peerHost, {
+    onTextChange: (text) => right.push(text),
+    onStateChange: (state) => lengths.push(state.length),
+  })
+  try {
+    editor.attachSession(createEditorBufferSession(buffer))
+    peer.attachSession(createEditorBufferSession(buffer))
+    editor.edit({ from: 1, to: 1, text: 'b' })
+    expect(lengths.at(-1)).toBe(2)
+    expect(peer.undo()).toBe(true)
+    editor.syncText('external')
+    expect(editor.getText()).toBe('external')
+    expect(lengths.at(-1)).toBe(8)
+    expect(left).toEqual(['ab'])
+    expect(right).toEqual(['a'])
+  } finally {
+    peer.dispose()
+    peerHost.remove()
+  }
+})
+
+test('an explicit external origin and a host sync stay out of the text listener', () => {
+  const texts: string[] = []
+  editor = new Editor(host, { defaultText: 'a', onTextChange: (text) => texts.push(text) })
+  editor.edit({ from: 0, to: 1, text: 'b' }, { origin: 'remote' })
+  editor.edit({ from: 0, to: 1, text: 'c' }, { origin: 'external' })
+  editor.syncText('d')
+  expect(editor.getText()).toBe('d')
+  expect(texts).toEqual([])
+  editor.edit({ from: 0, to: 1, text: 'e' }, { history: 'skip' })
+  expect(texts).toEqual(['e'])
+})
+
+test('reentrant text edits deliver each committed revision in order', () => {
+  const texts: string[] = []
+  editor = new Editor(host, {
+    onTextChange(text) {
+      texts.push(text)
+      if (text === 'one') editor.replaceText('two')
+    },
+  })
+  editor.insertText('one')
+  expect(texts).toEqual(['one', 'two'])
+  expect(editor.getText()).toBe('two')
+})

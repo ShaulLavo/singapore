@@ -77,7 +77,7 @@ export class EditorOperation {
       change: withDocumentSessionChangeTimings(pending.change, timings),
       totalName,
       totalStart,
-      options,
+      options: pending.options.external ? { ...options, external: true } : options,
     }
     return true
   }

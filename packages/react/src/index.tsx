@@ -69,11 +69,6 @@ export type ReactEditorOptions = Omit<
   readonly scrollPosition?: EditorScrollPosition | null | undefined
   readonly storeSync?: ReactEditorStoreSyncMode
   readonly onChange?: EditorChangeHandler
-  /**
-   * Receives the whole text after each change that did not come from `document.text` or
-   * `document.defaultText`. Copies the document every time: O(document length) per change.
-   */
-  readonly onTextChange?: (text: string) => void
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
 }
 
@@ -458,6 +453,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       document: _document,
       hiddenCharacters,
       onChange: _onChange,
+      onStateChange: _onStateChange,
       onInitialPaint: _onInitialPaint,
       onPresentationChange: _onPresentationChange,
       onTextChange: _onTextChange,
@@ -469,40 +465,29 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       ...constructorOptions
     } = this.options
 
+    const text = this.documentState.bindTextChanges(
+      () => this.getEditor(),
+      () => this.options.onTextChange,
+      () => this.warnUncontrolledEditOfControlledText(),
+    )
     return {
       ...constructorOptions,
       snapshot: snapshotEligibility(this.options).snapshot,
       hiddenCharacters,
       theme,
       plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
-      onChange: (state, change) => {
+      get onTextChange() {
+        return text.listener
+      },
+      onStateChange: (state, change) => {
         this.syncChange(state, change)
-        this.reportTextChange(change)
-        this.options.onChange?.(state, change)
+        text.checkControlled(change)
+        const listener = this.options.onStateChange ?? this.options.onChange
+        listener?.(state, change)
       },
       onInitialPaint: (event) => this.forwardInitialPaint(event, editorIncarnation),
       onPresentationChange: (state) => this.forwardPresentationChange(state, editorIncarnation),
     }
-  }
-
-  private reportTextChange(change: Parameters<EditorChangeHandler>[1]): void {
-    if (this.documentState.applyingDocumentText()) return
-    if (change && change.edits.length === 0) return
-
-    const editor = this.getEditor()
-    if (!editor || this.documentState.hasKnownSource(editor)) return
-
-    const onTextChange = this.options.onTextChange
-    if (!onTextChange) {
-      this.documentState.setKnownText(null)
-      if (change) this.warnUncontrolledEditOfControlledText()
-      return
-    }
-
-    const text = editor.materializeFullText()
-    const previous = this.documentState.knownText()
-    this.documentState.setKnownText(text, editor.getTextSnapshot())
-    if (text !== previous) onTextChange(text)
   }
 
   private warnUncontrolledEditOfControlledText(): void {

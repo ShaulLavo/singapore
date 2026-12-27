@@ -130,6 +130,25 @@ describe('createEditor', () => {
     expect(commands.undo()).toBe(false)
   })
 
+  it('keeps loads and caret movement out of the text callback', () => {
+    const texts: string[] = []
+    const lengths: number[] = []
+    const mounted = mountInRoot({
+      document: { defaultText: 'alpha' },
+      onTextChange: (next) => texts.push(next),
+      onStateChange: (state) => lengths.push(state.length),
+    })
+    const { commands } = mounted.controller
+    commands.setText('new')
+    commands.setSelection(1, 2)
+    expect(texts).toEqual([])
+    expect(lengths.at(-1)).toBe(3)
+    commands.insertText('ii')
+    commands.undo()
+    expect(texts).toEqual(['niiw', 'new'])
+    mounted.dispose()
+  })
+
   it('syncs state and last change after editor commands', () => {
     const mounted = mountInRoot({
       document: () => ({ defaultText: 'alpha', documentId: 'a.ts' }),

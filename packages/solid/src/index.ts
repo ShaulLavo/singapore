@@ -94,11 +94,6 @@ export type SolidEditorOptions = Omit<
     readonly selection?: SolidEditorReactiveValue<SolidEditorSelection | null | undefined>
     readonly scrollPosition?: SolidEditorReactiveValue<EditorScrollPosition | null | undefined>
     readonly onChange?: EditorChangeHandler
-    /**
-     * Receives the whole text after each change that did not come from `document.text` or
-     * `document.defaultText`. Copies the document every time: O(document length) per change.
-     */
-    readonly onTextChange?: (text: string) => void
   }
 
 export type SolidEditorCommands = EditorBindingCommands
@@ -298,6 +293,7 @@ function createConstructorOptions(
     lineHeight: _lineHeight,
     maxHeight: _maxHeight,
     onChange: _onChange,
+    onStateChange: _onStateChange,
     onTextChange: _onTextChange,
     inputKind: _inputKind,
     wordWrapBreak: _wordWrapBreak,
@@ -315,14 +311,22 @@ function createConstructorOptions(
     ...constructorOptions
   } = options
 
+  const text = documentState.bindTextChanges(
+    runtime.getEditor,
+    () => untrack(() => options.onTextChange),
+    warnUnheardEdit,
+  )
   return untrack((): EditorOptions => ({
     ...constructorOptions,
     ...configuration(),
     rangeDecorations: readReactive(rangeDecorations),
-    onChange: (state, change) => {
+    get onTextChange() {
+      return text.listener
+    },
+    onStateChange: (state, change) => {
       syncChange(runtime, state, change)
-      reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
-      untrack(() => options.onChange)?.(state, change)
+      text.checkControlled(change)
+      untrack(() => options.onStateChange ?? options.onChange)?.(state, change)
     },
   }))
 }
@@ -458,32 +462,6 @@ function syncChange(
     runtime.setTextSnapshot(editor?.getTextSnapshot() ?? null)
     runtime.setLastChange(change)
   })
-}
-
-function reportTextChange(
-  runtime: SolidEditorRuntime,
-  options: Pick<SolidEditorOptions, 'onTextChange'>,
-  state: EditorDocumentOptionSync,
-  change: Parameters<EditorChangeHandler>[1],
-  warnUnheardEdit: () => void,
-): void {
-  if (state.applyingDocumentText()) return
-  if (change && change.edits.length === 0) return
-
-  const editor = runtime.getEditor()
-  if (!editor || state.hasKnownSource(editor)) return
-
-  const onTextChange = untrack(() => options.onTextChange)
-  if (!onTextChange) {
-    state.setKnownText(null)
-    if (change) warnUnheardEdit()
-    return
-  }
-
-  const text = editor.materializeFullText()
-  const previous = state.knownText()
-  state.setKnownText(text, editor.getTextSnapshot())
-  if (text !== previous) onTextChange(text)
 }
 
 function warnUnheardControlledEdit(options: SolidEditorOptions): boolean {

@@ -1,5 +1,10 @@
 [
   {
+    "file": "packages/editor/src/editor/document/operationController.ts",
+    "function": "EditorOperationController.notifyLocalText",
+    "reason": "Only an opted-in onTextChange listener receives a copy of the committed local text once per editing operation."
+  },
+  {
     "file": "packages/singapore/src/composerChrome.ts",
     "function": "handleComposerEnter",
     "reason": "The optional composer submit callback receives the complete submitted draft once on an accepted submission."
@@ -30,11 +35,6 @@
     "reason": "Backs the explicitly requested useFullText subscription, which owns and releases the string."
   },
   {
-    "file": "packages/react/src/index.tsx",
-    "function": "ReactEditorControllerImplementation.reportTextChange",
-    "reason": "Runs only when the caller passes onTextChange, whose contract is the whole text after each change."
-  },
-  {
     "file": "packages/textbuffer/src/documentText.ts",
     "function": "pieceTableDocumentText",
     "reason": "Save serialization: restores the document's line endings and byte order mark for writing."
@@ -43,11 +43,6 @@
     "file": "packages/solid/src/index.ts",
     "function": "readWholeRevision",
     "reason": "Backs Solid's explicitly called materializeFullText accessor, which caches one pair and clears it on disposal."
-  },
-  {
-    "file": "packages/solid/src/index.ts",
-    "function": "reportTextChange",
-    "reason": "Runs only when the caller passes onTextChange, whose contract is the whole text after each change."
   },
   {
     "file": "packages/collab/src/textbuffer.ts",
