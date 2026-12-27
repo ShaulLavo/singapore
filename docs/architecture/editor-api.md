@@ -706,6 +706,12 @@ content and enforces read-only viewing. A live diff decorates the host's editabl
 through a plugin. The [source types](../../packages/diff/src/browserTypes.ts)
 already distinguish these cases.
 
+In split mode the modified pane is the host. Set `fontSize`, `fontFamily` and
+`theme` on it once. The original pane follows live changes unless the application
+specifies its own values under `splitLayout.paneOptions.original`. The plugin
+never writes or restores the host's appearance. The [split tests](../../packages/diff/test/browserDiff.browser.test.ts)
+exercise a slider update, a reset and a return to unified mode.
+
 ### React and Solid
 
 ```tsx

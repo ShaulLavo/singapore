@@ -752,6 +752,52 @@ test('keeps patch gaps in chrome until full source text is supplied', () => {
   expect(editor.materializeFullText()).toBe('one\ntwo\nthree\nbefore\nafter')
 })
 
+test('an old split configuration cannot override a host font or theme', () => {
+  const { editor, diff, host } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ fontSize: 16, fontFamily: 'monospace', theme: { type: 'dark' } })
+  const layout = { paneOptions: { original: { fontSize: 11 } } }
+  // JavaScript consumers may still supply the old right-pane override.
+  Object.assign(layout.paneOptions, {
+    modified: { fontSize: 14, fontFamily: 'serif', theme: { type: 'light' } },
+  })
+  const source = { kind: 'live', original } as const
+  updateDiffPlugin(diff, { source, mode: 'split', splitLayout: layout })
+  const right = host.querySelector<HTMLElement>('[data-diff-pane="modified"] .editor')!
+  expect(editor.inspect('fontSize')).toMatchObject({ requested: 16, effective: 16 })
+  expect(right.style.getPropertyValue('--editor-font-family')).toBe('monospace')
+  expect(right.dataset.editorThemeType).toBe('dark')
+  expect(diff.originalEditor!.inspect('fontSize').effective).toBe(11)
+  editor.update({ fontSize: 19 })
+  expect(diff.originalEditor!.inspect('fontSize').effective).toBe(11)
+  updateDiffPlugin(diff, { source })
+  expect(editor.inspect('fontSize').effective).toBe(19)
+})
+
+test('the original pane follows live typography without remounting either editor', () => {
+  const source = { kind: 'live', original } as const
+  const { editor, diff, host } = mount({ source }, modified)
+  editor.update({ fontSize: 16, fontFamily: 'monospace', lineHeight: 24, theme: { type: 'dark' } })
+  updateDiffPlugin(diff, { source, mode: 'split' })
+  const left = diff.originalEditor!
+  const view = host.querySelector<HTMLElement>('[data-diff-pane="original"] .editor')!
+  expect(left.inspect('fontSize').effective).toBe(16)
+  expect(view.dataset.editorThemeType).toBe('dark')
+  const snapshot = editor.getTextSnapshot()
+  editor.update({ fontSize: 20, fontFamily: 'serif', lineHeight: 28, theme: { type: 'light' } })
+  expect(diff.originalEditor).toBe(left)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(left.inspect('fontSize').effective).toBe(20)
+  expect(view.style.getPropertyValue('--editor-font-family')).toBe('serif')
+  expect(view.dataset.editorThemeType).toBe('light')
+  expect(getComputedStyle(view).lineHeight).toBe('28px')
+  editor.update({ fontSize: undefined, fontFamily: undefined })
+  expect(left.inspect('fontSize').requested).toBeUndefined()
+  expect(view.style.getPropertyValue('--editor-font-family')).toBe('')
+  updateDiffPlugin(diff, { source })
+  editor.update({ fontSize: 18 })
+  expect(editor.inspect('fontSize').effective).toBe(18)
+})
+
 test('keeps the live editor and undo across custom split, unified and removal', async () => {
   const source = { kind: 'live', original: 'head\nremoved\ntail\nlast' } as const
   const { editor, diff, host } = mount({ source }, 'head\ntail\nlast')
@@ -775,7 +821,7 @@ test('keeps the live editor and undo across custom split, unified and removal', 
       return wrapper
     },
     onPaneStateChange: (state) => states.push(state?.original ?? null),
-    paneOptions: { original: { inputLabel: 'Before' }, modified: { fontSize: 17 } },
+    paneOptions: { original: { ariaLabel: 'Before', fontSize: 17 } },
   }
   expect(updateDiffPlugin(diff, { source, mode: 'split', splitLayout })).toBe(true)
   const left = diff.originalEditor!
@@ -783,7 +829,9 @@ test('keeps the live editor and undo across custom split, unified and removal', 
   expect(left.getState().editability).toBe('readonly')
   expect(editor.getState().editability).toBe('editable')
   expect(wrapper.contains(container)).toBe(true)
-  expect(container?.style.getPropertyValue('--editor-font-size')).toBe('17px')
+  expect(container?.style.getPropertyValue('--editor-font-size')).toBe(originalFont)
+  expect(left.inspect('fontSize').effective).toBe(17)
+  expect(left.getInputElement().getAttribute('aria-label')).toBe('Before')
   expect(document.activeElement).toBe(input)
   expect(copy(editor)).toBe('tail')
   await userEvent.keyboard('T')

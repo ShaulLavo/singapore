@@ -71,6 +71,15 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
   editor.update(markdownEditor({ mode: 'reveal' }))
   editor.update(composer({ onSubmit: (draft, context) => context.editor.setText(draft) }))
   editor.update(diff({ original: text, modified: 'next' }))
+  editor.update({
+    ...diff({
+      original: text,
+      modified: 'next',
+      mode: 'split',
+      splitLayout: { paneOptions: { original: { ariaLabel: 'Before' } } },
+    }),
+    fontSize: 16,
+  })
   editor.dispose()
 }
 
@@ -82,4 +91,7 @@ export function invalidSetups(host: HTMLElement, editor: Editor) {
   const initial = { defaultText: 'content', wordWrap: false }
   // @ts-expect-error A slider update cannot reopen the original document.
   editor.update(initial)
+  const oldLayout = { paneOptions: { original: { fontSize: 14 }, modified: { fontSize: 12 } } }
+  // @ts-expect-error The modified pane always takes its font from the host.
+  diff({ original: 'old', modified: 'new', splitLayout: oldLayout })
 }

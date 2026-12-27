@@ -130,7 +130,7 @@ function initWorkbench(): void {
   bindCodeControls(root, state)
   bindMarkdownControls(root, state)
   bindComposerControls(root, state)
-  bindDiffControls(root, stage, state)
+  bindDiffControls(root, state)
 
   onThemeChange(() => {
     refreshAllThemes(stage, state)
@@ -343,7 +343,7 @@ function mountComposerPane(
   return { element: pane, editor }
 }
 
-function diffPluginOptions(mode: DiffViewMode, theme: EditorTheme) {
+function diffPluginOptions(mode: DiffViewMode) {
   return {
     mode,
     source: {
@@ -354,8 +354,7 @@ function diffPluginOptions(mode: DiffViewMode, theme: EditorTheme) {
     },
     splitLayout: {
       paneOptions: {
-        original: { theme, fontFamily: MONO_FONT, fontSize: 13, inputLabel: 'Original source' },
-        modified: { theme, fontFamily: MONO_FONT, fontSize: 13 },
+        original: { ariaLabel: 'Original source' },
       },
     },
   }
@@ -363,7 +362,7 @@ function diffPluginOptions(mode: DiffViewMode, theme: EditorTheme) {
 
 function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
   const theme = paletteTheme(host, 'code-bg')
-  const diffPlugin = createDiffPlugin(diffPluginOptions(state.diffMode, theme))
+  const diffPlugin = createDiffPlugin(diffPluginOptions(state.diffMode))
   const editor = new Editor(host, {
     detectIndentation: false,
     folding: false,
@@ -400,10 +399,7 @@ function refreshAllThemes(stage: HTMLElement, state: WorkbenchState): void {
   }
   state.panes.markdown?.editor.setTheme(paperTheme)
   state.panes.composer?.editor.setTheme(paperTheme)
-  if (state.panes.diff) {
-    state.panes.diff.editor.setTheme(paperTheme)
-    state.panes.diff.diffPlugin?.originalEditor?.setTheme(paperTheme)
-  }
+  state.panes.diff?.editor.update({ theme: paperTheme })
 }
 
 function updateWorkbenchChrome(root: HTMLElement, state: WorkbenchState): void {
@@ -519,7 +515,7 @@ function bindComposerControls(root: HTMLElement, state: WorkbenchState): void {
   }
 }
 
-function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
+function bindDiffControls(root: HTMLElement, state: WorkbenchState): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-diff-mode]')) {
     button.addEventListener('click', () => {
       const next = button.dataset.diffMode as DiffViewMode | undefined
@@ -528,7 +524,7 @@ function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: Workbenc
       syncSubmodeButtons(root, '[data-diff-mode]', next)
       const diffPlugin = state.panes.diff?.diffPlugin
       if (!diffPlugin) return
-      diffPlugin.configure(diffPluginOptions(next, paletteTheme(stage, 'code-bg')))
+      diffPlugin.configure(diffPluginOptions(next))
     })
   }
 }

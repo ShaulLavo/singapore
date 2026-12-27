@@ -98,10 +98,15 @@ that surround the editor stay in place.
 Use `splitLayout.onPaneStateChange` to receive both editors and pane elements
 when the split mounts, and `null` when it closes. `diff.originalEditor` gives
 you the active original editor. Use `splitLayout.paneOptions.original` to
-configure its plugins and appearance, and `paneOptions.modified` for right-pane
-appearance. Split mode temporarily turns off wrapping in the modified pane
-and restores its current wrap preference on close. Keep row heights equal and
-avoid folding either pane. The panes synchronize logical vertical offsets.
+configure its plugins, accessible label and appearance. The modified pane is the
+host editor. Set its appearance on the host, including changes while the split
+is open. For example, `editor.update({ fontSize: 16 })` updates both panes
+unless the original has its own font size. Move any `paneOptions.modified`
+settings to the host options. Closing the split preserves the latest values.
+
+The original pane follows the host's row height and tab size. Split mode
+suspends wrapping in the modified pane and restores its current preference
+on close. Avoid folding either pane. The panes synchronize logical vertical offsets.
 Browser scroll offsets can differ on capped documents.
 
 ## Borrow prepared syntax

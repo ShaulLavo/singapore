@@ -66,32 +66,11 @@ export function DiffShowcasePane({
       syntaxBackend: highlightingService.documentBackend(highlightingTheme),
       splitLayout: {
         paneOptions: {
-          original: {
-            theme: editorTheme,
-            fontFamily: MONO_FONT,
-            fontSize,
-            lineHeight,
-            inputLabel: `Original: ${path}`,
-          },
-          modified: {
-            theme: editorTheme,
-            fontFamily: MONO_FONT,
-            fontSize,
-            lineHeight,
-          },
+          original: { ariaLabel: `Original: ${path}` },
         },
       },
     }),
-    [
-      mode,
-      original,
-      path,
-      highlightingService,
-      highlightingTheme,
-      editorTheme,
-      fontSize,
-      lineHeight,
-    ],
+    [mode, original, path, highlightingService, highlightingTheme],
   )
 
   // Created once with the first options; the effect below reconfigures it.
@@ -99,8 +78,7 @@ export function DiffShowcasePane({
 
   useEffect(() => {
     diffPlugin.configure(diffOptions)
-    diffPlugin.originalEditor?.setTheme(editorTheme)
-  }, [diffPlugin, diffOptions, editorTheme])
+  }, [diffPlugin, diffOptions])
 
   const plugins = useMemo<readonly EditorPlugin[]>(
     () => [

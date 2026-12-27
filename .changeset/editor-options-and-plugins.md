@@ -10,7 +10,7 @@
 '@singapore-editor/gutters': minor
 '@singapore-editor/find': minor
 '@singapore-editor/tree-sitter-languages': minor
-'@singapore-editor/diff': patch
+'@singapore-editor/diff': minor
 '@singapore-editor/react': minor
 '@singapore-editor/solid': minor
 ---
@@ -22,6 +22,8 @@ Code, Markdown, composer and diff presets now return ordinary options. Pass `new
 Folding is opt-in. Install `folding()` for fold controls or `folding({ gutter: false })` for commands alone. The code preset and existing `createFoldGutterPlugin()` install the folding controller automatically. Setting `folding: true` alone no longer enables it.
 
 The composer passes the submitted text as its first argument. Read the intent from `context.intent`. The diff preset accepts `{ original, modified }` as well as an explicit source.
+
+Move `splitLayout.paneOptions.modified` to the host editor options. The original pane follows host typography and theme changes. Customize its appearance and accessible label in `splitLayout.paneOptions.original`.
 
 The root editor accepts nested plugin lists and conditional entries. Use `update` to change individual settings or replace the list, and `add` to own a separate group with `replace` and `dispose`. The editor and framework bindings accept `readOnly` and `ariaLabel`. The editor also exposes `getText`, `undo`, `redo` and `setLanguage`.
 

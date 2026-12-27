@@ -235,7 +235,7 @@ class DiffRuntime {
       this.requestPublication()
     })
     scope.watch(themeInput, (theme) => {
-      if (!this.options.splitLayout?.paneOptions?.original?.theme)
+      if (this.options.splitLayout?.paneOptions?.original?.theme === undefined)
         this.split?.original.setTheme(theme)
     })
   }
@@ -790,14 +790,14 @@ function sameLayout(left?: DiffSplitLayout, right?: DiffSplitLayout): boolean {
   return (
     left?.renderPanes === right?.renderPanes &&
     sameAppearance(original, nextOriginal) &&
-    original?.inputLabel === nextOriginal?.inputLabel &&
+    (original?.ariaLabel ?? original?.inputLabel) ===
+      (nextOriginal?.ariaLabel ?? nextOriginal?.inputLabel) &&
     original?.gutterLeadingInset === nextOriginal?.gutterLeadingInset &&
     original?.hotkeys === nextOriginal?.hotkeys &&
     original?.hotkeysParent === nextOriginal?.hotkeysParent &&
     original?.keymap === nextOriginal?.keymap &&
     sameKeymapContext(original?.keymapContext, nextOriginal?.keymapContext) &&
-    samePlugins(original?.plugins, nextOriginal?.plugins) &&
-    sameAppearance(left?.paneOptions?.modified, right?.paneOptions?.modified)
+    samePlugins(original?.plugins, nextOriginal?.plugins)
   )
 }
 
@@ -810,10 +810,7 @@ function sameKeymapContext(
   return left.mode === right.mode && left.extension === right.extension
 }
 
-function sameAppearance(
-  left: NonNullable<DiffSplitLayout['paneOptions']>['modified'],
-  right: NonNullable<DiffSplitLayout['paneOptions']>['modified'],
-): boolean {
+function sameAppearance(left?: DiffPaneOptions, right?: DiffPaneOptions): boolean {
   return (
     left?.theme === right?.theme &&
     left?.fontSize === right?.fontSize &&
