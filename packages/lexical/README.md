@@ -109,8 +109,10 @@ For live changes use `createVscodeLexicalTheme({ current, subscribe })`. Return 
 
 ## API
 
-- `createLexicalPlugin({ mode, language, filename, theme })` accepts plain options. With the default `'standalone'` mode and no analysis provider, the lexer supplies painted tokens for rich copy and settles the initial highlight. An analysis provider takes priority when present. Explicit `'preview'` mode keeps the colors provisional even when there is no backend.
+- `createLexicalPlugin({ mode, language, filename, theme })` accepts plain options. With the default `'standalone'` mode and no analysis provider, the lexer supplies rich-copy colors for mounted text and settles the initial highlight. An analysis provider takes priority when present. Explicit `'preview'` mode keeps the colors provisional even when there is no backend.
 - `highlightLexical(text, { language, filename, theme })` scans a complete string synchronously and returns an `EditorTokenStore` with UTF-16 offsets. Use `store.toTokens()` for individual token objects. This function has no viewport and reads the entire input.
+
+For a static export of a whole snippet, supply all the colors up front with `editor.setText(text, { tokens: highlightLexical(text, { language }) })`. Call `editor.releaseHostTokens()` to return coloring to the installed plugins.
 
 The plugin takes its language and filename from the editor unless supplied here. A path-shaped document id can also supply a missing filename. Bare text defaults to TypeScript in the full catalog. Aliases and file extensions follow Singapore's language catalog. For example, `.h` selects C, `.hpp` selects C++ and `bun.lock` selects JSONC. Pass `language: 'cpp'` for a C++ header named `example.h`.
 

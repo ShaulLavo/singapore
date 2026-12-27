@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { Page } from 'playwright'
+import { highlightLexical } from '@singapore-editor/lexical'
+import { createVscodeLexicalTheme } from '@singapore-editor/lexical/vscode'
 import { CODE_SAMPLES } from '../src/landing/codeSamples'
-import { WORKBENCH_THEMES } from '../src/landing/themes'
+import { WORKBENCH_CODE_SAMPLE } from '../src/landing/samples'
+import { WORKBENCH_THEMES, workbenchDefinition } from '../src/landing/themes'
 import { hasChromium, pauseGrammar, startPreview, type Preview } from './preview'
 
 // Read the colors Chromium applies to the actual ranges. A token that resolves
@@ -50,17 +53,41 @@ const schemes: { id: string; colorScheme: 'light' | 'dark' }[] = WORKBENCH_THEME
 }))
 schemes.push({ id: 'paper', colorScheme: 'dark' })
 
-async function compareStaticPreview(page: Page, scheme: string, colors: string[]) {
-  const spans = page.locator(
-    '[data-wb-width="740"] [data-wb-theme="' + scheme + '"] [data-editor-document-paint-row] span',
-  )
-  const captured = await spans.evaluateAll((nodes) =>
-    nodes.flatMap((node) => {
-      const length = node.textContent.replace(/\s/g, '').length
-      return Array<string>(length).fill(getComputedStyle(node).color)
-    }),
-  )
-  expect(captured.slice(0, colors.length)).toEqual(colors)
+function snippetColors(scheme: string) {
+  const text = WORKBENCH_CODE_SAMPLE.trimEnd()
+  const definition = workbenchDefinition('paper-' + scheme)
+  const theme = createVscodeLexicalTheme(definition)
+  const colors = Array<string>(text.length).fill(definition.colors!['editor.foreground']!)
+  const tokens = highlightLexical(text, { language: 'tsx', theme })
+  for (const { start, end, style } of tokens.toTokens()) {
+    if (style.color) colors.fill(style.color, start, end)
+  }
+  return colors.filter((_, index) => !/\s/.test(text[index]!))
+}
+
+function capturedColors(root: Element) {
+  const spans = root.querySelectorAll('[data-editor-document-paint-row] span')
+  return Array.from(spans).flatMap((span) => {
+    const length = span.textContent.replace(/\s/g, '').length
+    return Array<string>(length).fill(getComputedStyle(span).color)
+  })
+}
+
+async function compareStaticPreview(page: Page, scheme: string, mounted: string[]) {
+  const expected = await page.evaluate((colors) => {
+    const style = document.createElement('span').style
+    return colors.map((color) => {
+      style.color = color
+      return style.color
+    })
+  }, snippetColors(scheme))
+  expect(expected.slice(0, mounted.length)).toEqual(mounted)
+  const versions = page.locator('[data-wb-width] [data-wb-theme="' + scheme + '"]')
+  expect(await versions.count()).toBe(7)
+  for (const version of await versions.all()) {
+    const width = await version.evaluate((node) => node.parentElement!.dataset.wbWidth)
+    expect(await version.evaluate(capturedColors), scheme + ' at ' + width).toEqual(expected)
+  }
 }
 
 async function compareSample(page: Page, language: string, scheme?: string) {

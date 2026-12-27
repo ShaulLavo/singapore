@@ -1,3 +1,4 @@
+import type { EditorTokenStore } from '@singapore-editor/core'
 import {
   createBracketMatchPlugin,
   createOccurrenceHighlightPlugin,
@@ -6,7 +7,7 @@ import {
 } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 import { createLineGutterPlugin } from '@singapore-editor/gutters'
-import { createLexicalPlugin, type LexicalTheme } from '@singapore-editor/lexical'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { fenceLanguage, hasLexicalPreview, languageContribution } from './languages'
 import { paletteTheme } from './theme'
 
@@ -16,8 +17,7 @@ export function mountExample(
   options: {
     text: string
     language: string
-    lexicalOnly?: boolean
-    lexicalTheme?: LexicalTheme
+    tokens?: EditorTokenStore
     label: string
     snapshot?: string
     fallbackFont?: boolean
@@ -26,16 +26,10 @@ export function mountExample(
 ) {
   const language = fenceLanguage(options.language)
   if (language === null) throw new TypeError(`No Singapore grammar for ${options.language}`)
-  const preview = hasLexicalPreview(language)
+  const preview = !options.tokens && hasLexicalPreview(language)
   const plugins = [createLineGutterPlugin({ minWidth: 40 }), createPaintSnapshotPlugin()]
-  if (preview)
-    plugins.push(
-      createLexicalPlugin({
-        mode: options.lexicalOnly ? 'standalone' : 'preview',
-        theme: options.lexicalTheme,
-      }),
-    )
-  if (language !== 'text' && !options.lexicalOnly)
+  if (preview) plugins.push(createLexicalPlugin({ mode: 'preview' }))
+  if (language !== 'text' && !options.tokens)
     plugins.push(createTreeSitterLanguagePlugin([languageContribution(language)]))
   const element = document.createElement('div')
   element.className = 'sg-example-editor'
@@ -65,7 +59,12 @@ export function mountExample(
   element.setAttribute('aria-label', options.label)
   element.querySelector('textarea')?.setAttribute('aria-label', options.label)
   editor.setTabMovesFocus(true)
-  editor.openDocument({ documentId: 'example', text: options.text, languageId: language })
+  editor.openDocument({
+    documentId: 'example',
+    text: options.text,
+    languageId: language,
+    tokens: options.tokens,
+  })
   const interaction = new AbortController()
   const interact = () => {
     // Activation focuses the input; only a deliberate caret or keyboard action changes the ink.

@@ -5,6 +5,7 @@ import {
 } from '@singapore-editor/dom'
 import { mountExample } from '../src/manual/example-editor'
 import { workbenchDefinition } from '../src/landing/themes'
+import { highlightLexical } from '@singapore-editor/lexical'
 import { createVscodeLexicalTheme } from '@singapore-editor/lexical/vscode'
 import type { CaptureInput } from '../src/manual/examples'
 import '../src/styles/manual.css'
@@ -18,10 +19,14 @@ Object.assign(window, {
     host.style.width = '740px'
     await document.fonts.load('14px "JetBrains Mono"')
     await document.fonts.ready
-    const lexicalTheme = input.lexicalOnly
-      ? createVscodeLexicalTheme(workbenchDefinition('paper-' + theme))
+    // A saved workbench includes rows outside the build browser's viewport.
+    const tokens = input.lexicalOnly
+      ? highlightLexical(input.text, {
+          language: input.language,
+          theme: createVscodeLexicalTheme(workbenchDefinition('paper-' + theme)),
+        })
       : undefined
-    const example = mountExample(host, { ...input, lexicalTheme, label: 'Build-time example' })
+    const example = mountExample(host, { ...input, tokens, label: 'Build-time example' })
     try {
       await example.ready()
       const saved = example.editor.captureSnapshot({ scope: 'document' })
