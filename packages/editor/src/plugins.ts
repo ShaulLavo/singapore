@@ -1188,6 +1188,14 @@ export class EditorPluginHost implements EditorDisposable {
     return names
   }
 
+  /** A language plugin can defer registration until its first parser request. */
+  public hasLanguagePlugin(languageId: EditorSyntaxLanguageId): boolean {
+    for (const [plugin, state] of this.installedPlugins) {
+      if (state.active && plugin.primaryLanguage?.id === languageId) return true
+    }
+    return false
+  }
+
   /** Resolve a file or an unambiguous single language without consulting installation order. */
   public inferLanguage(filename?: string): EditorSyntaxLanguageId | null {
     const file = filename?.split(/[?#]/, 1)[0]?.split(/[/\\]/).at(-1)

@@ -43,7 +43,12 @@ export class EditorDiagnostics {
 
   private resolveLanguage(): void {
     const languageId = this.languageId
-    if (!languageId || this.plugins.hasHighlighterProviders()) {
+    if (
+      !languageId ||
+      languageId === 'plaintext' ||
+      this.plugins.hasHighlighterProviders() ||
+      this.plugins.hasLanguagePlugin(languageId)
+    ) {
       this.issues.delete('MISSING_LANGUAGE_PROVIDER')
       return
     }

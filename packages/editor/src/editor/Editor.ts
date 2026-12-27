@@ -1492,8 +1492,7 @@ export class Editor {
         this.optionConfiguration.apply(this, next)
         this.document.setDefaults(next)
         reconcilePlugins()
-        this.lifecycle.configure({})
-        if (!this.session) this.diagnostics.checkLanguage()
+        this.syncPluginLanguage()
       })
     })
   }
@@ -1537,29 +1536,34 @@ export class Editor {
 
   /** Own a plugin or group separately from the declarative plugins list. */
   add(plugins: PluginInput): PluginRegistration {
-    return this.pluginReconciler.add(plugins, () => this.lifecycle.configure({}))
+    return this.pluginReconciler.add(plugins, () => this.syncPluginLanguage())
+  }
+
+  private syncPluginLanguage(): void {
+    this.lifecycle.configure({})
+    this.diagnostics.checkLanguage()
   }
 
   addPlugin(plugin: EditorPlugin): EditorDisposable {
     const registration = this.pluginHost.addPlugin(plugin)
     if (!plugin.primaryLanguage) return registration
-    this.lifecycle.configure({})
+    this.syncPluginLanguage()
     return disposableOnce(() => {
       registration.dispose()
-      this.lifecycle.configure({})
+      this.syncPluginLanguage()
     })
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
     const removed = this.pluginReconciler.removePlugin(plugin)
-    if (removed && plugin.primaryLanguage) this.lifecycle.configure({})
+    if (removed && plugin.primaryLanguage) this.syncPluginLanguage()
     return removed
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
     if (this.disposed) return
     this.pluginReconciler.setPlugins(plugins)
-    this.lifecycle.configure({})
+    this.syncPluginLanguage()
     this.telemetry.pluginsSet(plugins)
   }
 
