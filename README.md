@@ -72,4 +72,6 @@ const editor = new Editor(document.getElementById('editor')!, { kit: codeEditor(
 editor.setText('const greeting = "Hello, Singapore"\n')
 ```
 
+For a small embed, use [the optional lexical plugin](packages/lexical/README.md) with the DOM editor. It can also color the first frame while Tree-sitter or Shiki loads.
+
 - [Docs](https://singapore.shaulavo.dev/) · [Live demo](https://singapore.shaulavo.dev/demo/) · [Benchmarks](docs/performance/README.md) · [Development](docs/development.md) · [License](LICENSE)

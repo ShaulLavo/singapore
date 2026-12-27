@@ -157,6 +157,48 @@ Tree-sitter highlight queries are the long-term source of syntax highlighting.
 
 Highlight output should be represented as dense decorations with offsets or line-scoped ranges. It must not allocate an anchor per token. The renderer may continue using the CSS Highlight API, but the source of ranges should be Tree-sitter query output.
 
+### Lexical first paint
+
+The optional [lexical plugin](../../packages/lexical/README.md) can show colors in
+the first text frame. A plain editor can use it
+without starting the analysis controller or a worker. The plugin also works with
+`setText(text)` and no document id. Explicitly supplied host tokens take priority.
+
+With a syntax or highlighter provider, the [viewport hook](../../packages/editor/src/editor/language/viewportSyntax.ts)
+asks for the gaps left after restoring cached colors. It uses the mounted text
+chunks, including horizontal windows on long lines. The controller composes those
+colors for display only. Both painters use the same store. After an edit, projected
+colors outside the edited rows can stay on screen while the worker catches up.
+
+The preview never answers a worker request, settles readiness, publishes structural
+facts or enters the copy or range caches. A range answer replaces its entire
+interval, including plain text. A full answer replaces the whole preview. The worker
+keeps its usual error and degraded statuses.
+
+For an imported theme, pass the original `VscodeTheme` to both the parser and
+[`createVscodeLexicalTheme`](../../packages/lexical/README.md#vs-code-themes).
+The optional adapter resolves a palette of short scope stacks per language.
+It sees each token before packing can merge adjacent runs. This preserves
+distinctions such as a quote inside a string and an operator next to a bracket.
+The worker can still refine colors when context or embedded languages matter.
+
+The [catalog](../../packages/lexical/src/catalog.ts) maps the editor's language
+and filename to a synchronous scanner. Each scanner emits UTF-16 runs using the
+built-in palette by default. Apps can [select a subset](../../packages/lexical/README.md#select-languages)
+without pulling in the complete catalog. The [viewport cache](../../packages/lexical/src/viewport.ts) compares each
+block's scanner, text and incoming lexical state. An edit that changes a multiline comment
+or a template can invalidate subsequent blocks even when their text is unchanged.
+An overlapping scroll can resume at a saved block boundary on the same snapshot.
+See [known limits](../limitations.md#lexical-highlighting) for distant jumps.
+
+After a workspace build, run `bun run --cwd packages/lexical bench:compare` to
+compare the first 4,096 UTF-16 units of each sample with colors from a full
+Tree-sitter parse. It counts non-whitespace units styled by either engine and
+compares the resolved styles. The timings cover warmed lexical scans only.
+Use `--vscode themes.json` to compare [visible foregrounds](../performance/lexical-vscode.md)
+under one or more VS Code definitions. See [agreement and cost by language](../performance/lexical-languages.md) and
+the [initial comparison with other scanners](../performance/lexical-highlighting.md).
+
 ### Range answers
 
 A range-mode editor asks for the text it shows and keeps the answers in `EditorSyntaxController`,

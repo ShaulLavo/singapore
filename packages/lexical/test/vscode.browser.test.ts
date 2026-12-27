@@ -1,0 +1,105 @@
+import { afterAll, expect, test } from 'vitest'
+import { importVscodeTheme, type VscodeTheme } from '@singapore-editor/core'
+import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
+import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
+import { compareForegrounds, createReference } from '../bench/reference'
+import { createLexicalPlugin, highlightLexical } from '../src/index'
+import { createVscodeLexicalTheme } from '../src/vscode'
+import { mount } from './editorFixture'
+
+const groups = [
+  'comment, punctuation.definition.comment',
+  'string',
+  'punctuation',
+  'variable.other',
+  'variable.language',
+  'variable.other.property, entity.other.attribute-name',
+  'storage.type, storage.modifier',
+  'keyword',
+  'keyword.operator',
+  'entity.name.type, support.type',
+  'entity.name.tag, support.class.component',
+  'entity.name.function, support.function, meta.function-call',
+  'constant.numeric',
+  'constant.language, constant.character',
+]
+const definition: VscodeTheme = {
+  name: 'distinct-foregrounds',
+  type: 'dark',
+  colors: { 'editor.foreground': '#dedede', 'editor.background': '#101010' },
+  tokenColors: groups.map((scope, index) => ({
+    scope,
+    settings: { foreground: '#' + (0x123456 + index * 0x100011).toString(16) },
+  })),
+}
+const theme = createVscodeLexicalTheme(definition)
+const reference = createReference(definition)
+afterAll(() => reference.dispose())
+
+const programs = [
+  {
+    language: 'rust',
+    text: `#[derive(Clone)]
+struct Row<'a> { label: &'a str }
+impl<'a> Row<'a> {
+    fn labels(&self) -> Vec<&str> { vec![self.label, "other"] }
+}`,
+  },
+  {
+    language: 'zig',
+    text: `const Pair = struct {
+    left: u32,
+    right: u32,
+    pub fn add(self: Pair) u32 { return self.left + self.right; }
+};
+const pair = Pair{ .left = 10, .right = 32 };`,
+  },
+  {
+    language: 'tsx',
+    text: `import { useState } from 'react'
+export function Counter() {
+  const [n, setN] = useState<number>(0)
+  return <button onClick={() => setN(n + 1)}>{n}</button>
+}`,
+  },
+]
+
+test.each(programs)(
+  'uses actual worker foregrounds for $language in snippets and on a plain editor',
+  async ({ language, text }) => {
+    const { tokens } = await reference.parse('sample-' + language, text, language)
+    const snippet = highlightLexical(text, { language, theme })
+    const view = mount([createLexicalPlugin({ language, theme })], {
+      theme: importVscodeTheme(definition),
+    })
+    view.editor.setText(text)
+    for (const first of [snippet, view.snapshot().tokens]) {
+      const result = compareForegrounds(text, first, tokens, definition)
+      expect(result.units).toBeGreaterThan(60)
+      expect(result.different).toBe(0)
+    }
+  },
+)
+
+test('theme-aware preview yields to the parser even when the foregrounds agree', async () => {
+  const sample = programs[0]!
+  const parser = createTreeSitterLanguagePlugin(
+    TREE_SITTER_LANGUAGE_CONTRIBUTIONS.filter((entry) => entry.id === sample.language),
+    {
+      theme: {
+        current: () => ({ format: 'vscode', theme: definition.name! }),
+        resolveTheme: async () => definition,
+      },
+    },
+  )
+  const view = mount([createLexicalPlugin({ theme, mode: 'preview' }), parser], {
+    theme: importVscodeTheme(definition),
+  })
+  view.editor.setText(sample.text, { languageId: sample.language })
+  expect(view.editor.getState().initialHighlightStatus).toBe('loading')
+  const preview = view.snapshot().tokens
+  await expect.poll(() => view.editor.getState().initialHighlightStatus).toBe('painted')
+  const final = view.snapshot().tokens
+  expect(preview).not.toBe(final)
+  expect(compareForegrounds(sample.text, preview, final, definition).different).toBe(0)
+})

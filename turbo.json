@@ -123,6 +123,10 @@
       "dependsOn": ["^build", "build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/browser-test-responses.ts"]
     },
+    "@singapore-editor/lexical#test": {
+      "dependsOn": ["^build", "build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/browser-test-responses.ts"]
+    },
     "@singapore-editor/shiki#typecheck": {
       "dependsOn": [
         "^build",

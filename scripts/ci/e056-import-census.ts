@@ -38,6 +38,7 @@ const packageOwnership: Readonly<Record<string, readonly Ownership[]>> = {
   find: ['behavior', 'rendering', 'execution'],
   gutters: ['rendering'],
   highlighting: ['execution', 'rendering'],
+  lexical: ['execution'],
   lsp: ['execution'],
   'lsp-plugin': ['document', 'behavior', 'rendering', 'execution'],
   markdown: ['behavior', 'rendering'],

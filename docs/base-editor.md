@@ -64,6 +64,24 @@ remove one adjacent newline even if a fold hides the neighboring row.
 
 ## Add syntax colors
 
+For a local scanner with no worker, pass one language from the
+[lexical package](../packages/lexical/README.md#select-languages) to `lexicalSource`.
+
+```ts
+import { Editor, syntaxHighlighting } from '@singapore-editor/dom/base'
+import { lexicalSource, rust } from '@singapore-editor/lexical/languages'
+
+const editor = new Editor(document.getElementById('editor')!, {
+  plugins: [syntaxHighlighting(lexicalSource(rust))],
+})
+editor.setText('fn main() {}')
+```
+
+This uses the base editor's asynchronous source interface and a per-view cache.
+Its colors use the editor's syntax CSS variables with light-background defaults.
+Use `createLexicalPlugin` with the full DOM editor to color the first text frame
+and let another highlighting backend replace the preview.
+
 Install `@singapore-editor/highlighting` to use the existing Tree-sitter worker.
 The plugin borrows the service so several views can share it.
 
