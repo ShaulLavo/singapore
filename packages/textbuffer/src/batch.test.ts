@@ -203,6 +203,27 @@ const splitEmoji = [
 ]
 const following = Array.from({ length: 255 }, (_, i) => ({ from: 2 + i, to: 3 + i, text: 'b' }))
 
+test('distinguishes a batch merged into one range from a lone input edit', () => {
+  const base = createPieceTableSnapshot('😀')
+  const batch = splitEmoji.slice(0, 2)
+  const merged = snapBatchEditRanges(base, batch)
+  expect(merged).toEqual([{ from: 0, to: 1, text: '😀x' }])
+  expect(snapBatchEditRanges(base, merged)).toEqual(merged)
+  expect(text(applyBatchToPieceTable(base, merged))).toBe(text(applyBatchToPieceTable(base, batch)))
+  expect(snapBatchEditRanges(base, merged.slice())).toEqual([{ from: 0, to: 2, text: '😀x' }])
+})
+
+test('validates a changed lone edit before consuming a transient snapshot', () => {
+  const base = createPieceTableSnapshot('😀', { transient: true })
+  const input = { from: 1, to: 2, text: '\ude01' }
+  const prepared = snapBatchEditRanges(base, [input])
+  input.to = 3
+  expect(() => applyBatchToPieceTable(base, prepared)).toThrow(/invalid range/)
+  input.to = 2
+  input.text = 'x'
+  expect(text(applyBatchToPieceTable(base, prepared))).toBe('x')
+})
+
 test.each([0, 255])('preserves a prepared surrogate repair with %i following edits', (count) => {
   const base = createPieceTableSnapshot('😀' + 'a'.repeat(count))
   const input = splitEmoji.concat(following.slice(0, count))

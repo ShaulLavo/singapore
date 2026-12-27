@@ -45,6 +45,8 @@ type BatchBoundaries = {
   readonly ends: ReadonlyMap<number, number>
 }
 
+const noSiblings: BatchBoundaries = { starts: new Map(), ends: new Map() }
+
 // Counted rather than a set membership test because several siblings may share
 // a boundary, and only over the range edits: a collapsed edit consumes nothing
 // at the offset it sits on, and snapEditToCodePoints moves it off that offset
@@ -137,6 +139,13 @@ export const snapBatchEditRanges = (
   edits: readonly PieceTableEdit[],
 ): readonly PieceTableEdit[] => {
   if (isPrepared(snapshot, edits)) return edits
+  // A lone input has no siblings to merge with, so the single-edit path
+  // can safely check it again. A batch merged down to one was handled above.
+  if (edits.length === 1) {
+    const edit = edits[0]!
+    ensureValidRange(snapshot, edit.from, edit.to)
+    return [snapEditToCodePoints(snapshot, edit, noSiblings)]
+  }
   const sorted = edits.toSorted((left, right) => left.from - right.from || left.to - right.to)
 
   let previousEnd = -1
