@@ -119,7 +119,7 @@ export type EditorOptionDescriptor<
 
 export type EditorOptionSync = {
   apply(editor: EditorOptionTarget | null, descriptor: EditorOptionDescriptor, input: unknown): void
-  reset(name?: EditorControlledOptionName): void
+  reset(): void
 }
 
 type OptionRequest = {
@@ -303,8 +303,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
       // An async load may supply an empty controlled value before the file.
       // Leave the range unapplied so the next value can try it again.
       const length = editor.getTextSnapshot?.().length
-      if (length !== undefined && Math.max(selection.anchor, selection.head ?? 0) > length)
-        return false
+      if (length !== undefined && !selectionFits(selection, length)) return false
 
       editor.setSelection(selection.anchor, selection.head, {
         affinity: selection.affinity,
@@ -433,17 +432,25 @@ export function createEditorOptionTracker() {
     if (editor) prepare(descriptor, input)(editor)
   }
 
-  function reset(name?: EditorControlledOptionName) {
-    if (!name) {
-      latest.length = 0
-      return
-    }
-    const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === name)
-    const request = option && latest[option.id]
-    if (request) request.applied = false
+  function reset() {
+    latest.length = 0
   }
 
-  return { apply, prepare, reset }
+  // A text echo must leave the user's caret alone. Only retry a range that
+  // became impossible to represent while a parent supplied shorter text.
+  function invalidateMissingRange(length: number) {
+    const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === 'selection')
+    const request = option && latest[option.id]
+    if (!request?.applied) return
+    const selection = validateSelection(request.value)
+    if (selection && !selectionFits(selection, length)) request.applied = false
+  }
+
+  return { apply, prepare, reset, invalidateMissingRange }
+}
+
+function selectionFits(selection: EditorControlledSelection, length: number): boolean {
+  return Math.max(selection.anchor, selection.head ?? 0) <= length
 }
 
 function defineOption<K extends EditorControlledOptionName>(

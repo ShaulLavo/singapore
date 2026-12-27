@@ -292,31 +292,65 @@ describe('useEditor', () => {
     }
   })
 
-  it('prefers a selection from the change handler over a queued range', async () => {
-    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
-    const document = { defaultText: 'alpha', languageId: 'plaintext' }
-    const editor = mounted.controller.getEditor()!
-    let reacted = false
-    function onChange(state: { languageId: string | null }) {
-      if (reacted || state.languageId !== 'plaintext') return
-      reacted = true
-      mounted.render({ document, selection: { anchor: 3, head: 4 }, onChange })
-      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
-    }
+  it.each(['typed', 'moved'])('keeps a %s caret when the parent appends text', (action) => {
+    const options = {
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
     try {
+      const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
-      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-      mounted.render({ document, selection: { anchor: 1, head: 2 }, onChange })
-      expect(reacted).toBe(false)
-      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
-      await Promise.resolve()
-      expect(reacted).toBe(true)
-      input.dispatchEvent(insertTextEvent('x'))
-      expect(editor.materializeFullText()).toBe('alpxa')
+      if (action === 'typed') input.dispatchEvent(insertTextEvent('x'))
+      else editor.setSelection(4)
+      const text = action === 'typed' ? 'axpha!' : 'alpha!'
+      mounted.render({ ...options, document: { text } })
+      input.dispatchEvent(insertTextEvent('y'))
+      expect(editor.materializeFullText()).toBe(action === 'typed' ? 'axypha!' : 'alphya!')
     } finally {
       mounted.dispose()
     }
   })
+
+  it.each(['language', 'text'])(
+    'prefers a selection from the %s change handler over a queued range',
+    async (change) => {
+      const textChanged = change === 'text'
+      const initial = textChanged ? { text: 'alpha' } : { defaultText: 'alpha' }
+      const mounted = mountReactEditor({ document: initial, inputRoute: 'textarea' })
+      const document = textChanged
+        ? { text: 'alpha!' }
+        : { defaultText: 'alpha', languageId: 'plaintext' }
+      const editor = mounted.controller.getEditor()!
+      const selection = { anchor: 3, head: 4 }
+      const onTextChange = vi.fn()
+      let reacted = false
+      function onChange(state: { languageId: string | null; length: number }) {
+        if (reacted || (textChanged ? state.length !== 6 : state.languageId !== 'plaintext')) return
+        reacted = true
+        mounted.render({ document, selection, onChange, onTextChange })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
+      }
+      try {
+        const input = editor.getInputElement()
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        mounted.render({ document, selection: { anchor: 1, head: 2 }, onChange, onTextChange })
+        expect(reacted).toBe(false)
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        await Promise.resolve()
+        expect(reacted).toBe(true)
+        input.dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxa!' : 'alpxa')
+        if (textChanged)
+          mounted.render({ document: { text: 'alpxa!' }, selection, onChange, onTextChange })
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxya!' : 'alpxya')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('drops deferred controls if the language change callback replaces the document', async () => {
     const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })

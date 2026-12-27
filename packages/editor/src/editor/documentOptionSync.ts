@@ -171,7 +171,7 @@ export function createEditorDocumentOptionSync() {
         editor.syncText(pendingText, configuration)
         if (!current()) return
         knownSource = editor.getTextSnapshot()
-        if (previous !== knownSource) controls.reset('selection')
+        if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
       })
       if (queued) replayControls(editor, queued, current)
     }

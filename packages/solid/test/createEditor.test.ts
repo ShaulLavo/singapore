@@ -445,6 +445,28 @@ describe('createEditor', () => {
     }
   })
 
+  it.each(['typed', 'moved'])('keeps a %s caret when the parent appends text', async (action) => {
+    const [doc, setDoc] = createSignal({ text: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      if (action === 'typed') input.dispatchEvent(insertTextEvent('x'))
+      else editor.setSelection(4)
+      setDoc({ text: action === 'typed' ? 'axpha!' : 'alpha!' })
+      await flushEffects()
+      input.dispatchEvent(insertTextEvent('y'))
+      expect(editor.materializeFullText()).toBe(action === 'typed' ? 'axypha!' : 'alphya!')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it.each(['language', 'text'])(
     'prefers a newer selection and keeps queued scroll after a %s change',
     async (change) => {
@@ -485,6 +507,10 @@ describe('createEditor', () => {
         expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
         input.dispatchEvent(insertTextEvent('x'))
         expect(editor.materializeFullText()).toBe(textChanged ? 'alpxa!' : 'alpxa')
+        if (textChanged) setDoc({ text: 'alpxa!' })
+        await flushEffects()
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxya!' : 'alpxya')
       } finally {
         mounted.dispose()
       }
