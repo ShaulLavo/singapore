@@ -25,7 +25,7 @@ Each scored position has equal weight. The two minimum columns give the lowest u
 | Rust       |   160 |  99.726% |    99.735% |      99.634% |        99.665% |   720 / 1,440 |
 | Zig        |    40 |  99.954% |    99.970% |      99.945% |        99.963% |     294 / 360 |
 | React TSX  |   240 |  99.492% |    99.486% |      99.299% |        99.269% | 1,237 / 2,160 |
-| TypeScript |   275 |  99.581% |    99.601% |      99.477% |        99.523% | 1,320 / 2,475 |
+| TypeScript |   275 |  99.579% |    99.601% |      99.474% |        99.523% | 1,320 / 2,475 |
 | JavaScript |    19 |  99.638% |    99.675% |      99.477% |        99.590% |      60 / 171 |
 | Demo TSX   |     7 |  99.881% |    99.915% |      99.816% |        99.879% |       19 / 63 |
 | Python     |    40 |  99.818% |    99.785% |      99.774% |        99.738% |     194 / 360 |
@@ -38,9 +38,9 @@ Each scored position has equal weight. The two minimum columns give the lowest u
 | JSON       |     7 |  99.998% |   100.000% |      99.990% |       100.000% |       61 / 63 |
 | JSONC      |    16 | 100.000% |   100.000% |     100.000% |       100.000% |     144 / 144 |
 
-The viewport had 57,523 differences across 15,723,628 scored positions. Whole files had 140,791 differences across 36,865,775 positions, or 99.62% agreement. 5,107 whole-file comparisons were exact.
+The viewport had 57,613 differences across 15,730,429 scored positions. Whole files had 140,887 differences across 36,881,342 positions, or 99.62% agreement. 5,107 whole-file comparisons were exact.
 
-The [original manifest](../../packages/lexical/bench/corpus.json) contributes 503 files. The [React manifest](../../packages/lexical/bench/react.json) adds 40 TSX files each from Radix Primitives, TanStack Query, React Hook Form, SWR, Headless UI and Recharts. Each project contributed regular TSX files from 512 through 64,000 bytes, sorted by the SHA-256 digest of the repository-relative path. Tests, demos and library code were eligible. Both manifests include pinned Git revisions and a checksum of the inputs. The remaining 301 files are TypeScript from the editor, JavaScript from the comparison harness and TSX from the demo at `baeabdf2f`. Use that revision to reproduce the local file counts.
+The [original manifest](../../packages/lexical/bench/corpus.json) contributes 503 files. The [React manifest](../../packages/lexical/bench/react.json) adds 40 TSX files each from Radix Primitives, TanStack Query, React Hook Form, SWR, Headless UI and Recharts. Each project contributed regular TSX files from 512 through 64,000 bytes, sorted by the SHA-256 digest of the repository-relative path. Tests, demos and library code were eligible. Both manifests include pinned Git revisions and a checksum of the inputs. The remaining 301 files are TypeScript from the editor, JavaScript from the comparison harness and TSX from the demo at `8115cb646`. Use that revision to reproduce the local file counts.
 
 These files helped refine the scanners. They measure regression coverage. Expect different results on other code or themes, especially for nested generic calls, destructuring, Rust macro bodies, and scroll positions that start far from a delimiter. See the [window limits](../limitations.md#lexical-highlighting).
 
@@ -60,7 +60,7 @@ At `066a38a0c`, headless Chromium 153.0.8010.12 ran the production homepage at 1
 
 The scan includes creating the token store. Text ready includes the scan, row layout, editor setup during session attachment and CSS range registration. Both end before rasterization or display. A cold React text update can exceed the 16.7 ms frame budget at 60 Hz. The machine was running other jobs, and the readout reports tenths of a millisecond.
 
-The [packed consumer check](../../scripts/release-tarballs.ts) at `baeabdf2f` measured 280,096 gzip bytes for the plain DOM editor, 285,424 with Rust alone, 294,505 with the full lexer and 305,069 with VS Code scope support. The optional module added 10,564 gzip bytes. These figures cover minified JavaScript and exclude the theme data supplied by the app.
+The [packed consumer check](../../scripts/release-tarballs.ts) at `8115cb646` measured 280,190 gzip bytes for the plain DOM editor, 285,686 with Rust alone, 294,783 with the full lexer and 305,343 with VS Code scope support. The optional module added 10,560 gzip bytes. These figures cover minified JavaScript and exclude the theme data supplied by the app.
 
 ## Reproduce
 
