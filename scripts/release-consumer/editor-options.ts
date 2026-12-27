@@ -19,6 +19,7 @@ import { codeEditor } from '@singapore-editor/singapore/code'
 import { composer } from '@singapore-editor/singapore/composer'
 import { diff } from '@singapore-editor/singapore/diff'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
+import { readMarkdownPresentation } from '@singapore-editor/tree-sitter'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
 const counter = definePlugin<{ target: HTMLElement }>({
@@ -85,6 +86,17 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
     fontSize: 16,
   })
   editor.dispose()
+}
+
+/** A missing grammar declaration would silently turn both types into any under skipLibCheck. */
+export async function checkMarkdownTypes(records: Uint32Array) {
+  // @ts-expect-error The parser accepts open or ended input.
+  await readMarkdownPresentation(records, 'unknown')
+  const article = await readMarkdownPresentation(records, 'ended')
+  if (!article) return
+  // @ts-expect-error The root has a typed children array.
+  const invalid: string = article.root.children
+  return invalid
 }
 
 export function invalidSetups(host: HTMLElement, editor: Editor) {

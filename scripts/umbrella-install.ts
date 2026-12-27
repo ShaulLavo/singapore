@@ -92,6 +92,7 @@ export async function installFixturePlugins(
   await writeFile(path, JSON.stringify(manifest))
   await npmInstall(root, signal)
   const paths = await installedPackagePaths(root)
+  await checkBundledParsers(root, paths)
   assert.deepEqual(
     installedPaths(paths, 'tree-sitter-svelte'),
     [],
@@ -152,7 +153,7 @@ async function checkInstall(
     )
   }
   assert.equal(installedPaths(paths, DOM).length, 1, 'Expected one physical DOM editor')
-  await checkMarkdownRuntime(directory)
+  await checkBundledParsers(directory, paths)
   for (const name of OPTIONAL_PACKAGES) {
     assert.deepEqual(installedPaths(paths, name), [], `Unexpected optional dependency ${name}`)
   }
@@ -165,16 +166,21 @@ async function checkInstall(
   }
 }
 
-async function checkMarkdownRuntime(directory: string): Promise<void> {
-  const runtime = async (name: string) => {
-    const manifest = join(directory, 'node_modules', '@singapore-editor', name, 'package.json')
-    const { dependencies } = JSON.parse(await readFile(manifest, 'utf8'))
-    return dependencies?.['web-tree-sitter']
+async function checkBundledParsers(directory: string, paths: readonly string[]): Promise<void> {
+  const vendors = ['web-tree-sitter', 'tree-sitter-md', '@shaulavo/tree-sitter-scope-compat']
+  for (const name of vendors)
+    assert.deepEqual(installedPaths(paths, name), [], `Unexpected parser dependency ${name}`)
+  const scope = join(directory, 'node_modules', '@singapore-editor')
+  for (const pkg of ['markdown', 'tree-sitter']) {
+    const dist = join(scope, pkg, 'dist')
+    const files = await readdir(dist, { recursive: true })
+    const runtimes = files.filter((file) => /web-tree-sitter[^/\\]*\.wasm$/.test(file))
+    assert.equal(runtimes.length, Number(pkg === 'tree-sitter'), `Unexpected runtimes in ${pkg}`)
+    const bundled = pkg === 'tree-sitter' ? vendors : ['tree-sitter-md']
+    for (const name of bundled)
+      assert(files.includes(join('vendor', name, 'LICENSE')), `Missing ${name} license in ${pkg}`)
+    assert(files.includes(join('vendor', 'tree-sitter-md', 'NOTICE.md')))
   }
-  // A hoisted install can mask a missing peer of tree-sitter-md in the Markdown package.
-  const parser = await runtime('tree-sitter')
-  assert(parser, 'Tree-sitter needs its runtime')
-  assert.equal(await runtime('markdown'), parser, 'Markdown must provide the same parser runtime')
 }
 
 function installedPaths(paths: readonly string[], name: string): string[] {

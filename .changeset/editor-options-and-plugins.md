@@ -41,7 +41,7 @@ The Minimap and TypeScript LSP packages expose `minimap()` and `typescriptLsp({ 
 
 The language catalog now uses upstream grammar packages only at build time. Its published WebAssembly and queries work without installing native grammar bindings in consuming applications.
 
-The Markdown package supplies its parser's runtime dependency directly so isolated pnpm installs can resolve it.
+The Markdown and Tree-sitter packages now ship the parser code, declarations and notices they need. Apps can install Singapore without fetching Git dependencies or changing pnpm's default settings. The internal `parseProjectedTree` helper uses the `Edit` constructor from its caller's parser.
 
 The Markdown plugin selects Markdown for unnamed text and advertises the language while its parser loads. The editor no longer warns about missing syntax during that load or for explicit `plaintext`.
 

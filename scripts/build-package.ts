@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin } from 'vite'
+import { includeParserFiles } from './parser-distribution'
 
 type PackageManifest = {
   readonly name: string
@@ -40,6 +41,7 @@ await rm(distRoot, { recursive: true, force: true })
 await copyCss()
 await buildJavaScript()
 await emitDeclarations()
+await includeParserFiles(manifest.name, packageDir)
 
 async function readManifest(): Promise<PackageManifest> {
   const content = await readFile(packageJsonPath, 'utf8')
@@ -498,6 +500,10 @@ function packageModuleFileName(chunk: { readonly name: string }): string {
 function externalDependency(id: string, importer?: string): boolean {
   if (isSourceImport(id)) return false
   if (isWorkerImport(id, importer)) return false
+  // Markdown reads only the grammar's constants on the main thread. Leave the parser and
+  // Node loader outside this graph so Vite can prune the unused bindings without loading them.
+  if (manifest.name === '@singapore-editor/markdown' && importer?.includes('tree-sitter-md'))
+    return id === 'web-tree-sitter' || id === 'node:fs/promises'
 
   return externalPackageNames().has(packageNameFromSpecifier(id))
 }

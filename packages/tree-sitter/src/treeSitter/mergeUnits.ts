@@ -3,6 +3,7 @@ import type { TreeSitterMergeUnit, TreeSitterSyntaxRange } from './types'
 import type { TextReadSnapshot } from '@singapore-editor/core'
 
 const QUERY_OPTIONS = { maxStartDepth: 0, matchLimit: 128 }
+type MergeQuery = Pick<Query, 'matches'>
 
 export type MergeUnitQueryContext = {
   readonly analysis?: boolean
@@ -16,7 +17,7 @@ export type MergeUnitQueryContext = {
 
 export function enclosingMergeUnit(
   root: Node,
-  query: Query,
+  query: MergeQuery,
   range: TreeSitterSyntaxRange,
   context: MergeUnitQueryContext = {},
 ): TreeSitterMergeUnit | null {
@@ -32,7 +33,7 @@ export function enclosingMergeUnit(
 
 export function touchingMergeUnits(
   root: Node,
-  query: Query,
+  query: MergeQuery,
   range: TreeSitterSyntaxRange,
   context: MergeUnitQueryContext = {},
 ): readonly TreeSitterMergeUnit[] {
@@ -69,7 +70,7 @@ export function touchingMergeUnits(
 function addTouchingUnit(
   units: Map<string, TreeSitterMergeUnit>,
   root: Node,
-  query: Query,
+  query: MergeQuery,
   range: TreeSitterSyntaxRange,
   node: Node,
   context: MergeUnitQueryContext,
@@ -88,7 +89,7 @@ function addTouchingUnit(
 
 function unitAt(
   node: Node,
-  query: Query,
+  query: MergeQuery,
   range: TreeSitterSyntaxRange,
   context: MergeUnitQueryContext = {},
 ): TreeSitterMergeUnit | null {
@@ -136,7 +137,11 @@ function unitAt(
   }
 }
 
-function parentEligibility(parent: Node, query: Query, context: MergeUnitQueryContext): boolean {
+function parentEligibility(
+  parent: Node,
+  query: MergeQuery,
+  context: MergeUnitQueryContext,
+): boolean {
   const cached = context.parents?.get(parent.id)
   if (cached !== undefined) return cached
   const value = commutativeParent(

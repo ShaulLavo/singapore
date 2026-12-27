@@ -1002,13 +1002,17 @@ contains neither that export nor its files. Both manifests said `0.0.7`. The
 [workspace manifest](../../packages/singapore/package.json) now omits the subpath.
 Check the published map with `npm view @singapore-editor/singapore@0.0.7 exports --json`.
 
-An isolated pnpm install exposed a missing peer of `tree-sitter-md`. Markdown
-now supplies the same parser runtime as the Tree-sitter package. A clean
-consumer using the candidate archives, pnpm 8.11.0 and strict peer checking
-resolved one DOM installation. TypeScript and Vite accepted the extended,
-copied and combined presets with only Singapore and Find declared by the app.
-The [install check](../../scripts/umbrella-install.ts) verifies the runtime
-dependency in each packed manifest.
+An isolated pnpm 8 install exposed a missing peer of `tree-sitter-md`. Pinning
+the peer resolved that case, but pnpm 12 also rejected the transitive Git
+dependencies. The parser and its extensions now stay in the worker build.
+Markdown ships its constants and grammar assets. The [build script](../../scripts/parser-distribution.ts)
+includes the declarations and notices the packages need. The [install check](../../scripts/umbrella-install.ts)
+checks for one parser runtime, no extra Git packages and one copy of the DOM editor.
+
+With strict peer checking, pnpm 8.11.0 and 12.29.0 both installed a consumer
+that declared only Singapore and Find. TypeScript and Vite accepted the extended,
+copied and combined presets. Each example accepted typing and preserved the text
+and undo history when its plugins and font size changed.
 
 Until a release contains the new API, lead the install guide with a working root
 import and `defaultText` for the advertised version. Label checkout-only examples

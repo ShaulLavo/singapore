@@ -51,17 +51,17 @@
   "dependencies": {
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
-    "@singapore-editor/tree-sitter": "workspace:*",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#282e95207f6764e762a27b307156c6e81d635341",
-    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1e50266cbcf6737b3ccdf14d359968fbc13d6a5c"
+    "@singapore-editor/tree-sitter": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.3",
     "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#282e95207f6764e762a27b307156c6e81d635341",
     "typescript": "7.0.2",
-    "vitest": "5.0.2"
+    "vitest": "5.0.2",
+    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1e50266cbcf6737b3ccdf14d359968fbc13d6a5c"
   },
   "engines": {
     "bun": ">=1.2.22",
