@@ -2,13 +2,10 @@
 
 Mount an editable text view in a browser application. You need a client-side JavaScript entry point and a bundler that resolves ESM and CSS imports, such as Vite.
 
-## 1. Build the workspace
-
-Build the staged Singapore packages in a repository checkout:
+## 1. Install the browser package
 
 ```sh
-bun install --frozen-lockfile
-bun run build
+npm install @singapore-editor/singapore
 ```
 
 ## 2. Give the editor a container
@@ -17,50 +14,44 @@ Add an HTML element with the id `editor`. Set `height: 20rem`, `display: flex` a
 
 ## 3. Mount it
 
-Save this as `main.ts`. The code kit adds gutters and common editing tools. The browser entries load their own CSS. Retain the editor so you can dispose it when the view closes.
+Save this as `main.ts`. The browser entries load their own CSS. Retain the editor so you can dispose it when the view closes.
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'
-import { codeEditor } from '@singapore-editor/singapore/code'
 
 const element = document.querySelector<HTMLElement>('#editor')!
-const editor = new Editor(element, { kit: codeEditor() })
-editor.setText('const greeting = "Hello, Singapore"\n')
+const editor = new Editor(element, { defaultText: 'Hello, Singapore', wordWrap: true })
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) editor.dispose()
 })
 ```
 
-You should see one line of text and be able to move the caret, select text and type. Undo returns to an earlier edit. Pass language contributions to `codeEditor` to enable syntax highlighting. If nothing shows, see [If it doesn't work](#if-it-doesnt-work).
+You should see one line of text and be able to move the caret, select text and type. Undo returns to an earlier edit. Use `defaultText: ''` for an empty editor on version 0.0.7. To save, call `editor.materializeFullText()` once. It copies the whole document. If nothing shows, see [If it doesn't work](#if-it-doesnt-work).
 
 Choose Make live under a code example to try editing it. Changes stay in this browser tab.
 
 ## Choose individual editing features
 
-For plain text with fixed-height, unwrapped lines, import `Editor` from
-`@singapore-editor/singapore/base`. Calling `new Editor(element)` gives you
-editing, undo, virtual scrolling and a plugin host. Add only the features you
-need, or pass `{ plugins: basicSetup }` for all four plugins below.
+Use `wordWrap` for wrapping and `plugins` for optional behavior. For example, the TypeScript plugin below adds syntax highlighting without a code kit.
+
+### Add TypeScript highlighting
+
+Install `@singapore-editor/tree-sitter-languages`. Import the individual grammar and give the editor the language ID. The example below works with the published 0.0.7 editor.
 
 ```ts
-import {
-  Editor,
-  folding,
-  lineNumbers,
-  multiCursor,
-  shortcuts,
-} from '@singapore-editor/singapore/base'
+import { Editor } from '@singapore-editor/singapore'
+import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
 
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
-  plugins: [lineNumbers(), folding(), multiCursor(), shortcuts()],
-})
-editor.setText('function answer() {\n  return 42\n}')
+const element = document.querySelector<HTMLElement>('#editor')!
+const editor = new Editor(element, { plugins: [typeScript()] })
+editor.setText('const answer: number = 42', { languageId: 'typescript' })
 ```
 
-Alt-click adds another caret. Click the disclosure arrow beside a block to
-fold it. Call `editor.dispose()` when the view closes. The base has its own
-[plugin interface](../guides/plugins.md#plugins-for-the-base-editor). Use the
-full entry above for kits, wrapping and language services.
+Serve the worker and grammar assets with the application. See [bundling](../guides/bundling.md) for deployment details.
+
+### Experimental base entry
+
+The repository checkout also includes a smaller, fixed-row editor at `@singapore-editor/singapore/base` with its own [plugin API](../guides/plugins.md#plugins-for-the-base-editor). Its `basicSetup` array includes shortcuts, folding, line numbers and multiple cursors. Version 0.0.7 on npm does not include this entry.
 
 ## Open a named document
 

@@ -22,7 +22,11 @@ export {
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
 export { defineEditorFeature } from './editor/configuration/editorKit'
-export type { EditorConfigurationOptions } from './editor/configuration/editorConfiguration'
+export type { PluginRegistration } from './editor/configuration/pluginGroup'
+export type {
+  EditorConfigurationOptions,
+  EditorPatch,
+} from './editor/configuration/editorConfiguration'
 export {
   createEditorDocumentOptionSync,
   type EditorBindingControlledDocument,
@@ -72,6 +76,7 @@ export type {
   EditorEditSelection,
   EditorOpenDocumentOptions,
   EditorOptions,
+  PluginInput,
   EditorRangeDecoration,
   EditorHeight,
   EditorScrollMode,

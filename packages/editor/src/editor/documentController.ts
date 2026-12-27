@@ -26,6 +26,7 @@ import type {
 import { EditorDocumentMode } from './types'
 
 export type EditorDocumentControllerOptions = {
+  readonly inferLanguage?: (filename?: string) => EditorSyntaxLanguageId | null
   readonly defaultDocumentMode?: EditorDocumentMode
   readonly defaultLanguageId?: EditorSyntaxLanguageId | null
   readonly defaultEditability?: EditorEditability
@@ -44,6 +45,7 @@ export type DocumentConfigurationChange =
   (typeof DocumentConfigurationChange)[keyof typeof DocumentConfigurationChange]
 
 export class EditorDocumentController {
+  private readonly inferLanguage: EditorDocumentControllerOptions['inferLanguage']
   #defaults: EditorDocumentConfiguration
   #configuration: EditorDocumentConfiguration = {}
   #setOwnedMode: ((mode: EditorDocumentMode) => void) | null = null
@@ -61,6 +63,7 @@ export class EditorDocumentController {
   #currentTextVersion = 0
 
   constructor(options: EditorDocumentControllerOptions) {
+    this.inferLanguage = options.inferLanguage
     this.#defaults = {
       documentMode: options.defaultDocumentMode,
       languageId: options.defaultLanguageId,
@@ -172,9 +175,14 @@ export class EditorDocumentController {
     )
   }
 
-  languageFor(configuration: EditorDocumentConfiguration): EditorSyntaxLanguageId | null {
-    const language = configuration.languageId
-    return language === undefined ? (this.#defaults.languageId ?? null) : language
+  languageFor(
+    configuration: EditorDocumentConfiguration,
+    documentId: string | null = this.#currentDocumentId,
+  ): EditorSyntaxLanguageId | null {
+    if (configuration.languageId !== undefined) return configuration.languageId
+    if (this.#defaults.languageId !== undefined) return this.#defaults.languageId
+    const path = documentId && /[./\\]/.test(documentId) ? documentId : undefined
+    return this.inferLanguage?.(configuration.filename ?? path) ?? null
   }
 
   syntaxSource(session: DocumentSession) {

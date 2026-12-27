@@ -735,6 +735,12 @@ export type EditorInternalPluginContext = EditorPluginContext & {
 }
 
 export type EditorPlugin = {
+  /** One explicitly installed language. Embedded grammars do not select the outer language. */
+  readonly primaryLanguage?: {
+    readonly id: EditorSyntaxLanguageId
+    readonly extensions?: readonly string[]
+    readonly filenames?: readonly string[]
+  }
   /** Deactivate while a content view replaces the row surface, then activate again. */
   readonly requiresRows?: boolean
   readonly name?: string
@@ -1182,6 +1188,25 @@ export class EditorPluginHost implements EditorDisposable {
     return names
   }
 
+  /** Resolve a file or an unambiguous single language without consulting installation order. */
+  public inferLanguage(filename?: string): EditorSyntaxLanguageId | null {
+    const file = filename?.split(/[?#]/, 1)[0]?.split(/[/\\]/).at(-1)
+    let selected: EditorSyntaxLanguageId | null = null
+    for (const [plugin, state] of this.installedPlugins) {
+      const language = plugin.primaryLanguage
+      if (!state.active || !language) continue
+      if (
+        file &&
+        !language.filenames?.includes(file) &&
+        !language.extensions?.some((suffix) => file.toLowerCase().endsWith(suffix))
+      )
+        continue
+      if (selected !== null && selected !== language.id) return null
+      selected = language.id
+    }
+    return selected
+  }
+
   public hasLoggers(): boolean {
     return this.loggers.length > 0
   }
@@ -1440,7 +1465,7 @@ export class EditorPluginHost implements EditorDisposable {
     return true
   }
 
-  private usePlugin(plugin: EditorPlugin): EditorDisposable {
+  public usePlugin(plugin: EditorPlugin): EditorDisposable {
     const count = this.usedPlugins.get(plugin) ?? 0
     if (count === 0 && !this.ensurePluginActive(plugin)) return disposableOnce(() => undefined)
 

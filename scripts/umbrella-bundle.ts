@@ -55,6 +55,7 @@ async function packedBundle(root: string, name: string, lines: readonly string[]
 }
 
 export async function checkPackedBaseBundle(root: string): Promise<void> {
+  await checkRootPlugins(root)
   const { css, modules, gzipBytes } = await packedBundle(root, 'base', [
     "import { Editor } from '@singapore-editor/singapore/base'",
     'export const mount = (host, plugins) => new Editor(host, { plugins })',
@@ -76,6 +77,32 @@ export async function checkPackedBaseBundle(root: string): Promise<void> {
   assert(setup.gzipBytes > gzipBytes, 'The packed base should be smaller than the preset')
   console.log(
     `Verified packed base and preset, including CSS. ${gzipBytes} B and ${setup.gzipBytes} B gzip.`,
+  )
+}
+
+async function checkRootPlugins(root: string): Promise<void> {
+  const plain = await packedBundle(root, 'root-wrap', [
+    "import { Editor } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { wordWrap: true })',
+  ])
+  const numbered = await packedBundle(root, 'root-numbers', [
+    "import { Editor, lineNumbers } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { wordWrap: true, plugins: [lineNumbers()] })',
+  ])
+  for (const pkg of ['gutters', 'tree-sitter', 'tree-sitter-languages', 'find', 'markdown', 'diff'])
+    assert(!plain.fromPackage('@singapore-editor/' + pkg), 'Wrapping alone imports ' + pkg)
+  assert(
+    !plain.css.includes('.editor-virtualized-line-number'),
+    'Wrapping includes line number CSS',
+  )
+  assert(numbered.fromPackage('@singapore-editor/gutters'), 'Missing selected gutter')
+  assert(numbered.css.includes('.editor-virtualized-line-number'), 'Missing line number CSS')
+  for (const id of plain.modules) {
+    assert(!id.endsWith('/editor/view/paintCapture.js'), 'Wrapping includes paint capture')
+    assert(!id.endsWith('/editor/language/syntaxController.js'), 'Wrapping includes syntax')
+  }
+  console.log(
+    `Packed root with wrapping: ${plain.gzipBytes} B gzip, with numbers: ${numbered.gzipBytes} B gzip.`,
   )
 }
 

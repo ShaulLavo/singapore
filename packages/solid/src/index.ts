@@ -295,11 +295,14 @@ function createConstructorOptions(
 ): EditorOptions {
   const {
     document: _document,
+    ariaLabel: _ariaLabel,
+    inputLabel: _inputLabel,
     detectIndentation: _detectIndentation,
     documentMode: _documentMode,
     folding: _folding,
     languageId: _languageId,
     editability: _editability,
+    readOnly: _readOnly,
     fontFamily: _fontFamily,
     fontSize: _fontSize,
     gutterLeadingInset: _gutterLeadingInset,
@@ -340,12 +343,15 @@ function createConstructorOptions(
 }
 
 const CONFIGURATION_KEYS = [
+  'ariaLabel',
+  'inputLabel',
   'kit',
   'features',
   'plugins',
   'detectIndentation',
   'documentMode',
   'editability',
+  'readOnly',
   'folding',
   'fontFamily',
   'fontSize',
@@ -392,7 +398,7 @@ function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin:
     read(): EditorConfigurationOptions {
       const resolved: ResolvedConfiguration = {}
       for (const binding of bindings) binding.read(resolved)
-      resolved.plugins = [syncPlugin].concat(resolved.plugins ?? [])
+      resolved.plugins = [syncPlugin, resolved.plugins]
       return resolved
     },
   }

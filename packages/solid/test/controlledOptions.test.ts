@@ -38,6 +38,7 @@ const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
  * suite walks the descriptor list, so an option this binding never wires to a signal fails here.
  */
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
+  ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
   detectIndentation: {
     initial: true,
     next: false,
@@ -144,6 +145,24 @@ afterEach(() => {
 })
 
 describe('controlled options', () => {
+  it('tracks accessible name and readOnly signals on the same view', async () => {
+    const [readOnly, setReadOnly] = createSignal(true)
+    const [label, setLabel] = createSignal('Original')
+    const mounted = mountInRoot(() =>
+      createEditor({ document: DOCUMENT, ariaLabel: label, readOnly }),
+    )
+    const instance = mounted.controller.editor()!
+    expect(instance.getInputElement().getAttribute('aria-label')).toBe('Original')
+    expect(instance.getState().editability).toBe('readonly')
+    setReadOnly(false)
+    setLabel('Draft')
+    await flushEffects()
+    expect(mounted.controller.editor()).toBe(instance)
+    expect(instance.getInputElement().getAttribute('aria-label')).toBe('Draft')
+    expect(instance.getState().editability).toBe('editable')
+    mounted.dispose()
+  })
+
   it('tracks the maxHeight accessor while explicit height takes precedence over the old alias', async () => {
     const [maxHeight, setMaxHeight] = createSignal(120)
     const mounted = mountInRoot(() =>

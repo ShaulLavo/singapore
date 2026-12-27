@@ -32,6 +32,7 @@ export type EditorControlledSelection = EditorSetSelectionOptions & {
 }
 
 type EditorControlledOptions = {
+  readonly ariaLabel: string
   readonly detectIndentation?: boolean
   readonly editability?: EditorEditability
   readonly folding?: boolean
@@ -60,6 +61,7 @@ type EditorControlledInputName = EditorControlledOptionName | 'maxHeight' | 'scr
 type EditorControlledOptionValue = EditorControlledOptions[EditorControlledOptionName]
 
 export type EditorOptionTarget = {
+  getInputElement(): HTMLElement
   setDetectIndentation(value: boolean): void
   setEditability(value: EditorEditability): void
   setFolding(value: boolean): void
@@ -133,6 +135,16 @@ type AppliedOption = {
  * noticing, because nothing relates the two.
  */
 export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
+  defineOption({
+    name: 'ariaLabel',
+    defaultValue: 'Editor input',
+    validate: (input) => (typeof input === 'string' ? input : 'Editor input'),
+    equals: Object.is,
+    applyTo: (editor, value) => {
+      editor.getInputElement().setAttribute('aria-label', value)
+      return true
+    },
+  }),
   defineOption({
     name: 'detectIndentation',
     defaultValue: true,

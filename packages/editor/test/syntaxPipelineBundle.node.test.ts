@@ -134,8 +134,19 @@ it('leaves the syntax controller out of an editor given only text', () => {
   expect(atStart).toContain('core/document/analysis/documentAnalysis.js')
   const modules = chunks.flatMap((chunk) => chunk.modules)
   expect(modules).not.toContain(CONTROLLER)
+  expect(modules).not.toContain('editor/view/paintCapture.js')
+  expect(modules).not.toContain('paintSnapshotPlugin.js')
   expect(modules).not.toContain('core/document/analysis/highlighter.js')
   expect(modules).not.toContain('core/editor/language/syntaxRangeProjection.js')
+})
+
+it('loads paint capture only when the application imports the snapshot plugin', () => {
+  const chunks = consumerChunks(`
+    import { Editor, createPaintSnapshotPlugin } from '@singapore-editor/dom';
+    export const editor = new Editor(document.body, { plugins: [createPaintSnapshotPlugin()] });
+  `)
+  expect(loadedAtStart(chunks)).toContain('editor/view/paintCapture.js')
+  expect(loadedAtStart(chunks)).toContain('paintSnapshotPlugin.js')
 })
 
 it('loads the syntax controller with an explicit highlighter binding', () => {

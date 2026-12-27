@@ -828,4 +828,4 @@ function samePlugins(left = EMPTY_PLUGINS, right = EMPTY_PLUGINS): boolean {
   )
 }
 
-const EMPTY_PLUGINS: readonly EditorPlugin[] = []
+const EMPTY_PLUGINS: NonNullable<DiffPaneOptions['plugins']> = []

@@ -5,11 +5,14 @@ import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration } from './viewConfiguration'
 import {
   EditorConfiguration,
+  editorEditability,
   editorDocumentDefaults,
   editorOptionsWithKitDefaults,
   type EditorConfigurationOptions,
+  type EditorPatch,
 } from './configuration/editorConfiguration'
 import { EditorFeatureReconciler } from './configuration/featureReconciler'
+import { flattenPlugins, type PluginRegistration } from './configuration/pluginGroup'
 import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
@@ -62,7 +65,7 @@ import { normalizeSuspiciousCharactersOptions } from '../unicode/unicodeHighligh
 import type { JumpCause } from './jumpHistory'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { EditorPaintCapture, type EditorViewportPaintCapture } from './view/paintCapture'
+import type { EditorViewportPaintCapture } from './view/paintCapture'
 import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
@@ -92,6 +95,7 @@ import type {
   EditorEditOptions,
   EditorEditability,
   EditorOptions,
+  PluginInput,
   EditorOpenDocumentOptions,
   EditorRangeDecoration,
   EditorScrollPosition,
@@ -160,7 +164,6 @@ export class Editor {
   private readonly viewportSyntax: EditorViewportSyntax
   private readonly renderer: EditorDocumentRenderer
   private readonly presentation: EditorPresentation
-  private readonly paintCapture: EditorPaintCapture
   private readonly workScheduler: EditorWorkScheduler
   private readonly ownsWorkScheduler: boolean
   private readonly secondaryChanges: EditorSecondaryChangeWork
@@ -231,9 +234,10 @@ export class Editor {
     this.ownsWorkScheduler = !options.workScheduler
     this.secondaryWork = new EditorSecondaryWorkScheduler(this.workScheduler)
     this.document = new EditorDocumentController({
+      inferLanguage: (filename) => this.pluginHost.inferLanguage(filename),
       defaultDocumentMode: options.documentMode,
       defaultLanguageId: options.languageId,
-      defaultEditability: options.editability,
+      defaultEditability: editorEditability(options),
       highlightPrefix: this.highlightPrefix,
     })
     this.anchors = new EditorDocumentAnchors(this.document)
@@ -276,7 +280,7 @@ export class Editor {
       textMetrics: options.textMetrics,
       theme: options.theme ?? null,
       inputRoute: options.inputRoute,
-      inputLabel: options.inputLabel,
+      inputLabel: options.ariaLabel ?? options.inputLabel,
       inputKind: options.inputKind,
       scrollPastEnd: options.scrollPastEnd,
       workScheduler: this.workScheduler,
@@ -299,7 +303,13 @@ export class Editor {
       isDisposed: () => this.disposed,
       paintSupport: () => this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE),
       syntax: () => this.syntax,
-      capture: () => this.paintCapture,
+      capture: (support) =>
+        new support.Capture(
+          this.view,
+          this.viewContributions,
+          () => this.configuration.resolvedTheme(),
+          () => this.projections.composedGutterContributions(),
+        ),
       contributions: () => this.viewContributions,
       syncViewEditability: () => this.lifecycle.syncViewEditability(),
       publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
@@ -651,12 +661,6 @@ export class Editor {
       (contribution) => this.contributionLifetime.releaseOf(contribution, 'view'),
     )
     this.projections.initializeGutters()
-    this.paintCapture = new EditorPaintCapture(
-      this.view,
-      this.viewContributions,
-      () => this.configuration.resolvedTheme(),
-      () => this.projections.composedGutterContributions(),
-    )
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
@@ -1083,6 +1087,19 @@ export class Editor {
     return this.snapshots.captureState()
   }
 
+  /** Copy the whole document for save or export. O(document length). */
+  getText(): string {
+    return this.materializeFullText()
+  }
+
+  undo(): boolean {
+    return Boolean(this.session?.canUndo()) && this.dispatchCommand('undo')
+  }
+
+  redo(): boolean {
+    return Boolean(this.session?.canRedo()) && this.dispatchCommand('redo')
+  }
+
   /** O(document length) on every call, never cached; save and export are what it is for. */
   materializeFullText(): string {
     return this.getTextSnapshot().materializeFullText()
@@ -1341,6 +1358,21 @@ export class Editor {
     this.view.setTokenPainting(mode)
   }
 
+  /** Patch live settings. Supplying plugins replaces the declarative list. */
+  update(patch: EditorPatch): void {
+    if (this.disposed) return
+    const plugins = Object.hasOwn(patch, 'plugins') ? flattenPlugins(patch.plugins) : undefined
+    this.runInOperation(() => {
+      this.optionConfiguration.patch(this, patch)
+      if (plugins) this.setPlugins(plugins)
+    })
+  }
+
+  /** Set the current document's language. Null selects plain text, undefined resumes inference. */
+  setLanguage(languageId: EditorSyntaxLanguageId | null | undefined): void {
+    this.configureDocument({ languageId })
+  }
+
   /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
   reconfigure(options: EditorConfigurationOptions): void {
     if (this.disposed) return
@@ -1364,17 +1396,31 @@ export class Editor {
     this.lifecycle.runWhenCompositionEnds(run)
   }
 
+  /** Own a plugin or group separately from the declarative plugins list. */
+  add(plugins: PluginInput): PluginRegistration {
+    return this.featureReconciler.add(plugins, () => this.lifecycle.configure({}))
+  }
+
   addPlugin(plugin: EditorPlugin): EditorDisposable {
-    return this.pluginHost.addPlugin(plugin)
+    const registration = this.pluginHost.addPlugin(plugin)
+    if (!plugin.primaryLanguage) return registration
+    this.lifecycle.configure({})
+    return disposableOnce(() => {
+      registration.dispose()
+      this.lifecycle.configure({})
+    })
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
-    return this.featureReconciler.removePlugin(plugin)
+    const removed = this.featureReconciler.removePlugin(plugin)
+    if (removed && plugin.primaryLanguage) this.lifecycle.configure({})
+    return removed
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
     if (this.disposed) return
     this.featureReconciler.setPlugins(plugins)
+    this.lifecycle.configure({})
     this.telemetry.pluginsSet(plugins)
   }
 

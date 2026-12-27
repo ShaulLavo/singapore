@@ -1,5 +1,6 @@
+import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
-import type { EditorFeature } from '../types'
+import type { EditorFeature, PluginInput } from '../types'
 import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActiveFeature = {
@@ -17,15 +18,29 @@ type Reconfiguration = {
   readonly apply?: ApplyConfiguration
 }
 
+type InstalledOptions = Pick<EditorConfigurationOptions, 'kit' | 'features'> & {
+  readonly plugins?: readonly EditorPlugin[]
+}
+
 export class EditorFeatureReconciler {
   private active = new Map<string, ActiveFeature>()
-  private options: EditorConfigurationOptions = {}
+  private options: InstalledOptions = {}
   private applying: EditorConfigurationOptions | null = null
   private pending: Reconfiguration | null = null
   private disposed = false
   private dirty = false
+  private readonly groups = new Set<PluginGroup>()
 
   constructor(private readonly host: EditorPluginHost) {}
+
+  add(input: PluginInput, changed: () => void): PluginRegistration {
+    const group = new PluginGroup()
+    if (this.disposed) return group
+    const plugins = flattenPlugins(input)
+    this.groups.add(group)
+    group.mount(this.host, plugins, changed, () => this.groups.delete(group))
+    return group
+  }
 
   reconcile(options: EditorConfigurationOptions, apply?: ApplyConfiguration): void {
     if (this.disposed) return
@@ -55,7 +70,7 @@ export class EditorFeatureReconciler {
 
   private applyFeatures(options: EditorConfigurationOptions): void {
     if (this.disposed) return
-    const explicit = options.plugins ?? []
+    const explicit = flattenPlugins(options.plugins)
     const previousExplicit = this.options.plugins ?? []
     if (
       !this.dirty &&
@@ -82,7 +97,7 @@ export class EditorFeatureReconciler {
     const keptExplicit = previousExplicit.filter((plugin) => explicit.includes(plugin))
     const removing =
       retained.size !== this.active.size || keptExplicit.length !== previousExplicit.length
-    this.options = { kit: options.kit, features: options.features, plugins: explicit.slice() }
+    this.options = { kit: options.kit, features: options.features, plugins: explicit }
     this.active = retained
     if (removing && retained.size !== next.size)
       this.host.setPlugins(resolvedPlugins(retained, keptExplicit))
@@ -102,6 +117,8 @@ export class EditorFeatureReconciler {
     this.pending = null
     this.options = {}
     this.active.clear()
+    for (const group of this.groups) group.detach()
+    this.groups.clear()
     this.host.dispose()
   }
 

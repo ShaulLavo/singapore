@@ -149,6 +149,9 @@ export interface EditorKit {
   readonly features: readonly EditorFeature[]
 }
 
+/** Group plugins freely and use a boolean condition to switch a group off. */
+export type PluginInput = EditorPlugin | readonly PluginInput[] | false | null | undefined
+
 export type EditorOptions = {
   readonly documentKey?: string | null
   /**
@@ -162,6 +165,8 @@ export type EditorOptions = {
   readonly defaultText?: string
   readonly languageId?: EditorSyntaxLanguageId | null
   readonly documentMode?: EditorDocumentMode
+  /** Block edits through this view. A read-only plugin hold still takes precedence. */
+  readonly readOnly?: boolean
   readonly editability?: EditorEditability
   readonly theme?: EditorTheme | null
   readonly onChange?: EditorChangeHandler
@@ -169,7 +174,7 @@ export type EditorOptions = {
   readonly onDidCommitTheme?: (event: EditorThemeCommitEvent) => void
   readonly kit?: EditorKit
   readonly features?: readonly EditorFeature[]
-  readonly plugins?: readonly EditorPlugin[]
+  readonly plugins?: readonly PluginInput[]
   /** Touch selection actions are enabled by default. False hides the menu and keeps touch input. */
   readonly touchSelection?: boolean | TouchSelectionMenuOptions
   readonly keymap?: EditorKeymapOptions
@@ -242,6 +247,8 @@ export type EditorOptions = {
    */
   readonly inputRoute?: EditorInputRoute
   /** The input's accessible name. Defaults to "Editor input". */
+  readonly ariaLabel?: string
+  /** @deprecated Use ariaLabel. */
   readonly inputLabel?: string
   readonly inputKind?: EditorInputKind
   /**

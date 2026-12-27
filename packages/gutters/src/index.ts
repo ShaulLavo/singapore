@@ -1,6 +1,7 @@
 export {
   createLineGutterContribution,
   createLineGutterPlugin,
+  lineNumbers,
   type LineGutterLabel,
   type LineGutterPluginOptions,
 } from './lineGutter'

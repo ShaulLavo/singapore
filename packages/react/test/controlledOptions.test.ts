@@ -41,6 +41,7 @@ const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
  * fails here rather than in a host that notices months later.
  */
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
+  ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
   detectIndentation: {
     initial: true,
     next: false,
@@ -150,6 +151,23 @@ afterEach(() => {
 })
 
 describe('controlled options', () => {
+  it('tracks the accessible name and readOnly preference on the same view', () => {
+    const mounted = mountReactEditor({ document: DOCUMENT, ariaLabel: 'Original', readOnly: true })
+    const instance = mounted.controller.getEditor()!
+    expect(instance.getInputElement().getAttribute('aria-label')).toBe('Original')
+    expect(instance.getState().editability).toBe('readonly')
+    mounted.render({ document: DOCUMENT, ariaLabel: 'Draft', readOnly: false })
+    expect(mounted.controller.getEditor()).toBe(instance)
+    expect(instance.getInputElement().getAttribute('aria-label')).toBe('Draft')
+    expect(instance.getState().editability).toBe('editable')
+    mounted.render({ document: DOCUMENT, readOnly: true })
+    expect(instance.getInputElement().getAttribute('aria-label')).toBe('Editor input')
+    expect(instance.getState().editability).toBe('readonly')
+    mounted.render({ document: DOCUMENT })
+    expect(instance.getState().editability).toBe('editable')
+    mounted.dispose()
+  })
+
   it('applies height and maxHeight together, using the old alias when height is omitted', () => {
     const mounted = mountReactEditor({
       document: DOCUMENT,

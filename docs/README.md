@@ -11,6 +11,9 @@ How Singapore works inside, for people who change it or embed it deeply. The [do
 
 ## Design
 
+The [editor API proposal](architecture/editor-api.md) describes how one small
+editor supports settings such as word wrapping and plugins such as line numbers.
+
 The [base editor guide](base-editor.md) shows how to attach individual plugins,
 use the preset or share a buffer with the full editor.
 

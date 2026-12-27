@@ -1,23 +1,41 @@
 # Singapore
 
-Singapore is a browser editor replacing four separate stacks: a Tree-sitter code editor with 59 grammars and VS Code JSON theme support, Obsidian-style Markdown in `source`, `reveal`, and `visual` modes, an auto-growing rich composer with atomic chips, and host-ordered collaboration over WebRTC and WebSocket. A persistent AVL piece table keeps every version and stable anchors, CSS Custom Highlights paint syntax without per-token DOM spans, and `@singapore-editor/core` stays headless with zero DOM types.
+Singapore is a browser editor for code, Markdown, rich text messages and collaborative editing. It ships Tree-sitter grammars, VS Code JSON theme support, Markdown source, reveal and preview modes, and collaboration over WebRTC and WebSocket. The core text buffer works without a DOM.
 
-## Start with the base editor
+## Start with plain text
 
-The `/base` entry includes text editing, virtual scrolling, undo and a plugin host. Give the host element a height. The browser entry imports its own CSS.
+Install `@singapore-editor/singapore` with your package manager. Give the host element a height, for example `<div id="editor" style="height:20rem"></div>`. Mount it on the client. Browser entries load their own CSS.
 
 ```ts
-import { Editor } from '@singapore-editor/singapore/base'
+import { Editor } from '@singapore-editor/singapore'
 
-const editor = new Editor(document.getElementById('editor')!)
-editor.setText('hello\n')
+const host = document.getElementById('editor')!
+const editor = new Editor(host, { defaultText: 'hello', wordWrap: true })
 ```
 
-For shortcuts, line numbers, folding and multiple cursors, import `basicSetup` from the same entry and pass `{ plugins: basicSetup }`. You can also [pick individual plugins](docs/base-editor.md). The root entry still supports the full editor, syntax providers and kits.
+Use `defaultText: ''` for a blank document on npm version 0.0.7. Call `editor.dispose()` when the view closes.
+
+## Add line numbers and TypeScript
+
+This example uses the **unreleased workspace packages**. [Build the checkout](docs/development.md#set-up) and include `@singapore-editor/tree-sitter-languages` in the app. With only one grammar installed, unnamed text uses that grammar.
+
+```ts
+import { Editor, lineNumbers } from '@singapore-editor/singapore'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
+
+const host = document.getElementById('editor')!
+const editor = new Editor(host, {
+  defaultText: 'const answer: number = 42',
+  wordWrap: true,
+  plugins: [lineNumbers(), typescript()],
+})
+```
+
+Change the font with `editor.update({ fontSize: 16 })`. Remove both plugins with `editor.update({ plugins: [] })`. The text, wrapping, selection and undo history stay in place. See the [package examples](packages/singapore/README.md) and the [one-editor design](docs/architecture/editor-api.md).
 
 ## Base editor benchmarks
 
-Headless Chromium on a shared Linux x64 host, December 26, 2026. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
+These results measure the separate [experimental base entry](docs/base-editor.md) in headless Chromium on a shared Linux x64 host, December 26, 2026. The root entry above has a larger bundle. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
 
 | Metric                            |  Singapore base |    CodeMirror 6 |
 | --------------------------------- | --------------: | --------------: |
@@ -61,9 +79,9 @@ Read the [noisy baseline](docs/performance/browser-compare-2026-10-08.md) and [v
 
 </details>
 
-## Start with the full code editor
+## Using the published code kit
 
-Install with `bun add @singapore-editor/singapore` (or `@singapore-editor/dom` and individual packages directly). Browser entries load their own CSS; `/markdown`, `/composer`, and `/diff` export kits, and `/react` and `/solid` export `<Editor />` components:
+Version 0.0.7 also provides kits under `/code`, `/markdown`, `/composer` and `/diff`, plus `<Editor />` components under `/react` and `/solid`.
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'

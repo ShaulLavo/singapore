@@ -271,7 +271,7 @@ export class EditorDocumentLifecycle {
   ): number {
     if (document.text.length)
       this.syntaxInstallation.prepareLanguage(
-        this.document.languageFor(document),
+        this.document.languageFor(document, document.documentId ?? null),
         document.filename,
       )
     this.host.input.clearPendingDocumentSync()
@@ -313,7 +313,7 @@ export class EditorDocumentLifecycle {
   initializeDefaultText(text: string | undefined): void {
     if (text === undefined) return
 
-    this.resetOwnedDocument(
+    const version = this.resetOwnedDocument(
       { text },
       {
         documentId: null,
@@ -321,6 +321,7 @@ export class EditorDocumentLifecycle {
         scrollPosition: DOCUMENT_START_SCROLL_POSITION,
       },
     )
+    this.refreshSyntax(version)
   }
 
   applyDocumentScrollPosition(scrollPosition?: EditorScrollPosition): void {

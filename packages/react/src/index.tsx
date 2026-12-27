@@ -765,10 +765,10 @@ function createReactSyncPlugin(controller: ReactEditorControllerImplementation):
 function editorPluginsForOptions(
   reactSyncPlugin: EditorPlugin,
   options: ReactEditorOptions,
-): readonly EditorPlugin[] {
+): EditorOptions['plugins'] {
   if (reactEditorStoreSyncMode(options) === 'none') return options.plugins ?? []
 
-  return [reactSyncPlugin].concat(options.plugins ?? [])
+  return [reactSyncPlugin, options.plugins]
 }
 
 function reactEditorStoreSyncMode(options: ReactEditorOptions): ReactEditorStoreSyncMode {

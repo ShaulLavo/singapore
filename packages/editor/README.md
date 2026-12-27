@@ -10,32 +10,18 @@ bun add @singapore-editor/dom
 
 ## Usage
 
-For an editor with a small plugin host and fixed-height rows, use `/base`.
-The [base guide](../../docs/base-editor.md) covers individual plugins, custom
-commands and shared buffers.
-
-```ts
-import { Editor, folding, multiCursor } from '@singapore-editor/dom/base'
-
-const editor = new Editor(document.getElementById('editor')!, {
-  plugins: [folding(), multiCursor()],
-})
-editor.setText('head\n  body\n')
-```
-
-For syntax providers, inline widgets, wrapping or full editor plugins, use
-the root entry.
-
 ```ts
 import { Editor } from '@singapore-editor/dom'
 
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
-editor.setText('const value = 1\n')
+const host = document.querySelector<HTMLElement>('#editor')!
+const editor = new Editor(host, { defaultText: 'const value = 1', wordWrap: true })
 ```
 
 Give the host a height or use the editor's content-height mode. A bundler
 that handles CSS imports loads the editor stylesheet with the package.
 Call `editor.dispose()` when removing the view.
+
+The [workspace examples](../singapore/README.md#live-settings-and-plugins-in-the-checkout) show live settings and plugin groups. The experimental [base entry](../../docs/base-editor.md) has its own plugin contract while the [one-editor migration](../../docs/architecture/editor-api.md) is underway.
 
 Touch selection opens an action menu by default. Set `touchSelection: false`
 to hide the menu while keeping touch selection and typing. Customize the
