@@ -4,6 +4,7 @@ import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-ed
 import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin } from '../src/createPlugin'
+import { editorElement } from './editorElement'
 import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
 import { createInlineMap } from '../src/text/inlineMap'
 import type { EditorInputRoute } from '../src/virtualization'
@@ -207,19 +208,23 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe(protectedText)
   })
 
-  it('lets a peer write first at the same caret in an empty shared buffer', async () => {
-    const buffer = createEditorTextBuffer('')
-    const peer = createEditorBufferSession(buffer)
-    editor = new Editor(host, { inputRoute: route })
-    editor.attachSession(createEditorBufferSession(buffer))
-    editor.focus()
-    await commands.proofImeComposition('に')
-    peer.applyEdits([{ from: 0, to: 0, text: 'A' }])
-    await commands.proofInsertText('日本')
-    expect(editor.materializeFullText()).toBe('A日本')
-    expect(editor.dispatchCommand('undo')).toBe(true)
-    expect(editor.materializeFullText()).toBe('A')
-  })
+  it.each(['applyText', 'applyEdits'])(
+    'keeps a peer %s at the same empty caret in its own undo step',
+    async (method) => {
+      const buffer = createEditorTextBuffer('')
+      const peer = createEditorBufferSession(buffer)
+      editor = new Editor(host, { inputRoute: route })
+      editor.attachSession(createEditorBufferSession(buffer))
+      editor.focus()
+      await commands.proofImeComposition('に')
+      if (method === 'applyText') peer.applyText('A')
+      else peer.applyEdits([{ from: 0, to: 0, text: 'A' }])
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe('A日本')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('A')
+    },
+  )
 
   it.each(['before', 'inside'])(
     'validates a reentrant peer edit %s the composing range',
@@ -250,6 +255,60 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.dispatchCommand('undo')).toBe(true)
     expect(editor.materializeFullText()).toBe(before)
   })
+
+  it.each(['remote', 'external', 'replay'] as const)(
+    'follows a safe %s write routed through this view',
+    async (origin) => {
+      await composeOverWord()
+      editor.edit({ from: 0, to: 0, text: 'a ' }, { origin, history: 'skip' })
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe('a header\n日本\ntail')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('a header\nword\ntail')
+    },
+  )
+
+  it.each(['edit', 'undo', 'redo'])(
+    'follows a safe buffer %s with no source view',
+    async (action) => {
+      const peer = await composeOverWord()
+      const { buffer } = peer
+      buffer.applyEdits(peer.getSelections(), [{ from: 0, to: 0, text: 'a ' }])
+      if (action !== 'edit') buffer.undo()
+      if (action === 'redo') buffer.redo()
+      const before = editor.materializeFullText()
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe(before.replace('word', '日本'))
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe(before)
+    },
+  )
+
+  it.each(['before', 'inside', 'correction'])(
+    'checks a peer change at compositionstart %s the replacement',
+    async (location) => {
+      const buffer = createEditorTextBuffer('head word')
+      const peer = createEditorBufferSession(buffer)
+      editor = new Editor(host, { inputRoute: route })
+      editor.attachSession(createEditorBufferSession(buffer))
+      editor.focus()
+      const correction = location === 'correction'
+      editor.setSelection(correction ? 9 : 5, 9)
+      const input = route === 'edit-context' ? editContextInput(editor) : editorElement(editor)
+      const offset = location === 'before' ? 0 : 6
+      input.addEventListener(
+        'compositionstart',
+        () => {
+          peer.applyEdits([{ from: offset, to: offset, text: 'a ' }])
+        },
+        { once: true },
+      )
+      await commands.proofImeComposition('に', correction ? [5, 9] : null)
+      await commands.proofInsertText('日本')
+      const expected = location === 'before' ? 'a head 日本' : 'head wa ord'
+      expect(editor.materializeFullText()).toBe(expected)
+    },
+  )
 
   it('never overwrites an edit inside the range being composed', async () => {
     const buffer = createEditorTextBuffer('a word')

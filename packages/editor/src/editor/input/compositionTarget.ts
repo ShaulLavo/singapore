@@ -10,6 +10,7 @@ import { editorBufferSession } from '../documentController'
 
 export type CompositionTarget = {
   current(): boolean
+  readonly followedEdit: boolean
   dispose(): void
 }
 
@@ -23,14 +24,16 @@ export function trackCompositionTarget(
 ): CompositionTarget {
   let current = track(session)
   const binding = editorBufferSession(session)
-  if (!binding) return { current, dispose() {} }
+  if (!binding) return { current, followedEdit: false, dispose() {} }
 
   const { buffer, view } = binding
   const selections = session.getSelections().selections
-  let revision = buffer.getRevision()
+  const initialRevision = buffer.getRevision()
+  const awaitingRange: EditorTextBufferChange[] = []
+  let revision = initialRevision
   const dispose = buffer.subscribe((event) => {
     if (event.revisionBefore !== revision) return
-    if (event.sourceViewId === null || event.sourceViewId === view.viewId) return
+    if (event.sourceViewId === view.viewId && !isExternal(event)) return
     const { kind, edits } = event.change
     if (!edits.length) return
     if (
@@ -41,13 +44,34 @@ export function trackCompositionTarget(
       return
     if (session.getSelections().selections !== selections) return
     const replacement = reach()
-    if (!replacement || !preservesReplacements(event, selections, replacement)) return
+    if (replacement && !preservesReplacements(event, selections, replacement)) return
+    // EditContext reports its replacement with the first textupdate, after compositionstart.
+    if (!replacement) awaitingRange.push(event)
     revision = event.revisionAfter
     // A transaction listener can already have published the next revision. Check every
     // queued change before trusting the selection at the live head.
     if (revision === buffer.getRevision()) current = track(session)
   })
-  return { current: () => current(), dispose }
+  return {
+    current() {
+      if (!current()) return false
+      if (!awaitingRange.length) return true
+      const replacement = reach()
+      const span = replacement ?? { before: 0, after: 0 }
+      if (!awaitingRange.every((event) => preservesReplacements(event, selections, span)))
+        return false
+      if (replacement) awaitingRange.length = 0
+      return true
+    },
+    get followedEdit() {
+      return revision !== initialRevision
+    },
+    dispose,
+  }
+}
+
+function isExternal(event: EditorTextBufferChange): boolean {
+  return event.origin === 'remote' || event.origin === 'external' || event.origin === 'replay'
 }
 
 function preservesReplacements(

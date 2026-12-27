@@ -1192,6 +1192,13 @@ before committing, including undo and redo from another view. A peer
 inserting at an empty caret leaves nothing to overwrite. The native tests
 verify both edits survive and undo keeps the peer's insertion.
 
+EditContext delivers the replacement range in the first `textupdate`.
+An application can already have applied remote edits inside `compositionstart`.
+Check those edits against the eventual range, including any correction beyond
+the caret. A direct buffer edit has no source view, and an explicit remote
+write can carry the local view ID. The same anchored range checks apply in
+both cases.
+
 For ordinary textarea input, the browser has already changed the value when
 the `input` handler runs. A rejected change still in that value would be
 included in the next diff. Restore the input window immediately outside IME

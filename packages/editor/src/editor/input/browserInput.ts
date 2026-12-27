@@ -302,12 +302,12 @@ export class BrowserInput {
     return false
   }
 
-  #takeCompositionTarget(): boolean {
+  #takeCompositionTarget(): CompositionTarget | null {
     const target = this.#compositionTarget
     this.#compositionTarget = null
     this.#discardedComposition = null
     target?.dispose()
-    return target?.current() ?? false
+    return target?.current() ? target : null
   }
 
   // A correction may replace text outside the original selection on either input route.
@@ -615,6 +615,13 @@ export class BrowserInput {
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
+      if (this.#inputState.compositionActive) {
+        this.#editContextComposition ??= {
+          rangeStart: update.updateRangeStart,
+          rangeEnd: update.updateRangeEnd,
+          spanEnd: update.updateRangeEnd,
+        }
+      }
       if (!this.#acceptNativeText()) return
       if (this.#inputState.compositionActive) {
         this.#updateEditContextComposition(update)
@@ -635,11 +642,8 @@ export class BrowserInput {
    * the one before it; tracking the span is what lets the commit name the original range.
    */
   #updateEditContextComposition(update: EditorTextUpdateEvent): void {
-    const current = this.#editContextComposition ?? {
-      rangeStart: update.updateRangeStart,
-      rangeEnd: update.updateRangeEnd,
-      spanEnd: update.updateRangeEnd,
-    }
+    const current = this.#editContextComposition
+    if (!current) return
     const spanEnd =
       current.spanEnd + update.text.length - (update.updateRangeEnd - update.updateRangeStart)
     this.#editContextComposition = { ...current, spanEnd }
@@ -672,6 +676,7 @@ export class BrowserInput {
         text,
         { start: composition.rangeStart, end: composition.rangeEnd },
         eventStartMs(event),
+        current,
       )
     },
   )
@@ -794,7 +799,7 @@ export class BrowserInput {
 
       const session = this.session
       if (session && this.#acceptNativeText())
-        this.#commitComposition(session, text, range, eventStartMs(event))
+        this.#commitComposition(session, text, range, eventStartMs(event), current)
     },
   )
 
@@ -1068,6 +1073,7 @@ export class BrowserInput {
     text: string,
     range: { readonly start: number; readonly end: number } | null,
     start: number,
+    target = this.#compositionTarget,
   ): void {
     const written = this.#hiddenInputContent
     const plain =
@@ -1078,6 +1084,8 @@ export class BrowserInput {
       this.#refreshHiddenInputContent()
       return
     }
+    // The next undo belongs to this candidate, even if a peer typed at the same caret.
+    if (target?.followedEdit) session.breakTypingRun()
     if (plain) {
       this.#applyCompositionText(session, text, start)
       return
