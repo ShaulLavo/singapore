@@ -201,6 +201,74 @@ describe('useEditor', () => {
     mounted.dispose()
   })
 
+  it.each(['mount', 'switch', 'saved paint', 'missing key'])(
+    'defers a controlled selection for a pending document on %s',
+    (scenario) => {
+      const selection = { anchor: 1, head: 3 }
+      const file = { documentId: 'a.ts', defaultText: 'alpha' }
+      const pending: ReactEditorOptions = {
+        document: scenario === 'missing key' ? file : null,
+        documentKey: scenario === 'missing key' ? null : 'a.ts',
+        selection,
+      }
+      if (scenario === 'saved paint') {
+        const snapshot = captureSavedPaint('saved')
+        expectPendingSelection(
+          mountSnapshotEditor({ ...pending, snapshot }),
+          file,
+          selection,
+          'provisional',
+        )
+        return
+      }
+      if (scenario !== 'switch') {
+        expectPendingSelection(mountReactEditor(pending), file, selection, 'empty')
+        return
+      }
+      const mounted = mountReactEditor({
+        documentKey: 'b.ts',
+        document: { documentId: 'b.ts', defaultText: 'beta' },
+        selection: { anchor: 2 },
+      })
+      mounted.render(pending)
+      expectPendingSelection(mounted, file, selection, 'empty')
+    },
+  )
+
+  it('waits for the controlled text to contain the requested range', () => {
+    const selection = { anchor: 1, head: 3 }
+    const mounted = mountReactEditor({ document: null, selection })
+    try {
+      mounted.render({ document: { documentId: 'a', text: '' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      mounted.render({ document: { documentId: 'a', text: 'alpha' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies the same controlled range again to a new document after clearing', () => {
+    const selection = { anchor: 3, head: 1 }
+    const mounted = mountReactEditor({
+      document: { documentId: 'a', defaultText: 'first' },
+      selection,
+    })
+    try {
+      mounted.render({ document: null, selection })
+      mounted.render({ document: { documentId: 'b', defaultText: 'second' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 3, headOffset: 1 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('clears an outgoing target while the next document is unavailable without remounting', () => {
     const mounted = mountReactEditor({
       documentKey: 'a.ts',
@@ -1414,6 +1482,24 @@ function SelectionProbe({
   )
   void selections
   return null
+}
+
+function expectPendingSelection(
+  mounted: MountedEditor,
+  document: { documentId: string; defaultText: string },
+  selection: { anchor: number; head: number },
+  state: 'empty' | 'provisional',
+) {
+  try {
+    const editor = mounted.controller.getEditor()!
+    expect(editor.getPresentationState()).toBe(state)
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+    mounted.render({ documentKey: document.documentId, document, selection })
+    expect(mounted.controller.getEditor()).toBe(editor)
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
+  } finally {
+    mounted.dispose()
+  }
 }
 
 function mountReactEditor(options: ReactEditorOptions = {}, strict = false): MountedEditor {

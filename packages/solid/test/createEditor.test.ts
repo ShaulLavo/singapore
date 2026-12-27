@@ -1,6 +1,6 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
-import { createRoot, createSignal } from 'solid-js'
+import { batch, createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
@@ -351,6 +351,73 @@ describe('createEditor', () => {
 
     expect(warn).toHaveBeenCalledTimes(1)
     mounted.dispose()
+  })
+
+  it('defers the latest controlled selection until each pending document arrives', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const [selection, setSelection] = createSignal({ anchor: 1, head: 3 })
+    const mounted = mountInRoot(() => createEditor({ document: doc, selection }))
+    const editor = mounted.controller.editor()!
+    try {
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+      setSelection({ anchor: 4, head: 2 })
+      setDoc({ documentId: 'a', defaultText: 'first' })
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 2 }])
+      setDoc(null)
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+      setDoc({ documentId: 'b', defaultText: 'second' })
+      await flushEffects()
+      expect(mounted.controller.editor()).toBe(editor)
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 2 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('waits for the controlled text to contain the requested range', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const mounted = mountInRoot(() =>
+      createEditor({ document: doc, selection: { anchor: 1, head: 3 } }),
+    )
+    try {
+      setDoc({ documentId: 'a', text: '' })
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      setDoc({ documentId: 'a', text: 'alpha' })
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('resolves the new selection against a document supplied later in the same batch', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>({
+      documentId: 'a',
+      defaultText: 'a',
+    })
+    const [selection, setSelection] = createSignal({ anchor: 0, head: 1 })
+    const mounted = mountInRoot(() => createEditor({ document: doc, selection }))
+    try {
+      await flushEffects()
+      batch(() => {
+        setSelection({ anchor: 2, head: 4 })
+        setDoc({ documentId: 'b', defaultText: 'second' })
+      })
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 2, headOffset: 4 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('applies targeted reactive options without recreating the editor', async () => {

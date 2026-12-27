@@ -1004,13 +1004,14 @@ export class Editor {
   }
 
   private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
-    if (!this.session) return
+    const session = this.session
+    if (!session) return
 
-    const edit = syncTextEdit(this.session.getTextSnapshot(), text)
+    const edit = syncTextEdit(session.getTextSnapshot(), text)
     if (edit.from === edit.to && edit.text.length === 0) return
 
     const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
-    const change = this.session.applyEdits([edit], {
+    const change = session.applyEdits([edit], {
       history: 'skip',
     })
     if (change.kind === DocumentSessionChangeKind.none) return
@@ -1018,6 +1019,9 @@ export class Editor {
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
     })
+    if (this.disposed || session !== this.session) return
+    // A controlled value can move the anchored caret without moving the page selection.
+    this.inputSelection.syncSessionSelectionHighlight()
     this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
   }

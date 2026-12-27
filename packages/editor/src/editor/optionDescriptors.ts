@@ -60,6 +60,7 @@ type EditorControlledInputName = EditorControlledOptionName | 'maxHeight' | 'scr
 type EditorControlledOptionValue = EditorControlledOptions[EditorControlledOptionName]
 
 export type EditorOptionTarget = {
+  getTextSnapshot?(): { readonly length: number }
   setDetectIndentation(value: boolean): void
   setEditability(value: EditorEditability): void
   setFolding(value: boolean): void
@@ -298,6 +299,11 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     equals: (left, right) => selectionsEqual(left, right),
     applyTo: (editor, selection) => {
       if (!selection) return false
+      // An async load may supply an empty controlled value before the file.
+      // Leave the range unapplied so the next value can try it again.
+      const length = editor.getTextSnapshot?.().length
+      if (length !== undefined && Math.max(selection.anchor, selection.head ?? 0) > length)
+        return false
 
       editor.setSelection(selection.anchor, selection.head, {
         affinity: selection.affinity,

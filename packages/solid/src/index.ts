@@ -1,5 +1,4 @@
 import {
-  createEditorOptionSync,
   createEditorDocumentOptionSync,
   type EditorBindingControlledDocument,
   type EditorBindingDocument,
@@ -9,7 +8,6 @@ import {
   type EditorConfigurationOptions,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
-  type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
@@ -34,6 +32,7 @@ import {
   batch,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
   onCleanup,
   onMount,
@@ -175,7 +174,6 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
   const configuration = bindConfigurationOptions(options, createSolidSyncPlugin(runtime))
   const documentState = createEditorDocumentOptionSync()
   let warnedUnheardTextEdit = false
-  const optionSync = createEditorOptionSync()
 
   let lifecycle: 'pending' | 'ready' | 'disposed' = 'pending'
   let pendingHost: HTMLElement | null = null
@@ -185,7 +183,6 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     disposeEditor(runtime)
     fullText.clear()
     documentState.clear()
-    optionSync.reset()
   }
 
   const mount = (element: HTMLElement): void => {
@@ -195,7 +192,7 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
       return
     }
     dispose()
-    mountEditor(element, options, runtime, documentState, optionSync, configuration.read, () => {
+    mountEditor(element, options, runtime, documentState, configuration.read, () => {
       if (warnedUnheardTextEdit) return
       warnedUnheardTextEdit = warnUnheardControlledEdit(options)
     })
@@ -206,7 +203,7 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     if (pendingHost) mount(pendingHost)
     configuration.track()
   })
-  createReactiveEffects(options, runtime, documentState, optionSync, configuration.read)
+  createReactiveEffects(options, runtime, documentState, configuration.read)
   onCleanup(() => {
     lifecycle = 'disposed'
     dispose()
@@ -263,7 +260,6 @@ function mountEditor(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
   documentState: EditorDocumentOptionSync,
-  optionSync: EditorOptionSync,
   configuration: Accessor<EditorConfigurationOptions>,
   warnUnheardEdit: () => void,
 ): void {
@@ -280,11 +276,16 @@ function mountEditor(
     untrack(() => documentState.sync(instance, readReactive(options.document)))
   })
 
-  untrack(() => {
-    for (const descriptor of DOCUMENT_OPTIONS) {
-      optionSync.apply(instance, descriptor, controlledOptionInput(options, descriptor))
-    }
-  })
+  untrack(() => applyDocumentControls(instance, options, documentState))
+}
+
+function applyDocumentControls(
+  instance: Editor,
+  options: SolidEditorOptions,
+  documentState: EditorDocumentOptionSync,
+): void {
+  for (const descriptor of DOCUMENT_OPTIONS)
+    documentState.applyControl(instance, descriptor, controlledOptionInput(options, descriptor))
 }
 
 function createConstructorOptions(
@@ -403,7 +404,6 @@ function createReactiveEffects(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
   documentState: EditorDocumentOptionSync,
-  optionSync: EditorOptionSync,
   configuration: Accessor<EditorConfigurationOptions>,
 ): void {
   createEffect(() => {
@@ -411,11 +411,21 @@ function createReactiveEffects(
     const next = configuration()
     untrack(() => instance?.reconfigure(next))
   })
-  createEffect(() => documentState.sync(runtime.getEditor(), readReactive(options.document)))
+  // Resolve the document before selection effects even if a batch sets the range first.
+  createRenderEffect(() => {
+    const instance = runtime.getEditor()
+    documentState.sync(instance, readReactive(options.document))
+    if (!instance) return
+    untrack(() => applyDocumentControls(instance, options, documentState))
+  })
   // One effect per descriptor, so each option tracks only the source it was given.
   for (const descriptor of DOCUMENT_OPTIONS) {
     createEffect(() =>
-      optionSync.apply(runtime.getEditor(), descriptor, controlledOptionInput(options, descriptor)),
+      documentState.applyControl(
+        runtime.getEditor(),
+        descriptor,
+        controlledOptionInput(options, descriptor),
+      ),
     )
   }
 }

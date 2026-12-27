@@ -44,6 +44,17 @@ test('a bare editor accepts and undoes the first keystroke without a load', asyn
   expect(editor.materializeFullText()).toBe('a')
 })
 
+test('an unloaded range cannot move the pristine caret or carry over to later typing', async () => {
+  editor = new Editor(host)
+  editor.setSelection(1, 3)
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+  expect(editor.getPresentationState()).toBe('empty')
+  editor.focus()
+  await userEvent.keyboard('a')
+  expect(editor.materializeFullText()).toBe('a')
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 1 }])
+})
+
 function authorPlugin(author: typeof applyBatchToPieceTable) {
   return createPlugin({
     name: 'test.author',
@@ -76,6 +87,7 @@ test.each(['no sync', 'empty sync', 'first value'])(
     expect(host.querySelector('.editor-virtualized-caret:not([hidden])')).toBeTruthy()
     const before = editor.materializeFullText()
     const offset = editor.getSelections()[0]!.headOffset
+    if (scenario === 'first value') expectCaretAtTextEnd(offset)
     input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
     input.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'に' }))
     expect(host.querySelector('.editor-virtualized-composition')?.textContent).toBe('に')
@@ -88,6 +100,18 @@ test.each(['no sync', 'empty sync', 'first value'])(
     expect(author.mock.calls.at(-1)?.[1]).toEqual([{ from: offset, to: offset, text: '日本' }])
   },
 )
+
+function expectCaretAtTextEnd(offset: number) {
+  const row = host.querySelector('[data-editor-virtual-row="0"]')!
+  const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode()!
+  const range = document.createRange()
+  range.setStart(text, 0)
+  range.setEnd(text, offset)
+  const caret = host.querySelector('.editor-virtualized-caret:not([hidden])')!
+  expect(
+    Math.abs(caret.getBoundingClientRect().left - range.getBoundingClientRect().right),
+  ).toBeLessThan(2)
+}
 
 test.each(['syncText', 'setContent'])(
   'an explicit edit author keeps the first key after %s',

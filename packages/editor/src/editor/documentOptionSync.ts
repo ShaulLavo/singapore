@@ -7,6 +7,7 @@ import {
   type TextSnapshot,
 } from '@singapore-editor/core'
 import type { Editor } from './Editor'
+import { createEditorOptionSync, type EditorOptionDescriptor } from './optionDescriptors'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
@@ -107,7 +108,9 @@ export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOpt
 
 /** Shared document reconciliation for framework bindings. */
 export function createEditorDocumentOptionSync() {
+  const controls = createEditorOptionSync()
   let key: DocumentKey = NO_DOCUMENT
+  let pending = false
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
@@ -145,6 +148,15 @@ export function createEditorDocumentOptionSync() {
 
   return {
     generation: () => generation,
+    applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
+      if (!editor) return
+      // A saved preview and the zero-offset draft cannot resolve a pending file's range.
+      if (descriptor.name === 'selection') {
+        if (pending) return
+        if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
+      }
+      controls.apply(editor, descriptor, input)
+    },
     knownText: () => knownText,
     hasKnownSource,
     setKnownText: (text: string | null, source: TextSnapshot | null = null) => {
@@ -153,12 +165,16 @@ export function createEditorDocumentOptionSync() {
     },
     applyingDocumentText: () => applying,
     clear: () => {
+      controls.reset()
+      pending = false
       key = NO_DOCUMENT
       generation += 1
       knownText = null
       knownSource = null
     },
     openImperatively: (document: EditorOpenDocumentOptions) => {
+      controls.reset()
+      pending = false
       key = documentKey(document)
       generation += 1
       knownText = document.text
@@ -167,8 +183,11 @@ export function createEditorDocumentOptionSync() {
     sync(editor: Editor | null, document: EditorBindingDocument | null | undefined) {
       if (!editor) return
 
+      pending = document === null
       const nextKey = documentKey(document)
       if (nextKey !== key) {
+        // An unchanged range or scroll position still belongs to the new document.
+        controls.reset()
         key = nextKey
         generation += 1
         knownText = null
