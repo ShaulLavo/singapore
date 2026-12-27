@@ -29,33 +29,58 @@ export function trackCompositionTarget(
   const selections = session.getSelections().selections
   let revision = buffer.getRevision()
   const dispose = buffer.subscribe((event) => {
-    if (event.revisionBefore !== revision || event.revisionAfter !== buffer.getRevision()) return
+    if (event.revisionBefore !== revision) return
     if (event.sourceViewId === null || event.sourceViewId === view.viewId) return
-    if (event.change.kind !== DocumentSessionChangeKind.edit) return
+    const { kind, edits } = event.change
+    if (!edits.length) return
+    if (
+      kind !== DocumentSessionChangeKind.edit &&
+      kind !== DocumentSessionChangeKind.undo &&
+      kind !== DocumentSessionChangeKind.redo
+    )
+      return
     if (session.getSelections().selections !== selections) return
     const replacement = reach()
-    if (!replacement || touchesSelection(event, selections, replacement)) return
+    if (!replacement || !preservesReplacements(event, selections, replacement)) return
     revision = event.revisionAfter
-    current = track(session)
+    // A transaction listener can already have published the next revision. Check every
+    // queued change before trusting the selection at the live head.
+    if (revision === buffer.getRevision()) current = track(session)
   })
   return { current: () => current(), dispose }
 }
 
-function touchesSelection(
+function preservesReplacements(
   event: EditorTextBufferChange,
   selections: SelectionSet<PieceTableAnchor>['selections'],
   reach: CompositionReach,
 ): boolean {
   for (const selection of selections) {
-    const { startOffset, endOffset } = resolveSelection(
-      event.textSnapshotBefore.snapshot,
-      selection,
-    )
-    const start = startOffset - reach.before
-    const end = endOffset + reach.after
-    for (const edit of event.change.edits) {
-      if (edit.from <= end && edit.to >= start) return true
-    }
+    const before = resolveSelection(event.textSnapshotBefore.snapshot, selection)
+    const after = resolveSelection(event.change.snapshot, selection)
+    const start = Math.max(0, before.startOffset - reach.before)
+    const end = Math.min(event.textSnapshotBefore.length, before.endOffset + reach.after)
+    if (start === end && after.collapsed) continue
+    const shift = unchangedRangeShift(event, start, end)
+    if (shift === null) return false
+    // Boundary inserts can extend a selection. Allow only the original text to be replaced.
+    if (Math.max(0, after.startOffset - reach.before) !== start + shift) return false
+    if (Math.min(event.change.snapshot.length, after.endOffset + reach.after) !== end + shift)
+      return false
   }
-  return false
+  return true
+}
+
+function unchangedRangeShift(
+  event: EditorTextBufferChange,
+  start: number,
+  end: number,
+): number | null {
+  let shift = 0
+  for (const edit of event.change.edits) {
+    if (edit.from >= end) continue
+    if (edit.to > start) return null
+    shift += edit.text.length - (edit.to - edit.from)
+  }
+  return shift
 }

@@ -1185,6 +1185,13 @@ anchors and replacement range intact. This range can extend behind the caret
 for a correction. A change inside it cancels the candidate to preserve the
 other view's text.
 
+A deletion up to a selection boundary can leave exactly the same word under
+the anchors. An insertion at that boundary can expand the replacement to
+include the new text. Check the resolved bounds against each queued edit
+before committing, including undo and redo from another view. A peer
+inserting at an empty caret leaves nothing to overwrite. The native tests
+verify both edits survive and undo keeps the peer's insertion.
+
 For ordinary textarea input, the browser has already changed the value when
 the `input` handler runs. A rejected change still in that value would be
 included in the next diff. Restore the input window immediately outside IME
