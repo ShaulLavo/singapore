@@ -93,9 +93,14 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await expect.poll(grammar.intercepted).toBe(true)
       await first.waitFor()
       expect(await first.getAttribute('style')).toContain('var(--editor-syntax-')
+      const previewColor = await first.evaluate((span) => getComputedStyle(span).color)
+      expect(previewColor).not.toBe(
+        await code.evaluate((element) => getComputedStyle(element).color),
+      )
       const text = await code.textContent()
       grammar.release()
       await expect.poll(() => first.getAttribute('style')).not.toContain('var(--editor-syntax-')
+      expect(await first.evaluate((span) => getComputedStyle(span).color)).toBe(previewColor)
       expect(await code.textContent()).toBe(text)
     } finally {
       grammar.release()

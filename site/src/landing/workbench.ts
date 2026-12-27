@@ -191,20 +191,24 @@ function markdownKit(state: WorkbenchState, theme: EditorTheme) {
   })
 }
 
-function mountMarkdownPane(
-  pane: HTMLElement,
-  host: HTMLElement,
-  state: WorkbenchState,
-): MountedPane {
+function markdownOptions(host: HTMLElement, state: WorkbenchState) {
   const theme = paletteTheme(host, 'code-bg')
-  const editor = new Editor(host, {
+  return {
     kit: markdownKit(state, theme),
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 26,
     theme,
     inputLabel: 'Interactive Singapore Markdown editor',
-  })
+  }
+}
+
+function mountMarkdownPane(
+  pane: HTMLElement,
+  host: HTMLElement,
+  state: WorkbenchState,
+): MountedPane {
+  const editor = new Editor(host, markdownOptions(host, state))
   editor.setTabMovesFocus(true)
   editor.openDocument({
     documentId: 'landing/notes.md',
@@ -215,9 +219,7 @@ function mountMarkdownPane(
     element: pane,
     editor,
     refreshTheme() {
-      const next = paletteTheme(host, 'code-bg')
-      editor.setTheme(next)
-      editor.reconfigure({ kit: markdownKit(state, next) })
+      editor.reconfigure(markdownOptions(host, state))
     },
   }
 }

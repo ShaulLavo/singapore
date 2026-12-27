@@ -122,6 +122,34 @@ test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff i
   expect(issues).toEqual([])
 })
 
+test('renders a colored Markdown fence before its grammar arrives', async ({ page, isMobile }) => {
+  const grammar = Promise.withResolvers<void>()
+  let requested = false
+  await page.route('**/tree-sitter-typescript*.wasm*', async (route) => {
+    requested = true
+    await grammar.promise
+    await route.continue()
+  })
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+    await openDemoFile(page, 'docs/release-notes.md')
+    await page.getByTestId(isMobile ? 'demo-md-preview' : 'demo-md-split').click()
+    const code = page.locator('article pre > code[data-language]').first()
+    const keyword = code.locator('span').first()
+    await expect(keyword).toHaveText('import')
+    await expect.poll(() => requested).toBe(true)
+    await expect(keyword).toHaveAttribute('style', /var\(--editor-syntax-/)
+    const color = await keyword.evaluate((span) => getComputedStyle(span).color)
+    expect(color).not.toBe(await code.evaluate((el) => getComputedStyle(el).color))
+    grammar.resolve()
+    await expect(keyword).not.toHaveAttribute('style', /var\(--editor-syntax-/)
+    await expect(keyword).toHaveCSS('color', color)
+  } finally {
+    grammar.resolve()
+  }
+})
+
 test('recovers Tree-sitter highlighting after a transient 503 on the worker implementation chunk', async ({
   page,
 }) => {

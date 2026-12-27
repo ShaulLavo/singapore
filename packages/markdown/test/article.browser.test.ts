@@ -1,4 +1,5 @@
 import { createHighlightingPlugin } from '../../highlighting/dist/index.js'
+import { editorColorValue } from '@singapore-editor/core'
 import { Editor } from '@singapore-editor/dom'
 import { createMarkdownPlugin, type MarkdownPluginOptions } from '@singapore-editor/markdown'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -99,18 +100,26 @@ it('keeps selected text while updating siblings and flushes on print', async () 
   selection.removeAllRanges()
 })
 
-it('shows a fast first pass in fenced code and replaces the entire preview on success', async () => {
+it('applies the editor palette to pending fenced code and replaces the preview on success', async () => {
   let finish!: (value: []) => void
   const worker = new Promise<[]>((resolve) => {
     finish = resolve
   })
-  const previewCode = vi.fn(() => [{ start: 0, end: 5, style: { color: 'red' } }])
+  const style = { color: editorColorValue('syntax.keywordDeclaration') }
+  const previewCode = vi.fn(() => [{ start: 0, end: 5, style }])
   const highlightCode = vi.fn(() => worker)
-  const { set, text } = mount({ previewCode, highlightCode })
+  const { editor, host, set, text } = mount({ previewCode, highlightCode })
+  editor.setTheme({ syntax: { keywordDeclaration: '#13579b' } })
   set('```ts\nconst total = 42\n```')
   await expect.poll(() => text('pre code span')).toBe('const')
   expect(previewCode).toHaveBeenCalledWith('const total = 42', 'ts')
   expect(highlightCode).toHaveBeenCalledBefore(previewCode)
+  const token = host.querySelector('article pre code span')!
+  expect(getComputedStyle(token).color).toBe('rgb(19, 87, 155)')
+  editor.setTheme({ syntax: { keywordDeclaration: '#2468ac' } })
+  await expect.poll(() => getComputedStyle(token).color).toBe('rgb(36, 104, 172)')
+  editor.setTheme(null)
+  await expect.poll(() => getComputedStyle(token).color).toBe('rgb(0, 0, 255)')
   finish([])
   await expect.poll(() => text('pre code span')).toBeUndefined()
   expect(text('pre code')).toBe('const total = 42')
