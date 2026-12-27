@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin } from '../src/createPlugin'
@@ -155,6 +156,69 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
       expect(editor.materializeFullText()).toBe('x')
     },
   )
+
+  it('keeps a native replacement anchored when another view edits earlier lines', async () => {
+    const buffer = createEditorTextBuffer('header\na word')
+    const peer = createEditorBufferSession(buffer)
+    editor = new Editor(host, { inputRoute: route })
+    editor.attachSession(createEditorBufferSession(buffer))
+    editor.focus()
+    editor.setSelection(9, 13)
+    await commands.proofImeComposition('に')
+    peer.setSelection(0)
+    peer.applyText('new\n')
+    await commands.proofImeComposition('にほ')
+    peer.applyText('line\n')
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('new\nline\nheader\na 日本')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('new\nline\nheader\na word')
+  })
+
+  it('never overwrites an edit inside the range being composed', async () => {
+    const buffer = createEditorTextBuffer('a word')
+    const peer = createEditorBufferSession(buffer)
+    editor = new Editor(host, { inputRoute: route })
+    editor.attachSession(createEditorBufferSession(buffer))
+    editor.focus()
+    editor.setSelection(2, 6)
+    await commands.proofImeComposition('に')
+    peer.setSelection(4)
+    peer.applyText('!')
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('a wo!rd')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('a word')
+  })
+
+  it('cannot rearm a cancelled candidate through a later peer edit', async () => {
+    const buffer = createEditorTextBuffer('a word')
+    const peer = createEditorBufferSession(buffer)
+    editor = new Editor(host, { inputRoute: route })
+    editor.attachSession(createEditorBufferSession(buffer))
+    editor.focus()
+    editor.setSelection(2, 6)
+    await commands.proofImeComposition('に')
+    editor.setSelection(0, 1)
+    peer.applyText('!')
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('a word!')
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+  })
+
+  it('protects the text behind the caret when a peer edits inside a native correction', async () => {
+    const buffer = createEditorTextBuffer('hello world')
+    const peer = createEditorBufferSession(buffer)
+    editor = new Editor(host, { inputRoute: route })
+    editor.attachSession(createEditorBufferSession(buffer))
+    editor.focus()
+    editor.setSelection(5)
+    await commands.proofImeComposition('Hello', [0, 5])
+    peer.setSelection(1)
+    peer.applyText('!')
+    await commands.proofInsertText('Hello')
+    expect(editor.materializeFullText()).toBe('h!ello world')
+  })
 
   it.each(['clear', 'replace'])('isolates continued native candidates after %s', async (action) => {
     editor = new Editor(host, { inputRoute: route })

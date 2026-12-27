@@ -1,4 +1,5 @@
 import { beforeInputText, DeleteInput } from './domInput'
+import { trackCompositionTarget, type CompositionTarget } from './compositionTarget'
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
 import {
@@ -117,7 +118,7 @@ export class BrowserInput {
   readonly #hiddenInputKey: string
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
-  #compositionTarget: (() => boolean) | null = null
+  #compositionTarget: CompositionTarget | null = null
   #discardedComposition: 'attached' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
@@ -283,6 +284,7 @@ export class BrowserInput {
   }
 
   #discardComposition(): void {
+    this.#compositionTarget?.dispose()
     this.#compositionTarget = null
     this.#discardedComposition = this.#nativeInputHandlersInstalled ? 'attached' : 'detached'
     this.#compositionRange = null
@@ -292,7 +294,7 @@ export class BrowserInput {
   }
 
   #acceptNativeText(): boolean {
-    if (this.#compositionTarget?.() !== false && canTypeText(this.options)) return true
+    if (this.#compositionTarget?.current() !== false && canTypeText(this.options)) return true
     // A rejected candidate can still be delivered again at compositionend. For ordinary
     // native edits the browser has already changed its window, so discard that diff now.
     if (this.#inputState.compositionActive) this.#discardComposition()
@@ -301,10 +303,22 @@ export class BrowserInput {
   }
 
   #takeCompositionTarget(): boolean {
-    const current = this.#compositionTarget
+    const target = this.#compositionTarget
     this.#compositionTarget = null
     this.#discardedComposition = null
-    return current?.() ?? false
+    target?.dispose()
+    return target?.current() ?? false
+  }
+
+  // A correction may replace text outside the original selection on either input route.
+  #compositionReach() {
+    const from = this.#editContextComposition?.rangeStart ?? this.#compositionRange?.start
+    const to = this.#editContextComposition?.rangeEnd ?? this.#compositionRange?.end
+    if (from === undefined || to === undefined) return null
+    return {
+      before: Math.max(0, this.#hiddenInputContent.selectionStart - from),
+      after: Math.max(0, to - this.#hiddenInputContent.selectionEnd),
+    }
   }
 
   syncSessionSelectionHighlight(): void {
@@ -718,7 +732,10 @@ export class BrowserInput {
       if (!session || !canTypeText(this.options)) return this.#discardComposition()
       this.#discardedComposition = null
       const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
-      this.#compositionTarget = this.options.trackInputTarget(session)
+      this.#compositionTarget?.dispose()
+      this.#compositionTarget = trackCompositionTarget(session, this.options.trackInputTarget, () =>
+        this.#compositionReach(),
+      )
       this.#clearLazyHiddenInput()
       const input = this.options.view.inputElement
       // Keep the browser's window intact as composition begins, but measure its replacement

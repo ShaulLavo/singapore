@@ -1177,6 +1177,14 @@ the session, revision and selection that began the gesture and cancels the whole
 composition if a candidate is rejected. The [native tests](../../packages/editor/test/editContextInput.browser.test.ts)
 also cover a gate that edits and immediately undoes, restoring the old text.
 
+When a second view of a shared buffer edits an earlier line, the original
+selection still follows its anchors. Chromium's native IME commands reproduced
+the lost commit on both input routes. The [composition target](../../packages/editor/src/editor/input/compositionTarget.ts)
+follows consecutive edits from another view only while they leave the original
+anchors and replacement range intact. This range can extend behind the caret
+for a correction. A change inside it cancels the candidate to preserve the
+other view's text.
+
 For ordinary textarea input, the browser has already changed the value when
 the `input` handler runs. A rejected change still in that value would be
 included in the next diff. Restore the input window immediately outside IME
