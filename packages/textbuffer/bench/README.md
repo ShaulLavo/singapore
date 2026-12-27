@@ -147,6 +147,11 @@ no longer exists, or when a structural counter has no budget. Counts are exact e
 is deterministic where a timing threshold is not. Lower the ceilings in the same commit as the
 change that earns them; regenerate them only after a deliberate change in the measured work.
 
+The relabel counters record the descents to locate crowded orders and window
+boundaries (`rank` and `orderAt` loop iterations) and each node visited to
+rewrite a window (`rewrite` calls). The whole-tree fallback still appears as
+`tree.normalizePieceOrders` calls.
+
 Large immutable sources use `lineIndex.originalLineIndex` for scanning. The loop
 count includes both block starts and individual newlines. `lineIndex.pageAt`
 counts additional newline searches when reading an uncached part of a block.
