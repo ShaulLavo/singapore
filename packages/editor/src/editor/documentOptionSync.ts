@@ -7,7 +7,11 @@ import {
   type TextSnapshot,
 } from '@singapore-editor/core'
 import type { Editor } from './Editor'
-import { createEditorOptionSync, type EditorOptionDescriptor } from './optionDescriptors'
+import {
+  createEditorOptionSync,
+  type EditorOptionDescriptor,
+  type EditorOptionSync,
+} from './optionDescriptors'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
@@ -108,7 +112,7 @@ export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOpt
 
 /** Shared document reconciliation for framework bindings. */
 export function createEditorDocumentOptionSync() {
-  const controls = createEditorOptionSync()
+  let applied: { sessionId: number | null; controls: EditorOptionSync } | null = null
   let deferred: Map<EditorOptionDescriptor, unknown> | null = null
   let key: DocumentKey = NO_DOCUMENT
   let pending = false
@@ -133,7 +137,16 @@ export function createEditorDocumentOptionSync() {
 
   function resetControls() {
     deferred = null
-    controls.reset()
+    applied = null
+  }
+
+  function controlsFor(editor: Editor): EditorOptionSync {
+    // setText can replace the buffer without changing the binding's document key.
+    const session = editor.getBufferSession()
+    const sessionId = session && identity(session)
+    if (applied?.sessionId !== sessionId)
+      applied = { sessionId, controls: createEditorOptionSync() }
+    return applied.controls
   }
 
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
@@ -151,6 +164,8 @@ export function createEditorDocumentOptionSync() {
       if (requested !== generation) return
       const queued = deferred
       deferred = null
+      const controls = controlsFor(editor)
+      const current = () => requested === generation && controls === controlsFor(editor)
       applyDocumentText(() => {
         if (pendingText === undefined || (pendingText === knownText && hasKnownSource(editor)))
           return editor.configureDocument(configuration)
@@ -158,13 +173,13 @@ export function createEditorDocumentOptionSync() {
         knownText = pendingText
         const previous = editor.getTextSnapshot()
         editor.syncText(pendingText, configuration)
-        if (requested !== generation) return
+        if (!current()) return
         knownSource = editor.getTextSnapshot()
         if (previous !== knownSource) controls.reset('selection')
       })
       if (!queued) return
       for (const [descriptor, input] of queued) {
-        if (requested !== generation) return
+        if (!current()) return
         controls.apply(editor, descriptor, input)
       }
     }
@@ -186,7 +201,7 @@ export function createEditorDocumentOptionSync() {
         if (pending) return
         if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
       }
-      controls.apply(editor, descriptor, input)
+      controlsFor(editor).apply(editor, descriptor, input)
     },
     knownText: () => knownText,
     hasKnownSource,

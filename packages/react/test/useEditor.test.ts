@@ -235,8 +235,15 @@ describe('useEditor', () => {
     },
   )
 
-  it('can select new text after a load cancels deferred controls', async () => {
-    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+  it.each([
+    { anchor: 2, head: 4 },
+    { anchor: 1, head: 2 },
+  ])('selects $anchor–$head after a load cancels deferred controls', async (selection) => {
+    const mounted = mountReactEditor({
+      document: { defaultText: 'alpha' },
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+    })
     try {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
@@ -244,15 +251,44 @@ describe('useEditor', () => {
         input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
       })
       const document = { defaultText: 'alpha', languageId: 'plaintext' }
-      mounted.render({ document, selection: { anchor: 1, head: 2 } })
+      mounted.render({ document, selection: { anchor: 2, head: 4 } })
       await act(async () => {
         mounted.controller.commands.setText('bravo')
         input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
         await Promise.resolve()
       })
-      mounted.render({ document, selection: { anchor: 2, head: 4 } })
+      mounted.render({ document, selection })
       expect(editor.materializeFullText()).toBe('bravo')
-      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 2, headOffset: 4 }])
+      expect(editor.getSelections()).toMatchObject([
+        { anchorOffset: selection.anchor, headOffset: selection.head },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('drops deferred controls if the language change callback replaces the document', async () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      act(() => {
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      })
+      mounted.render({
+        document: { defaultText: 'alpha', languageId: 'plaintext' },
+        selection: { anchor: 1, head: 2 },
+        onChange(state) {
+          if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+        },
+      })
+      expect(editor.materializeFullText()).toBe('alpha')
+      await act(async () => {
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        await Promise.resolve()
+      })
+      expect(editor.materializeFullText()).toBe('bravo')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
     } finally {
       mounted.dispose()
     }
