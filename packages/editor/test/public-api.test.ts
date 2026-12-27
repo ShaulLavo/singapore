@@ -145,7 +145,7 @@ describe('public API facade', () => {
       'syntaxHighlighting',
     ])
     // First-party seams only; nothing here is re-exported from the public root.
-    expect(Object.keys(domInternals).toSorted()).toEqual(['alignSequences'])
+    expect(Object.keys(domInternals).toSorted()).toEqual(['alignSequences', 'createPluginFactory'])
     expect('private' in domManifest).toBe(false)
     expect(domManifest.publishConfig).toEqual({
       access: 'public',
@@ -156,6 +156,9 @@ describe('public API facade', () => {
     expect(core).not.toHaveProperty('prepareDocumentTransaction')
     expect(dom).not.toHaveProperty('createEditorTextBuffer')
     expect(dom).not.toHaveProperty('alignSequences')
+    expect(dom).not.toHaveProperty('createPluginFactory')
+    expect(dom).not.toHaveProperty('defineEditorFeature')
+    expect(dom.definePlugin).toBeTypeOf('function')
     expect(internals).not.toHaveProperty('createEditorSyntaxController')
     expect(internals).not.toHaveProperty('commitPreparedDocumentTransaction')
     expect(internals.rotateDocumentSyncSegment).toBeTypeOf('function')
@@ -169,6 +172,7 @@ describe('public API facade', () => {
       'AlignedRegion',
       'EditorBindingComponentDocumentProps',
       'alignSequences',
+      'createPluginFactory',
     ])
   })
 
