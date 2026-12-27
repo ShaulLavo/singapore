@@ -152,6 +152,7 @@ async function checkInstall(
     )
   }
   assert.equal(installedPaths(paths, DOM).length, 1, 'Expected one physical DOM editor')
+  await checkMarkdownRuntime(directory)
   for (const name of OPTIONAL_PACKAGES) {
     assert.deepEqual(installedPaths(paths, name), [], `Unexpected optional dependency ${name}`)
   }
@@ -162,6 +163,18 @@ async function checkInstall(
       assert(!log.includes(`fetch manifest ${name}@`), `npm fetched absent peer ${name}`)
     }
   }
+}
+
+async function checkMarkdownRuntime(directory: string): Promise<void> {
+  const runtime = async (name: string) => {
+    const manifest = join(directory, 'node_modules', '@singapore-editor', name, 'package.json')
+    const { dependencies } = JSON.parse(await readFile(manifest, 'utf8'))
+    return dependencies?.['web-tree-sitter']
+  }
+  // A hoisted install can mask a missing peer of tree-sitter-md in the Markdown package.
+  const parser = await runtime('tree-sitter')
+  assert(parser, 'Tree-sitter needs its runtime')
+  assert.equal(await runtime('markdown'), parser, 'Markdown must provide the same parser runtime')
 }
 
 function installedPaths(paths: readonly string[], name: string): string[] {
