@@ -64,6 +64,94 @@ function open(text: string, languageId: string, plugins: readonly EditorPlugin[]
   }
 }
 
+function transfer(source: 'paste' | 'drop', text: string): Event {
+  const data = transferDouble(new Map([['text/plain', text]]), [])
+  if (source === 'drop') {
+    const drop = dragEvent('drop', data, 0)
+    editorRoot().dispatchEvent(drop)
+    return drop
+  }
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: data })
+  editorInput().dispatchEvent(event)
+  return event
+}
+
+function interruptTransfer(action: string): void {
+  if (action === 'preview') return editor!.setContent('preview')
+  if (action === 'replace') return editor!.setText('replacement')
+  if (action === 'clear') return editor!.clear()
+  if (action === 'detach') return editor!.detachSession()
+  editor!.setEditability('readonly')
+}
+
+describe.each(['paste', 'drop'] as const)('reentrant first %s', (source) => {
+  it.each([
+    ['preview', null, 'preview'],
+    ['preview', ['claim'], 'preview'],
+    ['read-only', null, ''],
+    ['read-only', ['claim'], ''],
+    ['replace', ['claim'], 'replacement'],
+    ['clear', null, ''],
+    ['detach', ['claim'], ''],
+  ] as const)('cancels after %s when the handler returns %j', (action, result, expected) => {
+    const asked: string[] = []
+    const handler: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste(context) {
+        asked.push(context.source)
+        interruptTransfer(action)
+        return result
+      },
+    }
+    const created = createVisibleEditor(container, { plugins: [pasteHandlerPlugin(handler)] })
+    editor = created
+    created.focus()
+    mockEditorViewport(editorRoot(), 200, 200)
+    expect(transfer(source, 'x').defaultPrevented).toBe(true)
+    expect(asked).toEqual([source])
+    expect(created.materializeFullText()).toBe(expected)
+    expect(created.getState().canUndo).toBe(false)
+  })
+
+  it('stops other handlers if a provider changes the target', () => {
+    const second = vi.fn(() => ['late'])
+    const first: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste() {
+        editor!.clear()
+        return null
+      },
+    }
+    editor = createVisibleEditor(container, {
+      plugins: [
+        pasteHandlerPlugin(first, { language: '*', priority: 20 }),
+        pasteHandlerPlugin({ mimeTypes: ['text/plain'], handlePaste: second }),
+      ],
+    })
+    editor.focus()
+    mockEditorViewport(editorRoot(), 200, 200)
+    transfer(source, 'x')
+    expect(second).not.toHaveBeenCalled()
+    expect(editor.materializeFullText()).toBe('')
+  })
+
+  it('does not reuse a claim after its handler moves the caret in the same document', () => {
+    const handler: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste() {
+        editor!.setSelection(3)
+        return ['claim']
+      },
+    }
+    const opened = open('abc', 'typescript', [pasteHandlerPlugin(handler)])
+    mockEditorViewport(editorRoot(), 200, 200)
+    transfer(source, 'x')
+    expect(opened.text()).toBe('abc')
+    expect(editor!.getSelections()[0]?.headOffset).toBe(3)
+  })
+})
+
 describe('paste handlers', () => {
   it('pastes text at the caret when Async Clipboard only offers plain text', async () => {
     const opened = open('abc\ndef', 'typescript')

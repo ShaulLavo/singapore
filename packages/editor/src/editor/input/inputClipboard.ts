@@ -28,6 +28,8 @@ import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 import { resolvedSelections, primarySelectionHeadOffset } from './inputSelectionReads'
 import { ClipboardCommand } from './inputCommands'
 
+const CANCELLED_TRANSFER = Symbol('paste target changed')
+
 type InputClipboardOptions = Pick<
   InputSelectionControllerOptions,
   | 'el'
@@ -93,6 +95,16 @@ export class InputClipboard {
     return this.options.getSession()
   }
 
+  /** A permission prompt or a paste provider can change the target before the edit runs. */
+  #trackTarget(session: DocumentSession): () => boolean {
+    const snapshot = session.getSnapshot()
+    const selections = session.getSelections()
+    return () =>
+      this.session === session &&
+      session.getSnapshot() === snapshot &&
+      session.getSelections() === selections
+  }
+
   applyClipboardCommand(command: 'copy' | 'cut' | 'paste', context: EditorCommandContext): boolean {
     if (!this.session) return false
     if (command !== ClipboardCommand.copy && !canTypeText(this.options)) return false
@@ -139,8 +151,7 @@ export class InputClipboard {
     const clipboard = asyncClipboard(window, action)
     if (!clipboard) return this.#execDocumentClipboardCommand(action)
 
-    const snapshot = session.getSnapshot()
-    const selections = session.getSelections()
+    const current = this.#trackTarget(session)
     try {
       const pasted =
         action === ClipboardCommand.paste ? await readAsyncClipboard(window, clipboard) : null
@@ -149,13 +160,7 @@ export class InputClipboard {
           this.#richTextHtml(payload),
         )
       }
-      // A permission prompt can outlive this document or its selection; keep the user's new intent.
-      if (
-        this.session !== session ||
-        session.getSnapshot() !== snapshot ||
-        session.getSelections() !== selections
-      )
-        return false
+      if (!current()) return false
       if (action === ClipboardCommand.copy) return true
       if (pasted)
         return this.options.runInOperation(() => this.#commitPaste(session, pasted, nowMs()))
@@ -171,12 +176,7 @@ export class InputClipboard {
       return true
     } catch {
       // Fall back to execCommand when Async Clipboard is unavailable or denied, if state still matches.
-      if (
-        this.session !== session ||
-        session.getSnapshot() !== snapshot ||
-        session.getSelections() !== selections
-      )
-        return false
+      if (!current()) return false
     }
 
     return this.#execDocumentClipboardCommand(action)
@@ -206,16 +206,18 @@ export class InputClipboard {
     const { data, text, metadata } = payload
     if (text.length === 0 && !this.#hasPasteHandlerForTransfer(data)) return false
 
-    this.browser.transitionInputState({ text, type: 'paste-pending' })
     const selectionChange = this.browser.selectionChangeBeforeEdit()
     // After the selection sync above, so a handler reads the carets the paste is actually landing
     // on rather than the ones the last gesture left in the session.
-    const handled = this.#handledPasteFragments(data, text, metadata !== null, 'paste')
+    const handled = this.#handledPasteFragments(session, data, text, metadata !== null, 'paste')
+    // Consume a cancelled gesture too. A native fallback would paste into the replacement.
+    if (handled === CANCELLED_TRANSFER) return true
+    this.browser.transitionInputState({ text, type: 'paste-pending' })
     const pasted = handled?.join('') ?? text
     const fallbackTextChange =
       !handled && text.length > 0 ? this.#applyPaste(session, text, metadata) : null
     const textChange = handled
-      ? applyDistributedPaste(session, handled, resolvedSelections(this.session))
+      ? applyDistributedPaste(session, handled, resolvedSelections(session))
       : fallbackTextChange
     this.browser.transitionInputState({ type: 'transaction-committed' })
     // Every handler passed on a payload that had no text of its own, so the gesture inserts
@@ -253,12 +255,14 @@ export class InputClipboard {
    * carried payload gets refused for in applyPaste.
    */
   #handledPasteFragments(
+    session: DocumentSession,
     transfer: EditorPasteContext['dataTransfer'] | null,
     text: string,
     internal: boolean,
     source: EditorPasteContext['source'],
-    targets: readonly EditorPasteTarget[] = this.#pasteTargets(),
-  ): readonly string[] | null {
+    targets: readonly EditorPasteTarget[] = this.#pasteTargets(session),
+  ): readonly string[] | null | typeof CANCELLED_TRANSFER {
+    if (this.session !== session) return CANCELLED_TRANSFER
     if (!transfer) return null
 
     const handlers = this.options.getPasteHandlers()
@@ -275,22 +279,21 @@ export class InputClipboard {
       text,
       types,
     }
+    const current = this.#trackTarget(session)
     for (const handler of handlers) {
       if (!pasteHandlerMatchesTypes(handler, types)) continue
 
       const fragments = handler.handlePaste(context)
+      if (!canTypeText(this.options) || !current()) return CANCELLED_TRANSFER
       if (fragments && fragments.length === targets.length) return fragments
     }
 
     return null
   }
 
-  #pasteTargets(): readonly EditorPasteTarget[] {
-    const session = this.session
-    if (!session) return []
-
+  #pasteTargets(session: DocumentSession): readonly EditorPasteTarget[] {
     const snapshot = session.getSnapshot()
-    return resolvedSelections(this.session).map((selection) => ({
+    return resolvedSelections(session).map((selection) => ({
       end: selection.endOffset,
       start: selection.startOffset,
       text: readPieceTableTextRange(snapshot, selection.startOffset, selection.endOffset),
@@ -367,9 +370,13 @@ export class InputClipboard {
 
       const { offset } = position
       // Handlers read a drop as they read a paste, so a dragged file row can land as a mention.
-      const handled = this.#handledPasteFragments(transfer, text, false, 'drop', [
+      const handled = this.#handledPasteFragments(session, transfer, text, false, 'drop', [
         { start: offset, end: offset, text: '' },
       ])
+      if (handled === CANCELLED_TRANSFER) {
+        if (session === this.session) this.browser.syncSessionSelectionHighlight()
+        return
+      }
       if (!handled && text.length === 0) {
         this.browser.syncSessionSelectionHighlight()
         return
@@ -382,7 +389,7 @@ export class InputClipboard {
       // After the caret has been put where the text landed, which is the range this insertion runs
       // over: text dropped into a placeholder or a tag name is that name changing like any other.
       const textChange = handled
-        ? applyDistributedPaste(session, handled, resolvedSelections(this.session))
+        ? applyDistributedPaste(session, handled, resolvedSelections(session))
         : (this.editing.mirroredEdit(session, offset, offset, text) ?? session.applyText(text))
       const change = mergeChangeTimings(textChange, selectionChange)
       this.browser.transitionInputState({ type: 'transaction-committed' })
@@ -481,7 +488,7 @@ export class InputClipboard {
     text: string,
     metadata: ClipboardMetadata | null,
   ): DocumentSessionChange {
-    const resolved = resolvedSelections(this.session)
+    const resolved = resolvedSelections(session)
     const distributed = applyMetadataPaste(session, text, metadata, resolved)
     if (distributed) return distributed
 

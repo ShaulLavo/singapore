@@ -1,5 +1,5 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
-import { createPlugin } from '@singapore-editor/dom'
+import { createPlugin, EDITOR_PASTE_HANDLER, type EditorPasteHandler } from '@singapore-editor/dom'
 import { Editor } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -92,6 +92,59 @@ test.each(emptyEditors)('a fresh %s can paste and undo', (kind) => {
   expect(editor.materializeFullText()).toBe('first paste')
   expect(editor.dispatchCommand('undo')).toBe(true)
   expect(editor.materializeFullText()).toBe('')
+})
+
+function drop(input: HTMLElement): void {
+  const dataTransfer = new DataTransfer()
+  dataTransfer.setData('text/plain', 'first drop')
+  const { left, top } = host.getBoundingClientRect()
+  const event = new MouseEvent('drop', {
+    bubbles: true,
+    cancelable: true,
+    clientX: left + 6,
+    clientY: top + 8,
+  })
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  input.dispatchEvent(event)
+}
+
+test('a fresh editor accepts dropped text and gives it one undo entry', () => {
+  drop(focusEmpty('editor'))
+  expect(editor.materializeFullText()).toBe('first drop')
+  expect(editor.dispatchCommand('undo')).toBe(true)
+  expect(editor.getState().canUndo).toBe(false)
+  expect(editor.materializeFullText()).toBe('')
+})
+
+test.each(['paste', 'drop'])('an interrupted first %s leaves a preview intact', (source) => {
+  const asked: string[] = []
+  const handler: EditorPasteHandler = {
+    mimeTypes: ['text/plain'],
+    handlePaste(context) {
+      asked.push(context.source)
+      editor.setContent('preview')
+      return null
+    },
+  }
+  editor = new Editor(host, {
+    plugins: [
+      {
+        activate: (context) =>
+          context.registerCapabilityContribution({
+            createContribution: (registry) =>
+              registry.registerProvider(EDITOR_PASTE_HANDLER, { language: '*' }, handler),
+          }),
+      },
+    ],
+  })
+  const edits: string[] = []
+  editor.onDidTransaction((event) => edits.push(event.edits[0]!.text))
+  editor.focus()
+  const transfer = source === 'drop' ? drop : paste
+  transfer(editor.getInputElement())
+  expect(asked).toEqual([source])
+  expect(editor.materializeFullText()).toBe('preview')
+  expect(edits).toEqual([])
 })
 
 test.each(emptyEditors)('a fresh %s commits only the final IME candidate', (kind) => {
