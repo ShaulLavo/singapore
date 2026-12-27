@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../../src/foldingPlugin'
 import type { DocumentSession } from '@singapore-editor/core'
 import type { EditorViewSnapshot } from '../../src/public/extensions'
 import type { EditorSessionOptions } from '../../src/editor/types'
@@ -12,6 +13,7 @@ export function createFoldSessionEditor(
   let markers: EditorViewSnapshot['foldMarkers'] = []
   const editor = createVisibleEditor(container, {
     plugins: [
+      createFoldingPlugin(),
       {
         activate: (context) =>
           context.registerViewContribution({

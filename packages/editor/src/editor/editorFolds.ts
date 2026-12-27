@@ -561,6 +561,11 @@ export class EditorFolds {
     this.scheduleFallbackFoldProjection()
   }
 
+  release(): void {
+    this.reset()
+    this.displayProjections.delete('folds', SYNTAX_FOLD_PROJECTION_OWNER)
+  }
+
   resetFallback(): void {
     this.fallbackFolds.reset()
   }

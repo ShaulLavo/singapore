@@ -45,7 +45,7 @@ export type EditorDocumentLifecycleView = {
   readonly input: InputSelectionController
   readonly configuration: EditorViewConfiguration
   readonly renderer: EditorDocumentRenderer
-  readonly folds: EditorFolds
+  readonly folds: () => EditorFolds | null
   readonly inline: EditorInlinePresentation
   readonly projections: EditorDisplayProjections
   readonly decorations: EditorDecorationStore
@@ -208,7 +208,7 @@ export class EditorDocumentLifecycle {
       this.host.inline.invalidateCaptures()
       this.host.renderer.adoptTokens(EditorTokenStore.empty(), false)
       syntax.startDocument(source, prepared)
-      this.host.folds.clearSyntaxFolds()
+      this.host.folds()?.clearSyntaxFolds()
       const range = this.getPrefetchRange()
       if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
       else syntax.adoptReadyAnalysis(range)
@@ -231,7 +231,7 @@ export class EditorDocumentLifecycle {
     this.transactions.hold(() => {
       this.host.input.clearPendingDocumentSync()
       this.navigationHistory.clearJumps()
-      this.host.folds.reset()
+      this.host.folds()?.reset()
       this.bufferBinding.disposeBufferSubscriptions()
       this.syntaxInstallation.pipeline.clearDocument()
       this.bufferBinding.releaseAnalysis()

@@ -16,8 +16,9 @@ export {
 export { bracketMatching, documentLinks, occurrenceHighlight } from './codePlugins'
 export {
   lineNumbers,
-  foldGutter,
+  folding,
   type LineGutterPluginOptions,
   type FoldGutterPluginOptions,
+  type FoldingOptions,
 } from '@singapore-editor/gutters'
 export type { EditorTheme } from '@singapore-editor/core'

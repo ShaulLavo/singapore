@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { page, commands } from 'vitest/browser'
-import { Editor, type EditorPlugin } from '@singapore-editor/dom'
+import { createFoldingPlugin, Editor, type EditorPlugin } from '@singapore-editor/dom'
 
 import { Presence, type PresenceChannel } from '@singapore-editor/collaboration'
 import { Session } from '../src/session'
@@ -220,6 +220,7 @@ test('folding hides an interior caret and keeps a selection and both names align
   const end = TEXT.indexOf('\n}', start) + 2
   const hidden = TEXT.indexOf('hidden one') + 3
   const after = TEXT.indexOf('After the fold') + 10
+  editor.add(createFoldingPlugin())
   editor.setSyntaxFolds([
     {
       startIndex: start + 'function folded() {'.length - 1,

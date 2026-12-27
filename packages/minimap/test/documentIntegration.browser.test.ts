@@ -1,6 +1,10 @@
 import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { createDocumentSession } from '@singapore-editor/core'
-import { Editor, type EditorViewContributionContext } from '@singapore-editor/dom'
+import {
+  createFoldingPlugin,
+  Editor,
+  type EditorViewContributionContext,
+} from '@singapore-editor/dom'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMinimapPlugin } from '../src/index'
@@ -188,6 +192,7 @@ describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the brows
     const actor = live()[0]!
     const sourceCount = projections(actor).length
     const beforeFrames = frames(actor)
+    editor.add(createFoldingPlugin())
     editor.setSyntaxFolds([
       { startIndex: 0, endIndex: 16, startLine: 0, endLine: 2, type: 'region' },
     ])

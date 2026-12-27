@@ -21,6 +21,10 @@ Give the host a height or use the editor's content-height mode. A bundler
 that handles CSS imports loads the editor stylesheet with the package.
 Call `editor.dispose()` when removing the view.
 
+In the checkout, install `createFoldingPlugin()` from this package for folding
+commands, or use `folding()` from `@singapore-editor/singapore` for commands
+and gutter controls. The `folding` setting only affects an installed plugin.
+
 The [workspace examples](../singapore/README.md#live-settings-and-plugins-in-the-checkout) show live settings and plugin groups. The experimental [base entry](../../docs/base-editor.md) has its own plugin contract while the [one-editor migration](../../docs/architecture/editor-api.md) is underway.
 
 Touch selection opens an action menu by default. Set `touchSelection: false`

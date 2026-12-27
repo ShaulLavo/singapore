@@ -30,7 +30,8 @@ editor.setText('const value = 1\n')
 
 - `createLineGutterPlugin()` adds line numbers.
 - `createFoldGutterPlugin()` adds fold controls.
-- The checkout also exports `lineNumbers()` and `foldGutter()`. Use these in composable lists to share a gutter across owners.
+- The checkout also exports `lineNumbers()` and `folding()`. Use these in composable lists to share a gutter across owners.
+- `folding()` enables syntax, manual and indentation folds. Use `folding({ gutter: false })` for commands without the gutter. Removing the last folding plugin shows all rows and preserves the view's saved collapses.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/gutters/overview/)
 

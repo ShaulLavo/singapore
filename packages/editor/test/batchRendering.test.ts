@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { expect, test, vi } from 'vitest'
 import {
   createDocumentSession,
@@ -19,7 +20,7 @@ function mountEditor(options: EditorOptions = {}): Editor {
 }
 
 test('a sparse batch preserves highlights, collapsed syntax folds and row decorations', () => {
-  const editor = mountEditor()
+  const editor = mountEditor({ plugins: [createFoldingPlugin()] })
   const text = 'head\nif (x) {\n  body();\n}\ntail'
   editor.openDocument({ documentId: 'batch.ts', text })
   const startIndex = text.indexOf('{')
@@ -36,7 +37,7 @@ test('a sparse batch preserves highlights, collapsed syntax folds and row decora
   ])
 
   expect(editor['syntax'].tokens.toTokens()).toEqual([{ ...token, start: 11, end: 13 }])
-  expect(editor['folds']['syntaxFoldProjection']()).toEqual([
+  expect(editor['folds']!['syntaxFoldProjection']()).toEqual([
     { startIndex: startIndex + 6, endIndex: endIndex + 6, startLine: 2, endLine: 4, type: 'block' },
   ])
   expect(editor['view']['view'].rows.foldMarkers).toEqual([
@@ -117,13 +118,13 @@ test('a batch refreshes injected row providers against the final snapshot throug
 })
 
 test('multi-cursor typing and undo preserve a manual fold and both selections', () => {
-  const editor = mountEditor()
+  const editor = mountEditor({ plugins: [createFoldingPlugin()] })
   const text = 'head\nbody\nend\ntail'
   const session = createDocumentSession(text)
   editor.attachSession(session)
   editor.setSelection(0, text.indexOf('\ntail'))
   expect(editor.dispatchCommand('editor.createFoldingRangeFromSelection')).toBe(true)
-  const originalFolds = editor['folds']['manualFolds']
+  const originalFolds = editor['folds']!['manualFolds']
   expect(originalFolds).toHaveLength(1)
   session.setSelections([{ anchor: 0 }, { anchor: text.length }])
   editor.getInputElement().dispatchEvent(
@@ -136,7 +137,7 @@ test('multi-cursor typing and undo preserve a manual fold and both selections', 
   )
 
   expect(editor.materializeFullText()).toBe(`X${text}X`)
-  expect(editor['folds']['manualFolds']).toEqual([
+  expect(editor['folds']!['manualFolds']).toEqual([
     expect.objectContaining({
       startIndex: originalFolds[0]!.startIndex + 1,
       endIndex: originalFolds[0]!.endIndex + 1,
@@ -145,7 +146,7 @@ test('multi-cursor typing and undo preserve a manual fold and both selections', 
   expect(session.getSelections().selections).toHaveLength(2)
   editor.dispatchCommand('undo')
   expect(editor.materializeFullText()).toBe(text)
-  expect(editor['folds']['manualFolds']).toEqual(originalFolds)
+  expect(editor['folds']!['manualFolds']).toEqual(originalFolds)
   expect(session.getSelections().selections).toHaveLength(2)
   editor.dispatchCommand('redo')
   expect(editor.materializeFullText()).toBe(`X${text}X`)

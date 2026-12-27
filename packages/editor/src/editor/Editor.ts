@@ -24,7 +24,8 @@ import { EditorSnapshotReader } from './view/snapshotReader'
 import { EditorDocumentBufferBinding } from './document/documentBufferBinding'
 import { EditorInlinePresentation } from './view/inlinePresentation'
 import { EditorDisplayProjections } from './view/displayProjections'
-import { EditorFolds } from './editorFolds'
+import type { EditorFolds } from './editorFolds'
+import { EDITOR_FOLDING } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
@@ -136,7 +137,9 @@ export class Editor {
   private readonly optionConfiguration: EditorConfiguration
   private readonly projections: EditorDisplayProjections
   private readonly inline: EditorInlinePresentation
-  private readonly folds: EditorFolds
+  private folds: EditorFolds | null = null
+  private foldingEnabled: boolean
+  private dormantFolds: { version: number; ranges: readonly FoldRange[] } | null = null
   private readonly view: VirtualizedTextView
   private readonly el: HTMLDivElement
   private readonly keymapContext: EditorOptions['keymapContext']
@@ -289,7 +292,7 @@ export class Editor {
       },
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
-      onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
+      onFoldToggle: (marker) => this.folds?.handleFoldToggle(marker),
       prepareMountedTokens: () => this.viewportSyntax?.prepareMountedTokens(),
       onViewportChange: (prepared) => {
         if (prepared?.tokens)
@@ -313,7 +316,7 @@ export class Editor {
       contributions: () => this.viewContributions,
       syncViewEditability: () => this.lifecycle.syncViewEditability(),
       publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
-      flushFallbackFoldProjection: () => this.folds.flushFallbackFoldProjection(),
+      flushFallbackFoldProjection: () => this.folds?.flushFallbackFoldProjection(),
       applyScrollPosition: (position) => this.applyScrollPosition(position),
       syncDomSelection: () => this.inputSelection.syncDomSelection(),
       remeasureTextMetrics: () => this.configuration.remeasureTextMetrics(),
@@ -339,32 +342,11 @@ export class Editor {
         runInOperation: (run) => this.runInOperation(run),
       },
     )
-    this.folds = new EditorFolds(
-      this.view,
-      this.document,
-      this.projections.registry,
-      this.telemetry,
-      this.announcer,
-      this.secondaryWork,
-      options.folding ?? true,
-      {
-        preparingDocument: () => this.presentation.preparing,
-        syntax: () => this.syntax,
-        selections: () => this.inputSelection.resolveViewSelections(),
-        tabSize: () => this.configuration.effectiveTabSize,
-        isDisposed: () => this.disposed,
-        loggingEnabled: () => this.pluginHost.hasLoggers(),
-        layoutChanged: () => this.notifyViewContributions('layout', null),
-        projectionSource: () => this.projections.currentDisplayProjectionSource(),
-        setSelections: (selections, timingName, revealOffset) =>
-          this.applyRequestedSelections(selections, timingName, revealOffset),
-        runInOperation: (run) => this.runInOperation(run),
-      },
-    )
+    this.foldingEnabled = options.folding ?? true
     this.configuration = new EditorViewConfiguration(
       this.document,
       this.view,
-      this.folds,
+      () => this.folds,
       this.telemetry,
       initialTabSize,
       options,
@@ -409,8 +391,11 @@ export class Editor {
         this.view.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
       },
-      clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
-      setSyntaxFolds: (folds) => this.folds.setSyntaxFolds(folds),
+      clearSyntaxFolds: () => {
+        this.dormantFolds = null
+        this.folds?.clearSyntaxFolds()
+      },
+      setSyntaxFolds: (folds) => this.setSyntaxFolds(folds),
       setSyntaxCaptures: (captures, records, publication) =>
         this.inline.setSyntaxCaptures(captures, records, publication),
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
@@ -432,7 +417,7 @@ export class Editor {
       this.document,
       this.view,
       this.bufferBinding,
-      this.folds,
+      () => this.folds,
       this.projections,
       this.syntaxInstallation,
       this.telemetry,
@@ -551,7 +536,7 @@ export class Editor {
         input: this.inputSelection,
         configuration: this.configuration,
         renderer: this.renderer,
-        folds: this.folds,
+        folds: () => this.folds,
         inline: this.inline,
         projections: this.projections,
         decorations: this.decorations,
@@ -573,7 +558,7 @@ export class Editor {
     this.selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
       getLanguageId: () => this.languageId,
-      getSyntaxFolds: () => this.folds.syntaxFoldProjection(),
+      getSyntaxFolds: () => this.syntaxFoldRanges(),
       getProviders: () => this.pluginHost.getSelectionRangeProviders(),
       setSelections: (selections, timingName, revealOffset) =>
         this.applyRequestedSelections(selections, timingName, revealOffset),
@@ -588,7 +573,7 @@ export class Editor {
       indent: (direction, context) => this.inputSelection.applyIndentCommand(direction, context),
       editAction: (command, context) =>
         this.inputSelection.applyEditActionCommand(command, context),
-      fold: (command) => this.folds.applyFoldCommand(command),
+      fold: (command) => this.folds?.applyFoldCommand(command) ?? false,
       inlineSuggest: (command, context) =>
         this.inputSelection.applyInlineSuggestCommand(command, context),
       selectAll: (context) => this.inputSelection.applySelectAllCommand(context),
@@ -637,6 +622,7 @@ export class Editor {
       (element, owner) => this.createViewContributionContext(element, owner),
     )
     this.contributions.installDocumentProviders(this.pluginHost)
+    this.syncFoldingPlugin()
     this.keymap = new EditorHotkeys({
       target: this.el,
       hotkeys: options.hotkeys,
@@ -678,10 +664,14 @@ export class Editor {
         if (this.disposed) return
         this.keymap.updateCommands(this.getCommandIds())
       },
-      onCapabilityContributionProviderAdded: (provider) =>
-        this.contributions.capabilityContributions.add(provider),
-      onCapabilityContributionProviderRemoved: (provider) =>
-        this.contributions.capabilityContributions.remove(provider),
+      onCapabilityContributionProviderAdded: (provider) => {
+        this.contributions.capabilityContributions.add(provider)
+        this.syncFoldingPlugin()
+      },
+      onCapabilityContributionProviderRemoved: (provider) => {
+        this.contributions.capabilityContributions.remove(provider)
+        this.syncFoldingPlugin()
+      },
       onEditContributionProviderAdded: (provider) =>
         this.contributions.editContributions.add(provider),
       onEditContributionProviderRemoved: (provider) =>
@@ -936,28 +926,82 @@ export class Editor {
     return this.inline.setInlineSuggestion(edit)
   }
 
+  private syncFoldingPlugin(): void {
+    if (this.disposed) return
+    const Controller = this.getFeature(EDITOR_FOLDING)
+    if (!Controller) return this.releaseFolding()
+    if (this.folds) return
+    const ranges = this.syntaxFoldRanges()
+    this.dormantFolds = null
+    const folds = new Controller(
+      this.view,
+      this.document,
+      this.projections.registry,
+      this.telemetry,
+      this.announcer,
+      this.secondaryWork,
+      this.foldingEnabled,
+      {
+        preparingDocument: () => this.presentation.preparing,
+        syntax: () => this.syntax,
+        selections: () => this.inputSelection.resolveViewSelections(),
+        tabSize: () => this.configuration.effectiveTabSize,
+        isDisposed: () => this.disposed,
+        loggingEnabled: () => this.pluginHost.hasLoggers(),
+        layoutChanged: () => this.notifyViewContributions('layout', null),
+        projectionSource: () => this.projections.currentDisplayProjectionSource(),
+        setSelections: (selections, timingName, revealOffset) =>
+          this.applyRequestedSelections(selections, timingName, revealOffset),
+        runInOperation: (run) => this.runInOperation(run),
+      },
+    )
+    this.folds = folds
+    if (!this.session) return
+    const saved = this.getBufferSession()?.view.getFoldState()
+    folds.setSyntaxFolds(ranges)
+    folds.restoreViewFolds(saved)
+    folds.scheduleFallbackFoldProjection()
+    this.notifyViewContributions('layout', null)
+  }
+
+  private releaseFolding(): void {
+    const folds = this.folds
+    if (!folds) return
+    this.folds = null
+    this.setSyntaxFolds(folds.syntaxFoldProjection())
+    folds.release()
+    this.notifyViewContributions('layout', null)
+  }
+
+  private syntaxFoldRanges(): readonly FoldRange[] {
+    if (this.folds) return this.folds.syntaxFoldProjection()
+    return this.dormantFolds?.version === this.textVersion ? this.dormantFolds.ranges : []
+  }
+
   setSyntaxFolds(folds: readonly FoldRange[]): void {
-    this.folds.setSyntaxFolds(folds)
+    if (this.folds) return this.folds.setSyntaxFolds(folds)
+    // A controller enabled after syntax arrived can adopt it without a new parse.
+    this.dormantFolds = folds.length ? { version: this.textVersion, ranges: folds } : null
   }
 
   toggleFold(offset?: number): boolean {
-    return this.folds.toggleFold(offset)
+    return this.folds?.toggleFold(offset) ?? false
   }
 
   fold(offset?: number): boolean {
-    return this.folds.fold(offset)
+    return this.folds?.fold(offset) ?? false
   }
 
   unfold(offset?: number): boolean {
-    return this.folds.unfold(offset)
+    return this.folds?.unfold(offset) ?? false
   }
 
   foldAll(): boolean {
-    return this.folds.foldAll()
+    return this.folds?.foldAll() ?? false
   }
 
   unfoldAll(): boolean {
-    return this.folds.unfoldAll()
+    return this.folds?.unfoldAll() ?? false
   }
 
   setText(text: string, options: EditorSetTextOptions = {}): void {
@@ -1336,7 +1380,8 @@ export class Editor {
   }
 
   setFolding(enabled: boolean): void {
-    this.folds.setFolding(enabled)
+    this.foldingEnabled = enabled
+    this.folds?.setFolding(enabled)
   }
 
   /** Undefined hands the size back to the stylesheet. */
@@ -1540,7 +1585,7 @@ export class Editor {
     this.demandPlugins?.dispose()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
-    this.folds.reset()
+    this.folds?.reset()
     this.projections.registry.clear()
     this.inputSelection.dispose()
     this.contributions.dispose()
@@ -1748,7 +1793,7 @@ export class Editor {
     revealByDefault = false,
   ): void {
     if (options?.jumpCause) this.navigationHistory.beginJump()
-    this.folds.revealFoldedOffset(head)
+    this.folds?.revealFoldedOffset(head)
     this.inputSelection.applyFindSelection(anchor, head, timingName, {
       affinity: options?.affinity,
       revealBlock: options?.revealBlock,
@@ -1764,7 +1809,7 @@ export class Editor {
     lastAddedIndex?: number,
   ): void {
     const primary = selections[0]
-    if (primary) this.folds.revealFoldedOffset(primary.head)
+    if (primary) this.folds?.revealFoldedOffset(primary.head)
     this.inputSelection.applyFindSelections(selections, timingName, revealOffset, lastAddedIndex)
   }
 }

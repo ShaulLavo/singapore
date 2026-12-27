@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
@@ -181,8 +182,9 @@ test('Tab moves real focus and read-only navigation survives', async () => {
   expect(reader.materializeFullText()).toBe('alpha beta')
   expect(reader.getKeymapContext().writable).toBe(false)
 })
-test('default fold chord hides real document rows', async () => {
+test('the fold chord hides rows when folding is installed', async () => {
   const editor = create()
+  editor.add(createFoldingPlugin())
   editor.setText('first\nsecond\nthird\nfourth')
   editor.setSelection(0, 18)
   expect(editor.dispatchCommand('editor.createFoldingRangeFromSelection')).toBe(true)

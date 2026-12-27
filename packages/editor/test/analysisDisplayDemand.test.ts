@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
   createEditorStructuralOperation,
@@ -210,7 +211,7 @@ describe('analysis display demand', () => {
     try {
       for (let index = 0; index < 2; index++) {
         const editor = createVisibleEditor(hosts[index]!, {
-          plugins: [plugin],
+          plugins: [createFoldingPlugin(), plugin],
           onChange: () => {
             if (!editors[index]) return
             if (analysis.inspectRetention().entries[0]!.leaseCount !== editors.length) return

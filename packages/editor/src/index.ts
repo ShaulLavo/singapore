@@ -21,6 +21,7 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
+export { createFoldingPlugin } from './foldingPlugin'
 export {
   definePlugin,
   type PluginOptions,

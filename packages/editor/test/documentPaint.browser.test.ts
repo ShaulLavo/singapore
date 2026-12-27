@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { init, MarkdownDocument } from 'tree-sitter-md'
@@ -1042,6 +1043,7 @@ it.each([
 it('captures expanded fold candidates and refuses collapsed document paint', async () => {
   const text = 'root\n  child\nlast'
   const { editor } = mount(text, false, 'Snapshot Mono', false)
+  editor.add(createFoldingPlugin())
   editor.setSyntaxFolds([{ startLine: 0, endLine: 1, startIndex: 0, endIndex: 12, type: 'block' }])
   await frames()
   expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })

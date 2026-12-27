@@ -221,7 +221,7 @@ export type EditorOptions = {
    */
   readonly detectIndentation?: boolean | undefined
   /**
-   * Offers fold regions: syntax, indentation, contributed and hand-drawn. On by default; off, the
+   * Permits installed folding plugins to display regions. When disabled, the
    * fold commands find nothing to fold, as a diff projection needs.
    */
   readonly folding?: boolean | undefined

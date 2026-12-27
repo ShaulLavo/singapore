@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   type PortableAbortSignal,
   type DocumentChangesSinceSyncPoint,
@@ -740,6 +741,7 @@ const COLLAPSED_BLOCK_NEXT_ROW = COLLAPSED_BLOCK_TEXT.indexOf('z();')
  * `z();` after it are on screen and every offset in between addresses a row that is drawn nowhere.
  */
 async function openCollapsedBlock(editor: Editor): Promise<void> {
+  editor.add(createFoldingPlugin())
   const syntaxPlugin1 = createSyntaxPlugin(() =>
     createMockSyntaxRuntime({
       analyze: async () =>
@@ -6494,7 +6496,10 @@ describe('Editor', () => {
       }
       editor.dispose()
       editor = createVisibleEditor(container, {
-        plugins: withTestLanguagePlugins(createViewContributionPlugin(events)),
+        plugins: withTestLanguagePlugins(
+          createFoldingPlugin(),
+          createViewContributionPlugin(events),
+        ),
       })
       const syntaxPlugin17 = createSyntaxPlugin(() =>
         createMockSyntaxRuntime({
@@ -6643,7 +6648,8 @@ describe('Editor', () => {
       await prepared.fallbackReady
       const attach = () => {
         editor.dispose()
-        editor = createVisibleEditor(container, { plugins: [plugin] })
+        // Publishing the header's fold marker changes the viewport and queues optional warming.
+        editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
         editor.attachSession(createEditorBufferSession(buffer), {
           analysis,
           preparedDocument: prepared,

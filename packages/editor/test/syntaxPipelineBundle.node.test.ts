@@ -135,9 +135,20 @@ it('leaves the syntax controller out of an editor given only text', () => {
   const modules = chunks.flatMap((chunk) => chunk.modules)
   expect(modules).not.toContain(CONTROLLER)
   expect(modules).not.toContain('editor/view/paintCapture.js')
+  expect(modules).not.toContain('editor/editorFolds.js')
+  expect(modules).not.toContain('editor/folding/indentationFoldIndex.js')
   expect(modules).not.toContain('paintSnapshotPlugin.js')
   expect(modules).not.toContain('core/document/analysis/highlighter.js')
   expect(modules).not.toContain('core/editor/language/syntaxRangeProjection.js')
+})
+
+it('brings in the folding controller and indentation index through the folding plugin', () => {
+  const chunks = consumerChunks(`
+    import { Editor, createFoldingPlugin } from '@singapore-editor/dom';
+    export const editor = new Editor(document.body, { plugins: [createFoldingPlugin()] });
+  `)
+  expect(loadedAtStart(chunks)).toContain('editor/editorFolds.js')
+  expect(loadedAtStart(chunks)).toContain('editor/folding/indentationFoldIndex.js')
 })
 
 it('loads paint capture only when the application imports the snapshot plugin', () => {

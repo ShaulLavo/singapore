@@ -56,6 +56,23 @@ editor.setText('const answer: number = 42')
 
 To combine presets, spread their settings and explicitly group their plugin arrays. Set your own preferences after the spreads. To leave a feature out, copy the preset's imports and list, then delete the feature you don't need.
 
+### Add folding on demand
+
+```ts
+import { Editor, folding, lineNumbers } from '@singapore-editor/singapore'
+
+const editor = new Editor(document.getElementById('editor')!, {
+  wordWrap: true,
+  plugins: [lineNumbers()],
+})
+editor.setText('head\n  body\ntail')
+const folds = editor.add(folding())
+editor.fold(0)
+folds.dispose()
+```
+
+The last call shows the folded rows and leaves the line numbers in place. The folding controller and indentation index stay out of an editor that imports only `Editor` and `lineNumbers`. Use `folding({ gutter: false })` for keyboard commands without fold controls.
+
 ### Update a setting
 
 ```ts

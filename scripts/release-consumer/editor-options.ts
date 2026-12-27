@@ -3,6 +3,7 @@ import { find } from '@singapore-editor/find'
 import {
   Editor,
   definePlugin,
+  folding,
   lineNumbers,
   textInput,
   type EditorOptions,
@@ -38,7 +39,7 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
   const tools = editor.add(find())
-  tools.replace([lineNumbers(), find()])
+  tools.replace([lineNumbers(), folding({ gutter: false }), find()])
   const patch: EditorPatch = { maxHeight: undefined, fontSize: 16 }
   editor.update(patch)
   editor.setLanguage(undefined)

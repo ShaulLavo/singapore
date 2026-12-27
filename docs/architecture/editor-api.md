@@ -44,8 +44,10 @@ grammar selection, accessible labels and history. The [authoring tests](../../pa
 cover `definePlugin`, live plugin options, conflicts and inspecting settings.
 The [preset tests](../../packages/singapore/test/presets.browser.test.ts) exercise code,
 Markdown, composer and diff as plain options. The public kit and feature types have been removed.
-The root still includes optional behavior such as folding, and the separate `/base`
-implementation still exists. The following sections describe the rest of the migration. Use the
+The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover
+late installation, shared owners and restoration of collapsed regions. The root still
+includes additional commands and key bindings, and the separate `/base` implementation
+still exists. The following sections describe the rest of the migration. Use the
 [package guide](../../packages/singapore/README.md) for currently available imports.
 
 - [Published package review](#fresh-install-review) and [runtime feedback](#runtime-feedback)

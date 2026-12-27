@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import type { EditorPluginContext } from '../src/plugins'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,8 +58,8 @@ describe('shared EditorWorkScheduler per Editor', () => {
 
     const editor = mountEditor({
       workScheduler,
-      folding: true,
       plugins: [
+        createFoldingPlugin(),
         {
           activate: (context) =>
             context.registerSyntaxProvider(
@@ -124,8 +125,8 @@ describe('shared EditorWorkScheduler per Editor', () => {
     }
 
     const editor = mountEditor({
-      folding: true,
       plugins: [
+        createFoldingPlugin(),
         {
           activate: (context) =>
             context.registerSyntaxProvider(

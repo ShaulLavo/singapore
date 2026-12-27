@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '@singapore-editor/dom'
 import { createPluginFactory } from '@singapore-editor/dom/internals'
 import type {
   EditorGutterContribution,
@@ -60,21 +61,17 @@ const DEFAULT_EXPANDED_INDICATOR = 'v'
 const DEFAULT_COLLAPSED_INDICATOR = '>'
 const FOLD_GUTTER_CELL_CLASS = 'editor-virtualized-fold-gutter-cell'
 
-export const foldGutter = createPluginFactory<FoldGutterPluginOptions>({
-  name: 'fold-gutter',
-  create: createFoldGutterPlugin,
+export type FoldingOptions = FoldGutterPluginOptions & { readonly gutter?: boolean }
+
+/** Install folding and its gutter. Pass gutter: false for commands alone. */
+export const folding = createPluginFactory<FoldingOptions>({
+  name: 'editor.folding',
+  create: (options) =>
+    options.gutter === false ? createFoldingPlugin() : createFoldGutterPlugin(options),
 })
 
 export function createFoldGutterPlugin(options: FoldGutterPluginOptions = {}): EditorPlugin {
-  const contribution = createFoldGutterContribution(options)
-
-  return {
-    name: 'fold-gutter',
-    requiresRows: true,
-    activate(context) {
-      return context.registerGutterContribution(contribution)
-    },
-  }
+  return createFoldingPlugin(createFoldGutterContribution(options))
 }
 
 export function createFoldGutterContribution(

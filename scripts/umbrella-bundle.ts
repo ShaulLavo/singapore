@@ -93,6 +93,10 @@ async function checkRootPlugins(root: string): Promise<void> {
     "import { Editor, lineNumbers } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host, { wordWrap: true, plugins: [lineNumbers()] })',
   ])
+  const folded = await packedBundle(root, 'root-folding', [
+    "import { Editor, folding } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { plugins: [folding()] })',
+  ])
   for (const entry of [bare, plain]) {
     for (const pkg of [
       'gutters',
@@ -118,8 +122,30 @@ async function checkRootPlugins(root: string): Promise<void> {
     !numbered.css.includes('.editor-virtualized-fold-toggle'),
     'Line numbers include fold controls',
   )
+  const engines = ['/editor/editorFolds.js', '/editor/folding/indentationFoldIndex.js']
+  for (const id of engines) {
+    for (const entry of [bare, plain, numbered])
+      assert(
+        !Array.from(entry.modules).some((name) => name.endsWith(id)),
+        'Unselected folding includes ' + id,
+      )
+    assert(
+      Array.from(folded.modules).some((name) => name.endsWith(id)),
+      'Missing folding module ' + id,
+    )
+  }
+  for (const entry of [bare, plain, numbered])
+    assert(
+      !entry.css.includes('.editor-virtualized-fold-placeholder'),
+      'Unselected folding includes placeholder CSS',
+    )
+  assert(
+    folded.css.includes('.editor-virtualized-fold-placeholder'),
+    'Missing folding placeholder CSS',
+  )
+  assert(folded.css.includes('.editor-virtualized-fold-toggle'), 'Missing folding controls')
   console.log(
-    `Packed root, wrapped and numbered builds use ${bare.gzipBytes}, ${plain.gzipBytes} and ${numbered.gzipBytes} B gzip.`,
+    `Packed root, wrapped, numbered and folding builds use ${bare.gzipBytes}, ${plain.gzipBytes}, ${numbered.gzipBytes} and ${folded.gzipBytes} B gzip.`,
   )
 }
 

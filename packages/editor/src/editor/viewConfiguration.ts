@@ -31,7 +31,7 @@ export class EditorViewConfiguration {
   constructor(
     private readonly document: EditorDocumentController,
     private readonly view: VirtualizedTextView,
-    private readonly folds: EditorFolds,
+    private readonly folds: () => EditorFolds | null,
     private readonly telemetry: EditorLifecycleLogger,
     initialTabSize: number,
     options: ViewOptions,
@@ -268,7 +268,7 @@ export class EditorViewConfiguration {
       ? guessedTabSize(this.document.liveTextSnapshot, configured)
       : configured
     // Indentation folds are measured in the width in effect.
-    this.folds.scheduleFallbackFoldProjection()
+    this.folds()?.scheduleFallbackFoldProjection()
     this.notify('layout')
     this.telemetry.log({
       action: 'editor.layout.tab_size_changed',
@@ -283,7 +283,7 @@ export class EditorViewConfiguration {
     this.tabSize = enabled
       ? guessedTabSize(this.document.liveTextSnapshot, this.configuredTabSize)
       : this.configuredTabSize
-    this.folds.scheduleFallbackFoldProjection()
+    this.folds()?.scheduleFallbackFoldProjection()
     this.notify('layout')
   }
 

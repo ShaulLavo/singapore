@@ -7,7 +7,11 @@ import {
   createEditorTextBuffer,
   createError,
 } from './benchmarkEditor'
-import type { EditorInitialPaintEvent, EditorPreparedDocument } from '@singapore-editor/dom'
+import {
+  createFoldingPlugin,
+  type EditorInitialPaintEvent,
+  type EditorPreparedDocument,
+} from '@singapore-editor/dom'
 import type { EditorTextBuffer } from '@singapore-editor/core'
 import {
   createTreeSitterSyntaxPlugin,
@@ -182,6 +186,8 @@ function open() {
   document.querySelector('#views')!.append(host)
   const plugins = configuration.plugin ? [createTreeSitterSyntaxPlugin(syntaxProvider())] : []
   if (configuration.foldGutter) plugins.push(createFoldGutterPlugin())
+  else if (configuration.fallbackCases || configuration.diagnostics)
+    plugins.push(createFoldingPlugin())
   const constructorAt = performance.now()
   editor = new Editor(host, {
     lineHeight: 20,
