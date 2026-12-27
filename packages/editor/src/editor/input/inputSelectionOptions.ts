@@ -34,6 +34,7 @@ export type InputSelectionControllerOptions = {
   getLanguageId(): EditorSyntaxLanguageId | null
   getSyntaxInjections(): readonly EditorSyntaxInjection[]
   getSession(): DocumentSession | null
+  trackInputTarget(session: DocumentSession): () => boolean
   isPristine(): boolean
   getSessionOptions(): EditorSessionOptions
   /** Whoever may read a paste as something other than its text, best-fitting handler first. */

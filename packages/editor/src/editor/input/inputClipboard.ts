@@ -34,6 +34,7 @@ type InputClipboardOptions = Pick<
   InputSelectionControllerOptions,
   | 'el'
   | 'getSession'
+  | 'trackInputTarget'
   | 'view'
   | 'getSyntaxTokens'
   | 'getEditorTheme'
@@ -95,16 +96,6 @@ export class InputClipboard {
     return this.options.getSession()
   }
 
-  /** A permission prompt or a paste provider can change the target before the edit runs. */
-  #trackTarget(session: DocumentSession): () => boolean {
-    const snapshot = session.getSnapshot()
-    const selections = session.getSelections()
-    return () =>
-      this.session === session &&
-      session.getSnapshot() === snapshot &&
-      session.getSelections() === selections
-  }
-
   applyClipboardCommand(command: 'copy' | 'cut' | 'paste', context: EditorCommandContext): boolean {
     if (!this.session) return false
     if (command !== ClipboardCommand.copy && !canTypeText(this.options)) return false
@@ -151,7 +142,7 @@ export class InputClipboard {
     const clipboard = asyncClipboard(window, action)
     if (!clipboard) return this.#execDocumentClipboardCommand(action)
 
-    const current = this.#trackTarget(session)
+    const current = this.options.trackInputTarget(session)
     try {
       const pasted =
         action === ClipboardCommand.paste ? await readAsyncClipboard(window, clipboard) : null
@@ -279,12 +270,12 @@ export class InputClipboard {
       text,
       types,
     }
-    const current = this.#trackTarget(session)
+    const current = this.options.trackInputTarget(session)
     for (const handler of handlers) {
       if (!pasteHandlerMatchesTypes(handler, types)) continue
 
       const fragments = handler.handlePaste(context)
-      if (!canTypeText(this.options) || !current()) return CANCELLED_TRANSFER
+      if (!current() || !canTypeText(this.options)) return CANCELLED_TRANSFER
       if (fragments && fragments.length === targets.length) return fragments
     }
 

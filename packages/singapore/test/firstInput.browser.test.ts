@@ -1,6 +1,6 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { createPlugin, EDITOR_PASTE_HANDLER, type EditorPasteHandler } from '@singapore-editor/dom'
-import { Editor } from '@singapore-editor/singapore'
+import { Editor, type EditorPlugin } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
@@ -192,6 +192,91 @@ test.each(['clear', 'replace'])('a late IME commit cannot cross %s', (action) =>
   expect(editor.materializeFullText()).toBe(expected + '語')
   expect(editor.dispatchCommand('undo')).toBe(true)
   expect(editor.materializeFullText()).toBe(expected)
+})
+
+test.each(['read-only', 'preview', 'replacement'])(
+  'a text gate cannot send first input into %s',
+  (destination) => {
+    let armed = false
+    const gate = createPlugin({
+      name: 'test.gate',
+      view(scope) {
+        scope.textGate(() => {
+          if (!armed) return true
+          armed = false
+          if (destination === 'read-only') scope.requireReadOnly()
+          if (destination === 'preview') editor.setContent('preview')
+          if (destination === 'replacement') editor.setText('replacement')
+          return true
+        })
+      },
+    })
+    editor = new Editor(host, { plugins: [gate] })
+    editor.focus()
+    armed = true
+    const event = new InputEvent('beforeinput', {
+      bubbles: true,
+      cancelable: true,
+      inputType: 'insertText',
+      data: 'x',
+    })
+    editor.getInputElement().dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(armed).toBe(false)
+    expect(editor.materializeFullText()).toBe(destination === 'read-only' ? '' : destination)
+    expect(editor.getState().canUndo).toBe(false)
+  },
+)
+
+test('a trusted keystroke checks the text gate only on the path that will insert it', async () => {
+  let checks = 0
+  const gate = createPlugin({
+    name: 'test.switch-once',
+    view(scope) {
+      scope.textGate(() => {
+        if (++checks === 1) editor.setText('new')
+        return true
+      })
+    },
+  })
+  editor = new Editor(host, { plugins: [gate] })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('new')
+  expect(checks).toBe(1)
+  await userEvent.keyboard('y')
+  expect(editor.materializeFullText()).toBe('newy')
+  expect(checks).toBe(2)
+})
+
+function observeTyping(typing: (boolean | undefined)[]): EditorPlugin {
+  return {
+    activate: (context) =>
+      context.registerViewContribution({
+        createContribution: () => ({
+          update(_snapshot, kind, change) {
+            if (kind === 'content' && change?.edits.length) typing.push(change.typing)
+          },
+          dispose() {},
+        }),
+      }),
+  }
+}
+
+test('a selection in the first text paint cannot take the keyboard edit’s typing flag', async () => {
+  const typing: (boolean | undefined)[] = []
+  editor = new Editor(host, {
+    plugins: [observeTyping(typing)],
+    onInitialPaint(event) {
+      if (event.phase === 'text') editor.setSelection(0)
+    },
+  })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('x')
+  expect(typing).toEqual([true])
+  editor.edit({ from: 0, to: 0, text: 'later' })
+  expect(typing).toEqual([true, undefined])
 })
 
 test('first paint can replace the document without republishing the obsolete edit', async () => {

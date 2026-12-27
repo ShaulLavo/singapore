@@ -24,7 +24,13 @@ export class EditorViewInputContributions {
   ) {}
 
   acceptsText(): boolean {
-    return Array.from(this.textGates).every((accepts) => accepts())
+    if (this.textGates.size === 0) return true
+    const current = this.document.trackInputTarget()
+    for (const accepts of Array.from(this.textGates)) {
+      if (!accepts() || !current()) return false
+      if (this.view.isProvisional || !this.document.canEditDocument()) return false
+    }
+    return true
   }
 
   contributedKeymapContext(): Record<string, boolean> {

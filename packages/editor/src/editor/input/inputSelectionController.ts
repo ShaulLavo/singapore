@@ -131,8 +131,9 @@ export class InputSelectionController {
     this.#browser.runWhenCompositionEnds(run)
   }
 
-  clearPendingDocumentSync(): void {
+  releaseDocument(): void {
     this.#browser.clearPendingDocumentSync()
+    this.#editing.resetDocument()
   }
 
   syncNativeInputHandlers(editable: boolean): void {

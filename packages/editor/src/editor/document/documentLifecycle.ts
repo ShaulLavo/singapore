@@ -114,7 +114,7 @@ export class EditorDocumentLifecycle {
   /** A host-rendered snapshot has no editable buffer behind its displayed text. */
   discardPristineInput(): void {
     if (!this.document.pristine) return
-    this.host.input.clearPendingDocumentSync()
+    this.host.input.releaseDocument()
     this.bufferBinding.disposeBufferSubscriptions()
     this.document.detachSession()
     this.host.input.clearSelectionHighlight()
@@ -142,7 +142,7 @@ export class EditorDocumentLifecycle {
     const analysis = options.analysis ?? options.preparedDocument?.analysis
     requireAnalysisBuffer(session, analysis)
     this.runDocumentReplacement(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       const savedScroll = this.presentation.prepareReplacement()
       if (savedScroll)
         options = {
@@ -252,7 +252,7 @@ export class EditorDocumentLifecycle {
 
   detachSession(): void {
     this.transactions.hold(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       this.navigationHistory.clearJumps()
       this.host.folds.reset()
       this.bufferBinding.disposeBufferSubscriptions()
@@ -270,7 +270,7 @@ export class EditorDocumentLifecycle {
   clear(): void {
     if (this.isDisposed()) return
     this.transactions.hold(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       this.navigationHistory.clearJumps()
       this.presentation.clear()
       this.bufferBinding.rotateDetachedHistory()
@@ -300,7 +300,7 @@ export class EditorDocumentLifecycle {
         this.document.languageFor(document),
         document.filename,
       )
-    this.host.input.clearPendingDocumentSync()
+    this.host.input.releaseDocument()
     const savedScroll = this.presentation.prepareReplacement()
     if (savedScroll)
       options = {

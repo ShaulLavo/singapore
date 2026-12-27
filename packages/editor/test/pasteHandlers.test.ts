@@ -114,6 +114,26 @@ describe.each(['paste', 'drop'] as const)('reentrant first %s', (source) => {
     expect(created.getState().canUndo).toBe(false)
   })
 
+  it.each([false, true])(
+    'preserves redo after a handler edits and undoes, claimed %s',
+    (claimed) => {
+      const handler: EditorPasteHandler = {
+        mimeTypes: ['text/plain'],
+        handlePaste() {
+          editor!.edit({ from: 0, to: 0, text: 'temp' })
+          editor!.dispatchCommand('undo')
+          return claimed ? ['claim'] : null
+        },
+      }
+      const opened = open('', 'typescript', [pasteHandlerPlugin(handler)])
+      mockEditorViewport(editorRoot(), 200, 200)
+      transfer(source, 'x')
+      expect(opened.text()).toBe('')
+      expect(editor!.dispatchCommand('redo')).toBe(true)
+      expect(opened.text()).toBe('temp')
+    },
+  )
+
   it('stops other handlers if a provider changes the target', () => {
     const second = vi.fn(() => ['late'])
     const first: EditorPasteHandler = {
@@ -153,6 +173,32 @@ describe.each(['paste', 'drop'] as const)('reentrant first %s', (source) => {
 })
 
 describe('paste handlers', () => {
+  it('discards a delayed clipboard read even when undo restores the original selection and text', async () => {
+    const opened = open('', 'typescript')
+    let finish!: (text: string) => void
+    const pending = new Promise<string>((resolve) => {
+      finish = resolve
+    })
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText: () => pending },
+    })
+    try {
+      expect(editor!.dispatchCommand('paste')).toBe(true)
+      editor!.edit({ from: 0, to: 0, text: 'temp' })
+      expect(editor!.dispatchCommand('undo')).toBe(true)
+      finish('late')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(opened.text()).toBe('')
+      expect(editor!.dispatchCommand('redo')).toBe(true)
+      expect(opened.text()).toBe('temp')
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('pastes text at the caret when Async Clipboard only offers plain text', async () => {
     const opened = open('abc\ndef', 'typescript')
     opened.select({ anchor: 1, head: 1 })

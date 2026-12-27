@@ -135,7 +135,7 @@ export class BrowserInput {
       | 'applyLineBoundaryDelete'
       | 'applyLineBreak'
       | 'applyTypedText'
-      | 'markKeyboardEdit'
+      | 'applyKeyboardChange'
       | 'replaceAroundSelections'
     >,
     private readonly onSelectionChanged: (
@@ -215,9 +215,9 @@ export class BrowserInput {
   }
 
   applyNewlineCommand(context: EditorCommandContext): boolean {
-    if (!this.session || !canTypeText(this.options) || this.#inputState.compositionActive)
-      return false
-    this.#applyKeyboardText('\n', context.event ? eventStartMs(context.event) : nowMs())
+    const session = this.session
+    if (!session || this.#inputState.compositionActive || !canTypeText(this.options)) return false
+    this.#applyKeyboardText(session, '\n', context.event ? eventStartMs(context.event) : nowMs())
     return true
   }
 
@@ -877,7 +877,6 @@ export class BrowserInput {
       )
       event.preventDefault()
       this.transitionInputState({ text: inserted, type: 'beforeinput-pending' })
-      this.editing.markKeyboardEdit()
       const lazyCaretBefore =
         event.inputType === 'insertText' ? this.#lazyTypingCaretBefore(session, inserted) : null
       // Only a plain typed character can auto-close; insertLineBreak also yields a 1-character
@@ -893,7 +892,8 @@ export class BrowserInput {
         textChange,
       )
       this.transitionInputState({ type: 'transaction-committed' })
-      this.editing.applyChange(
+      this.editing.applyKeyboardChange(
+        session,
         mergeChangeTimings(textChange, selectionChange),
         'input.beforeinput',
         start,
@@ -934,9 +934,6 @@ export class BrowserInput {
     'input.keydownFallback',
     (event: KeyboardEvent): void => {
       if (event.defaultPrevented || !event.composedPath().includes(this.options.el)) return
-      const session = this.session
-      if (!session) return
-      if (!canTypeText(this.options)) return
       if (event.target === this.options.view.inputElement) return
       if (
         this.#elementConstructor &&
@@ -948,20 +945,17 @@ export class BrowserInput {
       const typedText = keyboardFallbackText(event)
       if (typedText === null) return
       if (this.#inputState.compositionActive) return
+      const session = this.session
+      if (!session || !canTypeText(this.options)) return
 
       event.preventDefault()
-      this.#applyKeyboardText(typedText, eventStartMs(event))
+      this.#applyKeyboardText(session, typedText, eventStartMs(event))
       // The next keystroke belongs on the input, where the browser can describe it properly.
       this.options.view.focusInput()
     },
   )
 
-  #applyKeyboardText(text: string, start: number): void {
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
-
-    this.editing.markKeyboardEdit()
+  #applyKeyboardText(session: DocumentSession, text: string, start: number): void {
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
@@ -969,7 +963,8 @@ export class BrowserInput {
       this.editing.applyTypedText(session, text),
     )
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.keydownFallback',
       start,
@@ -984,7 +979,6 @@ export class BrowserInput {
    */
   #applyDeducedInput(session: DocumentSession, deduced: DeducedInputEdit, start: number): void {
     this.transitionInputState({ text: deduced.text, type: 'deduced-input-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
@@ -1002,7 +996,8 @@ export class BrowserInput {
         )
       : this.editing.replaceAroundSelections(session, deduced)
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.deducedText',
       start,
@@ -1039,12 +1034,12 @@ export class BrowserInput {
     if (!canTypeText(this.options)) return
 
     this.transitionInputState({ text, type: 'composition-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = this.selectionChangeBeforeEdit()
     const edit = textUpdateEdit(written, { text, rangeStart: range.start, rangeEnd: range.end })
     const textChange = this.editing.replaceAroundSelections(session, edit)
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.composition',
       start,
@@ -1058,13 +1053,13 @@ export class BrowserInput {
     if (text.length === 0) return
 
     this.transitionInputState({ text, type: 'composition-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
     const textChange = measureEditorPerformance('session.applyText', () => session.applyText(text))
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.composition',
       start,

@@ -119,8 +119,11 @@ export class InputEditing {
     },
   ) {}
 
-  markKeyboardEdit(): void {
-    this.#pendingKeyboardEdit = true
+  resetDocument(): void {
+    this.snippet.clear()
+    this.#autoClose.clear()
+    this.#ghostText.clear()
+    this.#linkedEditing.clear()
   }
 
   private get session(): DocumentSession | null {
@@ -143,9 +146,6 @@ export class InputEditing {
     this.applyChange(change, command === HistoryCommand.undo ? 'input.undo' : 'input.redo', start)
     return true
   }
-
-  /** Set by the keyboard text paths, delivered by {@link applyChange} as the change's `typing`. */
-  #pendingKeyboardEdit = false
 
   /**
    * Typing path for a single plain character, with auto-closing pairs applied.
@@ -821,11 +821,12 @@ export class InputEditing {
           this.#mirrorBackspaceDelete(session) ??
           session.backspace(this.options.tabSize))
         : (this.#mirrorForwardDelete(session) ?? session.deleteForward()))
-    this.#pendingKeyboardEdit = atCarets
-    this.applyChange(
+    this.applyKeyboardChange(
+      session,
       mergeChangeTimings(change, selectionChange),
       direction === 'backward' ? 'input.backspace' : 'input.delete',
       start,
+      atCarets,
     )
     return true
   }
@@ -983,6 +984,19 @@ export class InputEditing {
     return true
   }
 
+  /** Tag this edit directly. Its publication can run other input operations before it returns. */
+  applyKeyboardChange(
+    session: DocumentSession,
+    change: DocumentSessionChange,
+    totalName: string,
+    totalStart: number,
+    typing = true,
+  ): void {
+    if (session !== this.session) return
+    const revealOffset = change.edits.length > 0 ? primarySelectionHeadOffset(change) : undefined
+    this.applyChange(change, totalName, totalStart, { typing, revealOffset })
+  }
+
   /**
    * The one way out of here for a change, so that the snippet being filled in is carried onto every
    * document this controller produces.
@@ -1012,14 +1026,7 @@ export class InputEditing {
         ? { revealOffset: primarySelectionHeadOffset(change) }
         : options
     const sessionOptions = selectionRevealOptions(change, revealOptions)
-    const typing = this.#pendingKeyboardEdit
-    this.#pendingKeyboardEdit = false
-    this.options.applySessionChange(
-      change,
-      totalName,
-      totalStart,
-      typing ? { ...sessionOptions, typing } : sessionOptions,
-    )
+    this.options.applySessionChange(change, totalName, totalStart, sessionOptions)
   }
 
   replaceAroundSelections(
