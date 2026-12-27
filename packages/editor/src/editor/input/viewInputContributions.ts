@@ -1,5 +1,5 @@
 import type { InputSelectionController } from './inputSelectionController'
-import type { EditorDisposable } from '@singapore-editor/core'
+import type { DocumentSession, EditorDisposable } from '@singapore-editor/core'
 import type { EditorDocumentController } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import { disposableOnce } from '../../runtime/disposables'
@@ -56,8 +56,12 @@ export class EditorViewInputContributions {
     )
   }
 
-  notifyTyped(text: string): void {
-    for (const listener of Array.from(this.typedTextListeners)) listener(text)
+  notifyTyped(session: DocumentSession, text: string): void {
+    for (const listener of Array.from(this.typedTextListeners)) {
+      // Both first paint and an earlier listener can replace the document synchronously.
+      if (session !== this.document.session) return
+      listener(text)
+    }
   }
 
   private readonly nonCaretRowFilters = new Set<(bufferRow: number) => boolean>()

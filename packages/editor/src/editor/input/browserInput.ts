@@ -66,6 +66,7 @@ type BrowserInputOptions = Pick<
   | 'getSessionOptions'
   | 'notifyChangeWithTiming'
   | 'notifyViewContributions'
+  | 'onDidType'
   | 'canEditDocument'
   | 'acceptsText'
   | 'runInOperation'
@@ -887,6 +888,7 @@ export class BrowserInput {
         'input.beforeinput',
         start,
       )
+      if (event.inputType === 'insertText') this.options.onDidType(session, inserted)
     },
   )
 
@@ -962,6 +964,7 @@ export class BrowserInput {
       'input.keydownFallback',
       start,
     )
+    this.options.onDidType(session, text)
   }
 
   /**
@@ -979,20 +982,22 @@ export class BrowserInput {
     // still closes a bracket, fills a snippet stop and carries a rename the way typing it would.
     // Anything reaching past the selection is a range edit instead, including the empty text that
     // means the selection itself was taken away.
-    const textChange =
+    const insertion =
       deduced.text.length > 0 &&
       deduced.replacePrevCharCnt === 0 &&
       deduced.replaceNextCharCnt === 0
-        ? measureEditorPerformance('session.applyText', () =>
-            this.editing.applyTypedText(session, deduced.text),
-          )
-        : this.editing.replaceAroundSelections(session, deduced)
+    const textChange = insertion
+      ? measureEditorPerformance('session.applyText', () =>
+          this.editing.applyTypedText(session, deduced.text),
+        )
+      : this.editing.replaceAroundSelections(session, deduced)
     this.transitionInputState({ type: 'transaction-committed' })
     this.editing.applyChange(
       mergeChangeTimings(textChange, selectionChange),
       'input.deducedText',
       start,
     )
+    if (insertion) this.options.onDidType(session, deduced.text)
   }
 
   /**

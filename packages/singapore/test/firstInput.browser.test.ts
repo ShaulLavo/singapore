@@ -1,4 +1,5 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { createPlugin } from '@singapore-editor/dom'
 import { Editor } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -160,6 +161,101 @@ test('first paint can replace the document without republishing the obsolete edi
   expect(lengths).toContain(11)
   expect(lengths.slice(lengths.indexOf(11))).not.toContain(1)
 })
+
+test.each(['detach', 'clear'])('first input cannot replace a preview after %s', async (action) => {
+  let first = true
+  editor = new Editor(host, {
+    onInitialPaint(event) {
+      if (!first || event.phase !== 'text') return
+      first = false
+      if (action === 'detach') editor.detachSession()
+      else editor.clear()
+      editor.setContent('preview')
+    },
+  })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('preview')
+  expect(editor.getKeymapContext().writable).toBe(false)
+  expect(host.textContent).toContain('preview')
+})
+
+function appendOnType(typed: string[]) {
+  return createPlugin({
+    name: 'test.append-on-type',
+    view(scope) {
+      scope.view.onDidType((text) => {
+        typed.push(text)
+        const end = scope.view.getSnapshot().textSnapshot.length
+        scope.applyEdits([{ from: end, to: end, text: '!' }])
+      })
+    },
+  })
+}
+
+test.each(['clear', 'replace'])(
+  'a pending typed character cannot follow %s into new text',
+  async (action) => {
+    const typed: string[] = []
+    let first = true
+    editor = new Editor(host, {
+      plugins: [appendOnType(typed)],
+      onInitialPaint(event) {
+        if (!first || event.phase !== 'text') return
+        first = false
+        if (action === 'clear') editor.clear()
+        else editor.setText('replacement')
+      },
+    })
+    editor.focus()
+    await userEvent.keyboard('x')
+    expect(editor.materializeFullText()).toBe(action === 'clear' ? '' : 'replacement')
+    expect(typed).toEqual([])
+    await userEvent.keyboard('y')
+    expect(typed).toEqual(['y'])
+    expect(editor.materializeFullText().endsWith('!')).toBe(true)
+  },
+)
+
+test('a listener replacing the document stops the old typed event', async () => {
+  const typed: string[] = []
+  const switchDocument = createPlugin({
+    name: 'test.switch-document',
+    view(scope) {
+      scope.view.onDidType(() => editor.setText('replacement'))
+    },
+  })
+  editor = new Editor(host, { plugins: [switchDocument, appendOnType(typed)] })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(editor.materializeFullText()).toBe('replacement')
+  expect(typed).toEqual([])
+})
+
+test.each(['editable', 'readonly'] as const)(
+  'clear on an unfocused %s view keeps the page selection',
+  (editability) => {
+    editor = new Editor(host, { defaultText: 'old', editability })
+    const outside = document.createElement('p')
+    outside.textContent = 'outside'
+    document.body.append(outside)
+    const selection = document.getSelection()!
+    try {
+      const range = document.createRange()
+      range.selectNodeContents(outside)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      expect(selection.toString()).toBe('outside')
+      editor.clear()
+      expect(selection.toString()).toBe('outside')
+      expect(editor.materializeFullText()).toBe('')
+      expect((editor.getInputElement() as HTMLTextAreaElement).value).toBe('')
+    } finally {
+      selection.removeAllRanges()
+      outside.remove()
+    }
+  },
+)
 
 test.each(['fresh', 'clear'])(
   'Tab cannot accept an unpainted suggestion on %s input',

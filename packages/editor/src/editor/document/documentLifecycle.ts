@@ -281,7 +281,7 @@ export class EditorDocumentLifecycle {
       this.forgetOutgoingDocumentProjections()
       this.syncViewEditability()
       this.host.renderer.renderContent('')
-      this.host.input.syncDomSelection({ notify: false })
+      this.host.input.syncSessionSelectionHighlight()
       this.applyDocumentScrollPosition()
       this.host.notify('clear')
       this.telemetry.documentEvent('clearedCount')

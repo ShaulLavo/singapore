@@ -197,6 +197,11 @@ export class InputSelectionController {
     this.#browser.syncDomSelection(options)
   }
 
+  /** Refresh the caret and input window without writing the page's native selection. */
+  syncSessionSelectionHighlight(): void {
+    this.#browser.syncSessionSelectionHighlight()
+  }
+
   acceptReconcile(): void {
     this.#browser.acceptReconcile()
   }

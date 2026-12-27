@@ -67,7 +67,7 @@ export type InputSelectionControllerOptions = {
    * typed `(` into a two-character `()`, and typing over the closer it inserted changes no text at
    * all, so the document change neither says what was pressed nor always happens.
    */
-  onDidType(text: string): void
+  onDidType(session: DocumentSession, text: string): void
   /** True when a contribution took the press for itself; the editor then leaves it alone. */
   claimPress(event: MouseEvent | TouchEvent): boolean
 }

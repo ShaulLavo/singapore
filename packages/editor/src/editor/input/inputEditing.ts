@@ -88,7 +88,6 @@ type InputEditingOptions = Pick<
   InputSelectionControllerOptions,
   | 'getSession'
   | 'applySessionChange'
-  | 'onDidType'
   | 'canEditDocument'
   | 'getLanguageId'
   | 'getSyntaxInjections'
@@ -145,19 +144,16 @@ export class InputEditing {
     return true
   }
 
+  /** Set by the keyboard text paths, delivered by {@link applyChange} as the change's `typing`. */
+  #pendingKeyboardEdit = false
+
   /**
    * Typing path for a single plain character, with auto-closing pairs applied.
    *
    * Wrapping takes every selection at once; auto-closing takes a single collapsed caret, and several
    * carets fall through to plain insertion.
    */
-  /** Set by {@link applyTypedText}, delivered by {@link applyChange} once the edit has landed. */
-  #pendingTypedText: string | null = null
-  /** Set by the keyboard text paths, delivered by {@link applyChange} as the change's `typing`. */
-  #pendingKeyboardEdit = false
-
   applyTypedText(session: DocumentSession, text: string): DocumentSessionChange {
-    this.#pendingTypedText = text
     // The keydown fallback turns Enter into '\n', so it arrives here rather than as a
     // beforeinput line break; both routes must indent identically.
     if (text === '\n') return this.applyLineBreak(session, text)
@@ -1024,11 +1020,6 @@ export class InputEditing {
       totalStart,
       typing ? { ...sessionOptions, typing } : sessionOptions,
     )
-
-    // After the edit, so a listener that asks for the document sees the typed character in it.
-    const typed = this.#pendingTypedText
-    this.#pendingTypedText = null
-    if (typed !== null) this.options.onDidType(typed)
   }
 
   replaceAroundSelections(

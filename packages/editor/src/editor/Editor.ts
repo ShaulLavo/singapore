@@ -485,7 +485,7 @@ export class Editor {
       runInOperation: (run) => this.runInOperation(run),
       applySessionChange: (change, totalName, totalStart, options) =>
         this.bufferBinding.applySessionChange(change, totalName, totalStart, options),
-      onDidType: (text) => this.viewInputs.notifyTyped(text),
+      onDidType: (session, text) => this.viewInputs.notifyTyped(session, text),
       claimPress: (event) => this.viewInputs.claimPress(event),
       notifyChangeWithTiming: (change) => this.operations.notifyChangeWithTiming(change),
       notifyViewContributions: (kind, change) => this.notifyViewContributions(kind, change),

@@ -250,17 +250,21 @@ export class EditorDocumentBufferBinding {
     totalStart = nowMs(),
     options: SessionChangeOptions = {},
   ): void {
-    if (editorBufferSession(this.document.inputSession) && isTextSessionChange(change)) {
-      if (this.hooks.operation()?.amend(change, totalName, totalStart, options)) return
-      if (this.publishedBufferSnapshots.has(change.textSnapshot)) return
-      this.pendingBufferChangeOptions.set(change.textSnapshot, {
-        change,
-        totalName,
-        totalStart,
-        options,
-      })
-      return
-    }
-    this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+    if (!isTextSessionChange(change))
+      return this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+
+    // Buffer listeners run before the input handler returns. The callback may even have
+    // detached the originating buffer, so check publication before consulting the new view.
+    if (this.hooks.operation()?.amend(change, totalName, totalStart, options)) return
+    if (this.publishedBufferSnapshots.has(change.textSnapshot)) return
+    if (!editorBufferSession(this.document.inputSession))
+      return this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+
+    this.pendingBufferChangeOptions.set(change.textSnapshot, {
+      change,
+      totalName,
+      totalStart,
+      options,
+    })
   }
 }
