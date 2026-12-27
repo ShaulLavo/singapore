@@ -1,3 +1,4 @@
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   compareTextOffsetRanges,
   type DocumentSyncPoint,
@@ -50,6 +51,11 @@ export type EditorFindContributionProviders = {
   readonly capability: EditorCapabilityContributionProvider
   readonly edit: EditorEditContributionProvider
 }
+
+export const find = createPluginFactory<EditorFindOptions>({
+  name: 'editor.find',
+  create: createEditorFindPlugin,
+})
 
 export function createEditorFindPlugin(options: EditorFindOptions = {}): EditorPlugin {
   return {

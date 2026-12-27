@@ -1,6 +1,7 @@
 import { normalizeEditorEditability } from './editorDocument'
 import { editorSizing, type EditorSizing } from '../virtualization/viewport/editorHeight'
 import {
+  applyInputKind,
   normalizeGutterLeadingInset,
   normalizeRowGap,
   normalizeRowHeight,
@@ -20,7 +21,11 @@ import type {
   EditorScrollPosition,
 } from './types'
 import type { EditorTheme } from '@singapore-editor/core'
-import type { HiddenCharactersMode } from '../virtualization/virtualizedTextViewTypes'
+import type {
+  EditorInputKind,
+  EditorWrapBreak,
+  HiddenCharactersMode,
+} from '../virtualization/virtualizedTextViewTypes'
 import { RevealBlock } from '../virtualization/revealBlock'
 import { GutterScrollMode } from '../virtualization/virtualizedTextViewTypes'
 import { SelectionAffinity } from '@singapore-editor/core'
@@ -33,6 +38,8 @@ export type EditorControlledSelection = EditorSetSelectionOptions & {
 
 type EditorControlledOptions = {
   readonly ariaLabel: string
+  readonly inputKind: EditorInputKind
+  readonly wordWrapBreak: EditorWrapBreak
   readonly detectIndentation?: boolean
   readonly editability?: EditorEditability
   readonly folding?: boolean
@@ -62,6 +69,7 @@ type EditorControlledOptionValue = EditorControlledOptions[EditorControlledOptio
 
 export type EditorOptionTarget = {
   getInputElement(): HTMLElement
+  setWordWrapBreak(value: EditorWrapBreak): void
   setDetectIndentation(value: boolean): void
   setEditability(value: EditorEditability): void
   setFolding(value: boolean): void
@@ -142,6 +150,26 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     equals: Object.is,
     applyTo: (editor, value) => {
       editor.getInputElement().setAttribute('aria-label', value)
+      return true
+    },
+  }),
+  defineOption({
+    name: 'inputKind',
+    defaultValue: 'code',
+    validate: (input) => (input === 'prose' ? 'prose' : 'code'),
+    equals: Object.is,
+    applyTo: (editor, kind) => {
+      applyInputKind(editor.getInputElement(), kind)
+      return true
+    },
+  }),
+  defineOption({
+    name: 'wordWrapBreak',
+    defaultValue: 'character',
+    validate: (input) => (input === 'word' ? 'word' : 'character'),
+    equals: Object.is,
+    applyTo: (editor, value) => {
+      editor.setWordWrapBreak(value)
       return true
     },
   }),

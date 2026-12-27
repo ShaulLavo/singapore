@@ -4,12 +4,7 @@ import { createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
-import {
-  defineEditorFeature,
-  type Editor,
-  type EditorFeature,
-  type EditorPlugin,
-} from '@singapore-editor/dom'
+import { definePlugin, type Editor, type EditorPlugin } from '@singapore-editor/dom'
 import {
   createEditor,
   type SolidEditorController,
@@ -256,23 +251,22 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
-  it('applies equal-text language and feature updates without reopening', async () => {
-    const create = (mode: 'unified' | 'split'): EditorPlugin => ({
-      name: 'diff',
-      activate: () => {
-        activate(mode)
-      },
-      dispose,
-    })
+  it('applies equal-text language and plugin updates without reopening', async () => {
     const activate = vi.fn()
     const dispose = vi.fn()
-    const update = vi.fn(() => true)
-    const diff = (mode: 'unified' | 'split') =>
-      defineEditorFeature({ name: 'diff', options: mode, create, reconfigure: update })
+    const update = vi.fn()
+    const diff = definePlugin<{ mode: 'unified' | 'split' }>({
+      name: 'diff',
+      setup(scope, options) {
+        activate()
+        options.watch('mode', update)
+        scope.onDispose(dispose)
+      },
+    })
     const [document, setDocument] = createSignal<SolidEditorDocument>({ text: 'alpha' })
-    const [features, setFeatures] = createSignal<readonly EditorFeature[]>([diff('unified')])
+    const [plugins, setPlugins] = createSignal<readonly EditorPlugin[]>([diff({ mode: 'unified' })])
     const onTextChange = vi.fn()
-    const mounted = mountInRoot({ document, features, onTextChange })
+    const mounted = mountInRoot({ document, plugins, onTextChange })
 
     try {
       const editor = mounted.controller.editor()!
@@ -281,20 +275,20 @@ describe('createEditor', () => {
       editor.setSelection(2, 4, { reveal: false })
       const selection = editor.getSelections()
       setDocument({ text: 'alpha!', languageId: 'markdown' })
-      setFeatures([diff('split')])
+      setPlugins([diff({ mode: 'split' })])
       await flushEffects()
 
       expect(editor.getBufferSession()).toBe(session)
       expect(editor.getSelections()).toEqual(selection)
       expect(editor.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
       expect(activate).toHaveBeenCalledTimes(1)
-      expect(update).toHaveBeenCalledWith(expect.anything(), 'split', 'unified')
+      expect(update.mock.calls).toEqual([['unified'], ['split']])
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 
       editor.edit({ from: 6, to: 6, text: '?' })
       setDocument({ text: 'alpha!', languageId: 'typescript' })
-      setFeatures([])
+      setPlugins([])
       await flushEffects()
 
       expect(editor.getBufferSession()).toBe(session)

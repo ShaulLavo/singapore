@@ -1,6 +1,7 @@
 export {
   createEditorFindContributionProviders,
   createEditorFindPlugin,
+  find,
   EDITOR_FIND_FEATURE,
   EDITOR_FIND_FEATURE_ID,
   type EditorFindContributionProviders,

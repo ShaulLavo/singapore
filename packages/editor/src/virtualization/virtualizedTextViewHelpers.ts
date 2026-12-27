@@ -189,10 +189,14 @@ export function createInputElement(
       ? createEditContextInput(container)
       : createTextareaInput(container)
   input.setAttribute('aria-label', label)
+  applyInputKind(input, kind)
+  return input
+}
+
+export function applyInputKind(input: HTMLElement, kind: EditorInputKind): void {
   // Attributes rather than properties: the EditContext host is a div, and keyboards read both.
   input.setAttribute('autocapitalize', kind === 'prose' ? 'sentences' : 'off')
   input.setAttribute('autocorrect', kind === 'prose' ? 'on' : 'off')
-  return input
 }
 
 function createEditContextInput(container: HTMLElement): HTMLDivElement {

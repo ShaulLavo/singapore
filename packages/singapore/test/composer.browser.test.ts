@@ -1,4 +1,4 @@
-import { Editor, type EditorKit } from '@singapore-editor/dom'
+import { Editor } from '@singapore-editor/dom'
 import { afterEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { composer, type ComposerSubmitIntent } from '../src/composer'
@@ -11,11 +11,11 @@ afterEach(() => {
   host?.remove()
 })
 
-function mount(kit: EditorKit): Editor {
+function mount(options: ReturnType<typeof composer>): Editor {
   host = document.createElement('div')
   host.style.width = '480px'
   document.body.append(host)
-  editor = new Editor(host, { kit })
+  editor = new Editor(host, options)
   editor.setText('')
   editor.focus()
   return editor
@@ -45,7 +45,7 @@ test('commits suggestions before submitting and leaves Shift+Enter and IME Enter
         suggestion = false
         return true
       },
-      onSubmit: (intent) => submissions.push(intent),
+      onSubmit: (_text, { intent }) => submissions.push(intent),
     }),
   )
   await userEvent.keyboard('{Shift>}{Enter}{/Shift}')
@@ -73,7 +73,7 @@ test('lets the host replace the enter policy with modifier-based alternate submi
   const current = mount(
     composer({
       submitPolicy: ({ event }) => (event.ctrlKey ? 'alternate' : 'newline'),
-      onSubmit: (intent) => submissions.push(intent),
+      onSubmit: (_text, { intent }) => submissions.push(intent),
     }),
   )
   await userEvent.keyboard('{Enter}')

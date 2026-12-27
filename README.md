@@ -33,6 +33,8 @@ const editor = new Editor(host, {
 
 Change the font with `editor.update({ fontSize: 16 })`. Remove both plugins with `editor.update({ plugins: [] })`. The text, wrapping, selection and undo history stay in place. See the [package examples](packages/singapore/README.md) and the [one-editor design](docs/architecture/editor-api.md).
 
+For a ready-made setup, import `codeEditor` from `@singapore-editor/singapore/code` and use `new Editor(host, codeEditor())`. The [code preset](packages/singapore/src/code.ts) returns an ordinary options object. To extend it, use `const code = codeEditor()` and pass `{ ...code, plugins: [code.plugins, typescript()] }`.
+
 ## Base editor benchmarks
 
 These results measure the separate [experimental base entry](docs/base-editor.md) in headless Chromium on a shared Linux x64 host, December 26, 2026. The root entry above has a larger bundle. The bare editors opened the same 100 MiB of text without syntax highlighting. The open clock excludes module loading and fixture generation.
@@ -78,16 +80,5 @@ Headless Chromium on Linux x64, 2026-10-08. Highlighted open is from the quiet-s
 Read the [noisy baseline](docs/performance/browser-compare-2026-10-08.md) and [viewport-first rerun](docs/performance/browser-compare-2026-10-08-after-1021/README.md) for trade-offs on V8 heap, lazy WASM size, and whole-document parsing.
 
 </details>
-
-## Using the published code kit
-
-Version 0.0.7 also provides kits under `/code`, `/markdown`, `/composer` and `/diff`, plus `<Editor />` components under `/react` and `/solid`.
-
-```ts
-import { Editor } from '@singapore-editor/singapore'
-import { codeEditor } from '@singapore-editor/singapore/code'
-const editor = new Editor(document.getElementById('editor')!, { kit: codeEditor() })
-editor.setText('const greeting = "Hello, Singapore"\n')
-```
 
 - [Docs](https://singapore.shaulavo.dev/) · [Live demo](https://singapore.shaulavo.dev/demo/) · [Benchmarks](docs/performance/README.md) · [Development](docs/development.md) · [License](LICENSE)

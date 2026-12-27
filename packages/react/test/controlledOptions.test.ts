@@ -41,6 +41,13 @@ const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
  * fails here rather than in a host that notices months later.
  */
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
+  inputKind: { initial: 'code', next: 'prose', method: 'getInputElement', applied: [] },
+  wordWrapBreak: {
+    initial: 'character',
+    next: 'word',
+    method: 'setWordWrapBreak',
+    applied: ['word'],
+  },
   ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
   detectIndentation: {
     initial: true,

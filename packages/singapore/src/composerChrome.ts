@@ -18,9 +18,14 @@ export interface ComposerEnterContext {
 
 export type ComposerSubmitPolicy = (context: ComposerEnterContext) => ComposerSubmitIntent
 
+export interface ComposerSubmitContext extends ComposerEnterContext {
+  readonly intent: 'submit' | 'alternate'
+}
+
 export interface ComposerChromeOptions {
   readonly placeholder?: string
-  readonly onSubmit?: (intent: 'submit' | 'alternate', context: ComposerEnterContext) => void
+  /** The submitted text is copied once when the host handles a submission. */
+  readonly onSubmit?: (text: string, context: ComposerSubmitContext) => void
   readonly acceptSuggestion?: (editor: Editor) => boolean
   readonly submitPolicy?: ComposerSubmitPolicy
 }
@@ -117,5 +122,5 @@ function handleComposerEnter(
 
   event.preventDefault()
   event.stopPropagation()
-  if (intent !== 'handled') options.onSubmit?.(intent, context)
+  if (intent !== 'handled') options.onSubmit?.(editor.getText(), { ...context, intent })
 }

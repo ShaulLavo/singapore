@@ -692,15 +692,15 @@ const description =
     <section class="landing-section" id="install">
       <div class="landing-wrap">
         <div class="section-head">
-          <h2>Composable kits and package status</h2>
+          <h2>Editor presets and package status</h2>
         </div>
 
         <div class="install-grid">
           <div>
             <p class="install-note">
-              <strong>Staged umbrella and browser packages.</strong>{' '}
-              <code>@singapore-editor/singapore</code> and <code>@singapore-editor/dom</code> are not
-              on npm yet. Build staged tarballs from a checkout:
+              <strong>Try the new preset API.</strong>{' '}
+              The examples here use the checkout. The published editor has an earlier API.
+              Build the current packages from a checkout.
             </p>
             <pre
               class="install-cmd"
@@ -719,7 +719,7 @@ const description =
 
           <div class="kit-box" data-kit-snippets>
             <div class="kit-head">
-              <div class="kit-tabs" role="tablist" aria-label="Singapore kit examples">
+              <div class="kit-tabs" role="tablist" aria-label="Singapore preset examples">
                 {
                   KIT_SNIPPETS.map((snippet, index) => (
                     <button
@@ -754,7 +754,7 @@ const description =
                   <pre
                     class="kit-pre"
                     tabindex="0"
-                    aria-label={`${snippet.label} kit code snippet`}
+                    aria-label={`${snippet.label} preset code snippet`}
                     data-kit-pre={snippet.id}
                     hidden={index !== 0}
                   ><code data-kit-code={snippet.id} set:html={snippet.html} /></pre>

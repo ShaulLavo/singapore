@@ -41,15 +41,15 @@ async function mountBase() {
 
 async function mountCode() {
   const { codeEditor } = await import('@singapore-editor/singapore/code')
-  const options = {}
+  const code = codeEditor()
+  const plugins = [code.plugins]
   if (scenario === 'grammar') {
-    const { JAVASCRIPT_TREE_SITTER_LANGUAGE } =
-      await import('@singapore-editor/tree-sitter-languages/javascript')
-    options.languages = [JAVASCRIPT_TREE_SITTER_LANGUAGE]
+    const { javaScript } = await import('@singapore-editor/tree-sitter-languages/javascript')
+    plugins.push(javaScript())
   }
   update({
-    kit: codeEditor(options),
-    languageId: 'javascript',
+    ...code,
+    plugins,
     defaultValue: 'const answer = "yes";\n',
   })
 }
@@ -57,7 +57,7 @@ async function mountCode() {
 async function mountMarkdown() {
   const { markdownEditor } = await import('@singapore-editor/singapore/markdown')
   const base = { defaultValue: '# Hello Singapore\n\n[Visit](https://example.com)' }
-  window.umbrellaFixture.setMode = (mode) => update({ ...base, kit: markdownEditor({ mode }) })
+  window.umbrellaFixture.setMode = (mode) => update({ ...base, ...markdownEditor({ mode }) })
   window.umbrellaFixture.setMode('preview')
 }
 
@@ -68,9 +68,9 @@ async function mountComposer() {
   window.umbrellaFixture.submissions = submissions
   update({
     defaultValue: '',
-    kit: composer({
+    ...composer({
       placeholder: 'Write a reply',
-      onSubmit: (intent) => submissions.push(intent),
+      onSubmit: (text, { intent }) => submissions.push({ text, intent }),
     }),
   })
 }
@@ -81,7 +81,7 @@ async function mountReadOnlyDiff() {
     scenario === 'patch'
       ? await patchSource()
       : { kind: 'snapshot', original: 'before\n', modified: 'after\n' }
-  update({ kit: diff({ source }), defaultValue: '' })
+  update({ ...diff({ source }), defaultValue: '' })
 }
 
 async function patchSource() {
@@ -98,11 +98,14 @@ async function patchSource() {
 
 async function mountLiveDiff() {
   const { codeEditor } = await import('@singapore-editor/singapore/code')
+  const { diffPlugin } = await import('@singapore-editor/singapore/diff')
   const source = { kind: 'live', original: 'before\n' }
+  const code = codeEditor()
   window.umbrellaFixture.setMode = (mode) =>
     update({
       defaultValue: 'after\n',
-      kit: codeEditor({ diff: mode ? { source, mode } : false }),
+      ...code,
+      plugins: [code.plugins, mode && diffPlugin({ source, mode })],
     })
   window.umbrellaFixture.setMode('unified')
 }

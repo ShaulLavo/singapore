@@ -42,9 +42,10 @@ options object. It has no special status at runtime.
 exercise the example above, partial updates, grouped plugins, independent handles,
 grammar selection, accessible labels and history. The [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
 cover `definePlugin`, live plugin options, conflicts and inspecting settings.
-The root still includes optional
-behavior such as folding, and the separate `/base` implementation and kit APIs still
-exist. The following sections describe the rest of the migration. Use the
+The [preset tests](../../packages/singapore/test/presets.browser.test.ts) exercise code,
+Markdown, composer and diff as plain options. The public kit and feature types have been removed.
+The root still includes optional behavior such as folding, and the separate `/base`
+implementation still exists. The following sections describe the rest of the migration. Use the
 [package guide](../../packages/singapore/README.md) for currently available imports.
 
 - [Published package review](#fresh-install-review) and [runtime feedback](#runtime-feedback)
@@ -101,11 +102,11 @@ the composer displayed its placeholder, but neither retained typing until given
 The [test helper](../../packages/singapore/test/composer.browser.test.ts) inserts it.
 Fix the editor first. Test the snippet exactly as copied, including its first key.
 
-The [current code kit](../../packages/singapore/src/code.ts) accepts `lineNumbers: true`.
-Its `lsp` and `minimap` fields expect features, so `createTypeScriptLspPlugin()`
-and `createMinimapPlugin()` fail there. Its `languages` field expects grammar
-contributions, so `typeScript()` fails there too. All three work in `plugins`.
-The proposed API puts them in one `plugins` list and removes those kit fields.
+The reviewed code kit accepted `lineNumbers: true`. Its `lsp` and `minimap` fields
+expected features, so `createTypeScriptLspPlugin()` and `createMinimapPlugin()`
+failed there. Its `languages` field expected grammar contributions, so `typeScript()`
+failed there too. The [code preset](../../packages/singapore/src/code.ts) now returns
+ordinary options. All three plugins go in `plugins`.
 
 The reviewer prioritized empty input, plugin wiring, everyday names, consistent
 contracts, [runtime feedback](#runtime-feedback) and the
@@ -887,11 +888,11 @@ including wrapped rows, inline replacements, bidi movement and scroll restoratio
 Keep input backends behind the shared edit path. Do not put a second input loop in a
 plugin. Extend the [option descriptors](../../packages/editor/src/editor/optionDescriptors.ts)
 so one definition drives defaults, validation, equality, resets and adapter updates.
-In particular, support changes to `inputKind` and `wordWrapBreak` when changing
-presets. They are absent from today's [live configuration](../../packages/editor/src/editor/configuration/editorConfiguration.ts).
+The [live configuration](../../packages/editor/src/editor/configuration/editorConfiguration.ts)
+now includes `inputKind` and `wordWrapBreak` so presets can switch writing modes.
 Keep document identity and text out of that settings pass.
 
-Reuse the per-editor lifecycle in the [current reconciler](../../packages/editor/src/editor/configuration/featureReconciler.ts)
+Reuse the per-editor lifecycle in the [current reconciler](../../packages/editor/src/editor/configuration/pluginReconciler.ts)
 and the ownership rules in the [hook inventory](extension-hooks.md). Every worker has
 [one owner](worker-topology.md). Importing or describing a plugin starts no worker.
 A borrowed service stays alive after a view closes. Expose optional actions through

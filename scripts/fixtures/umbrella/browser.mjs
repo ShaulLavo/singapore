@@ -109,7 +109,9 @@ async function composer(page) {
   assert.equal(await label.evaluate((element) => getComputedStyle(element).pointerEvents), 'none')
   const input = page.locator('.editor-virtualized-input')
   await input.press('Enter')
-  assert.deepEqual(await page.evaluate(() => window.umbrellaFixture.submissions), ['submit'])
+  assert.deepEqual(await page.evaluate(() => window.umbrellaFixture.submissions), [
+    { text: '', intent: 'submit' },
+  ])
   await page.keyboard.type('hello')
   await visibleText(page, 'hello')
   await label.waitFor({ state: 'hidden' })

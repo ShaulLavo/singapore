@@ -8,6 +8,7 @@ export {
 export {
   createFoldGutterContribution,
   createFoldGutterPlugin,
+  foldGutter,
   type FoldGutterIcon,
   type FoldGutterIconContext,
   type FoldGutterPluginOptions,

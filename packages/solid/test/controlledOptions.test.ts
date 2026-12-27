@@ -38,6 +38,13 @@ const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
  * suite walks the descriptor list, so an option this binding never wires to a signal fails here.
  */
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
+  inputKind: { initial: 'code', next: 'prose', method: 'getInputElement', applied: [] },
+  wordWrapBreak: {
+    initial: 'character',
+    next: 'word',
+    method: 'setWordWrapBreak',
+    applied: ['word'],
+  },
   ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
   detectIndentation: {
     initial: true,

@@ -13,7 +13,7 @@ import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
 
 export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
+  return <Editor {...codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
 }
 ```
 
@@ -176,7 +176,7 @@ import { Editor } from '@singapore-editor/singapore/solid'
 import { codeEditor } from '@singapore-editor/singapore/code'
 
 export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
+  return <Editor {...codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
 }
 ```
 

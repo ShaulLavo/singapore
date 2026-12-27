@@ -7,41 +7,38 @@ import type { EditorOptions } from '../types'
 
 const DOCUMENT_OPTIONS = new Set(['rangeDecorations', 'selection', 'scrollPosition'])
 
-type EditorFeatureOptions = Pick<EditorOptions, 'kit' | 'features' | 'plugins'>
-
-export type EditorConfigurationOptions = EditorFeatureOptions &
-  Pick<
-    EditorOptions,
-    | 'ariaLabel'
-    | 'detectIndentation'
-    | 'documentMode'
-    | 'editability'
-    | 'readOnly'
-    | 'folding'
-    | 'fontFamily'
-    | 'fontSize'
-    | 'gutterLeadingInset'
-    | 'gutterScroll'
-    | 'height'
-    | 'hiddenCharacters'
-    | 'inputLabel'
-    | 'keymap'
-    | 'languageId'
-    | 'lineHeight'
-    | 'maxHeight'
-    | 'rowGap'
-    | 'scrollMode'
-    | 'suspiciousCharacters'
-    | 'theme'
-    | 'tabMovesFocus'
-    | 'tabSize'
-    | 'wordWrap'
-  >
-
-type Patchable = Omit<
-  EditorConfigurationOptions,
-  'kit' | 'features' | 'editability' | 'documentMode' | 'languageId' | 'scrollMode' | 'inputLabel'
+export type EditorConfigurationOptions = Pick<
+  EditorOptions,
+  | 'plugins'
+  | 'inputKind'
+  | 'wordWrapBreak'
+  | 'ariaLabel'
+  | 'detectIndentation'
+  | 'documentMode'
+  | 'editability'
+  | 'readOnly'
+  | 'folding'
+  | 'fontFamily'
+  | 'fontSize'
+  | 'gutterLeadingInset'
+  | 'gutterScroll'
+  | 'height'
+  | 'hiddenCharacters'
+  | 'inputLabel'
+  | 'keymap'
+  | 'languageId'
+  | 'lineHeight'
+  | 'maxHeight'
+  | 'rowGap'
+  | 'scrollMode'
+  | 'suspiciousCharacters'
+  | 'theme'
+  | 'tabMovesFocus'
+  | 'tabSize'
+  | 'wordWrap'
 >
+
+type Patchable = Omit<EditorConfigurationOptions, 'editability' | 'scrollMode' | 'inputLabel'>
 
 /** Apply only supplied settings. An explicit undefined resets the option to its default. */
 export type EditorPatch = {
@@ -54,22 +51,11 @@ export function editorEditability(options: Pick<EditorOptions, 'readOnly' | 'edi
   return options.editability
 }
 
-export function editorOptionsWithKitDefaults(options: EditorOptions): EditorOptions {
-  if (!options.kit?.defaults) return options
-  const defaults = options.kit.defaults
-  const effective = { ...defaults, ...options }
-  for (const [key, value] of Object.entries(defaults)) {
-    if (Reflect.get(effective, key) === undefined) Reflect.set(effective, key, value)
-  }
-  return { ...effective, kit: options.kit, features: options.features, plugins: options.plugins }
-}
-
-export function editorDocumentDefaults(options: EditorConfigurationOptions) {
-  const defaults = options.kit?.defaults
-  return {
-    documentMode: options.documentMode ?? defaults?.documentMode,
-    languageId: options.languageId === undefined ? defaults?.languageId : options.languageId,
-  }
+export function validateEditorOptions(options: EditorConfigurationOptions): void {
+  if (Object.hasOwn(options, 'kit') || Object.hasOwn(options, 'features'))
+    throw new TypeError(
+      'Pass a preset directly to new Editor(host, preset) or spread it into your options and use plugins.',
+    )
 }
 
 type ViewOption = ReturnType<EditorOptionDescriptor['validate']>
@@ -125,27 +111,18 @@ function configurationValue(
   const value = descriptor.validate(
     descriptor.readInput((key) => readConfigurationOption(options, key)),
   )
-  const defaults = options.kit?.defaults
-  const kitDefault = defaults !== undefined && Reflect.get(defaults, descriptor.name) !== undefined
   const resetOnRemoval =
-    kitDefault || (descriptor.name === 'editability' && options.readOnly !== undefined)
+    (descriptor.name === 'editability' && options.readOnly !== undefined) ||
+    (descriptor.name === 'wordWrap' && options.wordWrap !== undefined)
   return { value, resetOnRemoval }
 }
 
 function readConfigurationOption(options: EditorConfigurationOptions, name: string): unknown {
   if (name === 'ariaLabel') return options.ariaLabel ?? options.inputLabel
-  const value: unknown =
-    name === 'editability' ? editorEditability(options) : Reflect.get(options, name)
-  if (value !== undefined) return value
-  const defaults = options.kit?.defaults
-  return defaults ? Reflect.get(defaults, name) : undefined
+  if (name === 'editability') return editorEditability(options)
+  return Reflect.get(options, name)
 }
 
-function requestedSizing(options: EditorConfigurationOptions) {
-  const defaults = options.kit?.defaults
-  return {
-    height: options.height ?? defaults?.height,
-    maxHeight: options.maxHeight ?? defaults?.maxHeight,
-    scrollMode: options.scrollMode ?? defaults?.scrollMode,
-  }
+function requestedSizing({ height, maxHeight, scrollMode }: EditorConfigurationOptions) {
+  return { height, maxHeight, scrollMode }
 }

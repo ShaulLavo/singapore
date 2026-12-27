@@ -5,14 +5,20 @@ import {
   type InlineReplacementSpec,
 } from '@singapore-editor/dom'
 import { createDiffPlugin, type DiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
-import { codeEditor } from '@singapore-editor/singapore/code'
+import {
+  bracketMatching,
+  documentLinks,
+  lineNumbers,
+  occurrenceHighlight,
+} from '@singapore-editor/singapore'
+import { find } from '@singapore-editor/find'
 import { composer } from '@singapore-editor/singapore/composer'
 import { markdownEditor, type MarkdownMode } from '@singapore-editor/singapore/markdown'
 import {
   createTreeSitterLanguagePlugin,
   type TreeSitterThemeOptions,
 } from '@singapore-editor/tree-sitter'
-import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
+import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
 import { paletteTheme } from '../manual/theme'
 import { onThemeChange } from '../manual/theme-toggle'
@@ -249,13 +255,15 @@ function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     onDidCommitTheme: ({ theme, themeId }) => {
       applyCodePaneSurface(pane, themeId, theme)
     },
-    kit: codeEditor({
-      lineNumbers: { minWidth: 40 },
-      foldGutter: false,
-      languages: [TSX_TREE_SITTER_LANGUAGE],
-      languageTheme: createCodeThemeOptions(host, state),
-      wordWrap: true,
-    }),
+    plugins: [
+      lineNumbers({ minWidth: 40 }),
+      find(),
+      bracketMatching(),
+      occurrenceHighlight(),
+      documentLinks(),
+      tsx({ theme: createCodeThemeOptions(host, state) }),
+    ],
+    wordWrap: true,
     wordWrapBreak: 'word',
     fontFamily: MONO_FONT,
     fontSize: 14,
@@ -263,7 +271,7 @@ function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     tabSize: 2,
     gutterScroll: 'content',
     cursorLineHighlight: { gutterNumber: true },
-    inputLabel: 'Interactive Singapore React code editor',
+    ariaLabel: 'Interactive Singapore React code editor',
   })
   editorRef = editor
   editor.setTabMovesFocus(true)
@@ -284,12 +292,12 @@ function mountMarkdownPane(
   state: WorkbenchState,
 ): MountedPane {
   const editor = new Editor(host, {
-    kit: markdownEditor({ mode: state.markdownMode, authoring: true }),
+    ...markdownEditor({ mode: state.markdownMode, authoring: true }),
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 26,
     theme: paletteTheme(host, 'code-bg'),
-    inputLabel: 'Interactive Singapore Markdown editor',
+    ariaLabel: 'Interactive Singapore Markdown editor',
   })
   editor.setTabMovesFocus(true)
   editor.openDocument({
@@ -300,10 +308,10 @@ function mountMarkdownPane(
   return { element: pane, editor }
 }
 
-function submitComposer(root: HTMLElement, state: WorkbenchState): void {
+function submitComposer(root: HTMLElement, state: WorkbenchState, draft?: string): void {
   const editor = state.panes.composer?.editor
   if (state.mode !== 'composer' || !editor) return
-  const value = editor.materializeFullText().trim()
+  const value = (draft ?? editor.getText()).trim()
   if (!value) return
   state.submitted = [value].concat(state.submitted).slice(0, 3)
   editor.setText('')
@@ -317,16 +325,16 @@ function mountComposerPane(
   state: WorkbenchState,
 ): MountedPane {
   const editor = new Editor(host, {
-    kit: composer({
+    ...composer({
       placeholder: 'Write a note with @file.ts mentions...',
       maxHeight: 220,
-      onSubmit: () => submitComposer(root, state),
+      onSubmit: (text) => submitComposer(root, state, text),
     }),
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 25,
     theme: paletteTheme(host, 'code-bg'),
-    inputLabel: 'Interactive Singapore rich composer',
+    ariaLabel: 'Interactive Singapore rich composer',
   })
   editor.setTabMovesFocus(true)
   editor.setText(WORKBENCH_COMPOSER_SAMPLE)
@@ -365,7 +373,7 @@ function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     wordWrap: false,
     theme,
     plugins: [diffPlugin, createTreeSitterLanguagePlugin([TYPESCRIPT_TREE_SITTER_LANGUAGE])],
-    inputLabel: 'Interactive Singapore live diff editor',
+    ariaLabel: 'Interactive Singapore live diff editor',
   })
   editor.setTabMovesFocus(true)
   editor.openDocument({
@@ -489,7 +497,7 @@ function bindMarkdownControls(root: HTMLElement, state: WorkbenchState): void {
       syncSubmodeButtons(root, '[data-md-mode]', next)
       const editor = state.panes.markdown?.editor
       if (!editor) return
-      editor.reconfigure({ kit: markdownEditor({ mode: next, authoring: true }) })
+      editor.update(markdownEditor({ mode: next, authoring: true }))
     })
   }
 }

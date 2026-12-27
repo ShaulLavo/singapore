@@ -2,7 +2,8 @@ import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import type { VscodeTheme } from '@singapore-editor/core'
-import { codeEditor } from '../src/code'
+import { lineNumbers } from '@singapore-editor/singapore'
+import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 
 const cleanups: (() => void)[] = []
 
@@ -27,7 +28,7 @@ function keywordTheme(name: string, keywordColor: string, background: string): V
   }
 }
 
-describe('codeEditor languageTheme', () => {
+describe('language plugin theme', () => {
   it('commits wrapper chrome and editor theme atomically across delayed theme switches', async () => {
     const gateB = createDeferred<VscodeTheme>()
     const gateC = createDeferred<VscodeTheme>()
@@ -51,23 +52,23 @@ describe('codeEditor languageTheme', () => {
         pane.dataset.workbenchTheme = themeId ?? 'none'
         pane.style.setProperty('--wb-code-bg', theme?.backgroundColor ?? '')
       },
-      kit: codeEditor({
-        lineNumbers: { minWidth: 40 },
-        foldGutter: false,
-        languages: [],
-        languageTheme: {
-          current: () => ({ format: 'vscode', theme: activeId }),
-          resolveTheme: async (id) => {
-            if (id === 'theme-b') return gateB.promise
-            if (id === 'theme-c') return gateC.promise
-            return themes[id]!
+      plugins: [
+        lineNumbers({ minWidth: 40 }),
+        createTreeSitterLanguagePlugin([], {
+          theme: {
+            current: () => ({ format: 'vscode', theme: activeId }),
+            resolveTheme: async (id) => {
+              if (id === 'theme-b') return gateB.promise
+              if (id === 'theme-c') return gateC.promise
+              return themes[id]!
+            },
+            onThemeChanged: (listener) => {
+              listeners.add(listener)
+              return () => listeners.delete(listener)
+            },
           },
-          onThemeChanged: (listener) => {
-            listeners.add(listener)
-            return () => listeners.delete(listener)
-          },
-        },
-      }),
+        }),
+      ],
     })
     cleanups.push(() => editor.dispose())
     editor.setText('export const demo = 1\n', { languageId: 'tsx' })

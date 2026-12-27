@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { createPaintSnapshotPlugin, defineEditorFeature, Editor } from '@singapore-editor/dom'
+import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
 import { toEditorTokenStore } from '@singapore-editor/core'
 import { createDiffRegionStore, parseGitPatch } from '../src'
 import {
@@ -74,22 +74,17 @@ test('closes a split removed from its own mount notification', () => {
   const { editor, host, diff: initial } = mount({ source: { kind: 'live', original } }, modified)
   editor.removePlugin(initial)
   const states: ('mounted' | 'closed')[] = []
-  const feature = defineEditorFeature({
-    name: 'singapore.diff',
-    options: {},
-    create: () =>
-      createDiffPlugin({
-        source: { kind: 'live', original },
-        mode: 'split',
-        splitLayout: {
-          onPaneStateChange(state) {
-            states.push(state ? 'mounted' : 'closed')
-            if (state) editor.reconfigure({})
-          },
-        },
-      }),
+  const plugin = createDiffPlugin({
+    source: { kind: 'live', original },
+    mode: 'split',
+    splitLayout: {
+      onPaneStateChange(state) {
+        states.push(state ? 'mounted' : 'closed')
+        if (state) editor.reconfigure({})
+      },
+    },
   })
-  editor.reconfigure({ features: [feature] })
+  editor.update({ plugins: [plugin] })
   expect(states).toEqual(['mounted', 'closed'])
   expect(host.querySelector('[data-diff-pane]')).toBeNull()
   expect(editor.materializeFullText()).toBe(modified)

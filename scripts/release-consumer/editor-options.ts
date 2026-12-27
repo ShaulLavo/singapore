@@ -1,0 +1,63 @@
+import type { Editor as DomEditor } from '@singapore-editor/dom'
+import { find } from '@singapore-editor/find'
+import {
+  Editor,
+  definePlugin,
+  lineNumbers,
+  textInput,
+  type EditorOptions,
+  type EditorPatch,
+  type PluginInput,
+} from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import { composer } from '@singapore-editor/singapore/composer'
+import { diff } from '@singapore-editor/singapore/diff'
+import { markdownEditor } from '@singapore-editor/singapore/markdown'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
+
+const counter = definePlugin<{ target: HTMLElement }>({
+  name: 'example.length',
+  setup(scope, options) {
+    const render = () => {
+      options.get('target').textContent = String(scope.read(textInput).length)
+    }
+    scope.watch(textInput, render)
+    options.watch('target', render)
+  },
+})
+
+/** Exercise the published declaration files with exactOptionalPropertyTypes enabled. */
+export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) {
+  const code = codeEditor()
+  code.wordWrap = true
+  const optional: readonly PluginInput[] = [numbers && lineNumbers(), null, undefined]
+  const options = {
+    ...code,
+    defaultText: 'let value = 42',
+    plugins: [code.plugins, optional, typescript(), counter({ target })],
+  } satisfies EditorOptions
+  const editor: DomEditor = new Editor(host, options)
+  const tools = editor.add(find())
+  tools.replace([lineNumbers(), find()])
+  const patch: EditorPatch = { maxHeight: undefined, fontSize: 16 }
+  editor.update(patch)
+  editor.setLanguage(undefined)
+  editor.undo()
+  editor.redo()
+  const text: string = editor.getText()
+  tools.dispose()
+  editor.update(markdownEditor({ mode: 'reveal' }))
+  editor.update(composer({ onSubmit: (draft, context) => context.editor.setText(draft) }))
+  editor.update(diff({ original: text, modified: 'next' }))
+  editor.dispose()
+}
+
+export function invalidSetups(host: HTMLElement, editor: Editor) {
+  // @ts-expect-error The preset itself supplies the options.
+  new Editor(host, { kit: codeEditor() })
+  // @ts-expect-error Only the list can be nested into another plugin list.
+  new Editor(host, { plugins: [codeEditor()] })
+  const initial = { defaultText: 'content', wordWrap: false }
+  // @ts-expect-error A slider update cannot reopen the original document.
+  editor.update(initial)
+}

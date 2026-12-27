@@ -1,6 +1,5 @@
 import type { EditorInternalPluginContext, EditorPlugin } from '../../plugins'
-import type { EditorDiagnostic, EditorFeature } from '../types'
-import { defineEditorFeature } from './editorKit'
+import type { EditorDiagnostic } from '../types'
 
 export type PluginFactory<Options extends object> = (
   ...args: Record<never, never> extends Options ? [options?: Options] : [options: Options]
@@ -13,15 +12,17 @@ type Factory<Options extends object> = {
   readonly reconfigure?: (plugin: EditorPlugin, next: Options, previous: Options) => boolean
 }
 
-type Request = {
+export type PluginRequest = {
   readonly definition: object
   readonly options: object
-  readonly descriptor: EditorFeature
+  readonly name: string
+  create(): EditorPlugin
+  reconfigure(plugin: EditorPlugin, previous: PluginRequest): boolean
   readonly configured: boolean
-  matches(other: Request): boolean
+  matches(other: PluginRequest): boolean
 }
 
-const requests = new WeakMap<EditorPlugin, Request>()
+const requests = new WeakMap<EditorPlugin, PluginRequest>()
 
 function shallowEqual(left: object, right: object): boolean {
   const keys = Object.keys(left)
@@ -37,20 +38,25 @@ export function createPluginFactory<Options extends object>(
   definition: Factory<Options>,
 ): PluginFactory<Options> {
   const { name, equals = shallowEqual, reconfigure } = definition
-  const create = (options: Options) => definition.create(options)
   return (...[input]) => {
     const options = input ?? ({} as Options)
-    const descriptor = defineEditorFeature({ name, create, equals, options, reconfigure })
+    const create = () => definition.create(options)
     const plugin: EditorPlugin = {
       name,
       // A dependency installed through the low-level context has just one owner here.
       activate(context) {
-        return (context as EditorInternalPluginContext).usePlugin(descriptor.create())
+        return (context as EditorInternalPluginContext).usePlugin(create())
       },
     }
     requests.set(plugin, {
       definition,
-      descriptor,
+      name,
+      create,
+      reconfigure(plugin, previous) {
+        if (previous.definition !== definition) return false
+        const old = previous.options as Options
+        return equals(options, old) || (reconfigure?.(plugin, options, old) ?? false)
+      },
       options,
       configured: Object.keys(options).length > 0,
       matches(other) {
@@ -62,7 +68,7 @@ export function createPluginFactory<Options extends object>(
 }
 
 type Choice = {
-  selected: Request
+  selected: PluginRequest
   readonly owners: string[]
   conflict: boolean
 }
@@ -83,8 +89,8 @@ export class PluginRequests {
     }
   }
 
-  private choose(request: Request, owner: string): void {
-    const name = request.descriptor.name
+  private choose(request: PluginRequest, owner: string): void {
+    const name = request.name
     const choice = this.choices.get(name)
     if (!choice) {
       this.order.push(name)
@@ -99,19 +105,14 @@ export class PluginRequests {
     choice.selected = request
   }
 
-  resolve(features: Map<string, EditorFeature>) {
-    for (const direct of this.plain) {
-      if (direct.name !== undefined) features.delete(direct.name)
-    }
-    for (const name of this.choices.keys()) features.delete(name)
-    const legacy: (string | EditorPlugin)[] = Array.from(features.keys())
+  resolve() {
+    const selected = new Map<string, PluginRequest>()
     const diagnostics: EditorDiagnostic[] = []
     for (const [name, choice] of this.choices) {
       if (!choice.conflict) {
-        features.set(name, choice.selected.descriptor)
+        selected.set(name, choice.selected)
         continue
       }
-      features.delete(name)
       diagnostics.push({
         code: 'PLUGIN_CONFLICT',
         plugin: name,
@@ -119,6 +120,6 @@ export class PluginRequests {
         fix: 'Use one plugin definition and supply its options in one place. Other owners can request it without options.',
       })
     }
-    return { diagnostics, order: legacy.concat(this.order), features }
+    return { diagnostics, order: this.order, selected }
   }
 }

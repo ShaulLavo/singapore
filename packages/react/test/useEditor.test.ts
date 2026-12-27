@@ -1,7 +1,7 @@
 import {
   type Editor,
   createEditorSyntaxController,
-  defineEditorFeature,
+  definePlugin,
   observeEditorMountTiming,
   createPaintSnapshotPlugin,
   type EditorInitialPaintEvent,
@@ -1070,25 +1070,22 @@ describe('useEditor', () => {
     }
   })
 
-  it('reconciles inline kits and equal-value document configuration in place', () => {
+  it('reconciles inline plugin settings and equal-value document configuration in place', () => {
     const activate = vi.fn()
     const dispose = vi.fn()
-    const create = (mode: 'source' | 'preview'): EditorPlugin => ({
+    const reconfigure = vi.fn()
+    const presentation = definePlugin<{ mode: 'source' | 'preview' }>({
       name: 'presentation',
-      activate: () => {
-        activate(mode)
+      setup(scope, options) {
+        activate()
+        options.watch('mode', reconfigure)
+        scope.onDispose(dispose)
       },
-      dispose,
-    })
-    const reconfigure = vi.fn(() => true)
-    const kit = (mode: 'source' | 'preview') => ({
-      name: 'markdown',
-      features: [defineEditorFeature({ name: 'presentation', options: mode, create, reconfigure })],
     })
     const onTextChange = vi.fn()
     const mounted = mountReactEditor({
       document: { text: 'alpha' },
-      kit: kit('source'),
+      plugins: [presentation({ mode: 'source' })],
       onTextChange,
     })
 
@@ -1100,14 +1097,14 @@ describe('useEditor', () => {
       const selection = instance.getSelections()
       mounted.render({
         document: { text: 'alpha!', languageId: 'markdown' },
-        kit: kit('preview'),
+        plugins: [presentation({ mode: 'preview' })],
         onTextChange,
       })
       expect(instance.getBufferSession()).toBe(session)
       expect(instance.getSelections()).toEqual(selection)
       expect(instance.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
       expect(activate).toHaveBeenCalledTimes(1)
-      expect(reconfigure).toHaveBeenCalledWith(expect.anything(), 'preview', 'source')
+      expect(reconfigure.mock.calls).toEqual([['source'], ['preview']])
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 

@@ -81,6 +81,10 @@ export async function checkPackedBaseBundle(root: string): Promise<void> {
 }
 
 async function checkRootPlugins(root: string): Promise<void> {
+  const bare = await packedBundle(root, 'root-bare', [
+    "import { Editor } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host)',
+  ])
   const plain = await packedBundle(root, 'root-wrap', [
     "import { Editor } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host, { wordWrap: true })',
@@ -89,20 +93,33 @@ async function checkRootPlugins(root: string): Promise<void> {
     "import { Editor, lineNumbers } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host, { wordWrap: true, plugins: [lineNumbers()] })',
   ])
-  for (const pkg of ['gutters', 'tree-sitter', 'tree-sitter-languages', 'find', 'markdown', 'diff'])
-    assert(!plain.fromPackage('@singapore-editor/' + pkg), 'Wrapping alone imports ' + pkg)
-  assert(
-    !plain.css.includes('.editor-virtualized-line-number'),
-    'Wrapping includes line number CSS',
-  )
+  for (const entry of [bare, plain]) {
+    for (const pkg of [
+      'gutters',
+      'tree-sitter',
+      'tree-sitter-languages',
+      'find',
+      'markdown',
+      'diff',
+    ])
+      assert(!entry.fromPackage('@singapore-editor/' + pkg), 'Plain editor imports ' + pkg)
+    assert(
+      !entry.css.includes('.editor-virtualized-line-number'),
+      'Plain editor includes line number CSS',
+    )
+    for (const id of entry.modules) {
+      assert(!id.endsWith('/editor/view/paintCapture.js'), 'Plain editor includes paint capture')
+      assert(!id.endsWith('/editor/language/syntaxController.js'), 'Plain editor includes syntax')
+    }
+  }
   assert(numbered.fromPackage('@singapore-editor/gutters'), 'Missing selected gutter')
   assert(numbered.css.includes('.editor-virtualized-line-number'), 'Missing line number CSS')
-  for (const id of plain.modules) {
-    assert(!id.endsWith('/editor/view/paintCapture.js'), 'Wrapping includes paint capture')
-    assert(!id.endsWith('/editor/language/syntaxController.js'), 'Wrapping includes syntax')
-  }
+  assert(
+    !numbered.css.includes('.editor-virtualized-fold-toggle'),
+    'Line numbers include fold controls',
+  )
   console.log(
-    `Packed root with wrapping: ${plain.gzipBytes} B gzip, with numbers: ${numbered.gzipBytes} B gzip.`,
+    `Packed root, wrapped and numbered builds use ${bare.gzipBytes}, ${plain.gzipBytes} and ${numbered.gzipBytes} B gzip.`,
   )
 }
 
@@ -110,9 +127,9 @@ export async function checkPackedComposerBundle(root: string): Promise<void> {
   const { css, fromPackage, size } = await packedBundle(root, 'composer', [
     "import { Editor } from '@singapore-editor/singapore'",
     "import { composer } from '@singapore-editor/singapore/composer'",
-    "export const mount = (host) => new Editor(host, { kit: composer({ placeholder: 'Write a reply' }) })",
+    "export const mount = (host) => new Editor(host, composer({ placeholder: 'Write a reply' }))",
   ])
-  assert(fromPackage('@singapore-editor/singapore'), 'Packed composer kit is missing')
+  assert(fromPackage('@singapore-editor/singapore'), 'Packed composer preset is missing')
   for (const name of COMPOSER_EXCLUSIONS) {
     assert(!fromPackage(name), `Plain composer includes ${name}`)
   }

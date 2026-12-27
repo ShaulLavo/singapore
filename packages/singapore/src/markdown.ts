@@ -1,10 +1,10 @@
 import {
   defaultEditorPacks,
-  defineEditorFeature,
   markdownPack,
-  type EditorFeature,
-  type EditorKit,
+  type EditorKeymapOptions,
+  type EditorPlugin,
 } from '@singapore-editor/dom'
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   MARKDOWN_PLUGIN_NAME,
   createMarkdownPlugin,
@@ -14,26 +14,32 @@ import {
 
 export type { MarkdownMode, MarkdownPluginOptions } from '@singapore-editor/markdown'
 
-export function markdownFeature(options: MarkdownPluginOptions = {}): EditorFeature {
-  return defineEditorFeature({
-    name: MARKDOWN_PLUGIN_NAME,
-    options,
-    create: createMarkdownPlugin,
-    reconfigure: reconfigureMarkdownPlugin,
-  })
-}
+/** Markdown projection and commands without changing the caller's view settings. */
+export const markdown = createPluginFactory<MarkdownPluginOptions>({
+  name: MARKDOWN_PLUGIN_NAME,
+  create: createMarkdownPlugin,
+  reconfigure: reconfigureMarkdownPlugin,
+})
 
-export function markdownEditor(options: MarkdownPluginOptions = {}): EditorKit {
+const editing = { packs: defaultEditorPacks.concat(markdownPack) }
+const reading = { packs: defaultEditorPacks }
+
+/** Spread these options into your editor, or take just the plugin list. */
+export function markdownEditor(options: MarkdownPluginOptions = {}): {
+  languageId: 'markdown'
+  inputKind: 'prose'
+  wordWrap: boolean
+  wordWrapBreak: 'word'
+  keymap: EditorKeymapOptions
+  plugins: EditorPlugin[]
+} {
   const authoring = options.mode !== 'preview' && (options.authoring ?? true)
   return {
-    name: 'markdown',
-    defaults: {
-      languageId: 'markdown',
-      inputKind: 'prose',
-      wordWrap: true,
-      wordWrapBreak: 'word',
-      keymap: { packs: authoring ? defaultEditorPacks.concat(markdownPack) : defaultEditorPacks },
-    },
-    features: [markdownFeature({ ...options, authoring })],
+    languageId: 'markdown',
+    inputKind: 'prose',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    keymap: authoring ? editing : reading,
+    plugins: [markdown({ ...options, authoring })],
   }
 }

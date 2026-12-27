@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -332,6 +341,31 @@ async function checkPackedWorkers(): Promise<void> {
     await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
     await run(['bun', 'install', '--no-progress'], consumer, signal)
+    await copyFile(
+      path.join(repositoryRoot, 'scripts/release-consumer/editor-options.ts'),
+      path.join(consumer, 'editor-options.ts'),
+    )
+    await run(
+      [
+        'bun',
+        'x',
+        '--no-install',
+        'tsc',
+        '--strict',
+        '--noEmit',
+        '--skipLibCheck',
+        '--exactOptionalPropertyTypes',
+        '--target',
+        'ES2023',
+        '--module',
+        'ESNext',
+        '--moduleResolution',
+        'bundler',
+        'editor-options.ts',
+      ],
+      consumer,
+      signal,
+    )
     await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
     await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
     await checkPackedEditorBundle(consumer)

@@ -21,7 +21,6 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
-export { defineEditorFeature } from './editor/configuration/editorKit'
 export {
   definePlugin,
   type PluginOptions,
@@ -75,8 +74,6 @@ export type {
   EditorDocumentConfiguration,
   EditorDocumentMode,
   EditorDiagnostic,
-  EditorFeature,
-  EditorKit,
   EditorEditability,
   EditorEditHistoryMode,
   EditorEditInput,

@@ -1,7 +1,7 @@
 {
   "name": "@singapore-editor/singapore",
   "version": "0.0.7",
-  "description": "Singapore editor with code, Markdown, composer and diff kits.",
+  "description": "Singapore browser editor with composable plugins and code, Markdown, composer and diff presets.",
   "homepage": "https://singapore.shaulavo.dev/",
   "license": "MIT",
   "repository": {

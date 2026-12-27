@@ -30,6 +30,7 @@ editor.setText('const value = 1\n')
 
 - `createLineGutterPlugin()` adds line numbers.
 - `createFoldGutterPlugin()` adds fold controls.
+- The checkout also exports `lineNumbers()` and `foldGutter()`. Use these in composable lists to share a gutter across owners.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/gutters/overview/)
 

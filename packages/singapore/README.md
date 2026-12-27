@@ -25,6 +25,39 @@ Open different text with `editor.setText('hello')`. Call `editor.dispose()` when
 
 These examples use the [workspace build](../../docs/development.md#set-up). Version 0.0.7 on npm predates `update`, `add` and the `lineNumbers` export.
 
+### Use a preset or add a plugin
+
+A preset returns settings and a regular `plugins` array. Pass it directly to the constructor.
+
+```ts
+import { Editor } from '@singapore-editor/singapore'
+import { markdownEditor } from '@singapore-editor/singapore/markdown'
+
+const host = document.getElementById('editor')!
+const editor = new Editor(host, markdownEditor({ mode: 'reveal' }))
+editor.setText('# Notes')
+```
+
+To extend the [code preset](src/code.ts), keep its settings and include its array in yours. You can also spread the array. The TypeScript grammar comes from `@singapore-editor/tree-sitter-languages`.
+
+```ts
+import { Editor } from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
+
+const code = codeEditor()
+const editor = new Editor(document.getElementById('editor')!, {
+  ...code,
+  wordWrap: true,
+  plugins: [code.plugins, typescript()],
+})
+editor.setText('const answer: number = 42')
+```
+
+To combine presets, spread their settings and explicitly group their plugin arrays. Set your own preferences after the spreads. To leave a feature out, copy the preset's imports and list, then delete the feature you don't need.
+
+### Update a setting
+
 ```ts
 import { Editor, lineNumbers } from '@singapore-editor/singapore'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
@@ -48,13 +81,12 @@ Use `editor.inspect('fontSize')` to compare the requested size with the size the
 A toolbar can own a separate group and release it without changing the application's list.
 
 ```ts
-import { createEditorFindPlugin } from '@singapore-editor/find'
+import { find } from '@singapore-editor/find'
 import type { Editor } from '@singapore-editor/singapore'
 
 export function bindFind(editor: Editor, toggle: HTMLInputElement) {
-  const find = createEditorFindPlugin()
-  const tools = editor.add(toggle.checked && find)
-  toggle.onchange = () => tools.replace(toggle.checked && find)
+  const tools = editor.add(toggle.checked && find())
+  toggle.onchange = () => tools.replace(toggle.checked && find())
   return () => {
     toggle.onchange = null
     tools.dispose()
@@ -68,6 +100,12 @@ Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/mark
 for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).
 
 Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The separate [experimental base entry](../../docs/base-editor.md) is available in the checkout.
+
+### Migrate from kits
+
+Replace `{ kit: codeEditor() }` with `codeEditor()`. Put optional grammars, language services and the minimap in `plugins`. The React and Solid components accept the same properties with `<Editor {...codeEditor()} />`.
+
+The composer delivers `onSubmit(text, context)`. Read the submit intent from `context.intent`. A snapshot diff accepts `diff({ original, modified })` and the explicit `source` form. Add `diffPlugin({ source: { kind: 'live', original } })` to a plugin list for a live comparison.
 
 ## Write a plugin in the checkout
 

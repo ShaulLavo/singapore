@@ -34,6 +34,7 @@ Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 2
 
 ## API highlights
 
+- In the checkout, `typescript()` and `typeScript()` refer to the same factory. A single installed grammar selects the language for unnamed text. With several installed grammars, supply a filename or call `editor.setLanguage('typescript')`. Pass `null` for plain text and `undefined` to resume inference.
 - Each language has its own entry point (`/typescript`, `/tsx`, `/javascript`, `/html`, `/css`, `/json`, `/markdown`), so an app's build holds only the grammars it uses.
 - `TREE_SITTER_LANGUAGE_CONTRIBUTIONS`, from `@singapore-editor/tree-sitter-languages/catalog`, contains the bundled language set.
 - The `/metadata` entry lists language IDs and file extensions.

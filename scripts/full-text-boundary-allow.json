@@ -1,5 +1,10 @@
 [
   {
+    "file": "packages/singapore/src/composerChrome.ts",
+    "function": "handleComposerEnter",
+    "reason": "The optional composer submit callback receives the complete submitted draft once on an accepted submission."
+  },
+  {
     "file": "packages/editor/src/editor/view/viewSnapshot.ts",
     "function": "serializeEditorViewSnapshot",
     "reason": "Explicit full-view serialization of the revision the snapshot captured; the caller owns the string."

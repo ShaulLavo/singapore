@@ -6,12 +6,11 @@ import { EditorViewConfiguration } from './viewConfiguration'
 import {
   EditorConfiguration,
   editorEditability,
-  editorDocumentDefaults,
-  editorOptionsWithKitDefaults,
+  validateEditorOptions,
   type EditorConfigurationOptions,
   type EditorPatch,
 } from './configuration/editorConfiguration'
-import { EditorFeatureReconciler } from './configuration/featureReconciler'
+import { EditorPluginReconciler } from './configuration/pluginReconciler'
 import { flattenPlugins, type PluginRegistration } from './configuration/pluginGroup'
 import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
@@ -142,7 +141,7 @@ export class Editor {
   private readonly el: HTMLDivElement
   private readonly keymapContext: EditorOptions['keymapContext']
   private readonly pluginHost: EditorPluginHost
-  private readonly featureReconciler: EditorFeatureReconciler
+  private readonly pluginReconciler: EditorPluginReconciler
   private readonly demandPlugins?: EditorDemandPlugins
   private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
@@ -212,8 +211,8 @@ export class Editor {
 
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
+    validateEditorOptions(options)
     this.optionConfiguration = new EditorConfiguration(options)
-    options = editorOptionsWithKitDefaults(options)
     const initialTabSize = normalizeTabSize(options.tabSize)
     this.keymapContext = options.keymapContext
     // On the host's container rather than on the scrolling element: everything under that element is
@@ -228,7 +227,7 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
-    this.featureReconciler = new EditorFeatureReconciler(this.pluginHost, options.onDiagnostic)
+    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, options.onDiagnostic)
     this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
@@ -440,7 +439,7 @@ export class Editor {
       () => this.notifyViewContributions('content', null),
     )
     try {
-      this.featureReconciler.reconcile(options)
+      this.pluginReconciler.reconcile(options)
     } catch (error) {
       this.disposeFailedPluginMount()
       throw error
@@ -701,7 +700,7 @@ export class Editor {
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.lifecycle.initializeDefaultText(options.defaultText)
     try {
-      this.featureReconciler.runLifecycle(() => {
+      this.pluginReconciler.runLifecycle(() => {
         for (const provider of this.pluginHost.getViewContributionProviders())
           this.contributions.addViewContributionProvider(provider)
       })
@@ -725,7 +724,7 @@ export class Editor {
   private disposeFailedPluginMount(): void {
     this.disposed = true
     try {
-      this.featureReconciler.dispose()
+      this.pluginReconciler.dispose()
     } finally {
       this.syntaxInstallation.dispose()
       this.environmentRegistrations.dispose()
@@ -836,6 +835,10 @@ export class Editor {
   /** Turns soft wrap on or off. Returns the state actually in effect afterwards. */
   setWordWrap(enabled: boolean): boolean {
     return this.configuration.setWordWrap(enabled)
+  }
+
+  setWordWrapBreak(mode: NonNullable<EditorOptions['wordWrapBreak']>): void {
+    this.view.setWrapEnabled(this.view.isWrapEnabled(), mode)
   }
 
   isWordWrapEnabled(): boolean {
@@ -1362,10 +1365,13 @@ export class Editor {
   /** Patch live settings. Supplying plugins replaces the declarative list. */
   update(patch: EditorPatch): void {
     if (this.disposed) return
+    validateEditorOptions(patch)
     const plugins = Object.hasOwn(patch, 'plugins') ? flattenPlugins(patch.plugins) : undefined
     this.runInOperation(() => {
       this.optionConfiguration.patch(this, patch)
+      const changed = this.document.patchDefaults(patch)
       if (plugins) this.setPlugins(plugins)
+      else if (changed) this.lifecycle.configure({})
     })
   }
 
@@ -1374,14 +1380,15 @@ export class Editor {
     this.configureDocument({ languageId })
   }
 
-  /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
+  /** Apply a complete snapshot of plugins and view options. Use update to change individual fields. */
   reconfigure(options: EditorConfigurationOptions): void {
     if (this.disposed) return
-    this.featureReconciler.reconcile(options, (next, reconcileFeatures) => {
+    validateEditorOptions(options)
+    this.pluginReconciler.reconcile(options, (next, reconcilePlugins) => {
       this.runInOperation(() => {
         this.optionConfiguration.apply(this, next)
-        this.document.setDefaults(editorDocumentDefaults(next))
-        reconcileFeatures()
+        this.document.setDefaults(next)
+        reconcilePlugins()
         this.lifecycle.configure({})
       })
     })
@@ -1420,13 +1427,13 @@ export class Editor {
     if (setting === 'wordWrap') return this.configuration.inspectWordWrap()
     return {
       plugins: this.pluginHost.getActivePluginNames(),
-      diagnostics: this.featureReconciler.diagnostics,
+      diagnostics: this.pluginReconciler.diagnostics,
     }
   }
 
   /** Own a plugin or group separately from the declarative plugins list. */
   add(plugins: PluginInput): PluginRegistration {
-    return this.featureReconciler.add(plugins, () => this.lifecycle.configure({}))
+    return this.pluginReconciler.add(plugins, () => this.lifecycle.configure({}))
   }
 
   addPlugin(plugin: EditorPlugin): EditorDisposable {
@@ -1440,14 +1447,14 @@ export class Editor {
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
-    const removed = this.featureReconciler.removePlugin(plugin)
+    const removed = this.pluginReconciler.removePlugin(plugin)
     if (removed && plugin.primaryLanguage) this.lifecycle.configure({})
     return removed
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
     if (this.disposed) return
-    this.featureReconciler.setPlugins(plugins)
+    this.pluginReconciler.setPlugins(plugins)
     this.lifecycle.configure({})
     this.telemetry.pluginsSet(plugins)
   }
@@ -1547,7 +1554,7 @@ export class Editor {
     // takes the host with it. The host contains a throwing dispose per plugin; this catches what
     // escapes that — a throwing installation disposable, or a host-owned registration.
     try {
-      this.featureReconciler.dispose()
+      this.pluginReconciler.dispose()
     } finally {
       try {
         this.view.dispose()

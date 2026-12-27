@@ -2,11 +2,16 @@
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
 '@singapore-editor/gutters': minor
+'@singapore-editor/find': minor
 '@singapore-editor/tree-sitter-languages': minor
 '@singapore-editor/diff': patch
-'@singapore-editor/react': patch
-'@singapore-editor/solid': patch
+'@singapore-editor/react': minor
+'@singapore-editor/solid': minor
 ---
+
+**Breaking change.** Code, Markdown, composer and diff presets now return ordinary options. Pass `new Editor(host, codeEditor())` or spread the preset into component props. Replace `kit`, `features` and `defineEditorFeature` with plugin arrays and `definePlugin`. Add language, minimap and language-service plugins to the same array. Use `find()` from the Find package and `foldGutter()` for fold controls.
+
+The composer passes the submitted text as its first argument. Read the intent from `context.intent`. The diff preset accepts `{ original, modified }` as well as an explicit source.
 
 The root editor accepts nested plugin lists and conditional entries. Use `update` to change individual settings or replace the list, and `add` to own a separate group with `replace` and `dispose`. The editor and framework bindings accept `readOnly` and `ariaLabel`. The editor also exposes `getText`, `undo`, `redo` and `setLanguage`.
 

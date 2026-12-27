@@ -3,7 +3,7 @@ import { commands } from 'vitest/browser'
 import {
   Editor,
   createPlugin,
-  defineEditorFeature,
+  definePlugin,
   createEditorDocumentOptionSync,
   type EditorPlugin,
   type EditorViewSnapshot,
@@ -34,58 +34,34 @@ afterEach(() => {
   host.remove()
 })
 
-it('reconciles named features independently per editor and preserves the owned document', () => {
+it('reconciles a shared plugin independently per editor and preserves the owned document', () => {
   const events: string[] = []
   let activeSubscriptions = 0
-
-  function plugin(label: string): EditorPlugin {
-    return {
-      name: 'presentation',
-      activate() {
-        activeSubscriptions++
-        events.push(`activate ${label}`)
-        return {
-          dispose() {
-            activeSubscriptions--
-            events.push(`release ${label}`)
-          },
-        }
-      },
-      dispose: () => events.push(`dispose ${label}`),
-    }
-  }
-
-  type Mode = 'source' | 'reveal' | 'preview'
-  function create(options: { mode: Mode }): EditorPlugin {
-    events.push(`create ${options.mode}`)
-    return plugin(options.mode)
-  }
-
-  const feature = (mode: Mode) =>
-    defineEditorFeature({
-      name: 'presentation',
-      options: { mode },
-      equals: (left, right) => left.mode === right.mode,
-      create,
-      reconfigure: (_plugin, next, previous) => {
-        if (next.mode === 'preview') return false
-        events.push(`update ${previous.mode} to ${next.mode}`)
-        return true
-      },
-    })
-
-  const kit = (mode: Mode) => ({
-    name: 'markdown',
-    defaults: { languageId: 'markdown', wordWrap: true },
-    features: [feature(mode)],
+  const presentation = definePlugin<{ mode: 'source' | 'reveal' | 'preview'; preview: boolean }>({
+    name: 'presentation',
+    restartOn: ['preview'],
+    setup(scope, options) {
+      activeSubscriptions++
+      const opened = options.get('mode')
+      events.push('activate ' + opened)
+      options.watch('mode', (mode) => events.push('show ' + mode))
+      scope.onDispose(() => {
+        activeSubscriptions--
+        events.push('release ' + opened)
+      })
+    },
   })
-  const initial = kit('source')
+  const recipe = (mode: 'source' | 'reveal' | 'preview') => ({
+    languageId: 'markdown' as const,
+    wordWrap: true,
+    plugins: [presentation({ mode, preview: mode === 'preview' })],
+  })
+  const initial = recipe('source')
   expect(events).toEqual([])
-
-  editor = new Editor(host, { kit: initial })
+  editor = new Editor(host, initial)
   const otherHost = document.createElement('div')
   host.after(otherHost)
-  const other = new Editor(otherHost, { kit: initial })
+  const other = new Editor(otherHost, initial)
   try {
     other.setText('other content')
     expect(activeSubscriptions).toBe(2)
@@ -102,34 +78,14 @@ it('reconciles named features independently per editor and preserves the owned d
     expect(editor.isWordWrapEnabled()).toBe(true)
 
     events.length = 0
-    editor.reconfigure({ kit: kit('source') })
+    editor.update(recipe('source'))
     expect(events).toEqual([])
-    editor.reconfigure({ kit: kit('source'), features: [feature('reveal')] })
-    expect(events).toEqual(['update source to reveal'])
+    editor.update(recipe('reveal'))
+    expect(events).toEqual(['show reveal'])
     events.length = 0
-    editor.reconfigure({ kit: kit('source'), features: [feature('preview')] })
-    expect(events).toEqual([
-      'release source',
-      'dispose source',
-      'create preview',
-      'activate preview',
-    ])
-    events.length = 0
-
-    const explicit = plugin('explicit')
-    editor.setPlugins([explicit])
-    expect(events).toEqual(['release preview', 'dispose preview', 'activate explicit'])
-    events.length = 0
-    editor.reconfigure({ kit: kit('source'), plugins: [explicit], features: [feature('reveal')] })
-    expect(events).toEqual([])
-    editor.setPlugins([])
-    expect(events).toEqual([
-      'release explicit',
-      'dispose explicit',
-      'create reveal',
-      'activate reveal',
-    ])
-    editor.reconfigure({})
+    editor.update(recipe('preview'))
+    expect(events).toEqual(['release source', 'activate preview', 'show preview'])
+    editor.update({ plugins: [], wordWrap: undefined })
     expect(activeSubscriptions).toBe(1)
     expect(editor.isWordWrapEnabled()).toBe(false)
     expect(other.getState().languageId).toBe('markdown')
@@ -158,57 +114,44 @@ it('applies the latest configuration requested during activation and teardown', 
   const mounted = new Editor(host)
   editor = mounted
   const events: string[] = []
-  const feature = defineEditorFeature({
+  const plugin: EditorPlugin = {
     name: 'reentrant',
-    options: {},
-    create: () => ({
-      name: 'reentrant',
-      activate() {
-        events.push('activate')
-        mounted.reconfigure({ languageId: 'typescript', wordWrap: false })
-        return { dispose: () => events.push('release') }
-      },
-      dispose() {
-        events.push('dispose')
-        mounted.reconfigure({ languageId: 'markdown', wordWrap: true })
-      },
-    }),
-  })
+    activate() {
+      events.push('activate')
+      mounted.reconfigure({ languageId: 'typescript', wordWrap: false })
+      return { dispose: () => events.push('release') }
+    },
+    dispose() {
+      events.push('dispose')
+      mounted.reconfigure({ languageId: 'markdown', wordWrap: true })
+    },
+  }
   mounted.setText('test')
-  mounted.reconfigure({ languageId: 'javascript', wordWrap: true, features: [feature] })
+  mounted.reconfigure({ languageId: 'javascript', wordWrap: true, plugins: [plugin] })
 
   expect(events).toEqual(['activate', 'release', 'dispose'])
   expect(mounted.getState().languageId).toBe('markdown')
   expect(mounted.isWordWrapEnabled()).toBe(true)
 })
 
-it('releases a feature that removes itself from its initial view', () => {
+it('releases a plugin that removes itself from its initial view', () => {
   const events: string[] = []
-  const feature = defineEditorFeature({
+  const plugin = createPlugin({
     name: 'initial-view',
-    options: {},
-    create: () =>
-      createPlugin({
-        name: 'initial-view',
-        view(scope) {
-          events.push('mount')
-          scope.onDispose(() => events.push('release'))
-          scope.editor.reconfigure({ languageId: 'markdown' })
-        },
-      }),
+    view(scope) {
+      events.push('mount')
+      scope.onDispose(() => events.push('release'))
+      scope.editor.reconfigure({ languageId: 'markdown' })
+    },
   })
-  editor = new Editor(host, { features: [feature], defaultText: 'initial' })
+  editor = new Editor(host, { plugins: [plugin], defaultText: 'initial' })
   expect(events).toEqual(['mount', 'release'])
   expect(editor.getState().languageId).toBe('markdown')
 })
 
-it('opens the first edit with the current kit language default', () => {
-  editor = new Editor(host, {
-    kit: { name: 'code', defaults: { languageId: 'typescript' }, features: [] },
-  })
-  editor.reconfigure({
-    kit: { name: 'markdown', defaults: { languageId: 'markdown' }, features: [] },
-  })
+it('opens the first edit with the current language default', () => {
+  editor = new Editor(host, { languageId: 'typescript' })
+  editor.update({ languageId: 'markdown' })
   editor.edit({ from: 0, to: 0, text: '# Note' })
 
   expect(editor.materializeFullText()).toBe('# Note')

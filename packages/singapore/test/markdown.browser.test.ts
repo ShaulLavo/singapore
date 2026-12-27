@@ -14,11 +14,9 @@ function container() {
 
 test('uses plain setText and releases the hold, focus and Find on mode switches', async () => {
   const host = container()
-  const plugins = [createEditorFindPlugin()]
-  const editor = new Editor(host, {
-    kit: markdownEditor({ mode: 'preview' }),
-    plugins,
-  })
+  const preview = markdownEditor({ mode: 'preview' })
+  const editor = new Editor(host, preview)
+  const tools = editor.add(createEditorFindPlugin())
   try {
     editor.setText('# Plain text')
     await expect.poll(() => host.querySelector('article h1')?.textContent).toBe('Plain text')
@@ -27,10 +25,12 @@ test('uses plain setText and releases the hold, focus and Find on mode switches'
     expect(editor.openFind()).toBe(false)
     await userEvent.keyboard('xyz')
     expect(editor.materializeFullText()).toBe('# Plain text')
-    editor.reconfigure({ kit: markdownEditor(), plugins })
+    editor.update(markdownEditor())
     expect(host.querySelector('article')).toBeNull()
     expect(editor.openFind()).toBe(true)
     editor.closeFind()
+    tools.dispose()
+    expect(editor.openFind()).toBe(false)
     editor.edit({ from: 0, to: 2, text: '' })
     expect(editor.materializeFullText()).toBe('Plain text')
   } finally {
@@ -43,8 +43,8 @@ test('sibling edits reach Preview without moving the source selection or adding 
   const left = container(),
     right = container()
   const buffer = createEditorTextBuffer('# Left')
-  const source = new Editor(left, { kit: markdownEditor({ mode: 'source' }) })
-  const preview = new Editor(right, { kit: markdownEditor({ mode: 'preview' }) })
+  const source = new Editor(left, markdownEditor({ mode: 'source' }))
+  const preview = new Editor(right, markdownEditor({ mode: 'preview' }))
   try {
     source.attachSession(createEditorBufferSession(buffer), { languageId: 'markdown' })
     preview.attachSession(createEditorBufferSession(buffer), { languageId: 'markdown' })

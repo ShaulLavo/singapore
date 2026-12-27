@@ -173,6 +173,17 @@ export class EditorDocumentController {
     if (modeChanged || previous.documentUri !== this.documentUri) return 'metadata'
   }
 
+  patchDefaults(options: Pick<EditorOptions, 'documentMode' | 'languageId'>): boolean {
+    const mode = Object.hasOwn(options, 'documentMode')
+    const language = Object.hasOwn(options, 'languageId')
+    if (!mode && !language) return false
+    this.setDefaults({
+      documentMode: mode ? options.documentMode : this.#defaults.documentMode,
+      languageId: language ? options.languageId : this.#defaults.languageId,
+    })
+    return true
+  }
+
   setDefaults(options: Pick<EditorOptions, 'documentMode' | 'languageId'>): void {
     this.#defaults = { documentMode: options.documentMode, languageId: options.languageId }
   }

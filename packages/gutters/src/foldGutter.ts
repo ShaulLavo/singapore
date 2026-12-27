@@ -1,3 +1,4 @@
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import type {
   EditorGutterContribution,
   EditorGutterRowContext,
@@ -58,6 +59,11 @@ const DEFAULT_FOLD_GUTTER_WIDTH = 10
 const DEFAULT_EXPANDED_INDICATOR = 'v'
 const DEFAULT_COLLAPSED_INDICATOR = '>'
 const FOLD_GUTTER_CELL_CLASS = 'editor-virtualized-fold-gutter-cell'
+
+export const foldGutter = createPluginFactory<FoldGutterPluginOptions>({
+  name: 'fold-gutter',
+  create: createFoldGutterPlugin,
+})
 
 export function createFoldGutterPlugin(options: FoldGutterPluginOptions = {}): EditorPlugin {
   const contribution = createFoldGutterContribution(options)

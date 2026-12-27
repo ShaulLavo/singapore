@@ -976,9 +976,19 @@ export class VirtualizedTextView {
     return this.view.viewport.wrapEnabled
   }
 
-  public setWrapEnabled(enabled: boolean): void {
+  public setWrapEnabled(
+    enabled: boolean,
+    wrapBreak?: VirtualizedTextViewOptions['wrapBreak'],
+  ): void {
     const view = this.view
-    if (!setWrapEnabledLayout(view, enabled, horizontalViewportColumns(view, undefined, enabled)))
+    if (
+      !setWrapEnabledLayout(
+        view,
+        enabled,
+        horizontalViewportColumns(view, undefined, enabled),
+        wrapBreak,
+      )
+    )
       return
 
     resetContentWidthScan(view)
