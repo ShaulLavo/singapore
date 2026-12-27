@@ -1180,7 +1180,7 @@ also cover a gate that edits and immediately undoes, restoring the old text.
 When a second view of a shared buffer edits an earlier line, the original
 selection still follows its anchors. Chromium's native IME commands reproduced
 the lost commit on both input routes. The [composition target](../../packages/editor/src/editor/input/compositionTarget.ts)
-follows consecutive edits from another view only while they leave the original
+follows consecutive edits in a live buffer only while they leave the original
 anchors and replacement range intact. This range can extend behind the caret
 for a correction. A change inside it cancels the candidate to preserve the
 other view's text.
@@ -1196,8 +1196,10 @@ EditContext delivers the replacement range in the first `textupdate`.
 An application can already have applied remote edits inside `compositionstart`.
 Check those edits against the eventual range, including any correction beyond
 the caret. A direct buffer edit has no source view, and an explicit remote
-write can carry the local view ID. The same anchored range checks apply in
-both cases.
+write can carry the local view ID. The same anchored range checks apply to
+direct edits made through the composing view. A pristine session has no
+earlier document to follow. Its first edit must still belong to the gesture
+that opened it.
 
 For ordinary textarea input, the browser has already changed the value when
 the `input` handler runs. A rejected change still in that value would be

@@ -738,7 +738,7 @@ export class BrowserInput {
       this.#discardedComposition = null
       const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
       this.#compositionTarget?.dispose()
-      this.#compositionTarget = trackCompositionTarget(session, this.options.trackInputTarget, () =>
+      this.#compositionTarget = trackCompositionTarget(session, this.options, () =>
         this.#compositionReach(),
       )
       this.#clearLazyHiddenInput()

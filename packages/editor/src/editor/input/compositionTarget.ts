@@ -7,6 +7,7 @@ import {
 } from '@singapore-editor/core'
 import type { PieceTableAnchor } from '@singapore-editor/textbuffer'
 import { editorBufferSession } from '../documentController'
+import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 
 export type CompositionTarget = {
   current(): boolean
@@ -16,24 +17,23 @@ export type CompositionTarget = {
 
 type CompositionReach = { readonly before: number; readonly after: number }
 
-/** The same anchored selection can move when a peer edits outside it. */
+/** Follow an existing selection only while its anchors and the text being replaced survive. */
 export function trackCompositionTarget(
   session: DocumentSession,
-  track: (session: DocumentSession) => () => boolean,
+  options: Pick<InputSelectionControllerOptions, 'trackInputTarget' | 'isPristine'>,
   reach: () => CompositionReach | null,
 ): CompositionTarget {
-  let current = track(session)
+  let current = options.trackInputTarget(session)
   const binding = editorBufferSession(session)
-  if (!binding) return { current, followedEdit: false, dispose() {} }
+  if (!binding || options.isPristine()) return { current, followedEdit: false, dispose() {} }
 
-  const { buffer, view } = binding
+  const { buffer } = binding
   const selections = session.getSelections().selections
   const initialRevision = buffer.getRevision()
   const awaitingRange: EditorTextBufferChange[] = []
   let revision = initialRevision
   const dispose = buffer.subscribe((event) => {
     if (event.revisionBefore !== revision) return
-    if (event.sourceViewId === view.viewId && !isExternal(event)) return
     const { kind, edits } = event.change
     if (!edits.length) return
     if (
@@ -50,7 +50,7 @@ export function trackCompositionTarget(
     revision = event.revisionAfter
     // A transaction listener can already have published the next revision. Check every
     // queued change before trusting the selection at the live head.
-    if (revision === buffer.getRevision()) current = track(session)
+    if (revision === buffer.getRevision()) current = options.trackInputTarget(session)
   })
   return {
     current() {
@@ -68,10 +68,6 @@ export function trackCompositionTarget(
     },
     dispose,
   }
-}
-
-function isExternal(event: EditorTextBufferChange): boolean {
-  return event.origin === 'remote' || event.origin === 'external' || event.origin === 'replay'
 }
 
 function preservesReplacements(

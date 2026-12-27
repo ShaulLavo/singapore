@@ -176,6 +176,17 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe('new\nline\nheader\na word')
   })
 
+  it('does not redirect the first candidate when a host creates the document during composition', async () => {
+    editor = new Editor(host, { inputRoute: route })
+    editor.focus()
+    await commands.proofImeComposition('に')
+    editor.edit({ from: 0, to: 0, text: 'host' })
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('host')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('')
+  })
+
   async function composeOverWord() {
     const buffer = createEditorTextBuffer('header\nword\ntail')
     const peer = createEditorBufferSession(buffer)
@@ -256,7 +267,7 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe(before)
   })
 
-  it.each(['remote', 'external', 'replay'] as const)(
+  it.each(['remote', 'external', 'replay', 'local', 'view'] as const)(
     'follows a safe %s write routed through this view',
     async (origin) => {
       await composeOverWord()
