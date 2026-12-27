@@ -111,6 +111,14 @@ test('a document path can select TSX and an explicit filename takes precedence',
   expect(snapshot().tokens.toTokens()).toEqual(
     highlightLexical(source, { language: 'tsx' }).toTokens(),
   )
+  editor.openDocument({ ...document, documentId: 'App.tsx#diff-old' })
+  expect(snapshot().tokens.toTokens()).toEqual(
+    highlightLexical(source, { language: 'tsx' }).toTokens(),
+  )
+  editor.openDocument({ ...document, filename: 'src/App#old.tsx' })
+  expect(snapshot().tokens.toTokens()).toEqual(
+    highlightLexical(source, { language: 'tsx' }).toTokens(),
+  )
   editor.openDocument({ ...document, filename: 'View.ts' })
   expect(snapshot().tokens.toTokens()).toEqual(
     highlightLexical(source, { language: 'ts' }).toTokens(),

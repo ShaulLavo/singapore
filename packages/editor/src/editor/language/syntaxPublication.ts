@@ -79,7 +79,7 @@ export class EditorSyntaxPublication {
   /** A view-local paint. Never part of the worker's range store or the host's base. */
   viewport: { readonly tokens: EditorTokenStore; readonly standalone: boolean } | null = null
   /** Explicit host colors keep their priority when an edit projects them. */
-  hostColors = false
+  #hostColors = false
   #tokens = EditorTokenStore.empty()
   #copyOwner: CopyTokenOwner = 'none'
   #externalBaseTokens: {
@@ -112,6 +112,10 @@ export class EditorSyntaxPublication {
 
   get tokens(): EditorTokenStore {
     return this.#tokens
+  }
+
+  get hostColors(): boolean {
+    return this.#hostColors
   }
 
   stageTokens(tokens: EditorTokenStore): void {
@@ -212,7 +216,8 @@ export class EditorSyntaxPublication {
     if (!current) return
 
     this.#copyOwner = owner
-    if (owner === CopyTokenOwner.external) this.setExternalBaseTokens(tokens)
+    this.#hostColors = owner === CopyTokenOwner.external
+    if (this.#hostColors) this.setExternalBaseTokens(tokens)
     if (owner === CopyTokenOwner.none || owner === CopyTokenOwner.highlighter)
       this.clearExternalBaseTokens()
     this.#acceptedCopyTokens = copyTokens
@@ -230,7 +235,7 @@ export class EditorSyntaxPublication {
   }
 
   #clearTokenOwnership(): void {
-    this.hostColors = false
+    this.#hostColors = false
     this.#acceptedDocumentVersion = -1
     this.#acceptedTextVersion = -1
     this.#acceptedCopyTokens = EditorTokenStore.empty()

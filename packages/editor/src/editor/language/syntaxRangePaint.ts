@@ -1,4 +1,4 @@
-import { previewRows } from './previewRows'
+import { droppedTokenSpans, previewRows } from './previewRows'
 import { EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import {
   type DocumentSessionChange,
@@ -217,8 +217,17 @@ export class SyntaxRangePaint {
       this.#previewEdits = null
       return
     }
-    const pending = settled ? [] : (this.#previewEdits?.rows ?? [])
-    const rows = previewRows(textSnapshot, edits, pending)
+    // A range reply can make copy current for just one row. Retire only
+    // the covered portions and keep any other edits awaiting their answer.
+    const pending = this.#previewEdits?.rows ?? []
+    const remaining =
+      hasRanges && pending.length ? subtractSyntaxRanges(pending, this.rangeCoverage()) : pending
+    const lost = droppedTokenSpans(this.publication.tokens, change)
+    const rows = previewRows(
+      textSnapshot,
+      edits,
+      lost.length ? mergeSyntaxRanges(remaining.concat(lost)) : remaining,
+    )
     // Retained leases expose queryRange even for full-only providers. Use
     // actual ownership from the last answer across successive edits.
     const ranged =

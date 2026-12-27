@@ -136,6 +136,39 @@ test('viewport metadata can change without setting a language for the document p
   expect(highlight.mock.calls.at(-1)?.[0]).toMatchObject({ languageId: null, filename: undefined })
 })
 
+test('a worker answer superseding host colors is released when its provider leaves', async () => {
+  const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
+  const worker = backend(() => reply.promise)
+  const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+  editor.setText('one', { languageId: 'typescript' })
+  editor.setTokens([{ start: 0, end: 3, style: { color: 'purple' } }])
+  expect(editor['syntax'].copyTokens.styleAt(0).color).toBe('purple')
+  const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+  reply.resolve({ tokens })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(tokens.toTokens())
+  editor.removePlugin(worker)
+  expect(editor['syntax'].tokens.styleAt(0).color).toBe('orange')
+  expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
+})
+
+test('the last highlighter settles after standalone paint is restored', async () => {
+  const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+  const worker = backend(async () => ({ tokens }))
+  const settled: string[] = []
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), worker],
+    onInitialPaint(event) {
+      if (event.phase === 'highlight-settled') settled.push(event.status)
+    },
+  })
+  editor.setText('one', { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
+  settled.length = 0
+  editor.removePlugin(worker)
+  expect(editor.getState().initialHighlightStatus).toBe('painted')
+  expect(settled).toEqual(['painted'])
+})
+
 test('a pending same-text language change drops the previous worker acceptance', async () => {
   const answer = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
   const editor = mountVisibleEditor({
@@ -175,6 +208,42 @@ test('a full structural response protects unchanged rows during another parse', 
     reply.resolve()
   }
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens)
+})
+
+test('a partial first-row response leaves later pending edits eligible on the next change', async () => {
+  let partial = false
+  const plugin = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async queryRange(range) {
+      const coveredRange = partial ? { startIndex: 0, endIndex: 3 } : range
+      const answer = createEmptySyntaxResult({ requestedRanges: [coveredRange] })
+      const color = partial ? 'purple' : 'blue'
+      const tokens = [{ start: 0, end: 3, style: { color } }]
+      if (!partial) return { ...answer, tokens }
+      return {
+        ...answer,
+        tokens,
+        degraded: { kind: 'request-failed', message: 'only the first row is available' },
+        projection: { ...answer.projection, analysis: { kind: 'partial', coveredRange } },
+      }
+    },
+  }))
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), plugin],
+    folding: false,
+    lineHeight: 20,
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one\ntwo\nthree\n' + 'later\n'.repeat(12000), { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()[0]?.style.color).toBe('blue')
+  partial = true
+  editor.edit({ from: 8, to: 13, text: 'THREE' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()[0]?.style.color).toBe('purple')
+  const third = { start: 8, end: 13, style: { color: 'orange' } }
+  expect(editor['syntax'].tokens.toTokens()).toContainEqual(third)
+  editor.edit({ from: 4, to: 7, text: 'TWO' })
+  expect(editor['syntax'].tokens.toTokens()).toContainEqual(third)
+  expect(editor['syntax'].tokens.toTokens()[0]?.style.color).toBe('purple')
 })
 
 test('authoritative plain ranges survive a scroll across the coverage boundary', async () => {
@@ -245,6 +314,76 @@ test('typing leaves settled colors on untouched rows while the worker catches up
     { start: 4, end: 9, style: { color: 'orange' } },
   ])
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(result.toTokens())
+})
+
+test.each(['throw', 'decline'])(
+  'withdrawing a preview restores earlier rows on %s',
+  async (outcome) => {
+    const answer = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
+    const reply = Promise.withResolvers<void>()
+    let paused = false
+    let withdraw = false
+    const plugin = viewport((request) => {
+      if (!withdraw) return tint(request)
+      if (outcome === 'throw') throw new Error('preview failed')
+      return null
+    })
+    const worker = backend(async () => {
+      if (paused) await reply.promise
+      return { tokens: answer }
+    })
+    const editor = mountVisibleEditor({
+      plugins: [plugin, worker],
+      tokenPainting: 'spans',
+      folding: false,
+    })
+    editor['view'].setScrollMetrics(0, 200)
+    const host = editor['view'].scrollElement
+    const colored = () =>
+      host.querySelector('[data-editor-virtual-row="0"] .editor-token')?.textContent
+    editor.setText('one two\nthree', { languageId: 'typescript' })
+    await expect.poll(colored).toBe('one')
+    paused = true
+    try {
+      editor.edit({ from: 4, to: 7, text: 'end' })
+      expect(colored()).toBe('one end')
+      withdraw = true
+      editor.edit({ from: 8, to: 9, text: 'T' })
+      expect(editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+      expect(colored()).toBe('one')
+    } finally {
+      reply.resolve()
+    }
+  },
+)
+
+test('preview fills the outer rows of a dropped multiline worker token', async () => {
+  const text = '/* first\nmiddle\nlast */\nplain'
+  const end = text.indexOf('\nplain')
+  const answer = EditorTokenStore.fromTokens([{ start: 0, end, style: { color: 'blue' } }])
+  const reply = Promise.withResolvers<void>()
+  let paused = false
+  const worker = backend(async () => {
+    if (paused) await reply.promise
+    return { tokens: answer }
+  })
+  const editor = mountVisibleEditor({ plugins: [viewport(), worker], folding: false })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText(text, { languageId: 'rust' })
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+  paused = true
+  try {
+    editor.edit({ from: 12, to: 12, text: '\n' })
+    expect(editor['syntax'].tokens.toTokens()).toEqual([
+      { start: 0, end: end + 1, style: { color: 'orange' } },
+    ])
+    editor.dispatchCommand('undo')
+    expect(editor['syntax'].tokens.toTokens()).toEqual([
+      { start: 0, end, style: { color: 'orange' } },
+    ])
+  } finally {
+    reply.resolve()
+  }
 })
 
 test('an edit keeps untouched rows plain after an empty full answer', async () => {
@@ -348,6 +487,26 @@ test('an all-empty mounted window does not rescan or copy the start of the docum
   expect(editor['syntax'].copyTokens.length).toBe(0)
   editor.setScrollPosition({ top: 0 })
   expect(editor['syntax'].copyTokens.endAt(0)).toBe(3)
+})
+
+test('a measured hidden view never copies or requests opening rows', () => {
+  const calls: EditorSyntaxRange[] = []
+  const plugin = viewport((request) => {
+    for (const range of request.ranges) calls.push(range)
+    return tint(request)
+  })
+  const editor = mountVisibleEditor({ plugins: [plugin], folding: false, lineHeight: 20 })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('const value = 1\n'.repeat(1000))
+  editor.setScrollPosition({ top: 10_000 })
+  expect(editor['syntax'].copyTokens.startAt(0)).toBeGreaterThan(5000)
+  calls.length = 0
+  editor['view'].setScrollMetrics(10_000, 0)
+  expect(editor['view'].getState().mountedRows).toHaveLength(0)
+  expect(calls).toEqual([])
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  editor['view'].setScrollMetrics(10_000, 200)
+  expect(editor['syntax'].copyTokens.startAt(0)).toBeGreaterThan(5000)
 })
 
 test('deleting the last colored token does not recolor unrelated rows', async () => {

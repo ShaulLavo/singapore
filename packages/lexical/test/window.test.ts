@@ -9,6 +9,7 @@ import { highlightLexical } from '../src/index'
 import { resolveLanguages } from '../src/language'
 import { javascript, typescript, tsx } from '../src/scan'
 import { LexicalViewport } from '../src/viewport'
+import { createVscodeLexicalTheme } from '../src/vscode'
 
 function viewport() {
   return new LexicalViewport(
@@ -47,6 +48,33 @@ test('a distant horizontal window and a giant line have bounded reads', () => {
   reads.mockClear()
   expect(read(view, text, start)).toBe(result)
   expect(reads).not.toHaveBeenCalled()
+})
+
+test('disjoint gaps share one block scan without painting any intervening worker colors', () => {
+  const source = '// ' + 'a'.repeat(96) + '\n'
+  const textSnapshot = createStringTextSnapshot(source.repeat(24))
+  const reads = vi.spyOn(textSnapshot, 'readRange')
+  const theme = createVscodeLexicalTheme({
+    tokenColors: [{ scope: 'comment', settings: { foreground: '#559933' } }],
+  })
+  const view = new LexicalViewport(
+    { theme },
+    resolveLanguages([typescript]),
+    EditorTokenStore.fromPacked,
+  )
+  const ranges = Array.from({ length: 24 }, (_, i) => ({
+    startIndex: i * 100,
+    endIndex: i * 100 + 99,
+  }))
+  const tokens = view.highlight({ textSnapshot, languageId: 'typescript', ranges })!
+  expect(tokens.toTokens()).toEqual(
+    ranges.map(({ startIndex, endIndex }) => ({
+      start: startIndex,
+      end: endIndex,
+      style: { color: '#559933' },
+    })),
+  )
+  expect(reads.mock.calls).toEqual([[0, 2399]])
 })
 
 test('scanning disjoint gaps clips a crossing string and leaves the answered middle alone', () => {

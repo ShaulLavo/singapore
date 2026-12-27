@@ -5,6 +5,17 @@ type Highlight = NonNullable<MarkdownPluginOptions['highlightCode']>
 const MAX_CONCURRENT = 2
 const MAX_UNITS = 16_384
 
+// Start the request immediately. Turn a synchronous provider failure into
+// a rejected promise so the preview can still paint.
+async function requestColors(
+  highlight: Highlight,
+  value: string,
+  language: string,
+  signal: AbortSignal,
+) {
+  return highlight(value, language, signal)
+}
+
 function styledCode(code: HTMLElement, value: string, tokens: readonly Readonly<EditorToken>[]) {
   const fragment = code.ownerDocument.createDocumentFragment()
   let cursor = 0
@@ -95,10 +106,14 @@ export class CodeHighlights {
     if (signal.aborted) return
     const value = code.textContent ?? ''
     const language = code.dataset.language!
+    const result = requestColors(highlight, value, language, signal)
     const previewed =
-      this.preview !== undefined && !defer(code) && this.paintPreview(code, value, language)
+      this.preview !== undefined &&
+      !signal.aborted &&
+      !defer(code) &&
+      this.paintPreview(code, value, language)
     try {
-      const tokens = await highlight(value, language, signal)
+      const tokens = await result
       if (signal.aborted || defer(code)) return
       styledCode(code, value, tokens)
       this.finished.add(code)

@@ -81,8 +81,12 @@ function cSpecial(input: Input, ch: string) {
   const { text, index: i } = input
   if (ch === '#') return preprocessor(input)
   if (ch === '<' && input.previous === '#include') {
-    const end = text.slice(i, lineEnd(text, i)).indexOf('>')
-    if (end > 0) return input.emit(i + end + 1, Kind.string, 'value')
+    // An unfinished header extends to the line end. Consume it once even
+    // if its text contains more apparent directives.
+    let end = i + 1
+    while (end < text.length && !'>\r\n'.includes(text[end]!)) end++
+    if (text[end] === '>') end++
+    return input.emit(end, Kind.string, 'value')
   }
   if (ch === '-' && input.next === '>') return input.emit(i + 2, Kind.punctuation, '->')
   if (ch === '|' && input.next === '|') return input.emit(i + 2, Kind.punctuation, '||')

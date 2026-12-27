@@ -127,6 +127,31 @@ function scanRange(window: ScanWindow, range: EditorSyntaxRange) {
   }
 }
 
+// Scan nearby gaps together, since the text between them supplies context
+// for the next gap. Clip the result so worker-owned colors stay untouched.
+function scanGaps(window: ScanWindow, ranges: readonly EditorSyntaxRange[]) {
+  if (ranges.length === 1) {
+    scanRange(window, ranges[0]!)
+    return window.runs
+  }
+  let index = 0
+  let joined = false
+  while (index < ranges.length && window.remaining > 0 && window.blocks.size < MAX_BLOCKS) {
+    const range = ranges[index++]!
+    let endIndex = range.endIndex
+    const limit = range.startIndex + window.remaining
+    while (index < ranges.length && endIndex < limit) {
+      const next = ranges[index]!
+      if (next.startIndex > endIndex + MAX_CONTEXT || next.startIndex >= limit) break
+      endIndex = Math.max(endIndex, next.endIndex)
+      index++
+      joined = true
+    }
+    scanRange(window, { startIndex: range.startIndex, endIndex })
+  }
+  return joined ? window.runs.clip(ranges) : window.runs
+}
+
 /** Keep only the last view. Text equality and incoming state make block reuse safe across edits. */
 export class LexicalViewport<T> {
   private frame = new WeakMap<TextReadSnapshot, Frame<T>>()
@@ -164,13 +189,10 @@ export class LexicalViewport<T> {
       checkpoints: last?.checkpoints ?? new Map(),
       remaining: MAX_INPUT,
     }
-    for (const range of ranges) {
-      if (window.remaining <= 0 || window.blocks.size >= MAX_BLOCKS) break
-      scanRange(window, range)
-    }
+    const runs = scanGaps(window, ranges)
     this.language = language
     this.blocks = window.blocks
-    const tokens = this.publish(window.runs.finish(language.styles))
+    const tokens = this.publish(runs.finish(language.styles))
     const checkpoints = window.checkpoints
     while (checkpoints.size > MAX_BLOCKS * 2) checkpoints.delete(checkpoints.keys().next().value!)
     if (!last) this.frame = new WeakMap()

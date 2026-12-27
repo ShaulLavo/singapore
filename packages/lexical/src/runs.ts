@@ -1,4 +1,4 @@
-import type { PackedEditorTokens } from '@singapore-editor/core'
+import type { EditorSyntaxRange, PackedEditorTokens } from '@singapore-editor/core'
 import { styles } from './kinds'
 
 export type StringForm = 'regex' | 'template-literal'
@@ -68,6 +68,25 @@ export class Runs {
       out[2 * width + j] = data[2 * cap + i]!
     }
     this.#count = j
+  }
+
+  /** Intersect sorted runs and disjoint gaps in a single forward pass. */
+  clip(ranges: readonly EditorSyntaxRange[]) {
+    const result = new Runs(this.#count)
+    const data = this.#data
+    const cap = this.#capacity
+    let i = 0
+    for (const { startIndex, endIndex } of ranges) {
+      while (i < this.#count && data[cap + i]! <= startIndex) i++
+      if (i === this.#count) break
+      while (i < this.#count && data[i]! < endIndex) {
+        const end = data[cap + i]!
+        result.add(Math.max(startIndex, data[i]!), Math.min(endIndex, end), data[2 * cap + i]!)
+        if (end > endIndex) break
+        i++
+      }
+    }
+    return result
   }
 
   finish(palette: PackedEditorTokens['styles'] = styles): PackedEditorTokens {

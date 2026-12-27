@@ -72,9 +72,10 @@ function groupInputs() {
   for (const sample of inputs) {
     const language = languageFor(values.language, sample.file)
     if (!language) throw new Error('Unrecognized lexical language for ' + sample.file)
-    const entries = groups.get(language.id) ?? []
+    const dialect = language.packLanguageId ?? language.id
+    const entries = groups.get(dialect) ?? []
     entries.push(sample)
-    groups.set(language.id, entries)
+    groups.set(dialect, entries)
   }
   return { groups, ...values }
 }
@@ -142,7 +143,8 @@ async function measure(
     )
     const end = full ? snapshot.length : Math.min(snapshot.length, windowSize)
     const source = snapshot.readRange(0, end)
-    const delta = compare(source, highlightLexical(source, { language, theme }), tokens)
+    const options = { language, filename: file, theme }
+    const delta = compare(source, highlightLexical(source, options), tokens)
     stats.units += delta.units
     stats.different += delta.different
     stats.codeUnits += delta.codeUnits
@@ -151,6 +153,7 @@ async function measure(
       const view = new LexicalViewport({ theme }, languageFor, EditorTokenStore.fromPacked)
       const frame = view.highlight({
         languageId: language,
+        filename: file,
         textSnapshot: snapshot,
         ranges: [{ startIndex: 0, endIndex: end }],
       })
@@ -159,7 +162,7 @@ async function measure(
     }
     if (definition && !full) {
       const whole = snapshot.readRange(0, snapshot.length)
-      complete.add(compare(whole, highlightLexical(whole, { language, theme }), tokens))
+      complete.add(compare(whole, highlightLexical(whole, options), tokens))
     }
     if (!definition) windows.push(source)
   }

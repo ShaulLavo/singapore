@@ -343,7 +343,6 @@ export class EditorSyntaxController {
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
-    if (current) this.#publication.hostColors = true
     this.viewport.paint.applyTokens(tokens, current, copyTokens, 'external')
   }
 
@@ -607,9 +606,13 @@ export class EditorSyntaxController {
     if (this.disposed) return
 
     this.#highlighter.resetFailures()
-    this.#highlighter.reloadHighlighterSession()
+    // Completing a missing provider's theme can settle the replacement
+    // synchronously. First hand its colors back to the remaining providers.
+    const removed = this.options.pluginHost.getHighlighterProvider() === null
+    if (removed) this.#highlighter.disposeHighlighterSession()
+    else this.#highlighter.reloadHighlighterSession()
     this.reloadSyntaxSession(false)
-    if (!this.options.getSession()) this.#highlighter.refreshHighlighterTheme()
+    if (removed || !this.options.getSession()) this.#highlighter.refreshHighlighterTheme()
     this.#settlePlainInitialHighlightIfNeeded()
   }
 

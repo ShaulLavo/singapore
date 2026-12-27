@@ -105,13 +105,26 @@ it('shows a fast first pass in fenced code and replaces the entire preview on su
     finish = resolve
   })
   const previewCode = vi.fn(() => [{ start: 0, end: 5, style: { color: 'red' } }])
-  const { set, text } = mount({ previewCode, highlightCode: () => worker })
+  const highlightCode = vi.fn(() => worker)
+  const { set, text } = mount({ previewCode, highlightCode })
   set('```ts\nconst total = 42\n```')
   await expect.poll(() => text('pre code span')).toBe('const')
   expect(previewCode).toHaveBeenCalledWith('const total = 42', 'ts')
+  expect(highlightCode).toHaveBeenCalledBefore(previewCode)
   finish([])
   await expect.poll(() => text('pre code span')).toBeUndefined()
   expect(text('pre code')).toBe('const total = 42')
+})
+
+it('can still preview when the worker throws before returning a promise', async () => {
+  const { set, text } = mount({
+    highlightCode() {
+      throw new Error('worker not started')
+    },
+    previewCode: () => [{ start: 0, end: 5, style: { color: 'red' } }],
+  })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
 })
 
 it('keeps preview colors on worker failure and recovers from a failed preview', async () => {

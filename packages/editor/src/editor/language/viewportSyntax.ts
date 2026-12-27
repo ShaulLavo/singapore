@@ -39,6 +39,9 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
 }
 
 export class EditorViewportSyntax {
+  private viewportPainted = false
+  private hasShownViewport = false
+
   constructor(
     private readonly document: EditorDocumentController,
     private readonly view: VirtualizedTextView,
@@ -89,7 +92,8 @@ export class EditorViewportSyntax {
 
   readonly handleViewportChange = (prepared = false): void => {
     if (!prepared) this.publishSyntaxDisplayDemand()
-    const { scrollTop, scrollRow } = this.view.getState()
+    const { scrollTop, scrollRow, viewportHeight } = this.view.getState()
+    if (viewportHeight > 0) this.hasShownViewport = true
     this.updateSyntaxScrollTracking(scrollTop)
     const visibleRange = this.visibleSyntaxRange()
     const preparedReveal = this.consumePreparedReveal(scrollRow)
@@ -178,8 +182,16 @@ export class EditorViewportSyntax {
     return prepared
   }
 
+  /** Withdrawing the previous preview can change rows on either side of an edit. */
+  adoptTokens(base: EditorTokenStore): void {
+    const previous = this.viewportPainted
+    const tokens = this.tokensForPaint(base)
+    this.view.adoptTokens(tokens, previous || this.viewportPainted)
+  }
+
   /** Same-line edits publish without remounting rows. A queued remount prepares its own colors. */
-  tokensForPaint(base: EditorTokenStore): EditorTokenStore {
+  private tokensForPaint(base: EditorTokenStore): EditorTokenStore {
+    this.viewportPainted = false
     const installation = this.getInstallation()
     const provider = installation.viewportHighlighter
     const snapshot = this.document.textSnapshot
@@ -201,15 +213,20 @@ export class EditorViewportSyntax {
       }
       ranges.push({ startIndex: start, endIndex: end })
     }
-    if (!mounted.length) ranges.push({ startIndex: 0, endIndex: snapshot.length })
-    const id = this.document.documentId
+    // Before first layout a plain editor may have no geometry yet. After
+    // a real viewport has been shown, hiding it must leave no rows to copy.
+    if (!mounted.length && !this.hasShownViewport)
+      ranges.push({ startIndex: 0, endIndex: snapshot.length })
+    const id = this.document.documentId?.split(/[?#]/, 1)[0]
     const source = this.document.viewportHighlight ?? this.document
-    return installation.paintViewport(provider, {
+    const tokens = installation.paintViewport(provider, {
       textSnapshot: snapshot,
       languageId: source.languageId,
       filename: source.filename ?? (id?.includes('.') ? id : undefined),
       ranges,
     })
+    this.viewportPainted = installation.hasViewportTokens
+    return tokens
   }
 
   publishSyntaxDisplayDemand(): void {

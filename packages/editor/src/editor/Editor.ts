@@ -396,8 +396,7 @@ export class Editor {
       getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
       getMountedSyntaxRange: () => this.viewportSyntax.syntaxRangeAroundMountedRows(0, 0),
       adoptTokens: (tokens) => {
-        const painted = this.viewportSyntax.tokensForPaint(tokens)
-        this.view.adoptTokens(painted, this.syntaxInstallation.hasViewportTokens)
+        this.viewportSyntax.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
       },
       clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),

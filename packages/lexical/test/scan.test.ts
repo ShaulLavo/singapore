@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { styleForTreeSitterCapture, type EditorTokenStore } from '@singapore-editor/core'
 import { highlightLexical, type LexicalOptions } from '../src/index'
 import * as characters from '../src/characters'
+import { Input } from '../src/code'
 
 function check(source: string, options?: LexicalOptions) {
   const tokens = highlightLexical(source, options)
@@ -89,6 +90,23 @@ test('resumes matching regular expressions on the next line after an unfinished 
   const probe = check('const broken = /[x\nconst next = /[a/b]+/gi', { language: 'javascript' })
   probe('/[a/b]+/gi', 'string.special')
 })
+
+test.each(['c', 'cpp'])(
+  'unfinished %s includes advance to the end of the line once',
+  (language) => {
+    const incomplete = '#include<'.repeat(1800)
+    const text = incomplete + '\n#include <stdio.h>\nint answer;'
+    const emits = vi.spyOn(Input.prototype, 'emit')
+    try {
+      const probe = check(text, { language })
+      expect(emits.mock.calls.length).toBeLessThan(20)
+      probe('<stdio.h>', 'string')
+      probe('int', 'type.builtin')
+    } finally {
+      emits.mockRestore()
+    }
+  },
+)
 
 test('tells common regex literals apart from division, comments and strings', () => {
   const probe = check('const re = /[a/b]+\\/\\d/gi; let result = a / b / 2; /* alert(\ntrue) */')
