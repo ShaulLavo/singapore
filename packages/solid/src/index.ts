@@ -12,23 +12,21 @@ import {
   type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
-  type EditorCommandContext,
-  type EditorEditInput,
-  type EditorEditOptions,
-  type EditorOpenDocumentOptions,
   type EditorOptions,
   type EditorRangeDecoration,
   type EditorScrollPosition,
-  type EditorSetSelectionOptions,
-  type EditorSetTextOptions,
   type EditorState,
   type EditorContributionChange,
   type EditorPlugin,
   type EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
+import {
+  createEditorBindingCommands,
+  type EditorBindingCommands,
+} from '@singapore-editor/dom/internals'
 
-import type { EditorCommandId, TextReadSnapshot } from '@singapore-editor/core'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 import {
   batch,
@@ -103,23 +101,7 @@ export type SolidEditorOptions = Omit<
     readonly onTextChange?: (text: string) => void
   }
 
-export type SolidEditorCommands = {
-  focus(): void
-  openDocument(document: EditorOpenDocumentOptions): void
-  setText(text: string, options?: EditorSetTextOptions): void
-  edit(editOrEdits: EditorEditInput, options?: EditorEditOptions): void
-  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
-  setScrollPosition(scrollPosition: EditorScrollPosition): void
-  dispatchCommand(command: EditorCommandId, context?: EditorCommandContext): boolean
-  openFind(): boolean
-  openFindReplace(): boolean
-  closeFind(): boolean
-  findNext(): boolean
-  findPrevious(): boolean
-  replaceOne(): boolean
-  replaceAll(): boolean
-  selectAllMatches(): boolean
-}
+export type SolidEditorCommands = EditorBindingCommands
 
 export type SolidEditorController = {
   /** Pass as a JSX ref; creates the editor after Solid mounts and disposes it with its owner. */
@@ -129,6 +111,8 @@ export type SolidEditorController = {
   snapshot: Accessor<EditorViewSnapshot | null>
   textSnapshot: Accessor<TextReadSnapshot | null>
   /** The whole text of the current revision: O(document length) on the first read of each one. */
+  /** Read the full string, cached until the next revision. */
+  getText: Accessor<string>
   materializeFullText: Accessor<string>
   lastChange: Accessor<EditorContributionChange | null>
   updateKind: Accessor<EditorViewContributionUpdateKind | null>
@@ -218,11 +202,12 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     state,
     snapshot,
     textSnapshot,
+    getText: fullText.read,
     materializeFullText: fullText.read,
     lastChange,
     updateKind,
     dispose,
-    commands: createCommands(editor, documentState),
+    commands: createEditorBindingCommands(editor, documentState),
   }
 }
 
@@ -525,32 +510,6 @@ function disposeEditor(runtime: SolidEditorRuntime): void {
     runtime.setLastChange(null)
     runtime.setUpdateKind(null)
   })
-}
-
-function createCommands(
-  editor: Accessor<Editor | null>,
-  documentState: EditorDocumentOptionSync,
-): SolidEditorCommands {
-  return {
-    focus: () => editor()?.focus(),
-    openDocument: (document) => {
-      documentState.openImperatively(document)
-      editor()?.openDocument(document)
-    },
-    setText: (text, options) => editor()?.setText(text, options),
-    edit: (editOrEdits, options) => editor()?.edit(editOrEdits, options),
-    setSelection: (anchor, head, options) => editor()?.setSelection(anchor, head, options),
-    setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
-    dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
-    openFind: () => editor()?.openFind() ?? false,
-    openFindReplace: () => editor()?.openFindReplace() ?? false,
-    closeFind: () => editor()?.closeFind() ?? false,
-    findNext: () => editor()?.findNext() ?? false,
-    findPrevious: () => editor()?.findPrevious() ?? false,
-    replaceOne: () => editor()?.replaceOne() ?? false,
-    replaceAll: () => editor()?.replaceAll() ?? false,
-    selectAllMatches: () => editor()?.selectAllMatches() ?? false,
-  }
 }
 
 function readReactive<T>(value: SolidEditorReactiveValue<T> | undefined): T | undefined {

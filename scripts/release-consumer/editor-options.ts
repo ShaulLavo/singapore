@@ -38,6 +38,14 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
     plugins: [code.plugins, optional, typescript(), counter({ target })],
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
+  const inserted: boolean = editor.insertText('!')
+  const replaced: boolean = editor.replaceText('let value = 42')
+  const applied: boolean = editor.edit({ from: 0, to: 3, text: 'const' })
+  if (inserted && replaced && applied) editor.undo()
+  for (const issue of editor.inspect().diagnostics) {
+    if (issue.code === 'MISSING_LANGUAGE_PROVIDER') target.title = issue.languageId
+    if (issue.code === 'PLUGIN_CONFLICT') target.title = issue.owners.join(', ')
+  }
   const tools = editor.add(find())
   tools.replace([lineNumbers(), folding({ gutter: false }), find()])
   const patch: EditorPatch = { maxHeight: undefined, fontSize: 16 }

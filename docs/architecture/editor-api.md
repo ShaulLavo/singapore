@@ -44,6 +44,10 @@ grammar selection, accessible labels and history. The [authoring tests](../../pa
 cover `definePlugin`, live plugin options, conflicts and inspecting settings.
 The [preset tests](../../packages/singapore/test/presets.browser.test.ts) exercise code,
 Markdown, composer and diff as plain options. The public kit and feature types have been removed.
+The [text tests](../../packages/singapore/test/textOperations.browser.test.ts) cover
+selection edits, shared history and read-only writes. The [setup tests](../../packages/singapore/test/setupFeedback.browser.test.ts)
+cover grammar selection, host sizing, recovery and warning deduplication.
+React and Solid now use one [command implementation](../../packages/editor/src/editor/bindingCommands.ts).
 The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover
 late installation, shared owners and restoration of collapsed regions. The root still
 includes additional commands and key bindings, and the separate `/base` implementation
@@ -362,8 +366,8 @@ send the draft. IME confirmation never submits.
 
 ### Runtime feedback
 
-The fresh install produced no warning in three recoverable cases. Add a structured
-`onDiagnostic` option for hosts and expose active issues through `editor.inspect()`.
+The fresh install produced no warning in three recoverable cases. The checkout now
+reports these through `onDiagnostic` and exposes active issues in `editor.inspect()`.
 Each report includes a stable code, the relevant operation or setting and a concrete
 fix. Keep source text out of reports. In development, send unhandled reports to
 the console once per editor while the condition persists. Clear them on recovery.
@@ -377,7 +381,11 @@ the console once per editor while the condition persists. Clear them on recovery
 Distinguish setup reports from language server diagnostics about source code.
 Repeated keystrokes must never generate a stream of warnings. A host can handle a
 report without also getting a console warning. Production keeps the structured
-callback and inspection available.
+callback and inspection available. A provider that can decide language support
+from its registry exposes `supportsLanguage`. Tree-sitter uses the same aliases
+and filename fallbacks as parser preparation. Providers that need to load first
+are assumed to support the request. A registered alternative highlighter also
+suppresses the missing-grammar report.
 
 ### Patch a live setting
 

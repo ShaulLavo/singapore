@@ -134,12 +134,33 @@ export type EditorState = {
 
 export type EditorChangeHandler = (state: EditorState, change: DocumentSessionChange | null) => void
 
-export type EditorDiagnostic = {
+export type PluginConflictDiagnostic = {
   readonly code: 'PLUGIN_CONFLICT'
   readonly plugin: string
   readonly owners: readonly string[]
   readonly fix: string
 }
+
+export type EditorWriteOperation = 'edit' | 'insertText' | 'replaceText'
+
+export type EditorDiagnostic =
+  | PluginConflictDiagnostic
+  | {
+      readonly code: 'MISSING_LANGUAGE_PROVIDER'
+      readonly languageId: string
+      readonly fix: string
+    }
+  | {
+      readonly code: 'ZERO_HOST_HEIGHT'
+      readonly setting: 'height'
+      readonly fix: string
+    }
+  | {
+      readonly code: 'READ_ONLY_EDIT'
+      readonly operation: EditorWriteOperation
+      readonly reason: 'preference' | 'plugin'
+      readonly fix: string
+    }
 
 /** Group plugins freely and use a boolean condition to switch a group off. */
 export type PluginInput = EditorPlugin | readonly PluginInput[] | false | null | undefined

@@ -11,6 +11,7 @@ import {
   type EditorPatch,
 } from './configuration/editorConfiguration'
 import { EditorPluginReconciler } from './configuration/pluginReconciler'
+import { EditorDiagnostics } from './configuration/editorDiagnostics'
 import { flattenPlugins, type PluginRegistration } from './configuration/pluginGroup'
 import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
@@ -39,6 +40,7 @@ import {
   EditorEventSource,
   createError,
   type DocumentSession,
+  type DocumentSessionChange,
   type DocumentSessionReconcileOptions,
   type DocumentEditAuthor,
   type EditorTextTransaction,
@@ -93,6 +95,7 @@ import type {
   EditorDocumentConfiguration,
   EditorEditInput,
   EditorDiagnostic,
+  EditorWriteOperation,
   EditorEditOptions,
   EditorEditability,
   EditorOptions,
@@ -145,6 +148,7 @@ export class Editor {
   private readonly keymapContext: EditorOptions['keymapContext']
   private readonly pluginHost: EditorPluginHost
   private readonly pluginReconciler: EditorPluginReconciler
+  private readonly diagnostics: EditorDiagnostics
   private readonly demandPlugins?: EditorDemandPlugins
   private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
@@ -230,7 +234,6 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
-    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, options.onDiagnostic)
     this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
@@ -243,6 +246,15 @@ export class Editor {
       defaultEditability: editorEditability(options),
       highlightPrefix: this.highlightPrefix,
     })
+    this.diagnostics = new EditorDiagnostics(
+      options.onDiagnostic,
+      this.document,
+      this.pluginHost,
+      this.secondaryWork,
+    )
+    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, (issue) =>
+      this.diagnostics.report(issue),
+    )
     this.anchors = new EditorDocumentAnchors(this.document)
     this.transactions = new EditorDocumentTransactions(this.document, () => this.disposed)
     this.bufferBinding = new EditorDocumentBufferBinding(
@@ -328,7 +340,10 @@ export class Editor {
       this.presentation,
       () => this.syntaxInstallation,
       this.telemetry,
-      () => this.notifyViewContributions('viewport', null),
+      (width, height) => {
+        this.diagnostics.viewportChanged(this.el, width, height)
+        this.notifyViewContributions('viewport', null)
+      },
     )
     this.projections = new EditorDisplayProjections(
       this.document,
@@ -548,7 +563,7 @@ export class Editor {
       this.bufferBinding,
       this.transactions,
       this.operations,
-      (version) => this.secondaryChanges.refreshSyntax(version, null),
+      (version) => this.refreshDocumentSyntax(version),
       this.navigationHistory,
       this.telemetry,
       () => this.viewportSyntax.visibleSyntaxPrefetchRange(),
@@ -687,8 +702,12 @@ export class Editor {
         this.inline.handleInlineReplacementProvidersChanged(source),
     })
     this.inputSelection.install()
+    this.environmentRegistrations.add(
+      this.pluginHost.onDidChangeHighlightProviders(() => this.diagnostics.checkLanguage()),
+    )
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.lifecycle.initializeDefaultText(options.defaultText)
+    if (options.languageId) this.diagnostics.checkLanguage()
     try {
       this.pluginReconciler.runLifecycle(() => {
         for (const provider of this.pluginHost.getViewContributionProviders())
@@ -711,8 +730,14 @@ export class Editor {
     this.telemetry.mounted(mountDurationMs)
   }
 
+  private refreshDocumentSyntax(version: number): void {
+    this.diagnostics.checkLanguage()
+    this.secondaryChanges.refreshSyntax(version, null)
+  }
+
   private disposeFailedPluginMount(): void {
     this.disposed = true
+    this.diagnostics.dispose()
     try {
       this.pluginReconciler.dispose()
     } finally {
@@ -1024,7 +1049,7 @@ export class Editor {
           transactionBefore,
         )
         this.operations.notifyChange(null)
-        this.secondaryChanges.refreshSyntax(documentVersion, null)
+        this.refreshDocumentSyntax(documentVersion)
         this.telemetry.documentEvent('setTextCount')
       }),
     )
@@ -1106,18 +1131,46 @@ export class Editor {
     })
   }
 
-  edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): void {
-    this.runInOperation(() => {
-      if (!this.lifecycle.canEditDocument()) return
+  /** Apply one edit or a batch to the current document. Returns false if no change was applied. */
+  edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): boolean {
+    return this.write('edit', (session) =>
+      session.applyEdits(normalizeEditorEditInput(editOrEdits), options),
+    )
+  }
 
+  /** Insert literal text at each caret, replacing each selection in one undo step. */
+  insertText(text: string): boolean {
+    return this.write('insertText', (session) =>
+      text ? session.applyText(text) : session.deleteSelection(),
+    )
+  }
+
+  /** Replace the current text in one undo step. Other views of this buffer see the same edit. */
+  replaceText(text: string): boolean {
+    return this.write('replaceText', (session) => {
+      const edit = syncTextEdit(session.getTextSnapshot(), text)
+      if (edit.from === edit.to && !edit.text) return null
+      return session.applyEdits([edit])
+    })
+  }
+
+  private write(
+    operation: EditorWriteOperation,
+    apply: (session: DocumentSession) => DocumentSessionChange | null,
+  ): boolean {
+    if (this.disposed) return false
+    if (!this.lifecycle.canEditDocument()) {
+      const { effective, holds } = this.document.inspectReadOnly()
+      if (effective) this.diagnostics.readOnlyEdit(operation, holds)
+      return false
+    }
+    return this.runInOperation(() => {
       this.lifecycle.ensureAnonymousSession()
-      if (!this.session) return
-
-      const edits = normalizeEditorEditInput(editOrEdits)
-      const change = this.session.applyEdits(edits, options)
-      if (change.kind === DocumentSessionChangeKind.none) return
-
-      this.bufferBinding.applySessionChange(change, 'editor.edit', nowMs())
+      if (!this.session) return false
+      const change = apply(this.session)
+      if (!change || change.kind === DocumentSessionChangeKind.none) return false
+      this.bufferBinding.applySessionChange(change, 'editor.' + operation, nowMs())
+      return true
     })
   }
 
@@ -1320,9 +1373,11 @@ export class Editor {
   private requireReadOnly(): EditorDisposable {
     const previous = this.document.editability
     const hold = this.document.holdReadOnly()
+    this.diagnostics.readOnlyChanged()
     const release = disposableOnce(() => {
       const beforeRelease = this.document.editability
       hold.dispose()
+      this.diagnostics.readOnlyChanged()
       if (beforeRelease !== this.document.editability) this.notifyEditabilityChanged()
     })
     if (previous !== this.document.editability)
@@ -1332,6 +1387,7 @@ export class Editor {
 
   private notifyEditabilityChanged(): void {
     if (this.disposed) return
+    this.diagnostics.readOnlyChanged()
     this.lifecycle.syncViewEditability()
     this.operations.notifyChange(null)
     this.log({
@@ -1417,11 +1473,13 @@ export class Editor {
       const changed = this.document.patchDefaults(patch)
       if (plugins) this.setPlugins(plugins)
       else if (changed) this.lifecycle.configure({})
+      if (changed && !this.session) this.diagnostics.checkLanguage()
     })
   }
 
-  /** Set the current document's language. Null selects plain text, undefined resumes inference. */
+  /** Set the open document's language, or the default before a load. Null requests plain text. */
   setLanguage(languageId: EditorSyntaxLanguageId | null | undefined): void {
+    if (!this.session) return this.update({ languageId })
     this.configureDocument({ languageId })
   }
 
@@ -1435,6 +1493,7 @@ export class Editor {
         this.document.setDefaults(next)
         reconcilePlugins()
         this.lifecycle.configure({})
+        if (!this.session) this.diagnostics.checkLanguage()
       })
     })
   }
@@ -1449,7 +1508,7 @@ export class Editor {
     this.lifecycle.runWhenCompositionEnds(run)
   }
 
-  /** Inspect the active plugins and conflicts without copying document text. */
+  /** Inspect active plugins and setup issues without copying document text. */
   inspect(): {
     readonly plugins: readonly string[]
     readonly diagnostics: readonly EditorDiagnostic[]
@@ -1472,7 +1531,7 @@ export class Editor {
     if (setting === 'wordWrap') return this.configuration.inspectWordWrap()
     return {
       plugins: this.pluginHost.getActivePluginNames(),
-      diagnostics: this.pluginReconciler.diagnostics,
+      diagnostics: this.diagnostics.inspect(this.pluginReconciler.diagnostics),
     }
   }
 
@@ -1566,16 +1625,19 @@ export class Editor {
 
   detachSession(): void {
     this.lifecycle.detachSession()
+    this.diagnostics.checkLanguage()
   }
 
   clear(): void {
     this.lifecycle.clear()
+    this.diagnostics.checkLanguage()
   }
 
   dispose(): void {
     if (this.disposed) return
 
     this.disposed = true
+    this.diagnostics.dispose()
     this.configuration.cancelOverlayReservations()
     if (this.contentView) this.releaseContentView(this.contentView)
     this.transactions.dispose()

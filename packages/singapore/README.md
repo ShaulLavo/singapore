@@ -111,7 +111,32 @@ export function bindFind(editor: Editor, toggle: HTMLInputElement) {
 }
 ```
 
-Use `editor.undo()` and `editor.redo()` for history buttons. `editor.getText()` copies the entire document, so reserve it for operations like saving. Keep a [text snapshot](../core/README.md) for bounded reads.
+### Choose a text operation
+
+| Goal                     | Call                                          | Effect                                                                            |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------- |
+| Type at each selection   | `editor.insertText('hello')`                  | Replaces selected text in one undo step.                                          |
+| Edit one range           | `editor.edit({ from: 0, to: 2, text: 'hi' })` | Offsets count UTF-16 code units. The end is exclusive. Pass an array for a batch. |
+| Replace a draft          | `editor.replaceText(next)`                    | Keeps the same buffer. Other views see the edit and undo.                         |
+| Apply a controlled value | `editor.syncText(next)`                       | Updates the current buffer without adding undo history.                           |
+| Open different text      | `editor.setText(next)`                        | Starts a new document with fresh history. Other views keep their buffer.          |
+
+Use `editor.undo()` and `editor.redo()` for history buttons. Each edit method returns `false` when the view rejects a write. `editor.getText()` copies the entire document, so reserve it for operations like saving. Keep a [text snapshot](../core/README.md) for bounded reads. React and Solid controllers share `getText()` and the same `commands.insertText`, `commands.replaceText`, `commands.edit`, `commands.undo` and `commands.redo` methods.
+
+### Diagnose a setup
+
+`editor.inspect().diagnostics` lists current setup problems. Use `onDiagnostic` for a callback as they appear. With no callback, a development build that sets `import.meta.env.DEV` warns once while a problem persists.
+
+| Code                        | What to check                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `MISSING_LANGUAGE_PROVIDER` | Add the requested language plugin, or call `editor.setLanguage(null)` to select plain text.                         |
+| `ZERO_HOST_HEIGHT`          | Give the visible container a CSS height or choose `height: 'content'`.                                              |
+| `READ_ONLY_EDIT`            | A write through the API was blocked. `editor.inspect('readOnly')` distinguishes your preference from a plugin hold. |
+| `PLUGIN_CONFLICT`           | Check `issue.owners` for competing plugin requests and keep one set of options.                                     |
+
+`setLanguage` applies to the current document. Before the first load, it sets the default. `undefined` restores inference when no explicit default is set.
+
+### Other integrations
 
 Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/markdown`
 for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).

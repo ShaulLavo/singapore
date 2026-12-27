@@ -5,21 +5,14 @@ import {
   type EditorBindingDocument,
   type EditorBindingLiveDocument,
   type EditorBindingUncontrolledDocument,
-  type EditorDocumentOptionSync,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionDescriptor,
   type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
-  type EditorCommandContext,
-  type EditorEditInput,
-  type EditorEditOptions,
-  type EditorOpenDocumentOptions,
   type EditorOptions,
   type EditorScrollPosition,
-  type EditorSetSelectionOptions,
-  type EditorSetTextOptions,
   type EditorState,
   type HiddenCharactersMode,
   type EditorContributionChange,
@@ -28,13 +21,12 @@ import {
   EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
-
 import {
-  type EditorCommandId,
-  type TextReadSnapshot,
-  type TextSnapshot,
-  type EditorTheme,
-} from '@singapore-editor/core'
+  createEditorBindingCommands,
+  type EditorBindingCommands,
+} from '@singapore-editor/dom/internals'
+
+import { type TextReadSnapshot, type TextSnapshot, type EditorTheme } from '@singapore-editor/core'
 
 import {
   useCallback,
@@ -87,23 +79,7 @@ export type ReactEditorOptions = Omit<
 
 export type ReactEditorStoreSyncMode = 'full' | 'none'
 
-export type ReactEditorCommands = {
-  focus(): void
-  openDocument(document: EditorOpenDocumentOptions): void
-  setText(text: string, options?: EditorSetTextOptions): void
-  edit(editOrEdits: EditorEditInput, options?: EditorEditOptions): void
-  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
-  setScrollPosition(scrollPosition: EditorScrollPosition): void
-  dispatchCommand(command: EditorCommandId, context?: EditorCommandContext): boolean
-  openFind(): boolean
-  openFindReplace(): boolean
-  closeFind(): boolean
-  findNext(): boolean
-  findPrevious(): boolean
-  replaceOne(): boolean
-  replaceAll(): boolean
-  selectAllMatches(): boolean
-}
+export type ReactEditorCommands = EditorBindingCommands
 
 export type ReactEditorStoreSnapshot = {
   readonly editor: Editor | null
@@ -133,6 +109,8 @@ export type ReactEditorController = {
   getState(): EditorState | null
   getSnapshot(): EditorViewSnapshot | null
   getTextSnapshot(): TextSnapshot | null
+  /** Copy all text for saving. */
+  getText(): string
   materializeFullText(): string
   getLastChange(): EditorContributionChange | null
   getUpdateKind(): EditorViewContributionUpdateKind | null
@@ -269,7 +247,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   public constructor(options: ReactEditorOptions) {
     this.options = options
     this.reactSyncPlugin = createReactSyncPlugin(this)
-    this.commands = createCommands(() => this.getEditor(), this.documentState)
+    this.commands = createEditorBindingCommands(() => this.getEditor(), this.documentState)
   }
 
   // An arrow property so the identity stays fixed: a new ref callback would make React detach and
@@ -369,6 +347,10 @@ class ReactEditorControllerImplementation implements ReactEditorController {
 
   public getTextSnapshot(): TextSnapshot | null {
     return this.getEditor()?.getTextSnapshot() ?? null
+  }
+
+  public getText(): string {
+    return this.materializeFullText()
   }
 
   public materializeFullText(): string {
@@ -779,32 +761,6 @@ function disposeEditor(store: ReactEditorStore): void {
   const editor = store.read().editor
   editor?.dispose()
   store.update(createEmptyStoreSnapshot())
-}
-
-function createCommands(
-  editor: () => Editor | null,
-  documentState: EditorDocumentOptionSync,
-): ReactEditorCommands {
-  return {
-    focus: () => editor()?.focus(),
-    openDocument: (document) => {
-      documentState.openImperatively(document)
-      editor()?.openDocument(document)
-    },
-    setText: (text, options) => editor()?.setText(text, options),
-    edit: (editOrEdits, options) => editor()?.edit(editOrEdits, options),
-    setSelection: (anchor, head, options) => editor()?.setSelection(anchor, head, options),
-    setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
-    dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
-    openFind: () => editor()?.openFind() ?? false,
-    openFindReplace: () => editor()?.openFindReplace() ?? false,
-    closeFind: () => editor()?.closeFind() ?? false,
-    findNext: () => editor()?.findNext() ?? false,
-    findPrevious: () => editor()?.findPrevious() ?? false,
-    replaceOne: () => editor()?.replaceOne() ?? false,
-    replaceAll: () => editor()?.replaceAll() ?? false,
-    selectAllMatches: () => editor()?.selectAllMatches() ?? false,
-  }
 }
 
 function createEmptyStoreSnapshot(): ReactEditorStoreSnapshot {

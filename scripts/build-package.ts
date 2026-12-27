@@ -115,6 +115,8 @@ async function buildJavaScript(): Promise<void> {
       target: 'es2023',
     },
     configFile: false,
+    // Let the consumer decide dev mode. Direct ESM imports can have no import.meta.env.
+    define: { 'import.meta.env.DEV': 'import.meta.env?.DEV' },
     logLevel: 'warn',
     plugins: [
       externalizeCssImports(),

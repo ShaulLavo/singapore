@@ -433,12 +433,33 @@ describe('useEditor', () => {
     }
   })
 
+  it('uses the same text and history commands as the browser editor', () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' } })
+    const { commands } = mounted.controller
+    act(() => {
+      commands.setSelection(1, 4)
+      expect(commands.insertText('!')).toBe(true)
+      expect(commands.replaceText('draft')).toBe(true)
+      expect(commands.undo()).toBe(true)
+    })
+    expect(mounted.controller.getText()).toBe('a!a')
+    act(() => {
+      expect(commands.redo()).toBe(true)
+    })
+    expect(mounted.controller.getText()).toBe('draft')
+    mounted.dispose()
+    expect(commands.insertText('stale')).toBe(false)
+    expect(commands.undo()).toBe(false)
+  })
+
   it('syncs state and last change after editor commands', () => {
     const mounted = mountReactEditor({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(mounted.controller.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.length).toBe(6)
@@ -455,7 +476,9 @@ describe('useEditor', () => {
     })
     diagnostics.length = 0
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(textSnapshotReads(diagnostics)).toHaveLength(0)
     expect(mounted.controller.getTextSnapshot()?.length).toBe(6)
@@ -513,13 +536,17 @@ describe('useEditor', () => {
     expect(texts.at(-1)).toBe('alpha')
 
     diagnostics.length = 0
-    act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     expect(texts.at(-1)).toBe('alpha!')
     expect(fullTextReads(diagnostics)).toHaveLength(1)
 
     render(false)
     diagnostics.length = 0
-    act(() => controller.commands.edit({ from: 6, to: 6, text: '?' }))
+    act(() => {
+      controller.commands.edit({ from: 6, to: 6, text: '?' })
+    })
     expect(controller.materializeFullText()).toBe('alpha!?')
     expect(fullTextReads(diagnostics)).toHaveLength(1)
 
@@ -637,7 +664,9 @@ describe('useEditor', () => {
     expect(mounted.controller.getSnapshot()).toBeNull()
 
     act(() => mounted.controller.commands.setSelection(1, 4))
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(mounted.controller.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.length).toBe(6)
@@ -652,7 +681,9 @@ describe('useEditor', () => {
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     mounted.render({
       document: { defaultText: 'server alpha', documentId: 'a.ts' },
     })
@@ -674,7 +705,9 @@ describe('useEditor', () => {
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     act(() => mounted.controller.commands.setText('reloaded'))
 
     expect(mounted.controller.materializeFullText()).toBe('reloaded')
@@ -734,7 +767,9 @@ describe('useEditor', () => {
     mounted.render({ document: { documentId: 'b.ts', defaultText: 'gamma' }, onTextChange })
     expect(onTextChange).not.toHaveBeenCalled()
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     expect(onTextChange).toHaveBeenCalledTimes(1)
     expect(onTextChange).toHaveBeenLastCalledWith('gamma!')
 
@@ -766,7 +801,9 @@ describe('useEditor', () => {
 
     try {
       const syncSpy = vi.spyOn(controller.getEditor() as Editor, 'syncText')
-      act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+      act(() => {
+        controller.commands.edit({ from: 5, to: 5, text: '!' })
+      })
 
       expect(parentText).toBe('alpha!')
       expect(controller.materializeFullText()).toBe('alpha!')
@@ -795,7 +832,9 @@ describe('useEditor', () => {
     )
 
     try {
-      act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+      act(() => {
+        controller.commands.edit({ from: 5, to: 5, text: '!' })
+      })
 
       expect(controller.materializeFullText()).toBe('ALPHA!')
     } finally {
@@ -808,8 +847,12 @@ describe('useEditor', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const mounted = mountReactEditor({ document: { documentId: 'a.ts', text: 'alpha' } })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
-    act(() => mounted.controller.commands.edit({ from: 6, to: 6, text: '?' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
+    act(() => {
+      mounted.controller.commands.edit({ from: 6, to: 6, text: '?' })
+    })
 
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('onTextChange')
@@ -821,7 +864,9 @@ describe('useEditor', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const mounted = mountReactEditor({ document: { documentId: 'a.ts', defaultText: 'alpha' } })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(warn).not.toHaveBeenCalled()
     mounted.dispose()
@@ -837,7 +882,9 @@ describe('useEditor', () => {
       },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(alphaSession.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.isDirty).toBe(true)
@@ -907,7 +954,9 @@ describe('useEditor', () => {
     expect(instance).not.toBeNull()
     const attachSpy = vi.spyOn(instance as Editor, 'attachSession')
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     mounted.render({
       document: {
         buffer,
@@ -1092,7 +1141,9 @@ describe('useEditor', () => {
     try {
       const instance = mounted.controller.getEditor()!
       const session = instance.getBufferSession()
-      act(() => instance.edit({ from: 5, to: 5, text: '!' }))
+      act(() => {
+        instance.edit({ from: 5, to: 5, text: '!' })
+      })
       act(() => instance.setSelection(2, 4, { reveal: false }))
       const selection = instance.getSelections()
       mounted.render({
@@ -1108,7 +1159,9 @@ describe('useEditor', () => {
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 
-      act(() => instance.edit({ from: 6, to: 6, text: '?' }))
+      act(() => {
+        instance.edit({ from: 6, to: 6, text: '?' })
+      })
       mounted.render({ document: { text: 'alpha!', languageId: 'typescript' }, onTextChange })
       expect(instance.getBufferSession()).toBe(session)
       expect(instance.materializeFullText()).toBe('alpha!')
@@ -1163,7 +1216,9 @@ describe('useEditor', () => {
 
     const selectionRenders = { ...renders }
 
-    act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(renders.text).toBe(selectionRenders.text + 1)
     expect(renders.length).toBe(selectionRenders.length + 1)

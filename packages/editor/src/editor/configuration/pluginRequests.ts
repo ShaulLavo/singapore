@@ -1,5 +1,5 @@
 import type { EditorInternalPluginContext, EditorPlugin } from '../../plugins'
-import type { EditorDiagnostic } from '../types'
+import type { PluginConflictDiagnostic } from '../types'
 
 export type PluginFactory<Options extends object> = (
   ...args: Record<never, never> extends Options ? [options?: Options] : [options: Options]
@@ -107,7 +107,7 @@ export class PluginRequests {
 
   resolve() {
     const selected = new Map<string, PluginRequest>()
-    const diagnostics: EditorDiagnostic[] = []
+    const diagnostics: PluginConflictDiagnostic[] = []
     for (const [name, choice] of this.choices) {
       if (!choice.conflict) {
         selected.set(name, choice.selected)

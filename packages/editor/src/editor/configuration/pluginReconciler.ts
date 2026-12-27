@@ -1,7 +1,7 @@
 import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
 import { PluginRequests, type PluginRequest } from './pluginRequests'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
-import type { EditorDiagnostic, PluginInput } from '../types'
+import type { PluginConflictDiagnostic, PluginInput } from '../types'
 import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActivePlugin = {
@@ -34,14 +34,14 @@ export class EditorPluginReconciler {
 
   private nextGroup = 1
   private installed: readonly EditorPlugin[] = []
-  private conflicts: readonly EditorDiagnostic[] = []
+  private conflicts: readonly PluginConflictDiagnostic[] = []
 
   constructor(
     private readonly host: EditorPluginHost,
-    private readonly onDiagnostic?: (report: EditorDiagnostic) => void,
+    private readonly onDiagnostic: (report: PluginConflictDiagnostic) => void,
   ) {}
 
-  get diagnostics(): readonly EditorDiagnostic[] {
+  get diagnostics(): readonly PluginConflictDiagnostic[] {
     return this.conflicts
   }
 
@@ -128,13 +128,12 @@ export class EditorPluginReconciler {
     this.reportConflicts(diagnostics)
   }
 
-  private reportConflicts(diagnostics: EditorDiagnostic[]): void {
+  private reportConflicts(diagnostics: PluginConflictDiagnostic[]): void {
     const previous = this.conflicts
     this.conflicts = diagnostics
     for (const issue of diagnostics) {
       if (previous.some((report) => report.plugin === issue.plugin)) continue
-      if (this.onDiagnostic) this.onDiagnostic(issue)
-      else console.warn('[Singapore]', issue)
+      this.onDiagnostic(issue)
     }
   }
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, assert, beforeEach, expect, test } from 'vitest'
 import {
   Editor,
   definePlugin,
@@ -139,7 +139,8 @@ test.each(['first', 'last'])(
     expect(host.querySelector('.editor-virtualized-line-number')).toBeNull()
     expect(reports).toHaveLength(1)
     expect(reports[0]).toMatchObject({ code: 'PLUGIN_CONFLICT', plugin: 'line-gutter' })
-    expect(reports[0]?.owners.length).toBeGreaterThanOrEqual(2)
+    assert(reports[0]?.code === 'PLUGIN_CONFLICT')
+    expect(reports[0].owners.length).toBeGreaterThanOrEqual(2)
     expect(editor.inspect().diagnostics).toEqual(reports)
     expect(editor.inspect().plugins).not.toContain('line-gutter')
     editor.update({ fontSize: 18, plugins })

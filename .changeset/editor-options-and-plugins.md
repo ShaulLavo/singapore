@@ -1,4 +1,6 @@
 ---
+'@singapore-editor/core': minor
+'@singapore-editor/tree-sitter': minor
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
 '@singapore-editor/gutters': minor
@@ -20,3 +22,7 @@ The root editor accepts nested plugin lists and conditional entries. Use `update
 Import `lineNumbers` from the umbrella package and `typescript` from the TypeScript grammar subpath. A single language plugin selects the language for unnamed text. Supply `languageId: null` to keep it plain. Text provided with `defaultText` now starts syntax highlighting immediately. Paint capture loads with its plugin.
 
 Use `definePlugin` to create per-view behavior with live options and owned subscriptions. Conflicting requests for the same definition produce a diagnostic and release only the disputed installation. Inspect current conflicts and active plugins with `editor.inspect()`.
+
+Use `insertText` at the selection, `replaceText` to replace a shared draft with undo, and `setText` to open unrelated text. The root editor and the React and Solid command controllers now return booleans for `edit`, `insertText` and `replaceText`.
+
+`onDiagnostic` reports missing grammars, collapsed hosts and blocked programmatic writes. Syntax providers can advertise support through `supportsLanguage` without loading a grammar. Tree-sitter uses its language registry for this check.

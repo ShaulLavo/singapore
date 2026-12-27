@@ -1,0 +1,119 @@
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { definePlugin, Editor, type EditorDiagnostic } from '@singapore-editor/singapore'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
+
+let host: HTMLElement
+let editor: Editor
+
+beforeEach(() => {
+  host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:420px;height:180px'
+  document.body.append(host)
+})
+
+afterEach(() => {
+  editor?.dispose()
+  host.remove()
+})
+
+test('insertText edits a fresh editor and replaces a selection in a single undo step', () => {
+  editor = new Editor(host)
+  expect(editor.insertText('abc')).toBe(true)
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('')
+  expect(editor.redo()).toBe(true)
+  editor.setSelection(1, 2)
+  expect(editor.insertText('xy')).toBe(true)
+  expect(editor.getText()).toBe('axyc')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('abc')
+  expect(editor.edit([])).toBe(false)
+  expect(editor.edit({ from: 0, to: 1, text: 'A' })).toBe(true)
+  expect(editor.getText()).toBe('Abc')
+})
+
+test('insertion at multiple selections produces one undo step', () => {
+  editor = new Editor(host)
+  editor.setText('abc abc')
+  editor.setSelection(1, 2)
+  expect(editor.dispatchCommand('addNextOccurrence')).toBe(true)
+  expect(editor.getSelections()).toHaveLength(2)
+  expect(editor.insertText('•')).toBe(true)
+  expect(editor.getText()).toBe('a•c a•c')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('abc abc')
+  expect(editor.undo()).toBe(false)
+})
+
+test('replaceText keeps the shared buffer and history while setText opens fresh text', () => {
+  const buffer = createEditorTextBuffer('one')
+  const peerHost = host.cloneNode() as HTMLElement
+  host.after(peerHost)
+  const peer = new Editor(peerHost)
+  editor = new Editor(host)
+  try {
+    editor.attachSession(createEditorBufferSession(buffer))
+    peer.attachSession(createEditorBufferSession(buffer))
+    editor.syncText('two')
+    expect(editor.undo()).toBe(false)
+    expect(editor.replaceText('two')).toBe(false)
+    expect(editor.replaceText('three')).toBe(true)
+    expect(peer.getText()).toBe('three')
+    expect(editor.undo()).toBe(true)
+    expect(peer.getText()).toBe('two')
+    expect(editor.undo()).toBe(false)
+    editor.setText('four')
+    expect(peer.getText()).toBe('two')
+    expect(editor.getText()).toBe('four')
+  } finally {
+    peer.dispose()
+    peerHost.remove()
+  }
+})
+
+test('only an attempted programmatic write reports read-only and the report clears on recovery', async () => {
+  const reports: EditorDiagnostic[] = []
+  editor = new Editor(host, {
+    defaultText: 'draft',
+    readOnly: true,
+    onDiagnostic: (report) => reports.push(report),
+  })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(reports).toEqual([])
+  expect(editor.edit({ from: 0, to: 1, text: 'private' })).toBe(false)
+  expect(editor.insertText('private')).toBe(false)
+  expect(editor.replaceText('private')).toBe(false)
+  expect(editor.getText()).toBe('draft')
+  expect(editor.getState().canUndo).toBe(false)
+  expect(reports).toHaveLength(1)
+  expect(reports[0]).toMatchObject({
+    code: 'READ_ONLY_EDIT',
+    operation: 'edit',
+    reason: 'preference',
+  })
+  expect(JSON.stringify(reports)).not.toMatch(/private|draft/)
+  expect(editor.inspect().diagnostics).toEqual(reports)
+  editor.update({ readOnly: false })
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(editor.replaceText('saved')).toBe(true)
+  const lock = definePlugin({
+    name: 'test.lock',
+    setup(scope) {
+      scope.requireReadOnly()
+    },
+  })
+  const hold = editor.add(lock())
+  expect(editor.replaceText('private')).toBe(false)
+  expect(reports[1]).toMatchObject({
+    code: 'READ_ONLY_EDIT',
+    operation: 'replaceText',
+    reason: 'plugin',
+  })
+  expect(editor.getText()).toBe('saved')
+  hold.dispose()
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('draft')
+})

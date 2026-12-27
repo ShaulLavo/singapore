@@ -115,6 +115,21 @@ describe('createEditor', () => {
     expect(mounted.controller.materializeFullText()).toBe('')
   })
 
+  it('uses the same text and history commands as the browser editor', () => {
+    const mounted = mountInRoot({ document: { defaultText: 'alpha' } })
+    const { commands } = mounted.controller
+    commands.setSelection(1, 4)
+    expect(commands.insertText('!')).toBe(true)
+    expect(commands.replaceText('draft')).toBe(true)
+    expect(commands.undo()).toBe(true)
+    expect(mounted.controller.getText()).toBe('a!a')
+    expect(commands.redo()).toBe(true)
+    expect(mounted.controller.getText()).toBe('draft')
+    mounted.dispose()
+    expect(commands.insertText('stale')).toBe(false)
+    expect(commands.undo()).toBe(false)
+  })
+
   it('syncs state and last change after editor commands', () => {
     const mounted = mountInRoot({
       document: () => ({ defaultText: 'alpha', documentId: 'a.ts' }),
