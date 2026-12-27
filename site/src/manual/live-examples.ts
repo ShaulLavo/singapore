@@ -96,14 +96,20 @@ function exampleHeightLimit(stage: HTMLElement): number {
   return height
 }
 
-function reveal(example: HTMLElement, editor: ExampleEditor, focus: boolean) {
+async function earlyEditor(state: Preparation) {
+  const editor = await state.mounted
+  if (!editor.preview) return state.ready
+  // Only a deliberate activation can give up the captured paint early.
+  editor.editor.setSnapshot(null, null)
+  return editor
+}
+
+function reveal(example: HTMLElement, state: Preparation, editor: ExampleEditor) {
   const y = window.scrollY
+  state.host.inert = false
   example.dataset.exampleLive = ''
-  states.get(example)!.host.inert = false
-  editor.editor.setPresentationReady(false)
-  editor.editor.setPresentationReady(true)
-  if (!focus) return
-  editor.editor.setSelection(0, 0, { reveal: false })
+  // The inert editor already has its initial caret and painted spans.
+  // Keep the prepared frame intact through focus.
   editor.element.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true })
   window.scrollTo({ top: y, behavior: 'instant' })
 }
@@ -129,11 +135,8 @@ async function makeLive(example: HTMLElement, button: HTMLButtonElement): Promis
   }
   try {
     const state = prepare(example)
-    const editor = await state.mounted
-    // Only a deliberate activation can give up the captured paint early.
-    if (editor.preview && !alreadyReady) editor.editor.setSnapshot(null, null)
-    else await state.ready
-    reveal(example, editor, true)
+    const editor = alreadyReady && state.editor ? state.editor : await earlyEditor(state)
+    reveal(example, state, editor)
     button.hidden = true
     status.textContent = 'Editable example'
   } catch (error) {
