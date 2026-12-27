@@ -65,6 +65,38 @@ function hasInitialParseMeasurement(row) {
   )
 }
 
+// A trace can finish while the full reset is still in flight. Report only
+// observed posts and leave the round trip blank until the final reply arrives.
+function firstReset(requests) {
+  const first = requests.findIndex((request) => request.sourceCommand === 'reset')
+  if (first < 0) return undefined
+  const initial = requests[first]
+  if (initial.type !== 'sourcePart')
+    return { ...initial, postMaxMs: initial.postMessageMs, parts: 1 }
+  let postMessageMs = 0
+  let postMaxMs = 0
+  let sourceCodeUnits = 0
+  let parts = 0
+  let roundTripMs = null
+  for (const part of requests.slice(first)) {
+    if (
+      part.type !== 'sourcePart' ||
+      part.worker !== initial.worker ||
+      part.sourceRegistration !== initial.sourceRegistration
+    )
+      continue
+    if (part.sourceOffset !== sourceCodeUnits) break
+    sourceCodeUnits += part.sourceCodeUnits
+    postMessageMs += part.postMessageMs
+    postMaxMs = Math.max(postMaxMs, part.postMessageMs)
+    parts++
+    if (sourceCodeUnits !== initial.sourceTotalUnits) continue
+    if (Number.isFinite(part.receivedAt)) roundTripMs = part.receivedAt - initial.at
+    break
+  }
+  return { ...initial, sourceCodeUnits, postMessageMs, postMaxMs, parts, roundTripMs }
+}
+
 export function openProfileRows(result) {
   verifyOpenProfiles(result)
   const phase = (request, name) =>
@@ -80,7 +112,10 @@ export function openProfileRows(result) {
     }
     const fullParseMs = totalFullPhase('treeSitter.parse')
     const fullQueryMs = totalFullPhase('treeSitter.query')
-    const reset = row.openProfile.requests.find((request) => request.sourceCommand === 'reset')
+    const reset = firstReset(row.openProfile.requests)
+    const prefix = row.openProfile.requests.find(
+      (request) => request.sourceCommand === 'importRead' && request.prefixOf !== undefined,
+    )
     const query =
       row.openProfile.requests.findLast(
         (request) => request.resultMode === 'full' && request.returnedResult,
@@ -104,8 +139,16 @@ export function openProfileRows(result) {
       sourceStartMs: relative(reset),
       sourceResetMs: reset?.roundTripMs,
       sourcePostMs: reset?.postMessageMs,
+      sourcePostMaxMs: reset?.postMaxMs,
+      sourceParts: reset?.parts,
+      sourceTotalUnits: reset?.sourceTotalUnits ?? reset?.sourceCodeUnits,
       sourceOutboundMs: reset?.outboundMs,
       sourceCodeUnits: reset?.sourceCodeUnits,
+      prefixStartMs: relative(prefix),
+      prefixRoundTripMs: prefix?.roundTripMs,
+      prefixPostMs: prefix?.postMessageMs,
+      prefixUnits: prefix?.sourceCodeUnits,
+      prefixOf: prefix?.prefixOf,
       parseStartMs: relative(parse),
       parseRoundTripMs: parse?.roundTripMs,
       parseReturnedResult: parse?.returnedResult,

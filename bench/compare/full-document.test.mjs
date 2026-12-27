@@ -6,6 +6,7 @@ import { fixture } from './fixture.mjs'
 
 for (const file of [
   'editor/src/editor/language/syntaxController.ts',
+  'editor/src/editor/language/syntaxRevision.ts',
   'tree-sitter/src/session.ts',
   'tree-sitter/src/sessionHelpers.ts',
   'tree-sitter/src/treeSitter/treeSitterWorkerMain.ts',
@@ -29,11 +30,11 @@ for (const file of [
     if (file.endsWith('session.ts')) {
       assert.ok(
         transformed.includes(
-          "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
+          "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&",
         ),
       )
     }
-    if (file.endsWith('syntaxController.ts')) {
+    if (file.endsWith('syntaxController.ts') || file.endsWith('syntaxRevision.ts')) {
       assert.ok(!transformed.includes("syntaxMode: 'range'"))
       assert.ok(transformed.includes("syntaxMode: 'full'"))
     }
@@ -119,11 +120,14 @@ test('full-document verification rejects viewport-only and partial answers', () 
     changed.outputProof[key] = value
     assert.throws(() => verifyFullDocumentRow(changed), message)
   }
-  for (const type of ['queryRange', 'parseOnly']) {
+  for (const type of ['queryRange', 'parseOnly', 'bootstrap']) {
     const changed = structuredClone(result)
     changed.openProfile.requests.push(type === 'queryRange' ? { type } : { resultMode: type })
     assert.throws(() => verifyFullDocumentRow(changed), /range or parse-only/)
   }
+  const prefix = structuredClone(result)
+  prefix.openProfile.requests.unshift({ sourceCommand: 'importRead', prefixOf: 1048576 })
+  assert.throws(() => verifyFullDocumentRow(prefix), /prefix/)
   const degraded = structuredClone(result)
   degraded.openProfile.requests[0].degraded = [{ kind: 'timeout' }]
   assert.throws(() => verifyFullDocumentRow(degraded), /degraded phases/)

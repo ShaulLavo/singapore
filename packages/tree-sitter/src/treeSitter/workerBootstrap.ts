@@ -241,13 +241,15 @@ const settledBootstrapPreview = (
 ): BootstrapPreview | null => {
   const [end, shortEnd] = bootstrapPreviewEnds(staged.source, request.range.endIndex)
   if (end === undefined) return null
+  // The transfer boundary is not an end-of-file boundary for recovery checks.
+  const sourceLength = staged.source.read.prefixOf ?? staged.source.length
   const preview = stageBootstrapPreview(staged, request, runtime, { end, exact: false }, context)
   if (!preview) return null
-  if (!bootstrapPreviewUnsettled(preview, range, staged.source.length)) return preview
+  if (!bootstrapPreviewUnsettled(preview, range, sourceLength)) return preview
   if (shortEnd === undefined) return null
   const cut = { end: shortEnd, exact: true }
   const short = stageBootstrapPreview(staged, request, runtime, cut, context)
-  if (!short || bootstrapPreviewUnsettled(short, range, staged.source.length)) return null
+  if (!short || bootstrapPreviewUnsettled(short, range, sourceLength)) return null
   return short
 }
 

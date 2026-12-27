@@ -271,6 +271,48 @@ test('profile rows keep the request timeline separate from nested worker phases'
   }
   const [row] = openProfileRows(result)
   assert.equal(row.sourceStartMs, 10)
+  assert.equal(row.sourceParts, 1)
+  const part = {
+    type: 'sourcePart',
+    sourceCommand: 'reset',
+    sourceRegistration: 1,
+    sourceOffset: 0,
+    sourceCodeUnits: 70000,
+    sourceTotalUnits: 100000,
+    postMessageMs: 2,
+    at: 116,
+    receivedAt: 126,
+  }
+  const partial = {
+    sourceCommand: 'importRead',
+    prefixOf: 100000,
+    sourceCodeUnits: 65536,
+    at: 110,
+    roundTripMs: 2,
+  }
+  const requests = result.samples[0].openProfile.requests
+  requests.splice(0, 1, partial, part)
+  const [inFlight] = openProfileRows(result)
+  assert.equal(inFlight.prefixUnits, 65536)
+  assert.equal(inFlight.sourceCodeUnits, 70000)
+  assert.equal(inFlight.sourceResetMs, null)
+  requests.push(
+    { ...part, sourceRegistration: 2 },
+    {
+      ...part,
+      sourceOffset: 70000,
+      sourceCodeUnits: 30000,
+      postMessageMs: 1,
+      at: 127,
+      receivedAt: 134,
+    },
+  )
+  const [complete] = openProfileRows(result)
+  assert.equal(complete.sourceCodeUnits, 100000)
+  assert.equal(complete.sourceResetMs, 18)
+  assert.equal(complete.sourcePostMs, 3)
+  assert.equal(complete.sourcePostMaxMs, 2)
+  assert.equal(complete.sourceParts, 2)
   assert.equal(row.parseStartMs, 40)
   assert.equal(row.parseRoundTripMs, 100)
   assert.equal(row.parseRootMs, 90)
@@ -330,13 +372,17 @@ test('diagnostic comparison retains failed groups and rejects changed measuremen
   assert.throws(() => compareOpenProfiles(before, changed), /competitor bundles/)
 })
 
-test('retention inspection fences every observed worker with distinct request IDs', async () => {
+test('retention inspection fences every live worker and records explicit termination', async () => {
   const originalWorker = globalThis.Worker
   const previousProbe = globalThis.__compareOpenProbe
   const diagnostics = globalThis.__EDITOR_PERFORMANCE_DIAGNOSTICS__
   const ids = []
   class WorkerControl extends EventTarget {
+    terminate() {
+      this.closed = true
+    }
     postMessage(request) {
+      assert.ok(!this.closed)
       assert.deepEqual(request.payload, { type: 'idleFence', includeRetention: true })
       ids.push(request.id)
       queueMicrotask(() => {
@@ -349,7 +395,7 @@ test('retention inspection fences every observed worker with distinct request ID
   try {
     globalThis.Worker = WorkerControl
     installOpenProbe()
-    new Worker('first')
+    const first = new Worker('first')
     new Worker('second')
     const retention = await globalThis.__compareOpenProbe.inspectRetention()
     assert.deepEqual(retention, [
@@ -358,6 +404,12 @@ test('retention inspection fences every observed worker with distinct request ID
     ])
     assert.equal(new Set(ids).size, 2)
     assert.ok(ids.every((id) => id < 0))
+    first.terminate()
+    assert.deepEqual(globalThis.__compareOpenProbe.terminatedWorkers, [1])
+    assert.deepEqual(await globalThis.__compareOpenProbe.inspectRetention(), [
+      { worker: 2, documentCount: 1 },
+    ])
+    assert.equal(new Set(ids).size, 3)
   } finally {
     globalThis.Worker = originalWorker
     globalThis.__compareOpenProbe = previousProbe

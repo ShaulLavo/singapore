@@ -39,6 +39,8 @@ export type DocumentWorkerSourceCommand =
       readonly identity: DocumentWorkerIdentity
       readonly point: DocumentWorkerPoint
       readonly readId: string
+      /** Full source length for a bounded prefix loan. Never establishes a document frame. */
+      readonly prefixOf?: number
       readonly chunks: readonly string[]
       readonly lineEnding: DocumentLineEnding
       readonly byteOrderMark: string
@@ -95,6 +97,7 @@ export type DocumentWorkerReadReference = {
   readonly identity: DocumentWorkerIdentity
   readonly point: DocumentWorkerPoint
   readonly readId: string
+  readonly prefixOf?: number
 }
 
 export type DocumentWorkerRead = Omit<DocumentWorkerReadReference, 'readId'> & {
@@ -104,8 +107,16 @@ export type DocumentWorkerRead = Omit<DocumentWorkerReadReference, 'readId'> & {
   dispose(): void
 }
 
+type Reset = Extract<DocumentWorkerSourceCommand, { kind: 'reset' }>
+type PendingReset = {
+  readonly target: DocumentWorkerPoint
+  readonly total: number
+  readonly snapshot: PieceTableSnapshot
+}
+
 type SourceDocument = {
   readonly identity: DocumentWorkerIdentity
+  pending?: PendingReset
   frame: { readonly point: DocumentWorkerPoint; readonly snapshot: PieceTableSnapshot } | null
   readonly reads: Set<DocumentWorkerRead>
   readonly pins: Map<string, DocumentWorkerRead>
@@ -170,16 +181,16 @@ function validOrdinal(value: unknown, minimum: number): value is number {
 }
 
 function validReference(reference: unknown): reference is DocumentWorkerReadReference {
+  if (typeof reference !== 'object' || reference === null) return false
   return (
-    typeof reference === 'object' &&
-    reference !== null &&
     'identity' in reference &&
     validIdentity(reference.identity) &&
     'point' in reference &&
     validPoint(reference.point) &&
     'readId' in reference &&
     typeof reference.readId === 'string' &&
-    reference.readId.length > 0
+    reference.readId.length > 0 &&
+    (!('prefixOf' in reference) || validOrdinal(reference.prefixOf, 1))
   )
 }
 
@@ -220,6 +231,8 @@ function replyMatches(
       (command.kind === 'pin' || command.kind === 'importRead') &&
       identitiesEqual(command.identity, result.reference.identity) &&
       documentWorkerPointsEqual(command.point, result.reference.point) &&
+      (command.kind === 'importRead' ? command.prefixOf : undefined) ===
+        result.reference.prefixOf &&
       command.readId === result.reference.readId
     )
   if (!identitiesEqual(command.identity, result.identity)) return false
@@ -276,11 +289,23 @@ export class DocumentWorkerReader {
     if (command.kind === 'importRead') {
       if (!validPoint(command.point) || document.pins.has(command.readId))
         return rejected(command.identity, DocumentWorkerRejection.point)
-      const read = this.createRead(document, command.point, resetSnapshot(command))
+      const snapshot = resetSnapshot(command)
+      const { prefixOf } = command
+      if (
+        prefixOf !== undefined &&
+        (!snapshot.length || !validOrdinal(prefixOf, snapshot.length + 1))
+      )
+        return rejected(command.identity, DocumentWorkerRejection.point)
+      const read = this.createRead(document, command.point, snapshot, prefixOf)
       document.pins.set(command.readId, read)
       return {
         kind: DocumentWorkerResultKind.pinned,
-        reference: { identity: command.identity, point: command.point, readId: command.readId },
+        reference: {
+          identity: command.identity,
+          point: command.point,
+          readId: command.readId,
+          ...(prefixOf === undefined ? {} : { prefixOf }),
+        },
       }
     }
     if (command.kind === 'pin') {
@@ -327,12 +352,17 @@ export class DocumentWorkerReader {
   public acquire(
     reference: Omit<DocumentWorkerReadReference, 'readId'> & { readonly readId?: string },
   ): DocumentWorkerRead | null {
-    if (this.disposed) return null
+    if (this.disposed || reference.prefixOf !== undefined) return null
     const document = this.documents.get(reference.identity.documentId)
     if (!document || !identitiesEqual(document.identity, reference.identity)) return null
     if (reference.readId) {
       const pin = document.pins.get(reference.readId)
-      if (!pin || !documentWorkerPointsEqual(pin.point, reference.point)) return null
+      if (
+        !pin ||
+        pin.prefixOf !== undefined ||
+        !documentWorkerPointsEqual(pin.point, reference.point)
+      )
+        return null
     }
     const snapshot =
       document.frame && documentWorkerPointsEqual(document.frame.point, reference.point)
@@ -342,23 +372,38 @@ export class DocumentWorkerReader {
     return this.createRead(document, reference.point, snapshot)
   }
 
+  /** A prefix must be requested by its pin. It cannot satisfy an ordinary point lookup. */
+  public acquirePrefix(
+    reference: DocumentWorkerReadReference,
+    units: number,
+  ): DocumentWorkerRead | null {
+    if (this.disposed || reference.prefixOf === undefined) return null
+    const document = this.documents.get(reference.identity.documentId)
+    if (!document || !identitiesEqual(document.identity, reference.identity)) return null
+    const pin = document.pins.get(reference.readId)
+    if (!pin || !documentWorkerPointsEqual(pin.point, reference.point)) return null
+    if (pin.prefixOf !== reference.prefixOf || pin.text.length !== units) return null
+    return pin.retain()
+  }
+
   private createRead(
     document: SourceDocument,
     point: DocumentWorkerPoint,
     snapshot: PieceTableSnapshot,
+    prefixOf?: number,
   ): DocumentWorkerRead {
     const text = createDocumentTextSnapshot(retainPieceTableSnapshot(snapshot))
     let released = false
     const read: DocumentWorkerRead = {
       identity: document.identity,
       point,
+      ...(prefixOf === undefined ? {} : { prefixOf }),
       text,
       isValid: () =>
         !released &&
         !this.disposed &&
         this.documents.get(document.identity.documentId) === document,
-      retain: () =>
-        read.isValid() ? this.acquire({ identity: read.identity, point: read.point }) : null,
+      retain: () => (read.isValid() ? this.createRead(document, point, snapshot, prefixOf) : null),
       dispose: () => {
         if (released) return
         released = true
@@ -381,6 +426,8 @@ export class DocumentWorkerReader {
     for (const document of this.documents.values()) {
       reads += document.reads.size
       pins += document.pins.size
+      if (document.pending)
+        roots.set(document.pending.snapshot.root, document.pending.snapshot.length)
       if (document.frame) roots.set(document.frame.snapshot.root, document.frame.snapshot.length)
       for (const read of document.reads) roots.set(read.text.snapshot.root, read.text.length)
     }
@@ -396,9 +443,7 @@ export class DocumentWorkerReader {
     this.documents.clear()
   }
 
-  private reset(
-    command: Extract<DocumentWorkerSourceCommand, { kind: 'reset' }>,
-  ): DocumentWorkerSourceResult {
+  private resetDestination(command: Reset): SourceDocument | DocumentWorkerSourceResult {
     const previous = this.documents.get(command.identity.documentId)
     if (!previous) return rejected(command.identity, DocumentWorkerRejection.detached)
     if (!identitiesEqual(previous.identity, command.identity))
@@ -410,8 +455,53 @@ export class DocumentWorkerReader {
       return rejected(command.identity, DocumentWorkerRejection.base)
     if (frame && olderPoint(command.target, frame.point))
       return rejected(command.identity, DocumentWorkerRejection.unavailable)
-    const snapshot = resetSnapshot(command)
-    previous.frame = { snapshot, point: command.target }
+    return previous
+  }
+
+  /** Assemble a large reset privately. Readers keep the old frame until all parts arrive. */
+  public applyResetPart(
+    command: Reset,
+    offset: number,
+    total: number,
+  ): DocumentWorkerSourceResult | { readonly stagedUnits: number } {
+    if (this.disposed) return rejected(command.identity, DocumentWorkerRejection.disposed)
+    const owner = this.resetDestination(command)
+    if ('kind' in owner) return owner
+    const text = command.chunks[0]
+    const pending = offset === 0 ? undefined : owner.pending
+    owner.pending = undefined
+    if (
+      !text ||
+      command.chunks.length !== 1 ||
+      !validOrdinal(total, 1) ||
+      offset !== (pending?.snapshot.length ?? 0) ||
+      offset + text.length > total ||
+      (pending &&
+        (pending.total !== total || !documentWorkerPointsEqual(command.target, pending.target)))
+    )
+      return rejected(command.identity, DocumentWorkerRejection.point)
+    const snapshot = pending
+      ? applyBatchToPieceTable(pending.snapshot, [{ from: offset, to: offset, text }])
+      : resetSnapshot(command)
+    if (snapshot.length === total)
+      return this.installReset(owner, command, retainPieceTableSnapshot(snapshot))
+    owner.pending = { target: command.target, total, snapshot }
+    return { stagedUnits: snapshot.length }
+  }
+
+  private reset(command: Reset): DocumentWorkerSourceResult {
+    const owner = this.resetDestination(command)
+    if ('kind' in owner) return owner
+    return this.installReset(owner, command, resetSnapshot(command))
+  }
+
+  private installReset(
+    owner: SourceDocument,
+    command: Reset,
+    snapshot: PieceTableSnapshot,
+  ): DocumentWorkerSourceResult {
+    owner.pending = undefined
+    owner.frame = { snapshot, point: command.target }
     return {
       kind: DocumentWorkerResultKind.applied,
       identity: command.identity,
@@ -442,6 +532,7 @@ export class DocumentWorkerReader {
 
   private release(document: SourceDocument): void {
     for (const read of document.reads) read.dispose()
+    document.pending = undefined
     document.pins.clear()
     this.documents.delete(document.identity.documentId)
   }
@@ -452,6 +543,7 @@ function retainedSnapshot(
   point: DocumentWorkerPoint,
 ): PieceTableSnapshot | null {
   for (const read of document.reads) {
+    if (read.prefixOf !== undefined) continue
     if (documentWorkerPointsEqual(read.point, point)) return read.text.snapshot
   }
   return null
@@ -460,14 +552,17 @@ function retainedSnapshot(
 function resetSnapshot(
   command: Extract<DocumentWorkerSourceCommand, { kind: 'reset' | 'importRead' }>,
 ): PieceTableSnapshot {
-  let snapshot = createPieceTableSnapshot('', {
+  // A fresh document usually arrives as one normalized string. Keep it as the
+  // original Piece instead of building an append tree for the entire file.
+  let snapshot = createPieceTableSnapshot(command.chunks[0] ?? '', {
     normalized: true,
     transient: true,
     lineEnding: command.lineEnding,
     byteOrderMark: command.byteOrderMark,
     containsUnusualLineTerminators: command.containsUnusualLineTerminators,
   })
-  for (const text of command.chunks) {
+  for (let i = 1; i < command.chunks.length; i++) {
+    const text = command.chunks[i]!
     if (!text.length) continue
     snapshot = applyBatchToPieceTable(snapshot, [
       { from: snapshot.length, to: snapshot.length, text },

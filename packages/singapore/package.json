@@ -23,6 +23,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./base": {
+      "types": "./dist/base.d.ts",
+      "import": "./dist/base.js",
+      "default": "./dist/base.js"
+    },
     "./code": {
       "types": "./dist/code.d.ts",
       "import": "./dist/code.js",

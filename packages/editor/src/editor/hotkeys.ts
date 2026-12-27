@@ -50,6 +50,11 @@ export class EditorHotkeys {
   private readonly handlers = new Map<EditorAnyCommandId, () => void>()
   private readonly groups = new Map<Element, EditorKeymapGroup>()
   private signature = ''
+  private readonly prepareDefaults = (event?: Event): void => {
+    if (this.signature) return
+    if (event?.target && !event.composedPath().includes(this.options.target)) return
+    this.setKeymap(undefined)
+  }
 
   constructor(
     private readonly options: {
@@ -64,12 +69,19 @@ export class EditorHotkeys {
   ) {
     const dispatcher =
       options.hotkeys ??
-      (this.#ownedDispatcher = createBrowserDispatcher({ root: options.target.ownerDocument }))
+      (this.#ownedDispatcher = createBrowserDispatcher({
+        root: options.target.ownerDocument,
+        beforeKey: this.prepareDefaults,
+      }))
     const node = dispatcher.createNode({ parent: options.parent, readContext: options.readContext })
     this.host = { dispatcher, node }
     this.detach = dispatcher.attachElement(node, options.target)
     this.updateCommands(options.commands)
-    this.setKeymap(options.keymap)
+    if (options.keymap || options.hotkeys) {
+      this.setKeymap(options.keymap)
+      return
+    }
+    options.target.addEventListener('focusin', this.prepareDefaults, { once: true })
   }
 
   updateCommands(commands: readonly EditorAnyCommandId[]): void {
@@ -93,12 +105,15 @@ export class EditorHotkeys {
   setKeymap(options: EditorKeymapOptions | undefined): boolean {
     const signature = JSON.stringify(options ?? null)
     if (signature === this.signature) return false
+    const changed = signature !== (this.signature || 'null')
     this.signature = signature
     this.#ownedDispatcher?.setKeymap(editorKeymapBindings(options, detectPlatform()))
-    return true
+    return changed
   }
 
   registerNode(options: EditorKeymapNodeOptions): { dispose: () => void } {
+    // An attached widget can receive keys outside the editor's DOM subtree.
+    this.prepareDefaults()
     const source = options.context
     const context = typeof source === 'string' ? parseKeyContext(source) : source
     const readContext = () => (typeof context === 'function' ? context() : context)
@@ -137,6 +152,7 @@ export class EditorHotkeys {
   }
 
   dispose(): void {
+    this.options.target.removeEventListener('focusin', this.prepareDefaults)
     for (const group of this.groups.values()) {
       group.detach()
       group.node.remove()

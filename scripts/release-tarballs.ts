@@ -12,7 +12,7 @@ import {
 } from './release-consumer'
 import type { GrammarCoverageManifest } from './release-consumer/coverage-manifest'
 import { buildPackedUmbrellaBrowser, copyUmbrellaBrowserDriver } from './umbrella-browser'
-import { checkPackedComposerBundle } from './umbrella-bundle'
+import { checkPackedBaseBundle, checkPackedComposerBundle } from './umbrella-bundle'
 import {
   addFixtureTarball,
   installUmbrellaFixtures,
@@ -467,6 +467,7 @@ async function qualifyPackedUmbrella(
     const scope = AbortSignal.any([outerSignal, signal])
     for (const fixture of await installUmbrellaFixtures(root, archives, versions, scope)) {
       if (fixture.variant === 'bare') {
+        await checkPackedBaseBundle(fixture.root)
         await checkPackedComposerBundle(fixture.root)
         continue
       }

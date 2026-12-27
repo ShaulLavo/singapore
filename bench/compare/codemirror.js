@@ -4,18 +4,20 @@ import { basicSetup } from 'codemirror'
 import { highlightTree, classHighlighter } from '@lezer/highlight'
 import { javascript } from '@codemirror/lang-javascript'
 
-export function mount(host, text, highlighted) {
+export function mount(host, text) {
+  const highlighted = import.meta.env.COMPARE_SYNTAX
+  const configured = import.meta.env.COMPARE_SETUP
   const view = new EditorView({
     parent: host,
     state: EditorState.create({
       doc: text,
-      extensions: (highlighted ? [basicSetup] : []).concat(
+      extensions: (highlighted || configured ? [basicSetup] : []).concat(
         highlighted ? [javascript({ typescript: true })] : [],
         [
           EditorView.theme({
             '&': { fontSize: '14px' },
             '.cm-scroller': { fontFamily: 'monospace', lineHeight: '20px' },
-            '.cm-gutters': { display: 'none' },
+            ...(!configured && { '.cm-gutters': { display: 'none' } }),
           }),
         ],
       ),
@@ -24,6 +26,7 @@ export function mount(host, text, highlighted) {
   let fullHighlight
   return {
     fullHighlight() {
+      if (!import.meta.env.COMPARE_FULL_DOCUMENT) return
       const start = performance.now()
       const tree = javascript({ typescript: true }).language.parser.parse(text)
       const parseMs = performance.now() - start
@@ -58,7 +61,7 @@ export function mount(host, text, highlighted) {
     rowCount: () => host.querySelectorAll('.cm-line').length,
     facts: () => ({
       language: highlighted ? 'Lezer TypeScript' : 'plain',
-      basicSetup: highlighted,
+      basicSetup: Boolean(host.querySelector('.cm-lineNumbers')),
       fullHighlight,
     }),
   }

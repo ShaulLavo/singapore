@@ -269,10 +269,15 @@ test('mounting an editor with a theme measures probes once and not again on the 
       theme: { type: 'dark' },
     })
     const afterMountProbes = measurementProbes
-    // One measurement batch (15 spans: m, space, watched, 2 dots, 10 monospace glyphs).
-    expect(afterMountProbes).toBe(15)
+    // One batch for m, space, the watched span and the ten monospace glyphs.
+    expect(afterMountProbes).toBe(13)
     await frames()
     expect(measurementProbes).toBe(afterMountProbes)
+    themed.setHiddenCharacters('show')
+    expect(measurementProbes).toBe(afterMountProbes + 2)
+    themed.setHiddenCharacters('hidden')
+    themed.setHiddenCharacters('show')
+    expect(measurementProbes).toBe(afterMountProbes + 2)
   } finally {
     Node.prototype.appendChild = originalAppendChild
     themed?.dispose()

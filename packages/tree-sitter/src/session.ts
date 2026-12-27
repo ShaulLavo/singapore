@@ -188,7 +188,16 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         return this.updateFromUnavailableLanguage(read)
       if (this.disposed) return this.result
 
-      const prepared = await this.source.prepareReader(this.backend.sourceEndpoint, read, signal)
+      const opening =
+        !this.analysedRead &&
+        this.syntaxMode === 'range' &&
+        this.initialParseMode(read) === ParseResultMode.bootstrap
+      const prepared = await this.source.prepareReader(
+        this.backend.sourceEndpoint,
+        read,
+        signal,
+        opening ? TREE_SITTER_BOOTSTRAP_UNITS : undefined,
+      )
       if (!prepared || this.disposed) {
         await prepared?.dispose()
         throw new DOMException('Document source was released', 'AbortError')

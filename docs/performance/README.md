@@ -11,13 +11,16 @@ Tests and checks read some of the data here, and other documents link to these p
 
 ## Reports worth reading
 
-| Report                                                     | What it settles                                                            |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [Browser editor comparison](browser-compare-2026-10-08.md) | Singapore against Monaco and CodeMirror 6 on one fixture, with raw samples |
-| [AVL sequence tree](e040-balanced-tree.md)                 | Why the sequence tree is an AVL tree edited in one descent                 |
-| [Heap cost per piece](piece-heap-cost.md)                  | What a piece costs the garbage collector                                   |
-| [SAB transport](sab-transport-2026-09-12.md)               | Why workers get strings instead of shared document storage                 |
-| [Input latency](input-latency.md)                          | The paired input-latency gate and its limits                               |
-| [File-open first paint](first-paint.md)                    | How unprepared opens publish text before scanning for folds                |
+| Report                                                         | What it settles                                                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [Browser editor comparison](browser-compare-2026-10-08.md)     | Singapore against Monaco and CodeMirror 6 on one fixture, with raw samples                                         |
+| [Base editor and presets](modular-editor-2026-12-26/README.md) | Singapore and CodeMirror 6, including different line widths and the cost of each preset                            |
+| [Full editor and TypeScript](full-editor-2026-12-26/README.md) | Singapore and CodeMirror 6 with and without language support, including source delivery and complete-output checks |
+| [Plain-text baseline](editor-core-2026-12-26/README.md)        | Full editor before the base entry, with raw samples                                                                |
+| [AVL sequence tree](e040-balanced-tree.md)                     | Why the sequence tree is an AVL tree edited in one descent                                                         |
+| [Heap cost per piece](piece-heap-cost.md)                      | What a piece costs the garbage collector                                                                           |
+| [SAB transport](sab-transport-2026-09-12.md)                   | Why workers get strings instead of shared document storage                                                         |
+| [Input latency](input-latency.md)                              | The paired input-latency gate and its limits                                                                       |
+| [File-open first paint](first-paint.md)                        | How unprepared opens publish text before scanning for folds                                                        |
 
 The other reports each cover one finished piece of work. The folders `singapore-full-parse-2026-10-08/`, `singapore-viewport-first-2026-10-08/` and `singapore-open-2026-10-08/` hold run output and traces. Reproduce the browser comparison with the commands in its report.

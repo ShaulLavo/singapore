@@ -136,6 +136,18 @@ export function adoptTokens(view: OverlaysDomainView, tokens: EditorTokenStore):
     refreshHighlightOverlayMask(view)
     return
   }
+  if (
+    tokens.length === 0 &&
+    view.overlays.tokens.length === 0 &&
+    !view.overlays.highlightOverlayMask.length &&
+    !view.overlays.tokenPainter.hasPaintedState() &&
+    !view.overlays.rowTokenSignatures.size
+  ) {
+    installTokens(view, tokens)
+    view.overlays.sameLineTokenEdit = null
+    view.overlays.tokenProjectionDirtyStartRow = null
+    return
+  }
   const projectionStatus = tokenProjectionLiveRangeStatus(view.overlays.tokens, tokens)
   if (projectionStatus === true && !view.overlays.sameLineTokenEdit) {
     installTokens(view, tokens)

@@ -179,7 +179,11 @@ const assertRuntimeSessionActive = (runtimeSessionId: string): void => {
 const resolveRequestSource = (
   request: TreeSitterParseRequest | TreeSitterEditRequest | TreeSitterProjectedMergeUnitsRequest,
 ): TreeSitterPieceTableInput => {
-  const read = sourceReader.acquire(request.source)
+  const bootstrap = request.type === 'parse' && request.resultMode === ParseResultMode.bootstrap
+  const read =
+    bootstrap && request.source.prefixOf !== undefined
+      ? sourceReader.acquirePrefix(request.source, TREE_SITTER_BOOTSTRAP_UNITS)
+      : sourceReader.acquire(request.source)
   if (!read) throw new DOMException('Document source read is unavailable', 'AbortError')
   return createTreeSitterInput(read)
 }
@@ -1364,7 +1368,9 @@ const executeRequest = async (
 ): Promise<TreeSitterWorkerResult> => {
   const { payload } = request
   requestsReceived += 1
-  if (payload.type === 'source') return Promise.resolve(sourceReader.apply(payload.command))
+  if (payload.type === 'source') return sourceReader.apply(payload.command)
+  if (payload.type === 'sourcePart')
+    return sourceReader.applyResetPart(payload.command, payload.offset, payload.total)
   if (payload.type === 'runtimeBarrier') {
     return awaitRuntimeTasks(payload.runtimeSessionId)
   }

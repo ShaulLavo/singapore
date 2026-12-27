@@ -231,6 +231,39 @@ describe('indexed display projection', () => {
     expect(projection.bufferRowForRow(-1)).toBeNull()
   })
 
+  test('rereads only the edited plain line and preserves previously returned offsets', () => {
+    const tree = createPieceTableSnapshot('one\ntwo\nthree\n')
+    const before = createDocumentTextSnapshot(tree)
+    const projection = new DisplayProjection({ ...input(''), textSnapshot: before })
+    const rows = projection.materializeWindow(0, 4)
+    const edits = [{ from: 4, to: 4, text: 'extra ' }]
+    const after = createDocumentTextSnapshot(applyBatchToPieceTable(tree, edits))
+    const reads = vi.spyOn(after, 'readRange')
+    projection.update({ before, after, edits })
+    const updated = projection.materializeWindow(0, 4)
+    expect(reads.mock.calls).toEqual([[4, 13]])
+    expect(updated[1]?.text).toBe('extra two')
+    expect(rows[2]?.startOffset).toBe(8)
+    expect(updated[2]?.startOffset).toBe(14)
+    expect(updated[3]?.startOffset).toBe(after.length)
+    expect(projection.diagnostics.cachedTextBytes).toBe(34)
+    compareWithOracle(projection)
+  })
+
+  test('rebinds lazy row reads to the new snapshot even above a single-line edit', () => {
+    const tree = createPieceTableSnapshot('z'.repeat(8000) + '\nlast')
+    const before = createDocumentTextSnapshot(tree)
+    const projection = new DisplayProjection({ ...input(''), textSnapshot: before })
+    const line = projection.getRow(0)!
+    const edits = [{ from: tree.length - 1, to: tree.length, text: 't!' }]
+    const after = createDocumentTextSnapshot(applyBatchToPieceTable(tree, edits))
+    const reads = vi.spyOn(after, 'readRange')
+    projection.update({ before, after, edits })
+    expect(projection.getRow(0)?.text.slice(100, 103)).toBe('zzz')
+    expect(reads).toHaveBeenCalledWith(100, 103)
+    expect(line.text.slice(100, 103)).toBe('zzz')
+  })
+
   test('combines folds, atomic inline replacements and ordered injected wraps', () => {
     const text = 'a **bold** b\nhidden\nstill hidden\nlast\n'
     const piece = createPieceTableSnapshot(text)

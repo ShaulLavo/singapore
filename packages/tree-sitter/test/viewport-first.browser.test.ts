@@ -6,8 +6,14 @@ import {
   type EditorSyntaxRange,
   type EditorSyntaxResult,
 } from '@singapore-editor/core'
-import { createTreeSitterLanguagePlugin } from '../src/index'
+import {
+  createTreeSitterLanguagePlugin,
+  createTreeSitterSyntaxProvider,
+  createTreeSitterWorkerOwner,
+} from '../src/index'
+import { SOURCE_PART_UNITS } from '../src/treeSitter/sourceTransfer'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { TREE_SITTER_BOOTSTRAP_UNITS } from '../src/treeSitter/source'
 import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
@@ -39,10 +45,17 @@ function document(
   })
 }
 
-it('admits a large source before parsing and publishes only bounded provisional tokens', async () => {
-  const doc = document('const answer: number = 42;\n'.repeat(400_000))
+it('admits only the prefix before the first query and publishes bounded provisional tokens', async () => {
+  const client = createWorkerClient()
+  const doc = document(
+    'const answer: number = 42;\n'.repeat(400_000),
+    'typescript',
+    'range',
+    client,
+  )
   const admitted = await doc.run()
   expect(admitted.projection.analysis?.kind).toBe('partial')
+  expect((await client.inspectRetention())?.source.sourceUnits).toBe(TREE_SITTER_BOOTSTRAP_UNITS)
   const point = doc.buffer.getDocumentSyncPoint()
   expect(admitted.projection.source?.point).toMatchObject({
     revision: point.revision,
@@ -57,6 +70,20 @@ it('admits a large source before parsing and publishes only bounded provisional 
   expect(preview.folds).toEqual([])
   expect(preview.errors).toEqual([])
   expect(preview.brackets).toEqual([])
+})
+
+it('publishes the complete source for later queries beyond the opening prefix', async () => {
+  const client = createWorkerClient()
+  const head = 'const start = 0;\n' + ' '.repeat(SOURCE_PART_UNITS)
+  const text = head + '\nconst finish = 1;'
+  const doc = document(text, 'typescript', 'range', client)
+  await doc.run()
+  const tail = await doc.runtime.queryRange({ startIndex: head.length, endIndex: text.length })
+  expect(tail.projection.analysis?.kind).toBe('full')
+  expect(
+    tail.captures.some((token) => text.slice(token.startIndex, token.endIndex) === 'finish'),
+  ).toBe(true)
+  expect((await client.inspectRetention())?.source.sourceUnits).toBe(text.length)
 })
 
 it.each([
@@ -277,6 +304,32 @@ it('releases a disposed bootstrap and never publishes its background result', as
   const retention = await client.inspectRetention()
   expect(publications).toBe(0)
   expect(retention).toMatchObject({ documentCount: 0, snapshotCount: 0, treeCount: 0 })
+})
+
+it('starts the active language during setText, leaving plain and unknown text idle', async () => {
+  const host = globalThis.document.createElement('div')
+  host.style.cssText = 'width:640px;height:240px'
+  globalThis.document.body.append(host)
+  const owner = createTreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  const editor = new Editor(host, {
+    languageId: 'typescript',
+    plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS, { provider })],
+  })
+  try {
+    editor.setText('plain', { languageId: null })
+    editor.setText('unknown', { languageId: 'not-installed' })
+    expect(owner.inspect().lifecycle).toBe('idle')
+    editor.setText('const value: number = 1')
+    expect(owner.inspect().lifecycle).toBe('initializing')
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+    expect(owner.inspect().workerGeneration).toBe(1)
+  } finally {
+    editor.dispose()
+    host.remove()
+    await provider.dispose()
+    await owner.dispose()
+  }
 })
 
 it('replaces provisional syntax in a mounted editor without another edit or scroll', async () => {

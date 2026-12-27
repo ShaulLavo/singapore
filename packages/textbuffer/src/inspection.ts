@@ -15,6 +15,7 @@ import {
   chunkOfBuffer,
   retiredBufferLength,
 } from './buffers'
+import { lineBreakOffset } from './lineIndex'
 import { isStandIn, ORIGINAL_BUFFER } from './node'
 import { liveStandIn, standInOrder } from './standIns'
 
@@ -243,7 +244,7 @@ function lineIndexBefore(index: PieceBufferLineIndex, at: number): number {
   let high = index.count
   while (low < high) {
     const middle = (low + high) >>> 1
-    if (index.offsets[middle]! < at) low = middle + 1
+    if (lineBreakOffset(index, middle) < at) low = middle + 1
     else high = middle
   }
   return low
@@ -266,7 +267,7 @@ function checkSpanBreaks(
       id,
       `offsets[${ordinal + count}]`,
       base + at,
-      index && ordinal + count < index.count ? index.offsets[ordinal + count] : undefined,
+      index && ordinal + count < index.count ? lineBreakOffset(index, ordinal + count) : undefined,
     )
     count++
   }
@@ -379,15 +380,16 @@ function checkLineIndex(index: PieceBufferLineIndex, id: string, report: Report)
     true,
     Number.isSafeInteger(index.scannedLength) && index.scannedLength >= 0,
   )
+  const capacity = index.pages ? (index.pages.ends.at(-1) ?? 0) : index.offsets.length
   const countValid =
-    Number.isSafeInteger(index.count) && index.count >= 0 && index.count <= index.offsets.length
+    Number.isSafeInteger(index.count) && index.count >= 0 && index.count <= capacity
   if (!countValid) {
-    report('line-index', id, 'count', `integer in [0, ${index.offsets.length}]`, index.count)
+    report('line-index', id, 'count', `integer in [0, ${capacity}]`, index.count)
     return
   }
   let previous = -1
   for (let at = 0; at < index.count; at++) {
-    const offset = index.offsets[at]!
+    const offset = lineBreakOffset(index, at)
     report(
       'line-index',
       id,

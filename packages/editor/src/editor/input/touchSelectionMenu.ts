@@ -1,3 +1,4 @@
+import { ArrowKey } from './domInput'
 import type { TouchMenuItem } from '../types'
 import type { TouchSelectionAnchor } from './touchSelection'
 import { acquireTouchMenuStyles, releaseTouchMenuStyles } from './touchSelectionStyles'
@@ -165,14 +166,14 @@ export class TouchSelectionMenu {
       this.hide()
       return
     }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    if (event.key !== ArrowKey.left && event.key !== ArrowKey.right) return
     const buttons = Array.from(
       this.element?.querySelectorAll<HTMLElement>('[data-action][aria-disabled="false"]') ?? [],
     )
     const current = buttons.findIndex(
       (button) => button === this.editor.ownerDocument.activeElement,
     )
-    const direction = event.key === 'ArrowLeft' ? -1 : 1
+    const direction = event.key === ArrowKey.left ? -1 : 1
     buttons[(current + direction + buttons.length) % buttons.length]?.focus()
     event.preventDefault()
   }

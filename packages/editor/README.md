@@ -10,6 +10,22 @@ bun add @singapore-editor/dom
 
 ## Usage
 
+For an editor with a small plugin host and fixed-height rows, use `/base`.
+The [base guide](../../docs/base-editor.md) covers individual plugins, custom
+commands and shared buffers.
+
+```ts
+import { Editor, folding, multiCursor } from '@singapore-editor/dom/base'
+
+const editor = new Editor(document.getElementById('editor')!, {
+  plugins: [folding(), multiCursor()],
+})
+editor.setText('head\n  body\n')
+```
+
+For syntax providers, inline widgets, wrapping or full editor plugins, use
+the root entry.
+
 ```ts
 import { Editor } from '@singapore-editor/dom'
 

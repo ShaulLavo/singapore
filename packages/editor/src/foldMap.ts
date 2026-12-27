@@ -63,7 +63,7 @@ export const createFoldMap = (
   ranges: createAnchorFoldRanges(snapshot, folds),
 })
 
-const refreshFoldMap = (map: FoldMap, snapshot: PieceTableSnapshot): FoldMap => ({
+export const refreshFoldMap = (map: FoldMap, snapshot: PieceTableSnapshot): FoldMap => ({
   snapshot,
   ranges: normalizeAnchorFoldRanges(snapshot, map.ranges),
 })

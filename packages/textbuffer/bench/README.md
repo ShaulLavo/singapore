@@ -147,6 +147,14 @@ no longer exists, or when a structural counter has no budget. Counts are exact e
 is deterministic where a timing threshold is not. Lower the ceilings in the same commit as the
 change that earns them; regenerate them only after a deliberate change in the measured work.
 
+Large immutable sources use `lineIndex.originalLineIndex` for scanning. The loop
+count includes both block starts and individual newlines. `lineIndex.pageAt`
+counts additional newline searches when reading an uncached part of a block.
+The capacity counter includes the directory, the local offset cache and any
+byte array replaced by wider counts. The copy counter records the bytes copied
+during that promotion. Smaller and appendable sources retain the
+`buffers.extendBufferLineIndex` counters.
+
 ```sh
 node bench/budgets.mjs
 node bench/budgets.mjs --write --margin 0.02

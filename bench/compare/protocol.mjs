@@ -4,6 +4,26 @@ import { fixture } from './fixture.mjs'
 export const editors = ['singapore', 'monaco', 'codemirror']
 export const sizes = [1, 10, 50, 100, 200]
 
+export function buildTargets(modular = false) {
+  const variants = modular ? ['base', 'setup'] : ['core', 'typescript']
+  const selected = modular ? ['singapore', 'codemirror'] : editors
+  return selected.flatMap((editor) => variants.map((variant) => ({ editor, variant })))
+}
+
+export function comparisonMode(values) {
+  const flags = ['core', 'base', 'setup'].filter((flag) => values[flag])
+  if (flags.length > 1) throw new RangeError('Select only one editor variant')
+  const variant = flags[0] ?? 'typescript'
+  const modular = variant === 'base' || variant === 'setup'
+  const available = buildTargets(modular)
+    .filter((target) => target.variant === variant)
+    .map((target) => target.editor)
+  const selected = comparisonEditors({ editors: values.editors?.split(',') ?? available })
+  if (selected.some((editor) => !available.includes(editor)))
+    throw new RangeError('Modular runs support Singapore and CodeMirror')
+  return { variant, modular, selected }
+}
+
 export function fixtureIdentity(mib, corpus = 'repeated') {
   const text = fixture(mib, corpus)
   return {
@@ -30,8 +50,20 @@ export function summarize(values) {
   }
 }
 
-export function order(repetition) {
-  return editors.map((_, index) => editors[(index + repetition) % editors.length])
+export function order(repetition, selected = editors) {
+  return selected.map((_, index) => selected[(index + repetition) % selected.length])
+}
+
+export function comparisonEditors(config) {
+  const selected = config.editors ?? editors
+  if (
+    !Array.isArray(selected) ||
+    !selected.length ||
+    new Set(selected).size !== selected.length ||
+    selected.some((editor) => !editors.includes(editor))
+  )
+    throw new RangeError('Select distinct editors from singapore, monaco, codemirror')
+  return selected
 }
 
 export function scrollTraceName(editor, mib) {

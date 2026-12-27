@@ -73,6 +73,49 @@ function loadedAtStart(chunks: readonly ConsumerChunk[]): readonly string[] {
 
 const CONTROLLER = 'editor/language/syntaxController.js'
 
+it('bundles the base plugin host without the optional features or the full editor', () => {
+  const chunks = consumerChunks(`
+    import { Editor } from '@singapore-editor/dom/base';
+    export function mount(element, plugins) {
+      const editor = new Editor(element, { plugins });
+      editor.setText('editable');
+      return editor;
+    }
+  `)
+  const modules = chunks.flatMap((chunk) => chunk.modules)
+  expect(modules).toContain('base/plugins.js')
+  expect(modules).toContain('virtualization/viewport/fixedRowVirtualizer.js')
+  expect(modules).toContain('core/document/model/documentSession.js')
+  expect(modules).not.toContain('editor/Editor.js')
+  expect(modules).not.toContain('core/document/analysis/documentAnalysis.js')
+  for (const name of [
+    'folding',
+    'multiCursor',
+    'lineNumbers',
+    'shortcuts',
+    'basicSetup',
+    'highlighting',
+  ])
+    expect(modules).not.toContain('base/' + name + '.js')
+})
+
+it('includes just the selected base plugin, or the complete preset', () => {
+  const modulesFor = (names: string, plugins: string) =>
+    loadedAtStart(
+      consumerChunks(`
+    import { Editor, ${names} } from '@singapore-editor/dom/base';
+    export const editor = new Editor(document.body, { plugins: ${plugins} });
+  `),
+    )
+  const single = modulesFor('folding', '[folding()]')
+  expect(single).toContain('base/folding.js')
+  expect(single).not.toContain('base/multiCursor.js')
+  expect(single).not.toContain('base/shortcuts.js')
+  const all = modulesFor('basicSetup', 'basicSetup')
+  for (const name of ['folding', 'multiCursor', 'lineNumbers', 'shortcuts', 'basicSetup'])
+    expect(all).toContain('base/' + name + '.js')
+})
+
 it('leaves the syntax controller out of an editor given only text', () => {
   const chunks = consumerChunks(`
     import { Editor } from '@singapore-editor/dom';
@@ -89,7 +132,10 @@ it('leaves the syntax controller out of an editor given only text', () => {
   expect(atStart).toContain('editor/language/syntaxPipeline.js')
   // Document analysis stays: every buffer-backed document has a contribution receiver.
   expect(atStart).toContain('core/document/analysis/documentAnalysis.js')
-  expect(chunks.flatMap((chunk) => chunk.modules)).not.toContain(CONTROLLER)
+  const modules = chunks.flatMap((chunk) => chunk.modules)
+  expect(modules).not.toContain(CONTROLLER)
+  expect(modules).not.toContain('core/document/analysis/highlighter.js')
+  expect(modules).not.toContain('core/editor/language/syntaxRangeProjection.js')
 })
 
 it('loads the syntax controller with an explicit highlighter binding', () => {
@@ -105,6 +151,7 @@ it('loads the syntax controller with an explicit highlighter binding', () => {
   `)
 
   expect(loadedAtStart(chunks)).toContain(CONTROLLER)
+  expect(loadedAtStart(chunks)).toContain('core/document/analysis/highlighter.js')
 })
 
 it('keeps the browser controller out of the worker operations bundle', () => {

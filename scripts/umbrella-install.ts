@@ -122,7 +122,7 @@ async function checkInstall(
   }
   const paths = Object.keys(lock.packages)
   const resolve = createRequire(join(directory, 'package.json')).resolve
-  for (const suffix of ['', '/react', '/solid']) {
+  for (const suffix of ['', '/base', '/react', '/solid']) {
     assert(resolve(UMBRELLA + suffix), `Missing umbrella entry ${suffix}`)
   }
   assert.equal(installedPaths(paths, DOM).length, 1, 'Expected one physical DOM editor')

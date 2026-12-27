@@ -35,6 +35,33 @@ You should see one line of text and be able to move the caret, select text and t
 
 Choose Make live under a code example to try editing it. Changes stay in this browser tab.
 
+## Choose individual editing features
+
+For plain text with fixed-height, unwrapped lines, import `Editor` from
+`@singapore-editor/singapore/base`. Calling `new Editor(element)` gives you
+editing, undo, virtual scrolling and a plugin host. Add only the features you
+need, or pass `{ plugins: basicSetup }` for all four plugins below.
+
+```ts
+import {
+  Editor,
+  folding,
+  lineNumbers,
+  multiCursor,
+  shortcuts,
+} from '@singapore-editor/singapore/base'
+
+const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
+  plugins: [lineNumbers(), folding(), multiCursor(), shortcuts()],
+})
+editor.setText('function answer() {\n  return 42\n}')
+```
+
+Alt-click adds another caret. Click the disclosure arrow beside a block to
+fold it. Call `editor.dispose()` when the view closes. The base has its own
+[plugin interface](../guides/plugins.md#plugins-for-the-base-editor). Use the
+full entry above for kits, wrapping and language services.
+
 ## Open a named document
 
 Use a document ID for stable identity in a tab. Pass `documentUri` when a language server needs a URI. Use `setText` for unnamed text.

@@ -5,7 +5,8 @@ import type {
   PieceTreeNode,
   Point,
 } from './pieceTableTypes'
-import { countPieceLineBreaksBefore, pieceLineBreakOffsets } from './buffers'
+import { lineBreakOffset } from './lineIndex'
+import { countPieceLineBreaksBefore, pieceLineIndex } from './buffers'
 import {
   getPieceVisibleLength,
   getPieceVisibleLineBreaks,
@@ -29,7 +30,7 @@ const findOffsetAfterPieceLineBreak = (
   piece: Piece,
   lineBreakOrdinal: number,
 ): number =>
-  pieceLineBreakOffsets(buffers, piece)[piece.firstLineBreak + lineBreakOrdinal - 1]! -
+  lineBreakOffset(pieceLineIndex(buffers, piece), piece.firstLineBreak + lineBreakOrdinal - 1) -
   piece.start +
   1
 
@@ -143,7 +144,7 @@ const endAtFirstPieceBreak = (
   pieceOffset: number,
   out: LineRangeResult,
 ): void => {
-  const lineBreak = pieceLineBreakOffsets(buffers, piece)[piece.firstLineBreak]!
+  const lineBreak = lineBreakOffset(pieceLineIndex(buffers, piece), piece.firstLineBreak)
   out.end = pieceOffset + lineBreak - piece.start
   if (pieceOffset > out.start) return
   out.piece = piece
@@ -251,13 +252,13 @@ export const findLineRange = (
       continue
     }
 
-    const offsets = pieceLineBreakOffsets(buffers, piece)
+    const index = pieceLineIndex(buffers, piece)
     const at = piece.firstLineBreak + local
-    out.start = pieceOffset + offsets[at - 1]! - piece.start + 1
+    out.start = pieceOffset + lineBreakOffset(index, at - 1) - piece.start + 1
     if (local === pieceLineBreaks) {
       return endAfterLanding(snapshot, node, pieceOffset + piece.length, turn, turnOffset, out)
     }
-    out.end = pieceOffset + offsets[at]! - piece.start
+    out.end = pieceOffset + lineBreakOffset(index, at) - piece.start
     out.piece = piece
     out.pieceOffset = pieceOffset
     return

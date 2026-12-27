@@ -11,6 +11,9 @@ How Singapore works inside, for people who change it or embed it deeply. The [do
 
 ## Design
 
+The [base editor guide](base-editor.md) shows how to attach individual plugins,
+use the preset or share a buffer with the full editor.
+
 - **Storage:** [Piece table](storage/piece-table.md), [Piece tree inspection](storage/piece-tree-inspection.md).
 - **Positions:** [Types and conversions](positions/types-and-conversions.md), [Anchors](positions/anchors.md).
 - **Editing:** [Selections and undo](editing/selections-and-undo.md), [Branching undo](editing/undo-graph.md), [Jump history](editing/jump-history.md).

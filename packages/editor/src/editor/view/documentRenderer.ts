@@ -38,12 +38,12 @@ export class EditorDocumentRenderer {
   renderContent(text: string | TextSnapshot, tokens?: EditorTokenStore): void {
     const savedFolds = editorBufferSession(this.document.session)?.view.getFoldState()
     this.folds.resetFallback()
-    this.view.measureInitialViewport()
     const textSnapshot = typeof text === 'string' ? createStringTextSnapshot(text) : text
     this.document.setRenderedTextSnapshot(textSnapshot)
     this.bufferBinding.recordDetachedTextChange(null)
     // One render, or the view paints the new text under the outgoing document's tokens first.
     this.view.runAtomicRender(() => {
+      this.view.measureInitialViewport()
       this.view.setText(textSnapshot)
       this.projections.retagDisplayProjectionSources()
       this.projections.syncInjectedTextRows()

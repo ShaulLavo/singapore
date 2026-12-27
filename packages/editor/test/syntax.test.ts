@@ -36,6 +36,43 @@ import { createVisibleEditor } from './factories/visibleEditor'
 
 const TEXT = 'const value = 1'
 
+it('keeps document activation independent of failed language preparation', async () => {
+  const prepareLanguage = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      throw new Error('synchronous failure')
+    })
+    .mockRejectedValueOnce(new Error('asynchronous failure'))
+  const plugin: EditorPlugin = {
+    activate: (context) =>
+      context.registerSyntaxProvider(
+        {
+          prepareLanguage,
+          operation: createEditorStructuralOperation(() => null),
+        },
+        createEditorSyntaxController,
+      ),
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const editor = new Editor(host, { plugins: [plugin], languageId: 'js' })
+  try {
+    editor.setText('first', { filename: 'a.js' })
+    expect(editor.getTextSnapshot().readRange(0, 5)).toBe('first')
+    editor.openDocument({ text: 'second', languageId: 'ts', filename: 'b.ts' })
+    await Promise.resolve()
+    expect(editor.getTextSnapshot().readRange(0, 6)).toBe('second')
+    editor.setText('plain', { languageId: null })
+    expect(prepareLanguage.mock.calls).toEqual([
+      ['js', 'a.js'],
+      ['ts', 'b.ts'],
+    ])
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
 it('marks current highlighter work pending on the direct provider path while keeping rebased tokens', async () => {
   const initial = deferred<EditorHighlightResult>()
   const update = deferred<EditorHighlightResult>()

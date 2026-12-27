@@ -1,0 +1,37 @@
+.sg-base-line[data-folded]::after {
+  content: ' …';
+  opacity: 0.65;
+  user-select: none;
+}
+.sg-base-input[data-fold-gutter] {
+  padding-inline-start: 1.6ch;
+}
+.sg-base-folds {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+}
+.sg-base-folds > button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  font: inherit;
+  background: none;
+  color: inherit;
+  width: 1.6ch;
+  height: var(--sg-line-height);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.sg-base-folds > button::before {
+  content: '';
+  width: 0.4em;
+  height: 0.4em;
+  border-right: 0.1em solid;
+  border-bottom: 0.1em solid;
+  transform: rotate(-45deg);
+}
+.sg-base-folds > button[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}

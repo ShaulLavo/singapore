@@ -263,6 +263,26 @@ function createProviderView(
 
   const provider: TreeSitterSyntaxProvider = {
     [providerRegistry]: shared.registry,
+    async prepareLanguage(languageId, filename) {
+      if (viewDisposed) return
+      const resolved = resolveTreeSitterSourceLanguage(
+        { languageId, filename },
+        undefined,
+        shared.registry,
+      )
+      if (!resolved) return
+      const primary = shared.registry.resolveLanguageAlias(resolved.languageId)
+      const id = primary ?? shared.registry.resolveLanguageAlias(resolved.fallbackLanguageId)
+      if (!id) return
+      const lease = shared.worker.acquire()
+      if (!lease) return
+      // The attached view holds its own lease. A slow asset loader must not
+      // extend the worker's lifetime after the last view goes away.
+      // Initialize the parser only. The actual session registers the resolved grammar.
+      const runtime = treeSitterBackendForOwner(lease.workerOwner).warmLanguages([])
+      lease.dispose()
+      await Promise.all([runtime, shared.registry.resolveTreeSitterLanguageById(id)])
+    },
     get operation() {
       if (cachedOperationVersion !== shared.registryVersion) {
         cachedOperationVersion = shared.registryVersion

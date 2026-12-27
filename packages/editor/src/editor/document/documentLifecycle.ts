@@ -269,6 +269,11 @@ export class EditorDocumentLifecycle {
     options: ResetOwnedDocumentOptions,
     transactionBefore?: ReplacementTransactionBefore,
   ): number {
+    if (document.text.length)
+      this.syntaxInstallation.prepareLanguage(
+        this.document.languageFor(document),
+        document.filename,
+      )
     this.host.input.clearPendingDocumentSync()
     const savedScroll = this.presentation.prepareReplacement()
     if (savedScroll)

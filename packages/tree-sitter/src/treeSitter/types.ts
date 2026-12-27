@@ -441,7 +441,15 @@ type TreeSitterDisposeRequest = {
   readonly type: 'dispose'
 }
 
+export type SourcePart = {
+  readonly type: 'sourcePart'
+  readonly command: Extract<DocumentWorkerSourceCommand, { kind: 'reset' }>
+  readonly offset: number
+  readonly total: number
+}
+
 export type TreeSitterWorkerRequestPayload =
+  | SourcePart
   | { readonly type: 'source'; readonly command: DocumentWorkerSourceCommand }
   | TreeSitterInitRequest
   | TreeSitterRegisterLanguagesRequest
@@ -464,6 +472,7 @@ export type TreeSitterWorkerRequestPayload =
   | TreeSitterDisposeRequest
 
 export type TreeSitterWorkerResult =
+  | { readonly stagedUnits: number }
   | DocumentWorkerSourceResult
   | TreeSitterParseResult
   | TreeSitterParseAckResult

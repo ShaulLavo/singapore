@@ -63,6 +63,10 @@ export function tokenCoverage(
 
 type RangePaintHost = Pick<SyntaxHostOptions, 'getVisibleSyntaxRange' | 'getSession'>
 
+function compactPalette(store: EditorTokenStore): EditorTokenStore {
+  return compactSyntaxRangeTokens(store, [{ startIndex: 0, endIndex: Infinity }])
+}
+
 export class SyntaxRangePaint {
   #preparedInitialTokensInstalled = false
   #rangeTokenOwner: {
@@ -104,7 +108,7 @@ export class SyntaxRangePaint {
     strips: readonly EditorSyntaxRange[],
     snapshot: DocumentTextSnapshot | null,
   ): EditorTokenStore {
-    const base = this.publication.externalTokensFor(snapshot)
+    const base = this.publication.externalTokensFor(snapshot, compactPalette)
     const current = this.publication.tokens
     if (base === current) return base
     const kept = this.#carriedStrips
@@ -184,7 +188,7 @@ export class SyntaxRangePaint {
       return
     }
     this.#clearCopyAfterRangeParse()
-    const base = this.publication.externalTokensFor(snapshot)
+    const base = this.publication.externalTokensFor(snapshot, compactPalette)
     this.#rangeTokenOwner = null
     if (base === this.publication.tokens) return
     this.publication.stageTokens(base)
@@ -288,7 +292,7 @@ export class SyntaxRangePaint {
   }
 
   #beginRangePaint(entry: CachedSyntaxRangeEntry, onlyEntry: boolean): boolean {
-    const base = this.publication.externalTokensFor(entry.snapshot)
+    const base = this.publication.externalTokensFor(entry.snapshot, compactPalette)
     if (this.#carriedStrips) {
       // A reply may cover only part of the frame the view has moved to. The
       // remaining colors are display-only until their own answers arrive.
@@ -315,7 +319,7 @@ export class SyntaxRangePaint {
   }
 
   #mergePaint(target: EditorTokenStore, entry: CachedSyntaxRangeEntry): EditorTokenStore {
-    const base = this.publication.externalTokensFor(entry.snapshot)
+    const base = this.publication.externalTokensFor(entry.snapshot, compactPalette)
     return mergeTokensOnStrips(target, entry.tokens, entry.tokenOwnedRanges, base.styles)
   }
 
@@ -691,7 +695,7 @@ export class SyntaxRangePaint {
     status: SettledHighlightStatus,
     configurationGeneration: number,
   ): void {
-    const base = this.publication.externalTokensFor(entry.snapshot)
+    const base = this.publication.externalTokensFor(entry.snapshot, compactPalette)
     const freshTokens = this.#mergePaint(base, entry)
     this.#setRangeTokenOwner(freshTokens, entry.snapshot, base.length === 0)
     this.#carriedStrips = null
@@ -777,7 +781,7 @@ export class SyntaxRangePaint {
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     snapshot: DocumentTextSnapshot | null,
   ): void {
-    let nextTokens = this.publication.externalTokensFor(snapshot)
+    let nextTokens = this.publication.externalTokensFor(snapshot, compactPalette)
     const canOwnRanges = nextTokens.length === 0
     for (const entry of promotedEntries) {
       nextTokens = this.#mergePaint(nextTokens, entry)

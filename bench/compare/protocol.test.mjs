@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture } from './fixture.mjs'
 import {
+  buildTargets,
+  comparisonMode,
   fixtureIdentity,
   order,
   summarize,
@@ -9,6 +11,26 @@ import {
   scrollTraceName,
   editors,
 } from './protocol.mjs'
+
+test('keeps stock, modular and configured builds distinct', () => {
+  expectPair('base')
+  expectPair('setup')
+  assert.equal(comparisonMode({}).variant, 'typescript')
+  assert.deepEqual(comparisonMode({ core: true }).selected, editors)
+  assert.throws(() => comparisonMode({ core: true, setup: true }), /one editor variant/)
+  assert.throws(() => comparisonMode({ base: true, editors: 'monaco' }), /Modular runs/)
+})
+
+function expectPair(variant) {
+  const mode = comparisonMode({ [variant]: true })
+  assert.equal(mode.variant, variant)
+  assert.deepEqual(mode.selected, ['singapore', 'codemirror'])
+  const entries = buildTargets(mode.modular).filter((entry) => entry.variant === variant)
+  assert.deepEqual(
+    entries.map((entry) => entry.editor),
+    mode.selected,
+  )
+}
 
 test('fixtures are exact MiB, ASCII and deterministic', () => {
   for (const mib of [1, 10]) {
@@ -18,9 +40,71 @@ test('fixtures are exact MiB, ASCII and deterministic', () => {
     assert.ok(text.startsWith('export const value: number'))
   }
 })
+test('mixed widths vary across the file and use the requested number of bytes', () => {
+  const text = fixture(1, 'mixed')
+  assert.equal(Buffer.byteLength(text), 1024 * 1024)
+  const widths = text.split('\n').map((line) => line.length)
+  assert.ok(new Set(widths).size > 90)
+  assert.notDeepEqual(widths.slice(0, 512), widths.slice(512, 1024))
+  assert.equal(text.slice(0, 1200), fixture(10, 'mixed').slice(0, 1200))
+})
 test('rotation gives every editor each run position', () => {
   for (let position = 0; position < 3; position++)
     assert.deepEqual([0, 1, 2].map((rep) => order(rep)[position]).sort(), editors.toSorted())
+})
+test('two-editor runs alternate the first position and retain only the selected rows', async () => {
+  const { summary, verify } = await import('./summarize.mjs')
+  const selected = ['singapore', 'codemirror']
+  assert.deepEqual(order(0, selected), selected)
+  assert.deepEqual(order(1, selected), selected.toReversed())
+  assert.deepEqual(order(2, selected), selected)
+  const result = {
+    config: { variant: 'core', editors: selected, selected: [10], repetitions: 1 },
+    bundles: [],
+    samples: selected.map((editor) => ({
+      editor,
+      mib: 10,
+      repetition: 0,
+      status: 'timeout',
+      errors: ['deadline'],
+    })),
+  }
+  assert.equal(verify(result), '2 samples retained; 0 usable')
+  assert.deepEqual(
+    summary(result).rows.map((row) => row.editor),
+    selected,
+  )
+  result.samples[1].editor = 'monaco'
+  assert.throws(() => verify(result), /Missing sample identity/)
+  result.config.editors = ['singapore', 'singapore']
+  assert.throws(() => verify(result), /distinct editors/)
+})
+
+test('core comparisons report first frames and key mutations without a highlight time', async () => {
+  const { summary } = await import('./summarize.mjs')
+  const key = { inputToFrameMs: 32, mutationMs: 2 }
+  const result = summary({
+    config: { variant: 'core', editors: ['singapore'], selected: [1] },
+    bundles: [],
+    samples: [
+      {
+        editor: 'singapore',
+        mib: 1,
+        status: 'ok',
+        open: { firstFrameMs: 22, highlightedFrameMs: null },
+        typing: { end: { raw: [key] }, middle: { raw: [key] } },
+        scroll: { rendering: { samplesMs: [1] }, rawIntervalsMs: [16] },
+        heapAfterBytes: 1024,
+        heapAfter: { backingStorageSize: 128 },
+      },
+    ],
+  })
+  assert.equal(result.variant, 'core')
+  const [row] = result.rows
+  assert.equal(row.openMs, null)
+  assert.equal(row.firstFrameMs, 22)
+  assert.equal(row.middleMutationMs.p50, 2)
+  assert.equal(row.endMs.p50, 32)
 })
 test('percentiles use nearest rank and preserve slow samples', () => {
   assert.deepEqual(summarize([4, 1, 2, 100]), { n: 4, p50: 2, p95: 100, max: 100 })
@@ -86,7 +170,7 @@ test('verification requires trusted rendered input and scroll evidence', async (
         ['end', 'middle'].map((where) => [
           where,
           {
-            raw: [{ trusted: true, rendered: true, inputToFrameMs: 20 }],
+            raw: [{ trusted: true, rendered: true, inputToFrameMs: 20, mutationMs: 2 }],
           },
         ]),
       ),
@@ -94,10 +178,17 @@ test('verification requires trusted rendered input and scroll evidence', async (
     })),
   }
   assert.equal(verify(result), '3 samples retained; 3 usable')
+  result.config.variant = 'core'
+  assert.throws(() => verify(result), /contains a highlighted open/)
+  for (const row of result.samples) row.open.highlightedFrameMs = null
+  assert.equal(verify(result), '3 samples retained; 3 usable')
   result.samples[0].open.geometry.visibleStyle.fontSize = '16px'
   assert.throws(() => verify(result), /differs from the protocol/)
   result.samples[0].open.geometry.visibleStyle.fontSize = '14px'
   const key = result.samples[0].typing.end.raw[0]
+  key.mutationMs = NaN
+  assert.throws(() => verify(result), /Invalid input evidence/)
+  key.mutationMs = 2
   key.trusted = false
   assert.throws(() => verify(result), /Invalid input evidence/)
   key.trusted = true
@@ -138,6 +229,8 @@ test('positive control exceeds a frame wait and detects injected handler work', 
   const baseline = sample(16)
   const control = sample(121)
   assert.ok(verifyControl(baseline, control).every((row) => row.deltaMs === 105))
+  const core = { ...control, config: { ...control.config, variant: 'core' } }
+  assert.throws(() => verifyControl(baseline, core), /same editor variant/)
   baseline.samples.push(...sample(1000).samples.map((row) => ({ ...row, mib: 10 })))
   assert.ok(verifyControl(baseline, control).every((row) => row.deltaMs === 105))
   control.config.delayMs = 30

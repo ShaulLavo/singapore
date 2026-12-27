@@ -10,6 +10,51 @@ Each entry names its source and whether the limit is expected to change.
 
 ## Text measurement and scrolling
 
+### Base editor
+
+The [base editor](base-editor.md) renders fixed-height unwrapped lines. It uses
+the shared vertical virtualizer with 32 extra rows on either side of the visible
+window. Each mounted line occupies a full DOM text node. A single very wide line
+can therefore reach the browser's text layout or horizontal scroll limits. The
+full editor provides horizontal chunking, wrapping and inline projections.
+Mount the base editor in the document's light DOM. It reads selection and
+hit-testing positions from the owner document. Selection across a shadow
+root is unsupported.
+
+The base accepts one row mapping plugin at a time. Its folding plugin owns that
+mapping while installed. The browser's native find and print see only mounted
+rows. Use the text snapshot for whole-document operations.
+
+In an editable view, Select All covers the document, including unmounted
+text. In a focused read-only view, use Command+A on macOS or Control+A
+elsewhere to select the whole document. The browser's Edit menu targets
+the page in read-only mode. Chromium and WebKit can select the entire
+document when both native endpoints stay inside the focused view. A
+page-wide selection, including Firefox's page selection, stays with the
+browser and only includes mounted text from the editor.
+
+Mouse drags and Shift-click keep the original anchor when it scrolls out
+of view.
+Dragging text within the view moves one selection at a time. A change to
+the buffer during the drag cancels the drop. Copy and paste support multiple
+selections.
+
+The optional [syntax colors plugin](base-editor.md#add-syntax-colors) requires
+CSS Custom Highlights. With a snippet service, each contiguous group of mounted
+lines has its own parser context. A fold can split a multiline string or comment.
+Use a source backed by a document tree or the full editor for context outside
+the mounted text.
+
+### Line index cache
+
+For immutable sources of at least 16,384 UTF-16 units the [line index](../packages/textbuffer/src/lineIndex.ts)
+keeps newline counts for 4,096-unit blocks and caches local offsets for at most
+eight blocks. A jump outside that cache may rescan part of one block. Sequential
+reads reuse the local offsets. Before reclaiming original text, the collector
+materializes the offsets in steps so the replacement index can release the
+original string. Reading the full low-level `offsets` array also allocates a
+dense index. Neither operation limits which lines the editor can reach.
+
 ### BiDi row measurement
 
 - Limit. A rendered row containing right-to-left text is refused at **32,000 code units or more**. A BiDi grapheme longer than **50 code units** is also refused, even in a shorter row.
@@ -98,6 +143,14 @@ During [minimap drags](syntax/viewport-highlighting.md#dragging-the-minimap), th
 - What you see. Initial colors, and the colors right after such an edit, can be provisional and can change after complete analysis. The provisional tree has no injected-language analysis, folds, diagnostics or bracket structure; a provisional answer repaints tokens only, and the folds, brackets and injected spans already shown stay until the complete analysis lands. Requests outside its coverage, and previews with a recovery error anywhere from the start of the source to the end of the requested range, wait for complete context. An error past the range, such as the missing delimiter where the prefix is cut, does not. Text more than the lookahead past the range can still change how a visible token reads, for example an arrow `=>` after a very long parameter list; complete analysis then corrects the colors.
 - Why. Bounded initial parsing can paint the viewport before full-document analysis finishes. Starting at zero preserves grammar entry context; partial structure cannot describe the whole document.
 - Outlook. The prefix cap is a work budget, not a maximum file size.
+
+### Tree-sitter source delivery
+
+The [syntax worker connection](../packages/tree-sitter/src/treeSitter/sourceTransfer.ts)
+limits each part of a full source reset to 2,097,152 UTF-16 units. Waiting
+for acknowledgement between parts lets the input thread process other work.
+An incomplete reset remains private to the [worker reader](../packages/core/src/document/analysis/workerReader.ts).
+The part size limits individual transfers. Files can span any number of parts.
 
 ### Tree-sitter operation budgets
 

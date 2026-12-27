@@ -6,7 +6,9 @@ Singapore's target is to keep a keystroke within one display frame. Measure late
 
 Start with your production build and representative files. Record cold open time, typing latency, scroll behaviour and retained memory after the view closes. Repeat the same actions with analysis disabled, then with each plugin enabled.
 
-Text-buffer tests measure storage operations. Browser layout, input, highlights and host UI work need editor-level measurements. Current research has no editor-level benchmark that establishes Singapore's overall speed against Monaco or CodeMirror.
+Text-buffer tests measure storage operations. Browser layout, input, highlights and host UI work need editor-level measurements. The December 26 comparison in `docs/performance/modular-editor-2026-12-26` measures the bare editors, each library's preset and different line widths in Chromium. It reports the deployment size separately from time to a first frame.
+
+Compare like entry points. A [base editor](../start-here/quick-start.md#choose-individual-editing-features) with an empty plugin list can accept plugins at runtime. Adding `basicSetup` includes line numbers, folding, shortcuts and multiple cursors. A full TypeScript editor additionally loads a parser, grammar and worker. Its first visible tokens can arrive before analysis of the entire file.
 
 ## Reproduce a result
 

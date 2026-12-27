@@ -52,7 +52,7 @@ export class SharedTokenHighlights {
     this.#rules = new SharedStyleRules(doc)
   }
 
-  public acquire(styleKey: string, style: EditorTokenStyle): SharedTokenHandle {
+  public acquire(styleKey: string, style: EditorTokenStyle, selector?: string): SharedTokenHandle {
     const existing = this.#groups.get(styleKey)
     if (existing) {
       this.#rules.acquire(styleKey, existing.rule)
@@ -61,7 +61,11 @@ export class SharedTokenHighlights {
 
     const name = `${SHARED_TOKEN_HIGHLIGHT_PREFIX}${nextSharedTokenId++}`
     const highlight = new Highlight()
-    const group: SharedTokenGroup = { name, highlight, rule: buildHighlightRule(name, style) }
+    const group: SharedTokenGroup = {
+      name,
+      highlight,
+      rule: buildHighlightRule(name, style, selector),
+    }
     this.#groups.set(styleKey, group)
     this.#registry.set(name, highlight)
     this.#rules.acquire(styleKey, group.rule)

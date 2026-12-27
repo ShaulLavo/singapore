@@ -147,7 +147,7 @@ export class EditorDocumentController {
     const previous = this.#configuration
     this.#configuration = { ...previous, ...configuration }
     const nextMode = this.#setOwnedMode ? this.#ownedMode() : 'session'
-    const nextLanguage = this.#language()
+    const nextLanguage = this.languageFor(this.#configuration)
     const nextFilename = this.#configuration.filename
     const syntaxChanged =
       this.#currentLanguageId !== nextLanguage ||
@@ -172,8 +172,8 @@ export class EditorDocumentController {
     )
   }
 
-  #language(): EditorSyntaxLanguageId | null {
-    const language = this.#configuration.languageId
+  languageFor(configuration: EditorDocumentConfiguration): EditorSyntaxLanguageId | null {
+    const language = configuration.languageId
     return language === undefined ? (this.#defaults.languageId ?? null) : language
   }
 
@@ -226,7 +226,7 @@ export class EditorDocumentController {
       highlighterConfigurationTag,
     }
     this.#currentDocumentMode = 'session'
-    this.#currentLanguageId = this.#language()
+    this.#currentLanguageId = this.languageFor(this.#configuration)
     this.#currentFilename = options.filename
     this.#currentSession = session
     this.#currentSessionOptions = { onChange: options.onChange }
@@ -272,7 +272,7 @@ export class EditorDocumentController {
       filename: document.filename,
     }
     this.#currentDocumentMode = this.#ownedMode()
-    this.#currentLanguageId = this.#language()
+    this.#currentLanguageId = this.languageFor(this.#configuration)
     this.#currentFilename = document.filename
     const created = createEditorDocumentSession(document.text, this.#currentDocumentMode)
     this.#setOwnedMode = created.setMode

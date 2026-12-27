@@ -2,6 +2,38 @@
 
 Use a plugin when a feature needs an editor-owned lifecycle. Start with a plain `EditorPlugin`, then use the extension entry point for commands and view contributions.
 
+## Plugins for the base editor
+
+The [base entry](../start-here/quick-start.md#choose-individual-editing-features)
+has its own plugin type. Each activation receives one view and returns hooks
+for that view. For example, bind a shortcut that inserts the current date at
+every active caret.
+
+```ts
+import { Editor, multiCursor, shortcuts, type EditorPlugin } from '@singapore-editor/dom/base'
+
+const date: EditorPlugin = {
+  activate(view) {
+    return {
+      commands: {
+        insertDate: () => view.insertText(new Date().toISOString().slice(0, 10)),
+      },
+    }
+  },
+}
+const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
+  plugins: [
+    date,
+    multiCursor(),
+    shortcuts([{ key: 'Mod+Shift+I', run: (view) => view.dispatchCommand('insertDate') }]),
+  ],
+})
+```
+
+`editor.addPlugin(plugin)` returns a disposable registration. Removing it
+calls the activation's optional `dispose` hook. The following sections cover
+the full editor.
+
 ## 1. Define a plugin
 
 ```ts

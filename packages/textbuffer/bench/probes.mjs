@@ -7,6 +7,8 @@ import { fileHashes, packageRoot, upstreamRoot } from './support.mjs'
 // These probes run only in disposable builds, never in dist/ or the timing workers.
 
 const extraAmounts = {
+  'lineIndex.originalLineIndex': ['indexInputCodeUnits', 'text.length'],
+  'lineIndex.expand': ['typedArrayCapacityBytes', 'count * Uint32Array.BYTES_PER_ELEMENT'],
   'buffers.extendBufferLineIndex': ['indexInputCodeUnits', 'text.length - index.scannedLength'],
   'buffers.countLineBreaks': ['inputCodeUnits', 'end - start'],
   'buffers.growTailLineIndex': ['indexInputCodeUnits', 'text.length'],
@@ -53,6 +55,12 @@ export function instrument(text, filename) {
       let entry = counter(key + '.calls')
       const extra = extraAmounts[key]
       if (extra) entry += counter(key + '.' + extra[0], extra[1])
+      if (key === 'lineIndex.pagedIndex') {
+        // A dense block promotes all per-block counts from bytes to 16-bit units.
+        const promoted = '(pages.counts.BYTES_PER_ELEMENT === 2 ? pages.counts.length : 0)'
+        entry += counter(key + '.typedArrayCapacityBytes', 'pages.byteLength + ' + promoted)
+        entry += counter(key + '.typedArrayCopiedBytes', promoted)
+      }
       if (ts.isBlock(node.body)) prepend(node.body, entry)
       else {
         add(node.body.getStart(source), '{' + entry + 'return (')
@@ -130,6 +138,12 @@ const requiredCounters = {
     'buffers.PieceBufferChunkView.fork.copiedArraySlots',
     'buffers.pushLineBreakOffset.typedArrayCapacityBytes',
     'buffers.pushLineBreakOffset.typedArrayCopiedBytes',
+    'lineIndex.originalLineIndex.indexInputCodeUnits',
+    'lineIndex.originalLineIndex.loopIterations',
+    'lineIndex.matches.loopIterations',
+    'lineIndex.pageAt.loopIterations',
+    'lineIndex.pagedIndex.typedArrayCapacityBytes',
+    'lineIndex.pagedIndex.typedArrayCopiedBytes',
   ],
   vscode: [
     'pieceTreeBase.createLineStarts.indexInputCodeUnits',
@@ -152,6 +166,7 @@ export function prepareProbes(destination) {
       'join',
       'reverseIndex',
       'buffers',
+      'lineIndex',
       'reads',
       'positions',
       'edits',

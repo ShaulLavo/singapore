@@ -1,4 +1,4 @@
-import { type TextLineRange, type TextReadSnapshot, TextBlockReader } from '@singapore-editor/core'
+import { type TextReadSnapshot, TextBlockReader } from '@singapore-editor/core'
 
 /**
  * The indentation width a document is already written in, read off its own text.
@@ -61,10 +61,14 @@ export function guessedTabSize(source: TextReadSnapshot, fallbackTabSize: number
   let linesIndentedWithTabs = 0
   let linesIndentedWithSpaces = 0
   let previous: SampledLine | null = null
-  const sampledLines = Math.min(SAMPLED_LINE_LIMIT, source.lineCount)
+  const lineCount = source.lineCount
+  const sampledLines = Math.min(SAMPLED_LINE_LIMIT, lineCount)
+  let start = 0
 
   for (let row = 0; row < sampledLines; row += 1) {
-    const line = sampleLine(text, source.lineRange(row))
+    const end = row + 1 === lineCount ? source.length : source.lineStart(row + 1) - 1
+    const line = sampleLine(text, start, end)
+    start = end + 1
     // A blank line is not a level, and it must not become the baseline the next line is measured
     // against either — the step is between lines that have content.
     if (line.indentEnd === line.end) continue
@@ -101,8 +105,7 @@ export function guessedTabSize(source: TextReadSnapshot, fallbackTabSize: number
   return bestTabSize
 }
 
-function sampleLine(text: TextBlockReader, range: TextLineRange): SampledLine {
-  const { start, end } = range
+function sampleLine(text: TextBlockReader, start: number, end: number): SampledLine {
   let spaces = 0
   let tabs = 0
   let index = start
@@ -129,6 +132,8 @@ function indentationDiff(
   previous: SampledLine,
   line: SampledLine,
 ): IndentationDiff {
+  if (previous.indentEnd === previous.start && line.indentEnd === line.start)
+    return NO_INDENTATION_DIFF
   const shared = sharedIndentationLength(text, previous, line)
   const previousTail = indentationCounts(text, previous.start + shared, previous.indentEnd)
   const lineTail = indentationCounts(text, line.start + shared, line.indentEnd)

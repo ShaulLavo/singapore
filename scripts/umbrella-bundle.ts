@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { build } from 'vite'
 
 const COMPOSER_EXCLUSIONS = [
@@ -13,16 +14,9 @@ const COMPOSER_EXCLUSIONS = [
   '@singapore-editor/tree-sitter-languages',
 ]
 
-export async function checkPackedComposerBundle(root: string): Promise<void> {
-  const entry = join(root, 'composer-bundle.mjs')
-  await writeFile(
-    entry,
-    [
-      "import { Editor } from '@singapore-editor/singapore'",
-      "import { composer } from '@singapore-editor/singapore/composer'",
-      "export const mount = (host) => new Editor(host, { kit: composer({ placeholder: 'Write a reply' }) })",
-    ].join('\n'),
-  )
+async function packedBundle(root: string, name: string, lines: readonly string[]) {
+  const entry = join(root, name + '-bundle.mjs')
+  await writeFile(entry, lines.join('\n'))
   const result = await build({
     root,
     configFile: false,
@@ -33,12 +27,16 @@ export async function checkPackedComposerBundle(root: string): Promise<void> {
       rollupOptions: { input: entry, preserveEntrySignatures: 'strict' },
     },
   })
-  assert(!Array.isArray(result) && 'output' in result, 'Expected one composer build output')
+  assert(!Array.isArray(result) && 'output' in result, `Expected one ${name} build output`)
   const modules = new Set<string>()
   let css = ''
   let size = 0
+  let gzipBytes = 0
   for (const output of result.output) {
-    assert(!output.fileName.endsWith('.wasm'), `Plain composer includes ${output.fileName}`)
+    assert(!output.fileName.endsWith('.wasm'), `Plain ${name} includes ${output.fileName}`)
+    gzipBytes += gzipSync(output.type === 'asset' ? output.source : output.code, {
+      level: 9,
+    }).byteLength
     if (output.type === 'asset') {
       if (output.fileName.endsWith('.css')) css += output.source.toString()
       continue
@@ -48,11 +46,45 @@ export async function checkPackedComposerBundle(root: string): Promise<void> {
       if (module.renderedLength > 0) modules.add(id.split(sep).join('/'))
     }
   }
-  const fromPackage = (name: string): boolean => {
-    const prefix = `/node_modules/${name}/`
+  const fromPackage = (packageName: string): boolean => {
+    const prefix = `/node_modules/${packageName}/`
     return Array.from(modules).some((id) => id.includes(prefix))
   }
-  assert(fromPackage('@singapore-editor/dom'), 'Packed composer must load the DOM editor')
+  assert(fromPackage('@singapore-editor/dom'), `Packed ${name} must load the DOM editor`)
+  return { css, fromPackage, modules, size, gzipBytes }
+}
+
+export async function checkPackedBaseBundle(root: string): Promise<void> {
+  const { css, modules, gzipBytes } = await packedBundle(root, 'base', [
+    "import { Editor } from '@singapore-editor/singapore/base'",
+    'export const mount = (host, plugins) => new Editor(host, { plugins })',
+  ])
+  assert(css.includes('.sg-base-input'), 'Packed base lacks its stylesheet')
+  assert(!css.includes('.editor-virtualized'), 'Packed base includes full editor styles')
+  assert(!css.includes('.sg-base-folds'), 'Packed base includes folding styles')
+  assert(!css.includes('.sg-base-multiple'), 'Packed base includes extra caret styles')
+  for (const id of modules) {
+    assert(!id.endsWith('/dom/dist/editor/Editor.js'), 'Packed base includes the full editor')
+    assert(!id.endsWith('/dom/dist/base/basicSetup.js'), 'Packed base includes the preset')
+  }
+  const setup = await packedBundle(root, 'base-setup', [
+    "import { Editor, basicSetup } from '@singapore-editor/singapore/base'",
+    'export const mount = (host) => new Editor(host, { plugins: basicSetup })',
+  ])
+  assert(setup.css.includes('.sg-base-folds'), 'Packed preset lacks folding controls')
+  assert(setup.css.includes('.sg-base-multiple'), 'Packed preset lacks extra caret styles')
+  assert(setup.gzipBytes > gzipBytes, 'The packed base should be smaller than the preset')
+  console.log(
+    `Verified packed base and preset, including CSS. ${gzipBytes} B and ${setup.gzipBytes} B gzip.`,
+  )
+}
+
+export async function checkPackedComposerBundle(root: string): Promise<void> {
+  const { css, fromPackage, size } = await packedBundle(root, 'composer', [
+    "import { Editor } from '@singapore-editor/singapore'",
+    "import { composer } from '@singapore-editor/singapore/composer'",
+    "export const mount = (host) => new Editor(host, { kit: composer({ placeholder: 'Write a reply' }) })",
+  ])
   assert(fromPackage('@singapore-editor/singapore'), 'Packed composer kit is missing')
   for (const name of COMPOSER_EXCLUSIONS) {
     assert(!fromPackage(name), `Plain composer includes ${name}`)

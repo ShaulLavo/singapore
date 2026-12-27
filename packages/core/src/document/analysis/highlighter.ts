@@ -179,6 +179,12 @@ class HighlighterAnalysisSession implements AnalysisSession<EditorHighlightResul
 }
 
 export class HighlighterEntry extends AnalysisEntry<EditorHighlightResult> {
+  readonly family = 'highlighter'
+
+  borrow(signal?: PortableAbortSignal): EditorRetainedHighlighterSession {
+    return highlighterLease(this, this.highlighterSession, signal)
+  }
+
   private readonly highlighter: HighlighterAnalysisSession
   private readonly themes = new EditorEventSource<void>({ action: 'document.highlighter.theme' })
   private unsubscribeTheme: (() => void) | void
@@ -268,7 +274,7 @@ export class HighlighterEntry extends AnalysisEntry<EditorHighlightResult> {
   }
 }
 
-export function highlighterLease(
+function highlighterLease(
   entry: HighlighterEntry,
   session: EditorHighlighterRuntime,
   signal?: PortableAbortSignal,

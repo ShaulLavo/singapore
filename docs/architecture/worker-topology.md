@@ -15,6 +15,29 @@ owning disposal, and defining what happens after a worker failure.
 
 There is no separate document worker owner. The main-thread document engine is the document truth ([ADR 003](../adr/003-document-on-main-thread.md)).
 
+## Opening a large source
+
+When a view opens nonempty text with a registered grammar, its Tree-sitter
+provider starts the worker and the language loader while the editor creates
+the text buffer. The view's lease owns this preparation. The worker is still
+idle for plain text or a language the provider does not recognize.
+
+The [document delivery service](../../packages/core/src/document/analysis/documentDelivery.ts)
+can pin the beginning of a revision for a worker that explicitly supports
+prefixes. The Tree-sitter adapter requests this only for the first viewport
+parse. The pin carries the full length and the original revision identity.
+Only a bootstrap request with its exact pin and expected prefix size can read
+it. Ordinary pinning and incremental edits require a complete source. A prefix
+never advances the endpoint's acknowledged revision.
+
+For complete analysis the same connection sends the current revision through
+the ordinary document reader. The [source sender](../../packages/tree-sitter/src/treeSitter/sourceTransfer.ts)
+divides a large reset into acknowledged posts. The worker builds the next
+snapshot privately. Only the last part can replace the readable revision.
+Subsequent pins for this document wait for that acknowledgement. Other
+registrations can proceed independently. A release, replacement registration or
+worker shutdown drops any unfinished reset and its retained text.
+
 ## Spellcheck worker
 
 `SpellcheckService` starts one dictionary worker on demand and shares it across views that use the
@@ -93,9 +116,10 @@ Disposal and restart:
 - The next request on the same owner creates a new worker generation and runs `init` again.
 - Callers must reissue failed parse/query work. The owner does not replay failed requests.
 
-Language and highlighter plugins in one editor can use the same view-owned provider. Its worker
-starts on the first parser or highlighter request and terminates when the last plugin releases
-the view's provider.
+Language and highlighter plugins in one editor can use the same view-owned provider.
+Its worker starts with language preparation or the first analysis request.
+Disposal of the view's provider starts termination immediately, including when
+the first grammar failed to load.
 
 To share grammars and a worker across views, create a `TreeSitterSyntaxProvider` and pass it to
 each view's language or syntax plugin. Highlighter plugins can use it through `syntaxProvider`.

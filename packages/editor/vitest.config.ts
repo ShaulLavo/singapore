@@ -9,9 +9,12 @@ import { defineConfig } from 'vitest/config'
 import type { BrowserCommand } from 'vitest/node'
 import { proofCompositorLayerCount, proofRenderTrace } from './test/renderPerformanceCommands.ts'
 
-const basicEditingTests = ['test/basicEditing.browser.test.ts']
+const basicEditingTests = ['test/basicEditing.browser.test.ts', 'test/baseEditor.browser.test.ts']
 
 const crossEngineScrollTests = [
+  'test/baseHighlighting.browser.test.ts',
+  'test/baseDrag.browser.test.ts',
+  'test/baseFocus.browser.test.ts',
   'test/syntaxRangePaint.browser.test.ts',
   'test/inlineStyles.browser.test.ts',
   'test/hiddenInputSelection.browser.test.ts',
@@ -81,6 +84,32 @@ export default defineConfig({
             viewport: { width: 800, height: 600 },
             provider: playwright(),
             commands: {
+              proofLeaveFrame: async ({ page }) => {
+                await page.evaluate(() => {
+                  const outside = document.createElement('button')
+                  outside.style.cssText =
+                    'position:fixed;left:0;top:0;opacity:0;pointer-events:none'
+                  document.body.append(outside)
+                  outside.addEventListener('blur', () => outside.remove(), { once: true })
+                  outside.focus({ preventScroll: true })
+                })
+              },
+              proofTouchHold: async ({ page }, x: number, y: number) => {
+                const cdp = await page.context().newCDPSession(page)
+                try {
+                  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+                  await cdp.send('Input.synthesizeTapGesture', {
+                    x,
+                    y,
+                    duration: 1000,
+                    tapCount: 1,
+                    gestureSourceType: 'touch',
+                  })
+                } finally {
+                  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+                  await cdp.detach()
+                }
+              },
               proofNativeInsertText: async ({ page }, text: string) => {
                 await page.keyboard.insertText(text)
               },
@@ -88,13 +117,28 @@ export default defineConfig({
               proofClipboardPermissions: async ({ page }) => {
                 await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
               },
+              proofSelectionWheel: async ({ page }, delta: number) => {
+                await page.mouse.wheel(0, delta)
+              },
+              proofSelectionPointer: async (
+                { page },
+                action: 'start' | 'move' | 'end',
+                point: { x: number; y: number },
+                button: 'left' | 'right' = 'left',
+              ) => {
+                await page.mouse.move(point.x, point.y)
+                if (action === 'start') await page.mouse.down({ button })
+                if (action === 'end') await page.mouse.up({ button })
+              },
               proofPointerDrag: async (
                 { page },
                 start: { x: number; y: number },
                 end: { x: number; y: number },
+                holdMs = 0,
               ) => {
                 await page.mouse.move(start.x, start.y)
                 await page.mouse.down()
+                if (holdMs) await page.waitForTimeout(holdMs)
                 await page.mouse.move(end.x, end.y, { steps: 5 })
                 await page.mouse.up()
               },

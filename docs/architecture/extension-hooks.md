@@ -1,9 +1,18 @@
 # Extension hooks: the contract map
 
+For the smaller `@singapore-editor/dom/base` plugin interface, see the
+[base editor guide](../base-editor.md). This page covers the full editor.
+
 This page records what the code does today, read from the `packages/editor` source. Every public type named here is exported from `@singapore-editor/dom`
 unless the row says otherwise.
 
 ## Scopes
+
+When the host opens nonempty text with a language, the selected syntax provider
+can start loading assets in `prepareLanguage(languageId, filename)` before
+Singapore indexes the text. This optional hook accepts no document text.
+The editor does not wait for it. A structural operation still owns analysis,
+error reporting and publication. A provider can ignore the hint entirely.
 
 | Scope          | Created by                                             | Lives until                                                                  |
 | -------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |

@@ -1,6 +1,6 @@
 # Browser editor comparison
 
-A Linux Chromium experiment for Singapore, Monaco and CodeMirror 6. It records
+A headless Chromium experiment for Singapore, Monaco and CodeMirror 6. It records
 large-file open, isolated keystrokes, scroll work and post-GC JavaScript heap.
 A separate build measures small core and TypeScript editor imports.
 
@@ -10,6 +10,7 @@ Use a fresh Singapore checkout, Bun 1.4.4 and Node 26 or newer.
 
 ```sh
 bun install --frozen-lockfile
+bun run --cwd packages/tree-sitter-languages languages:hydrate
 cd bench/compare
 bun install --frozen-lockfile
 bunx playwright install chromium
@@ -37,6 +38,82 @@ No account, provider or external network service participates in a run.
 
 ## Options
 
+### Modular editor and presets
+
+The modular build produces four entries for Singapore and CodeMirror 6.
+The default build keeps the original three-editor comparison. Each build writes
+its own manifest to `dist`. Rebuild when switching between the two groups.
+
+```sh
+bun run build --modular
+bun run bench --base --repetitions 4 --output ./results/base
+bun run bench --setup --repetitions 4 --output ./results/setup
+bun run bench --base --corpus realistic --repetitions 4 --output ./results/varied
+bun run bench --base --corpus mixed --repetitions 4 --output ./results/mixed
+node summarize.mjs ./results/base/experiment.json
+node summarize.mjs ./results/setup/experiment.json
+node summarize.mjs ./results/varied/experiment.json
+node summarize.mjs ./results/mixed/experiment.json
+```
+
+- `--base` compares `Editor` from `@singapore-editor/dom/base` with
+  `EditorView` and `EditorState`. Both can load plugins. Neither receives any.
+- `--setup` enables each library's `basicSetup`. Singapore adds line numbers,
+  folding, multiple cursors and shortcuts. CodeMirror also includes search,
+  bracket matching, completion and other extensions. The runner checks for line
+  numbers on both editors when the preset is selected, and their absence otherwise.
+- Both modes use plain text. The default fixture repeats one declaration with
+  equally spaced newlines. The `realistic` fixture repeats a short function with
+  different line lengths. The `mixed` fixture chooses from 96 declarations
+  with different widths using a seeded generator. It checks how much of a
+  result depends on the same line widths recurring. All three are synthetic.
+
+### Random position lookups
+
+The optional Node diagnostic isolates line lookup from browser layout. It uses
+the 100 MiB repeated and mixed fixtures. It compares the merged text buffer,
+the current one and CodeMirror's `Text`. Build all three with the same Bun
+settings. Run from `bench/compare` in a clone containing the December 26
+baseline commit.
+
+```sh
+mkdir -p results/lookup/merged
+git -C ../.. archive dd46c56d4:packages/textbuffer/src | tar -xf - -C results/lookup/merged
+bun build ./results/lookup/merged/index.ts --format esm --target node --minify --outfile results/lookup/merged.mjs
+bun build ../../packages/textbuffer/src/index.ts --format esm --target node --minify --outfile results/lookup/candidate.mjs
+bun build ./node_modules/@codemirror/state/dist/index.js --format esm --target node --minify --outfile results/lookup/codemirror.mjs
+node --expose-gc positions.mjs results/lookup/merged.mjs results/lookup/candidate.mjs \
+  results/lookup/codemirror.mjs >results/lookup/positions.json
+```
+
+For each fixture, six repetitions cycle through all six engine orders. Each
+sample creates a fresh document, converts 5,000 seeded offsets to positions
+and back, then resolves 100,000 consecutive line starts. Every offset must
+round-trip and all engines must return identical points and line starts.
+Setup, explicit garbage collection and checks are outside the clocks. The
+Singapore-only byte count covers the typed arrays of the original line index.
+It excludes the input string, JavaScript objects and all other storage.
+
+### Original browser entries
+
+To compare the two browser editors without a parser, run the core builds on
+the same TypeScript text as plain text. Singapore mounts the full
+`@singapore-editor/dom` editor with no plugins
+and CodeMirror mounts `EditorView` without `basicSetup` or language extensions.
+Use a separate output directory for each configuration.
+
+```sh
+bun run bench --core --editors singapore,codemirror --repetitions 4 --output ./results/core
+node summarize.mjs ./results/core/experiment.json
+```
+
+The default variant enables TypeScript. In plain text modes, `firstFrameMs` still
+measures opening the file and `openMs` is null because no syntax colors are
+expected. Both modes report time from keydown to the observed edit alongside
+time to the subsequent frame callbacks. The observation includes scheduling
+and DOM work. Differences between modes include any extensions enabled with
+the language, so they cannot isolate parser speed.
+
 ```sh
 # A bounded smoke check.
 bun run bench --sizes 1 --repetitions 1 --keys 5 --scroll-frames 30 --output ./results/smoke
@@ -55,15 +132,15 @@ is 60,000 ms. A timeout closes the browser and starts a new one for the next
 sample. Failures remain in the JSON. If a host stops the overall process, rerun
 with `--resume` and the same options to continue missing sample identities. The
 runner rejects changed source, browser, machine, configuration or served-build hashes.
-It hashes every file in all six served editor builds, including HTML, CSS, workers
+It hashes every file in the selected set of served editor builds, including HTML, CSS, workers
 and lazy assets, and also compares the minimal-bundle manifest. This detects rebuilt
 product code even when Git HEAD, package versions and lockfiles stay unchanged.
 Earlier runs without recorded served-build hashes cannot resume. Completed
 failures remain recorded and are never silently replaced. The largest successful size is a bound on
 this scan, not an absolute limit for an editor.
 
-Three rotating editor orders give each editor each run position once. Use
-repetitions in multiples of three for balanced order. Each sample gets a fresh
+The selected editors rotate through all positions. Use multiples of two
+repetitions for a pair or three for the full set. Each sample gets a fresh
 browser context. Module loading and fixture generation finish before the open
 clock starts. The browser uses the same pure fixture module as the Node-side
 identity calculation. Only the size crosses Playwright's channel, keeping large
@@ -90,7 +167,12 @@ The trace includes main-thread work, frame markers and V8 CPU samples. An
 opt-in page probe records Singapore's existing worker phase timings, request
 round trips, initial source chunk size and synchronous `postMessage` time.
 It also enables the existing editor performance diagnostics. The probe keeps
-message metadata and preserves worker send arguments. Document text stays out
+message metadata and preserves worker send arguments. It distinguishes the
+opening prefix from a full reset. `sourcePostMs` sums observed reset posts,
+`sourcePostMaxMs` is the largest single post, and `sourceResetMs` stays
+unknown until the last part's reply. A profile can end before then. Compare
+`sourceCodeUnits` with `sourceTotalUnits` to see how much was sent.
+Document text stays out
 of the message records.
 
 Open markers delimit mount, the first frame opportunity, the first detected
@@ -140,8 +222,8 @@ before reporting diagnostic median differences. Failed groups retain null timing
   CodeMirror. This fixture uses language spans for the CodeMirror check.
   Whole-viewport coverage and token correctness require separate checks.
   Monaco and CodeMirror can satisfy the detector before whole-document
-  analysis. Singapore's current range-query path first awaits a full root
-  parse and injection discovery.
+  analysis. Singapore can show syntax for the initial viewport before
+  completing the full parse.
   Parser throughput and whole-document completion need separate measurements.
 - Typing sends trusted Playwright `q` presses at the end and `z` presses in the middle. A capture
   listener reads the key event timestamp for the clock; a MutationObserver waits for document length
@@ -166,7 +248,7 @@ before reporting diagnostic median differences. Failed groups retain null timing
   This is JavaScript heap, not process RSS or total memory. WASM linear
   memory and DOM/GPU allocations must not be inferred from this number.
 - Bundle measurements use separate minimal entries with no observation code.
-  Singapore core imports `core/editor`; TypeScript adds `typeScript()`.
+  Singapore core imports `Editor` from `@singapore-editor/dom`. TypeScript adds `typeScript()`.
   CodeMirror core mounts `EditorView` with `EditorState`; TypeScript adds
   `basicSetup` and `javascript({ typescript: true })`. Monaco mounts
   `editor.api`, an editor worker and, for TypeScript, its lexical tokenizer.
@@ -217,7 +299,8 @@ tests fail when instrumentation targets drift. Worker and page clocks use
 their time origins can differ. Outbound time includes structured cloning,
 delivery and scheduling; inbound time includes reply cloning, delivery and
 scheduling. These are boundary delays, not isolated memory-copy measurements.
-`sourcePostMs` measures the synchronous `postMessage` call separately.
+`sourcePostMs` sums the synchronous reset posts, and `sourcePostMaxMs` measures
+the longest individual post.
 `tokenStoreMs` measures `EditorTokenStore.fromPacked`; structural apply includes
 other main-thread work. Worker phases nest inside parse/query totals. Do not sum
 nested phases or combine medians into an invented end-to-end clock.
@@ -298,7 +381,9 @@ It retains four immutable text snapshots across three edits, verifies that
 round-trip edits restore the original complete output, opens two additional
 dense documents, supersedes a dispatched dense parse and checks its cancellation
 reply, then disposes the extra documents. Worker retention must return to the
-active document's baseline, including its cached edit snapshots. Full edit
+active document's baseline, including its cached edit snapshots. The probe
+records explicit worker terminations and fences every remaining live worker.
+Full edit
 replies are checked against actual root bounds; their legacy response shape can
 omit the analysis marker. Startup replies must explicitly declare full analysis.
 Lifecycle work stays outside the open clock and has a separate memory series.

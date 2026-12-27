@@ -9,12 +9,13 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { root, output } from './build.mjs'
 import { readServedBuilds, verifyResume, sourceIdentity } from './provenance.mjs'
-import { verifyFullDocumentRow } from './full-document.mjs'
+import { verifyFullDocumentRequests, verifyFullDocumentRow } from './full-document.mjs'
 import { installOpenProbe, summarizeOpenProfile } from './open-profile.mjs'
 import { outputProof, verifyOutputEquality } from './output-proof.mjs'
 import { corpora } from './fixture.mjs'
 import { monitorProcessMemory, processMemoryBytes } from './memory.mjs'
 import {
+  comparisonMode,
   fixtureIdentity,
   order,
   sizes,
@@ -29,6 +30,9 @@ const { values } = parseArgs({
     output: { type: 'string', default: resolve(root, 'results') },
     resume: { type: 'boolean', default: false },
     condition: { type: 'string', default: 'unspecified' },
+    core: { type: 'boolean', default: false },
+    base: { type: 'boolean', default: false },
+    setup: { type: 'boolean', default: false },
     sizes: { type: 'string', default: sizes.join(',') },
     repetitions: { type: 'string', default: '3' },
     keys: { type: 'string', default: '40' },
@@ -41,12 +45,16 @@ const { values } = parseArgs({
     'open-only': { type: 'boolean', default: false },
     corpus: { type: 'string', default: 'repeated' },
     theme: { type: 'string', default: 'palette' },
-    editors: { type: 'string', default: 'singapore,monaco,codemirror' },
+    editors: { type: 'string' },
     warm: { type: 'boolean', default: false },
     lifecycle: { type: 'boolean', default: false },
   },
 })
-const selectedEditors = values.editors.split(',')
+const { variant, modular, selected: selectedEditors } = comparisonMode(values)
+if (variant !== 'typescript' && (values['profile-open'] || values.theme !== 'palette'))
+  throw new RangeError('Syntax profiles and imported themes require TypeScript')
+const pairedCorpus =
+  values.corpus === 'repeated' || (modular && ['realistic', 'mixed'].includes(values.corpus))
 const selected = values.sizes.split(',').map(Number)
 const repetitions = Number(values.repetitions)
 const keys = Number(values.keys)
@@ -57,9 +65,7 @@ if (
   !['palette', 'vscode'].includes(values.theme) ||
   (values.theme !== 'palette' && selectedEditors.join(',') !== 'singapore') ||
   (values.lifecycle && (!values['full-document'] || selectedEditors.join(',') !== 'singapore')) ||
-  selectedEditors.some((editor) => !['singapore', 'monaco', 'codemirror'].includes(editor)) ||
-  new Set(selectedEditors).size !== selectedEditors.length ||
-  ((values.corpus !== 'repeated' || values.warm) &&
+  ((!pairedCorpus || values.warm) &&
     (!values['full-document'] || selectedEditors.join(',') !== 'singapore')) ||
   (values['full-document'] && (!values['profile-open'] || !values['open-only'])) ||
   (values['open-only'] && !values['profile-open']) ||
@@ -73,11 +79,15 @@ if (
   throw new RangeError('Use positive integer counts and fixture sizes from 1,10,50,100,200')
 await mkdir(values.output, { recursive: true })
 const mode = JSON.parse(await readFile(resolve(output, 'mode.json'), 'utf8'))
+if (mode.modular !== modular)
+  throw new RangeError(
+    'Rebuild with --modular for --base and --setup, or without it for the original entries',
+  )
 if (mode.fullDocument !== values['full-document'])
   throw new RangeError('Rebuild with the requested full-document mode')
 if (mode.sourceSha256 !== (await sourceIdentity(root)))
   throw new RangeError('Rebuild after changing benchmark or package sources')
-const builds = await readServedBuilds(output)
+const builds = await readServedBuilds(output, modular)
 const server = createServer(async (request, response) => {
   const path = resolve(output, `.${new URL(request.url, 'http://localhost').pathname}`)
   if (!path.startsWith(`${output}/`)) {
@@ -104,7 +114,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const port = server.address().port
 let browser = await chromium.launch({ headless: true, executablePath: values['executable-path'] })
 let results = {
-  label: `${values.condition === 'noisy' ? 'Noisy experiment' : 'Experiment'}, headless Linux Chromium. Frame opportunity proxy, not physical presentation latency.`,
+  label: `${values.condition === 'noisy' ? 'Noisy experiment' : 'Experiment'}, headless Chromium on ${platform()}. Timings measure frame opportunities.`,
   date: new Date().toISOString(),
   machine: {
     cpu: cpus()[0].model,
@@ -168,6 +178,7 @@ let results = {
             'fixture.mjs',
             '../vscode-theme-fixture.mjs',
             'singapore.js',
+            'singapore-base.js',
             'monaco.js',
             'codemirror.js',
             'protocol.mjs',
@@ -195,6 +206,7 @@ let results = {
     .update(await readFile(resolve(root, 'full-document.mjs')))
     .digest('hex'),
   config: {
+    variant,
     lifecycle: values.lifecycle,
     condition: values.condition,
     profileOpen: values['profile-open'],
@@ -389,7 +401,7 @@ async function sample(editor, mib, repetition) {
   try {
     if (values['profile-open']) await page.addInitScript(installOpenProbe)
     await page.goto(
-      `http://127.0.0.1:${port}/${editor}-typescript/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}&theme=${values.theme}`,
+      `http://127.0.0.1:${port}/${editor}-${variant}/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}&theme=${values.theme}`,
     )
     await page.waitForFunction(() => Boolean(window.bench))
     if (values.warm) await page.evaluate(() => window.bench.warm())
@@ -404,10 +416,13 @@ async function sample(editor, mib, repetition) {
     row.openMemory = await stopMemory()
     stopMemory = undefined
     if (values['full-document'] && editor === 'singapore') {
+      verifyFullDocumentRequests(row.openProfile.requests)
       row.outputProof = await page.evaluate(outputProof)
       verifyFullDocumentRow(row)
     }
     verifyGeometry(row.open)
+    if (modular && row.open.facts.basicSetup !== (variant === 'setup'))
+      throw new RangeError('Mounted line numbers disagree with the requested preset')
     if (row.open.length !== mib * 1024 * 1024) throw new RangeError('Open changed document length')
     if (values['open-only']) {
       row.heapAfter = await heap(cdp)
@@ -419,7 +434,13 @@ async function sample(editor, mib, repetition) {
       await page.screenshot({ path: resolve(values.output, `${editor}-${mib}-${repetition}.png`) })
       if (values.lifecycle) {
         stopMemory = monitorProcessMemory((await processMemory()).map((process) => process.id))
-        row.lifecycle = await page.evaluate((mib) => window.bench.lifecycle(mib), mib)
+        row.lifecycle = await page.evaluate(
+          async (mib) => ({
+            ...(await window.bench.lifecycle(mib)),
+            terminatedWorkers: globalThis.__compareOpenProbe.terminatedWorkers,
+          }),
+          mib,
+        )
         row.lifecycleMemory = await stopMemory()
         stopMemory = undefined
         row.lifecycleHeapAfter = await heap(cdp)
@@ -520,7 +541,7 @@ try {
   }
   for (const mib of selected) {
     for (let repetition = 0; repetition < repetitions; repetition++) {
-      for (const editor of order(repetition).filter((editor) => selectedEditors.includes(editor))) {
+      for (const editor of order(repetition, selectedEditors)) {
         if (
           results.samples.some(
             (row) => row.editor === editor && row.mib === mib && row.repetition === repetition,
@@ -560,7 +581,7 @@ try {
             mib,
             repetition,
             status: row.status,
-            open: row.open?.highlightedFrameMs,
+            open: row.open?.highlightedFrameMs ?? row.open?.firstFrameMs,
             errors: row.errors,
           }),
         )

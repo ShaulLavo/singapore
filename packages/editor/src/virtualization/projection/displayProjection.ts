@@ -241,6 +241,8 @@ export class DisplayProjection {
 
   /** Null for a row the projection does not have; a caller that wants a nearest row clamps first. */
   bufferRowForRow(index: number): number | null {
+    if (this.supportsIncrementalRowPatch)
+      return Number.isInteger(index) && index >= 0 && index < this.rowCount ? index : null
     return this.getRowMetrics(index)?.bufferRow ?? null
   }
 
@@ -312,7 +314,8 @@ export class DisplayProjection {
     this.#replaceRanges(context, mergeLineRanges(ranges))
   }
 
-  update(transition: ProjectionTransition, input: Partial<DisplayProjectionConfig> = {}): void {
+  update(transition: ProjectionTransition, input?: Partial<DisplayProjectionConfig>): void {
+    if (!input && this.#patchPlainLine(transition)) return
     if (!('changes' in transition) && transition.edits.length > 1)
       transition = createTextEditBatch(transition.before, transition.after, transition.edits)
     const config = validConfig(
@@ -343,6 +346,31 @@ export class DisplayProjection {
     }
     const sparse = changedSparseRanges(this.context, context, transition)
     this.#replaceRanges(context, sparse)
+  }
+
+  // A single plain line edit preserves the projection tree. Only owned strings can
+  // cross revisions. Measurements and range-backed text can retain the old snapshot.
+  #patchPlainLine({ before, after, edits }: ProjectionTransition): boolean {
+    if (before !== this.textSnapshot || edits.length !== 1 || !this.supportsIncrementalRowPatch)
+      return false
+    const edit = edits[0]!
+    if (before.lineCount !== after.lineCount || edit.text.includes('\n')) return false
+    const delta = after.length - before.length
+    for (const [index, { row, bytes }] of this.cache) {
+      const touched = row.startOffset <= edit.to && row.endOffset >= edit.from
+      if (touched || row.measurements || typeof row.text !== 'string') {
+        this.cache.delete(index)
+        this.cachedTextBytes -= bytes
+        continue
+      }
+      if (!delta || row.startOffset <= edit.to) continue
+      const startOffset = row.startOffset + delta
+      const endOffset = row.endOffset + delta
+      this.cache.set(index, { row: { ...row, startOffset, endOffset }, bytes })
+    }
+    this.context = { ...this.context, snapshot: after }
+    this.#revisionValue += 1
+    return true
   }
 
   retainWindow(start: number, end: number): void {

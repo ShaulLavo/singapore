@@ -1,0 +1,109 @@
+{
+  "sourceSha256": "369c9119a9f3882d4a2d73f7fc56cb8e236bf4ed2f1176c98444b0dfbd804063",
+  "bundles": [
+    {
+      "id": "singapore-base",
+      "files": [
+        {
+          "file": "assets/_compare-H1RLt4WH.css",
+          "kind": "css",
+          "bytes": 526,
+          "gzip": 273,
+          "brotli": 208,
+          "sha256": "0346b4df86a6df9a46a3e1935d2c8a80eb3e090281c244e89b0fdf974e75d16a"
+        },
+        {
+          "file": "assets/textStorageMaintainer-DoEPLqcS.js",
+          "kind": "js",
+          "bytes": 7448,
+          "gzip": 2986,
+          "brotli": 2772,
+          "sha256": "e783cf45c412975d9e6f669e40c1ae40fb5b582e8e4c36c73929cd4e13b5debf"
+        },
+        {
+          "file": "entry.js",
+          "kind": "js",
+          "bytes": 171364,
+          "gzip": 51757,
+          "brotli": 46114,
+          "sha256": "0388d9dd4e73dba2ab96831db5c3e1bf661236d0dec0f62dd381e04fcb864fc1"
+        }
+      ],
+      "totals": {
+        "bytes": 179338,
+        "gzip": 55016,
+        "brotli": 49094
+      }
+    },
+    {
+      "id": "singapore-setup",
+      "files": [
+        {
+          "file": "assets/_compare-2zr0S_i9.css",
+          "kind": "css",
+          "bytes": 1587,
+          "gzip": 653,
+          "brotli": 533,
+          "sha256": "7f94caaef16b3da82f118b7ad9df770ec69ba701dfbb2fba136ab1ead8f58c18"
+        },
+        {
+          "file": "assets/textStorageMaintainer-DoEPLqcS.js",
+          "kind": "js",
+          "bytes": 7448,
+          "gzip": 2986,
+          "brotli": 2772,
+          "sha256": "e783cf45c412975d9e6f669e40c1ae40fb5b582e8e4c36c73929cd4e13b5debf"
+        },
+        {
+          "file": "entry.js",
+          "kind": "js",
+          "bytes": 210651,
+          "gzip": 64312,
+          "brotli": 57010,
+          "sha256": "96a488ac0a520e169c898ec2dc3db6187279652c4aa3870287e20a54ec42b803"
+        }
+      ],
+      "totals": {
+        "bytes": 219686,
+        "gzip": 67951,
+        "brotli": 60315
+      }
+    },
+    {
+      "id": "codemirror-base",
+      "files": [
+        {
+          "file": "entry.js",
+          "kind": "js",
+          "bytes": 199472,
+          "gzip": 63633,
+          "brotli": 55741,
+          "sha256": "874b330b92c8cac6dd5fbf01fbe49c41a0f6bcefd0b5bd62be8374964b535591"
+        }
+      ],
+      "totals": {
+        "bytes": 199472,
+        "gzip": 63633,
+        "brotli": 55741
+      }
+    },
+    {
+      "id": "codemirror-setup",
+      "files": [
+        {
+          "file": "entry.js",
+          "kind": "js",
+          "bytes": 383131,
+          "gzip": 121715,
+          "brotli": 104382,
+          "sha256": "733039fb7431e9c9e5f244f27ddb0e0c45d3c446d2653a1b4876dee608504a2b"
+        }
+      ],
+      "totals": {
+        "bytes": 383131,
+        "gzip": 121715,
+        "brotli": 104382
+      }
+    }
+  ]
+}

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
-import { editors } from './protocol.mjs'
+import { buildTargets } from './protocol.mjs'
 
 export async function sourceIdentity(root) {
   const files = []
   for (const path of [
+    '../../packages/core/src',
     '../../packages/editor/src',
     '../../packages/textbuffer/src',
     '../../packages/tree-sitter/src',
@@ -30,6 +31,8 @@ export async function sourceIdentity(root) {
     'fixture.mjs',
     '../vscode-theme-fixture.mjs',
     'singapore.js',
+    'singapore-base.js',
+    'protocol.mjs',
     'monaco.js',
     'codemirror.js',
     'build.mjs',
@@ -46,27 +49,25 @@ export async function sourceIdentity(root) {
   return createHash('sha256').update(JSON.stringify(files)).digest('hex')
 }
 
-export async function readServedBuilds(directory) {
+export async function readServedBuilds(directory, modular = false) {
   const builds = []
-  for (const editor of editors) {
-    for (const mode of ['core', 'typescript']) {
-      const id = `${editor}-${mode}`
-      const folder = resolve(directory, id)
-      const files = []
-      for (const file of (await readdir(folder, { recursive: true })).sort()) {
-        const path = resolve(folder, file)
-        if (!(await stat(path)).isFile()) continue
-        files.push({
-          file: file.split(sep).join('/'),
-          sha256: createHash('sha256')
-            .update(await readFile(path))
-            .digest('hex'),
-        })
-      }
-      if (!['index.html', 'entry.js'].every((name) => files.some((file) => file.file === name)))
-        throw new RangeError(`Incomplete served build: ${id}`)
-      builds.push({ id, files })
+  for (const { editor, variant } of buildTargets(modular)) {
+    const id = `${editor}-${variant}`
+    const folder = resolve(directory, id)
+    const files = []
+    for (const file of (await readdir(folder, { recursive: true })).sort()) {
+      const path = resolve(folder, file)
+      if (!(await stat(path)).isFile()) continue
+      files.push({
+        file: file.split(sep).join('/'),
+        sha256: createHash('sha256')
+          .update(await readFile(path))
+          .digest('hex'),
+      })
     }
+    if (!['index.html', 'entry.js'].every((name) => files.some((file) => file.file === name)))
+      throw new RangeError(`Incomplete served build: ${id}`)
+    builds.push({ id, files })
   }
   return builds
 }

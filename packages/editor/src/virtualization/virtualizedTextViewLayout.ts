@@ -1,6 +1,5 @@
 import type { EditorSizing } from './viewport/editorHeight'
 import {
-  type TextContent,
   type TextSnapshot,
   type SelectionAffinity,
   type TextEdit,
@@ -583,10 +582,6 @@ export function lineEndOffset(view: VirtualizedTextViewInternal, row: number): n
 export function bufferLineStartOffset(view: VirtualizedTextViewInternal, row: number): number {
   if (row < 0) return view.rows.model.textLength
   return view.rows.model.textSnapshot.lineStart(row)
-}
-
-export function lineText(view: VirtualizedTextViewInternal, row: number): TextContent {
-  return view.rows.model.projection.getRow(row)?.text ?? ''
 }
 
 const EMPTY_TEXT_CONTENT = { text: '' }

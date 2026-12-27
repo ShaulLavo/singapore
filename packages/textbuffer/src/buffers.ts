@@ -8,6 +8,7 @@ import type {
 } from './pieceTableTypes'
 import { PIECE_ORDER_STEP } from './orders'
 import { DEFAULT_DOCUMENT_LINE_ENDING, type DocumentLineEnding } from './lineEndings'
+import { detachLineIndex, firstLineBreakAtOrAfter, originalLineIndex } from './lineIndex'
 import { recordTextBufferDiagnostic } from './diagnostics'
 import { containsSurrogate } from './surrogates'
 import {
@@ -146,6 +147,10 @@ class PieceBufferChunkView implements PieceBufferChunks {
         (entry === undefined || (typeof entry !== 'string' && entry.retainedLength === 0))
       )
         continue
+      if (changed.has(chunk) && index.pages?.source !== undefined) {
+        lineIndexes.set(chunk, yield* detachLineIndex(index))
+        continue
+      }
       lineIndexes.set(
         chunk,
         shareOrCopyLineIndex(index, this.chunkLength(chunk), chunk > 0 && chunk === this.size - 1),
@@ -615,6 +620,10 @@ const bufferLineIndex = (
   let index = indexes.get(chunk)
   if (!index) {
     index = { offsets: new Uint32Array(0), count: 0, scannedLength: 0 }
+    if (buffer === buffers.original && text.length >= BUFFER_CHUNK_SIZE) {
+      index = originalLineIndex(text)
+      reportLineScan(index, text.length)
+    }
     indexes.set(chunk, index)
   }
   if (index.scannedLength < text.length) extendBufferLineIndex(index, text)
@@ -631,11 +640,15 @@ const extendBufferLineIndex = (index: PieceBufferLineIndex, text: string): void 
   }
 
   index.scannedLength = text.length
+  reportLineScan(index, scannedCodeUnits)
+}
+
+function reportLineScan(index: PieceBufferLineIndex, scannedCodeUnits: number): void {
   recordTextBufferDiagnostic('sourceIndex', () => ({
     source: 'piece-buffer',
     sourceBytesRead: scannedCodeUnits * 2,
     scannedCodeUnits,
-    retainedIndexBytes: index.offsets.byteLength,
+    retainedIndexBytes: index.pages?.byteLength ?? index.offsets.byteLength,
   }))
 }
 
@@ -654,22 +667,9 @@ const pushLineBreakOffset = (index: PieceBufferLineIndex, offset: number): void 
   index.count += 1
 }
 
-const firstLineBreakAtOrAfter = (index: PieceBufferLineIndex, target: number): number => {
-  const offsets = index.offsets
-  let low = 0
-  let high = index.count
-  while (low < high) {
-    const middle = (low + high) >> 1
-    if (offsets[middle]! < target) low = middle + 1
-    else high = middle
-  }
-
-  return low
-}
-
 // The index of a piece's chunk, scanned at least to the piece's end. A longer
 // scan serves too: the log is append-only, so it only adds entries after.
-const pieceLineIndex = (buffers: PieceTableBuffers, piece: Piece): PieceBufferLineIndex => {
+export const pieceLineIndex = (buffers: PieceTableBuffers, piece: Piece): PieceBufferLineIndex => {
   const index = buffers.lineIndexes.get(chunkOfBuffer(buffers, piece.buffer))
   if (index && index.scannedLength >= piece.start + piece.length) return index
   return bufferLineIndex(buffers, piece.buffer, getBufferText(buffers, piece.buffer))
@@ -681,17 +681,15 @@ export const countPieceLineBreaksBefore = (
   piece: Piece,
   prefixLength: number,
 ): number => {
-  const offsets = pieceLineIndex(buffers, piece).offsets
-  const target = piece.start + prefixLength
-  let low = piece.firstLineBreak
-  let high = low + piece.lineBreaks
-  while (low < high) {
-    const middle = (low + high) >> 1
-    if (offsets[middle]! < target) low = middle + 1
-    else high = middle
-  }
-
-  return low - piece.firstLineBreak
+  const first = piece.firstLineBreak
+  return (
+    firstLineBreakAtOrAfter(
+      pieceLineIndex(buffers, piece),
+      piece.start + prefixLength,
+      first,
+      first + piece.lineBreaks,
+    ) - first
+  )
 }
 
 // Chunk offsets of line breaks; a piece's own start at `piece.firstLineBreak`.

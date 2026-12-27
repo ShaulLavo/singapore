@@ -22,11 +22,7 @@ export function isSimpleRowText(content: TextContent | MeasuredText): boolean {
   if (typeof content !== 'string' && content.measurements) return content.measurements.isSimple
   const text = contentText(content)
   if (typeof text !== 'string') return text.measurements.isSimple
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index)
-    if (code !== 9 && (code < 32 || code > 126)) return false
-  }
-  return true
+  return !/[^\t -~]/.test(text)
 }
 
 function contentText(content: TextContent | MeasuredText): TextContent {

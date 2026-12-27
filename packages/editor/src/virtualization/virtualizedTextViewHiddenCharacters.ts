@@ -200,7 +200,11 @@ export function renderHiddenCharacters(view: RowsDomainView): void {
     trailingColumns: new Map(),
   }
   const plans: HiddenCharacterRowPlan[] = []
+  const noWhitespace =
+    pass.mode === HiddenCharactersMode.hidden ||
+    (pass.mode === HiddenCharactersMode.showOnSelection && !pass.selectionKey)
   for (const row of view.rows.rowElements.values()) {
+    if (noWhitespace && !row.hiddenCharactersKey && isSimpleRowText(row)) continue
     plans.push(planHiddenCharactersForRow(view, row, pass))
   }
 
@@ -229,7 +233,7 @@ function drawHiddenCharactersForRow(plan: HiddenCharacterRowPlan): void {
   }
 
   if (markers.length === 0) {
-    clearHiddenCharactersForRow(row)
+    if (row.hiddenCharactersKey.length > 0) clearHiddenCharactersForRow(row)
     rememberHiddenCharacterInputs(row, plan.inputKey)
     return
   }
@@ -270,6 +274,7 @@ function hiddenCharacterInputKey(
 function hiddenCharacterSelectionKey(view: RowsDomainView): string {
   if (view.rows.hiddenCharacters !== HiddenCharactersMode.showOnSelection) return ''
   return view.selection.selections
+    .filter((selection) => selection.start < selection.end)
     .map((selection) => `${selection.start}-${selection.end}`)
     .join(',')
 }
