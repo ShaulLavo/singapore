@@ -33,6 +33,7 @@ export const PUBLICATION_ORDER = [
   'packages/file-animation',
   'packages/find',
   'packages/gutters',
+  'packages/lexical',
   'packages/markdown',
   'packages/minimap',
   'packages/paged',
@@ -346,6 +347,13 @@ async function checkPackedEditorBundle(consumer: string): Promise<void> {
     .join('/')
   const editorModule = domDist + '/editor/Editor.js'
   const controllerModule = domDist + '/editor/language/syntaxController.js'
+  const lexicalDist = (
+    await realpath(path.join(consumer, 'node_modules/@singapore-editor/lexical/dist'))
+  )
+    .split(path.sep)
+    .join('/')
+  const lexerModule = lexicalDist + '/scan.js'
+  const rustModule = lexicalDist + '/rust.js'
   const plainSource = [
     "import { Editor } from '@singapore-editor/dom'",
     'export function mount(element) {',
@@ -360,6 +368,36 @@ async function checkPackedEditorBundle(consumer: string): Promise<void> {
     'export function mount(element) {',
     '  const editor = new Editor(element, { plugins: [javaScript()] })',
     "  editor.setText('const value = 1', { languageId: 'javascript' })",
+    '  return editor',
+    '}',
+  ].join('\n')
+  const lexicalSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    "import { createLexicalPlugin } from '@singapore-editor/lexical'",
+    'export function mount(element) {',
+    '  const editor = new Editor(element, { plugins: [createLexicalPlugin()] })',
+    "  editor.setText('const value = 1')",
+    '  return editor',
+    '}',
+  ].join('\n')
+  const rustSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    "import { createLexicalHighlighter, rust } from '@singapore-editor/lexical/languages'",
+    'const lexer = createLexicalHighlighter([rust])',
+    'export function mount(element) {',
+    '  const editor = new Editor(element, { plugins: [lexer.plugin()] })',
+    "  editor.setText('fn main() {}')",
+    '  return editor',
+    '}',
+  ].join('\n')
+  const themedSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    "import { createLexicalPlugin } from '@singapore-editor/lexical'",
+    "import { createVscodeLexicalTheme } from '@singapore-editor/lexical/vscode'",
+    'export function mount(element, definition) {',
+    '  const theme = createVscodeLexicalTheme(definition)',
+    '  const editor = new Editor(element, { plugins: [createLexicalPlugin({ theme })] })',
+    "  editor.setText('const value = 1')",
     '  return editor',
     '}',
   ].join('\n')
@@ -394,7 +432,38 @@ async function checkPackedEditorBundle(consumer: string): Promise<void> {
   }
 
   const plain = await measure('plain-editor', plainSource)
+  const lexical = await measure('lexical-editor', lexicalSource)
+  const rust = await measure('rust-editor', rustSource)
+  const themed = await measure('themed-lexical-editor', themedSource)
   const parsed = await measure('parsed-editor', parsedSource)
+  for (const name of Array.from(plain.modules).concat(Array.from(parsed.modules))) {
+    if (name.startsWith(lexicalDist + '/'))
+      throw new Error('An editor without the lexical plugin included ' + name)
+  }
+  if (!lexical.modules.has(lexerModule) || !lexical.modules.has(rustModule))
+    throw new Error('The full lexical editor is missing a scanner')
+  if (!rust.modules.has(rustModule) || rust.bytes >= lexical.bytes)
+    throw new Error('Selecting Rust must produce a smaller editor that includes Rust')
+  for (const name of ['scan', 'python', 'c', 'csharp', 'css', 'go', 'java', 'json', 'zig']) {
+    if (rust.modules.has(lexicalDist + '/' + name + '.js'))
+      throw new Error('The Rust editor bundled an unselected scanner ' + name)
+  }
+  const themeModule = lexicalDist + '/vscode.js'
+  if (
+    !themed.modules.has(themeModule) ||
+    lexical.modules.has(themeModule) ||
+    rust.modules.has(themeModule)
+  )
+    throw new Error('VS Code lexical rules must ship only when explicitly imported')
+  for (const name of Array.from(lexical.modules).concat(
+    Array.from(rust.modules),
+    Array.from(themed.modules),
+  )) {
+    if (name === controllerModule)
+      throw new Error('The lexical editor bundled the syntax controller')
+    if (/\/(@singapore-editor\/(tree-sitter(-languages)?|shiki)|web-tree-sitter)\//.test(name))
+      throw new Error(`The lexical editor included a worker dependency: ${name}`)
+  }
   if (plain.modules.has(controllerModule))
     throw new Error('The plain editor bundled the syntax controller')
   if (!parsed.modules.has(controllerModule))
@@ -406,6 +475,18 @@ async function checkPackedEditorBundle(consumer: string): Promise<void> {
       plain.bytes +
       ' B (' +
       plain.gzipBytes +
+      ' B gzip), lexical ' +
+      lexical.bytes +
+      ' B (' +
+      lexical.gzipBytes +
+      ' B gzip), lexical with VS Code rules ' +
+      themed.bytes +
+      ' B (' +
+      themed.gzipBytes +
+      ' B gzip), Rust only ' +
+      rust.bytes +
+      ' B (' +
+      rust.gzipBytes +
       ' B gzip), syntax ' +
       parsed.bytes +
       ' B (' +

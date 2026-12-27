@@ -37,6 +37,7 @@
         "@singapore-editor/find": "workspace:*",
         "@singapore-editor/gutters": "workspace:*",
         "@singapore-editor/highlighting": "workspace:*",
+        "@singapore-editor/lexical": "workspace:*",
         "@singapore-editor/lsp": "workspace:*",
         "@singapore-editor/markdown": "workspace:*",
         "@singapore-editor/minimap": "workspace:*",
@@ -169,6 +170,7 @@
       },
       "devDependencies": {
         "@shaulavo/hotkeys": "catalog:",
+        "@singapore-editor/lexical": "workspace:*",
         "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "typescript": "7.0.2",
@@ -252,6 +254,27 @@
         "@playwright/test": "^1.63.0",
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
+        "@types/node": "^26.6.3",
+        "@vitest/browser-playwright": "5.0.2",
+        "happy-dom": "^20.14.5",
+        "typescript": "7.0.2",
+        "vitest": "5.0.2",
+      },
+      "peerDependencies": {
+        "@singapore-editor/core": "workspace:*",
+        "@singapore-editor/dom": "workspace:*",
+      },
+    },
+    "packages/lexical": {
+      "name": "@singapore-editor/lexical",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@playwright/test": "^1.63.0",
+        "@singapore-editor/core": "workspace:*",
+        "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/shiki": "workspace:*",
+        "@singapore-editor/tree-sitter": "workspace:*",
+        "@singapore-editor/tree-sitter-languages": "workspace:*",
         "@types/node": "^26.6.3",
         "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
@@ -637,6 +660,7 @@
         "@singapore-editor/find": "workspace:*",
         "@singapore-editor/gutters": "workspace:*",
         "@singapore-editor/highlighting": "workspace:*",
+        "@singapore-editor/lexical": "workspace:*",
         "@singapore-editor/lsp": "workspace:*",
         "@singapore-editor/markdown": "workspace:*",
         "@singapore-editor/minimap": "workspace:*",
@@ -1242,6 +1266,8 @@
     "@singapore-editor/gutters": ["@singapore-editor/gutters@workspace:packages/gutters"],
 
     "@singapore-editor/highlighting": ["@singapore-editor/highlighting@workspace:packages/highlighting"],
+
+    "@singapore-editor/lexical": ["@singapore-editor/lexical@workspace:packages/lexical"],
 
     "@singapore-editor/lsp": ["@singapore-editor/lsp@workspace:packages/lsp"],
 

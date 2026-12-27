@@ -6,6 +6,7 @@ import {
   type EditorViewportPaintCapture,
 } from './paintCapture'
 import type { EditorSyntaxPipeline } from '../language/syntaxPipeline'
+import type { SettledHighlightStatus } from '../language/syntaxPublication'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorOptions, EditorScrollPosition } from '../types'
 import type { EditorViewContributionController } from './viewContributions'
@@ -22,7 +23,10 @@ type PresentationOptions = Pick<
 type PresentationHooks = {
   readonly isDisposed: () => boolean
   readonly paintSupport: () => EditorPaintSnapshotSupport | null
-  readonly syntax: () => Pick<EditorSyntaxPipeline, 'renderDataReady' | 'notifyBaseTextPainted'>
+  readonly syntax: () => Pick<
+    EditorSyntaxPipeline,
+    'renderDataReady' | 'notifyBaseTextPainted' | 'tokens'
+  >
   readonly capture: () => EditorPaintCapture
   readonly contributions: () => Pick<
     EditorViewContributionController,
@@ -56,6 +60,8 @@ export class EditorPresentation {
   private snapshotGeneration: number | null = null
 
   private presentationReady = true
+
+  private pendingSyntaxUpdate = false
 
   private snapshotSettled = false
 
@@ -334,12 +340,13 @@ export class EditorPresentation {
     )
   }
 
-  private recordPresentation(name: string): void {
+  private recordPresentation(name: string, status?: SettledHighlightStatus): void {
     const detail = {
       documentKey: this.snapshotDocumentKey,
       documentId: this.document.documentId,
       documentGeneration: this.document.documentVersion,
       textVersion: this.document.textVersion,
+      ...(status && { status }),
     }
     recordEditorPerformanceDiagnostic(name, detail)
     this.view.scrollElement.ownerDocument.defaultView?.performance.mark(name, { detail })
@@ -367,7 +374,40 @@ export class EditorPresentation {
     this.finishSyntaxUpdate()
   }
 
+  /** Only the outer pass sees the mounted rows and final viewport colors. */
+  runUpdate<T>(update: () => T): T {
+    if (this.view.isRenderingAtomically) return this.view.runAtomicRender(update)
+    const documentVersion = this.document.documentVersion
+    const textVersion = this.document.textVersion
+    const tokens = this.hooks.syntax().tokens
+    try {
+      return this.view.runAtomicRender(update)
+    } finally {
+      this.finishUpdate(documentVersion, textVersion, tokens !== this.hooks.syntax().tokens)
+    }
+  }
+
+  private finishUpdate(documentVersion: number, textVersion: number, tokensChanged: boolean): void {
+    if (this.hooks.isDisposed()) return
+    // Changes to text already carry their token notification on the content pass.
+    if (documentVersion !== this.document.documentVersion)
+      this.hooks.contributions().notify(this.document.session ? 'document' : 'clear')
+    else if (tokensChanged && textVersion === this.document.textVersion)
+      this.hooks.contributions().notify('tokens')
+    if (this.pendingSyntaxUpdate) this.finishSyntaxUpdate()
+  }
+
+  // Even on unchanged text a provider can settle while a new viewport is
+  // queued. Resolve its status once the final rows have their colors.
+  deferInitialPaint(): boolean {
+    if (!this.view.isRenderingAtomically) return false
+    this.pendingSyntaxUpdate = true
+    return true
+  }
+
   finishSyntaxUpdate(): void {
+    if (this.deferInitialPaint()) return
+    this.pendingSyntaxUpdate = false
     if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
       this.hooks.syntax().notifyBaseTextPainted()
   }
@@ -388,7 +428,7 @@ export class EditorPresentation {
       event.phase === 'text'
         ? 'editor.authoritative_text_paint'
         : 'editor.authoritative_highlight_paint'
-    this.recordPresentation(name)
+    this.recordPresentation(name, event.phase === 'highlight-settled' ? event.status : undefined)
     this.options.onInitialPaint?.(event)
   }
 

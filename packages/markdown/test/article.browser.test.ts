@@ -1,4 +1,5 @@
 import { createHighlightingPlugin } from '../../highlighting/dist/index.js'
+import { editorColorValue } from '@singapore-editor/core'
 import { Editor } from '@singapore-editor/dom'
 import { createMarkdownPlugin, type MarkdownPluginOptions } from '@singapore-editor/markdown'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -97,6 +98,99 @@ it('keeps selected text while updating siblings and flushes on print', async () 
   expect(text('p')).toBe('selected text changed')
   window.dispatchEvent(new Event('afterprint'))
   selection.removeAllRanges()
+})
+
+it('applies the editor palette to pending fenced code and replaces the preview on success', async () => {
+  let finish!: (value: []) => void
+  const worker = new Promise<[]>((resolve) => {
+    finish = resolve
+  })
+  const style = { color: editorColorValue('syntax.keywordDeclaration') }
+  const previewCode = vi.fn(() => [{ start: 0, end: 5, style }])
+  const highlightCode = vi.fn(() => worker)
+  const { editor, host, set, text } = mount({ previewCode, highlightCode })
+  editor.setTheme({ syntax: { keywordDeclaration: '#13579b' } })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  expect(previewCode).toHaveBeenCalledWith('const total = 42', 'ts')
+  expect(highlightCode).toHaveBeenCalledBefore(previewCode)
+  const token = host.querySelector('article pre code span')!
+  expect(getComputedStyle(token).color).toBe('rgb(19, 87, 155)')
+  editor.setTheme({ syntax: { keywordDeclaration: '#2468ac' } })
+  await expect.poll(() => getComputedStyle(token).color).toBe('rgb(36, 104, 172)')
+  editor.setTheme(null)
+  await expect.poll(() => getComputedStyle(token).color).toBe('rgb(0, 0, 255)')
+  finish([])
+  await expect.poll(() => text('pre code span')).toBeUndefined()
+  expect(text('pre code')).toBe('const total = 42')
+})
+
+it('keeps finished fences when only the provisional callback changes', async () => {
+  const highlightCode = vi.fn(async () => [{ start: 0, end: 5, style: { color: 'green' } }])
+  const { set, plugin, host } = mount({ highlightCode })
+  set('```ts\nconst n = 1\n```')
+  const token = () => host.querySelector<HTMLElement>('article pre code span')
+  await expect.poll(() => token()?.style.color).toBe('green')
+  const original = token()
+  const previewCode = vi.fn(() => [{ start: 0, end: 5, style: { color: 'red' } }])
+  plugin.configure({ mode: 'preview', highlightCode, previewCode })
+  await Promise.resolve()
+  expect(highlightCode).toHaveBeenCalledTimes(1)
+  expect(previewCode).not.toHaveBeenCalled()
+  expect(token()).toBe(original)
+})
+
+it('replaces or clears pending spans without restarting the worker', async () => {
+  let finish!: (tokens: []) => void
+  const worker = new Promise<[]>((resolve) => {
+    finish = resolve
+  })
+  const highlightCode = vi.fn(() => worker)
+  const previewCode = () => [{ start: 0, end: 5, style: { color: 'red' } }]
+  const { set, plugin, text } = mount({ highlightCode, previewCode })
+  const update = (next?: MarkdownPluginOptions['previewCode']) =>
+    plugin.configure({ mode: 'preview', highlightCode, previewCode: next })
+  set('```ts\nconst n = 1\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  update(() => [])
+  expect(text('pre code span')).toBeUndefined()
+  update(previewCode)
+  expect(text('pre code span')).toBe('const')
+  update()
+  expect(text('pre code span')).toBeUndefined()
+  expect(text('pre code')).toBe('const n = 1')
+  expect(highlightCode).toHaveBeenCalledTimes(1)
+  finish([])
+})
+
+it('can still preview when the worker throws before returning a promise', async () => {
+  const { set, text } = mount({
+    highlightCode() {
+      throw new Error('worker not started')
+    },
+    previewCode: () => [{ start: 0, end: 5, style: { color: 'red' } }],
+  })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+})
+
+it('keeps preview colors on worker failure and recovers from a failed preview', async () => {
+  const { set, text, plugin } = mount({
+    previewCode: () => [{ start: 0, end: 5, style: { color: 'red' } }],
+    highlightCode: async () => {
+      throw new Error('worker unavailable')
+    },
+  })
+  set('```ts\nconst total = 42\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  plugin.configure({
+    mode: 'preview',
+    previewCode: () => {
+      throw new Error('preview unavailable')
+    },
+    highlightCode: async () => [{ start: 14, end: 16, style: { color: 'green' } }],
+  })
+  await expect.poll(() => text('pre code span')).toBe('42')
 })
 
 it('highlights the exact nested code value and ignores late colors after a theme switch', async () => {

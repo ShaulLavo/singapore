@@ -17,11 +17,7 @@ This page builds a TypeScript editor in six steps. It starts as plain text and e
 
 ## Before you start
 
-You need a Vite project and a container with a height, as in the [Quick start](/docs/start-here/quick-start/). Install the packages this page uses:
-
-```sh
-npm install @singapore-editor/core @singapore-editor/tree-sitter @singapore-editor/tree-sitter-languages @singapore-editor/gutters @singapore-editor/find @singapore-editor/typescript-lsp @singapore-editor/minimap
-```
+Use the [Quick start](/docs/start-here/quick-start/) to build the workspace and give the editor a container with a height. Each step shows the packages it imports. The lexical preview is available from the workspace build.
 
 The editor opens a small TypeScript file. Save it as `sample.ts` next to your code. It holds two files: `main.ts`, which you edit, and `math.ts`, which `main.ts` imports.
 
@@ -45,11 +41,11 @@ A theme is a plain object, and you only set the colours you want to change. Here
 
 ## 3. Add syntax highlighting
 
-The tree-sitter plugin parses the document in a worker and marks each word as a keyword, a string, a type and so on. The theme from step 2 colours them. `TREE_SITTER_LANGUAGE_CONTRIBUTIONS` registers the bundled grammars, and the TypeScript grammar downloads the first time a TypeScript document opens.
+The lexical plugin colours the visible text immediately. Tree-sitter starts in a worker, downloads the TypeScript grammar on first use and parses the document. Both passes use the theme from step 2.
 
 <PlaygroundStep step='3-syntax' source={step3} label='Step 3: syntax highlighting' />
 
-The text appears at once and the colours arrive a moment later, after the worker parses the file.
+Try editing a string or a type. The lexical preview covers the edit while the worker catches up. Read [how highlighting works](/docs/concepts/highlighting/) for the live comparison and the standalone setup.
 
 ## 4. Add line numbers and search
 

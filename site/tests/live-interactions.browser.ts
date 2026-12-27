@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { webkit, type Browser, type Locator } from 'playwright'
-import { hasChromium, startPreview, type Preview } from './preview'
+import { hasChromium, pauseGrammar, startPreview, type Preview } from './preview'
 
 const evidence = join(
   tmpdir(),
@@ -61,6 +61,32 @@ async function pointOnText(row: Locator, text: string, index: number) {
   )
 }
 
+async function typeDuringPreview(browser: Browser, preview: Preview) {
+  const page = await browser.newPage()
+  const grammar = await pauseGrammar(page, 'typescript')
+  try {
+    await page.goto(preview.base + '/docs/start-here/quick-start/', {
+      waitUntil: 'domcontentloaded',
+    })
+    const figure = page.locator('[data-example][aria-label="ts code example"]').first()
+    await figure.locator('.make-live').click()
+    await expect.poll(grammar.intercepted).toBe(true)
+    await expect.poll(() => figure.getAttribute('data-example-live')).toBe('')
+    const colors = await figure
+      .locator('.example-prepared .editor-token')
+      .evaluateAll((spans) => new Set(spans.map((span) => getComputedStyle(span).color)).size)
+    expect(colors).toBeGreaterThan(2)
+    await page.keyboard.type('// editing')
+    await expect.poll(() => figure.innerText()).toContain('// editing')
+    grammar.release()
+    await expect.poll(() => figure.getAttribute('data-example-ready')).toBe('')
+    expect(await figure.innerText()).toContain('// editing')
+  } finally {
+    grammar.release()
+    await page.close()
+  }
+}
+
 for (const engine of ['chromium', 'webkit'] as const) {
   describe.skipIf(!hasChromium() || (engine === 'webkit' && !existsSync(webkit.executablePath())))(
     `${engine} live example interactions`,
@@ -77,6 +103,8 @@ for (const engine of ['chromium', 'webkit'] as const) {
         if (engine === 'webkit') await browser?.close()
         await preview?.stop()
       })
+      test('Make live keeps typing in order while the grammar loads', () =>
+        typeDuringPreview(browser, preview))
       for (const width of [390, 1280]) {
         for (const action of ['caret', 'drag', 'keyboard', 'word', 'touch-word'] as const) {
           if (action === 'touch-word' && width >= 768) continue

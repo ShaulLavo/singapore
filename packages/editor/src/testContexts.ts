@@ -39,6 +39,7 @@ export function createTestPluginContext(
     log: () => undefined,
     registerLogger: () => noDisposal,
     registerHighlighter: () => noDisposal,
+    registerViewportHighlighter: () => ({ ...noDisposal, invalidate: () => undefined }),
     registerSyntaxProvider: () => ({ ...noDisposal, registrationId: Symbol() }),
     getEffectiveSyntaxRegistration: () => null,
     onDidChangeSyntaxProviders: () => noDisposal,

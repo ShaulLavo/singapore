@@ -1,3 +1,4 @@
+import type { EditorTokenStore } from '@singapore-editor/core'
 import {
   createBracketMatchPlugin,
   createOccurrenceHighlightPlugin,
@@ -6,7 +7,8 @@ import {
 } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 import { createLineGutterPlugin } from '@singapore-editor/gutters'
-import { fenceLanguage, languageContribution } from './languages'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
+import { fenceLanguage, hasLexicalPreview, languageContribution } from './languages'
 import { paletteTheme } from './theme'
 
 export type ExampleEditor = ReturnType<typeof mountExample>
@@ -15,6 +17,7 @@ export function mountExample(
   options: {
     text: string
     language: string
+    tokens?: EditorTokenStore
     label: string
     snapshot?: string
     fallbackFont?: boolean
@@ -23,6 +26,11 @@ export function mountExample(
 ) {
   const language = fenceLanguage(options.language)
   if (language === null) throw new TypeError(`No Singapore grammar for ${options.language}`)
+  const preview = !options.tokens && hasLexicalPreview(language)
+  const plugins = [createLineGutterPlugin({ minWidth: 40 }), createPaintSnapshotPlugin()]
+  if (preview) plugins.push(createLexicalPlugin({ mode: 'preview' }))
+  if (language !== 'text' && !options.tokens)
+    plugins.push(createTreeSitterLanguagePlugin([languageContribution(language)]))
   const element = document.createElement('div')
   element.className = 'sg-example-editor'
   host.append(element)
@@ -38,24 +46,25 @@ export function mountExample(
     wordWrapBreak: 'word',
     fontFamily: options.fallbackFont ? '"Singapore Mono Fallback", monospace' : '"JetBrains Mono"',
     fontSize: 14,
+    // Keep the captured spans' text boundaries when Make live reveals the editor.
+    tokenPainting: 'spans',
     lineHeight: 22,
     tabSize: 2,
     snapshot: options.snapshot,
     theme: paletteTheme(host, 'code-bg'),
     gutterScroll: 'content',
     cursorLineHighlight: { gutterNumber: true },
-    plugins: [
-      createLineGutterPlugin({ minWidth: 40 }),
-      // The build captures each example's paint, and the page shows it until the editor is live.
-      createPaintSnapshotPlugin(),
-    ].concat(
-      language === 'text' ? [] : [createTreeSitterLanguagePlugin([languageContribution(language)])],
-    ),
+    plugins,
   })
   element.setAttribute('aria-label', options.label)
   element.querySelector('textarea')?.setAttribute('aria-label', options.label)
   editor.setTabMovesFocus(true)
-  editor.openDocument({ documentId: 'example', text: options.text, languageId: language })
+  editor.openDocument({
+    documentId: 'example',
+    text: options.text,
+    languageId: language,
+    tokens: options.tokens,
+  })
   const interaction = new AbortController()
   const interact = () => {
     // Activation focuses the input; only a deliberate caret or keyboard action changes the ink.
@@ -70,6 +79,7 @@ export function mountExample(
   return {
     editor,
     element,
+    preview,
     async ready() {
       const started = performance.now()
       editor.setPresentationReady(true)

@@ -147,12 +147,8 @@ export class EditorDocumentRenderer {
       const projectedTokens = measureEditorPerformance(
         'editor.projectTokens',
         () =>
-          projectTokensThroughEdit(
-            this.syntaxInstallation.pipeline.tokens,
-            edit,
-            previousTextSnapshot,
-          ),
-        () => ({ tokenCount: this.syntaxInstallation.pipeline.tokens.length }),
+          projectTokensThroughEdit(this.syntaxInstallation.baseTokens, edit, previousTextSnapshot),
+        () => ({ tokenCount: this.syntaxInstallation.baseTokens.length }),
       )
       const rowDecorationsProjected = this.projections.rowDecorations.projectLineEdit(
         edit,
@@ -180,7 +176,7 @@ export class EditorDocumentRenderer {
   private renderSessionBatch(batch: TextEditBatch): void {
     const folds = this.folds.projectBatch(batch)
     const tokens = measureEditorPerformance('editor.projectTokens', () =>
-      projectTokensThroughEdits(this.syntaxInstallation.pipeline.tokens, batch),
+      projectTokensThroughEdits(this.syntaxInstallation.baseTokens, batch),
     )
     this.view.runAtomicRender(() => {
       this.document.setRenderedTextSnapshot(batch.after)

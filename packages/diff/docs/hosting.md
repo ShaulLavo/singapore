@@ -25,6 +25,15 @@ A patch alone shows the hunk text and line numbers. Supply both `originalText`
 and `modifiedText` on the source to enable expansion and syntax for the full
 files. Configure language syntax with `syntaxBackend`.
 
+For [lexical highlighting](../../lexical/README.md), add `createLexicalPlugin()`
+to the main editor's plugins. In split mode, add it to
+`splitLayout.paneOptions.original.plugins` too. Each static pane forwards the
+file's language and path to the lexer, including when the text stays the same.
+Without a backend the lexer supplies its own colors. Use `mode: 'preview'` on
+the lexer when waiting for `syntaxBackend` or `borrowPreparedSyntax`. A completed
+empty answer leaves the pane plain. Set `syntaxHighlight: false` to turn off
+colors on read-only panes.
+
 The plugin mounts and updates the pane text. Both read-only panes support the
 editor's selection and copy commands. Skipped-region labels and alignment rows
 take up display space outside the buffer.
@@ -44,6 +53,11 @@ resolve a source line and column. Source lines are one-based Git lines and
 columns are zero-based UTF-16 offsets. With full sources, the mapping also
 returns absolute UTF-16 offsets in the normalized source. A partial patch can
 supply line and column without an absolute offset.
+
+With a standalone viewport highlighter, static panes publish the current
+window's tokens and update them on scroll. With a diff syntax backend, the
+pane waits for its answer before publishing tokens. Provisional colors can
+already be visible while `syntaxReady` is false.
 
 Use `diffRowAtEvent(event)` to resolve a pointer over a row or its gutter.
 Collapsed rows and live deletions can lack buffer offsets. To navigate to a

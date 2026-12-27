@@ -1,0 +1,79 @@
+{
+  "name": "@singapore-editor/lexical",
+  "version": "0.1.0",
+  "description": "Synchronous, selectable syntax highlighting for Singapore editors, first paint and snippets.",
+  "keywords": [
+    "editor",
+    "javascript",
+    "jsx",
+    "python",
+    "rust",
+    "singapore",
+    "syntax-highlighting",
+    "tsx",
+    "typescript"
+  ],
+  "homepage": "https://singapore.shaulavo.dev/docs/reference/api/lexical/overview/",
+  "bugs": {
+    "url": "https://github.com/ShaulLavo/singapore/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShaulLavo/singapore.git"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./languages": {
+      "types": "./dist/languages.d.ts",
+      "import": "./dist/languages.js",
+      "default": "./dist/languages.js"
+    },
+    "./vscode": {
+      "types": "./dist/vscode.d.ts",
+      "import": "./dist/vscode.js",
+      "default": "./dist/vscode.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "bun ../../scripts/build-package.ts",
+    "bench:compare": "bun bench/compare.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "standards oxlint .",
+    "format": "standards oxfmt --write .",
+    "format:check": "standards oxfmt --check ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
+    "@singapore-editor/shiki": "workspace:*",
+    "@singapore-editor/tree-sitter": "workspace:*",
+    "@singapore-editor/tree-sitter-languages": "workspace:*",
+    "@types/node": "^26.6.3",
+    "@vitest/browser-playwright": "5.0.2",
+    "happy-dom": "^20.14.5",
+    "typescript": "7.0.2",
+    "vitest": "5.0.2"
+  },
+  "peerDependencies": {
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
+  }
+}

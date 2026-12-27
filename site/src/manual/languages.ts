@@ -1,10 +1,30 @@
 import type { TreeSitterLanguageContribution } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 
-/** Highlighted fence languages; other labels use readable plain-text snapshots. */
-const FENCE_LANGUAGE_IDS = ['typescript', 'tsx', 'javascript', 'json', 'shellscript'] as const
+const FENCE_LANGUAGE_IDS = [
+  'typescript',
+  'tsx',
+  'javascript',
+  'rust',
+  'python',
+  'c',
+  'cpp',
+  'zig',
+  'go',
+  'java',
+  'csharp',
+  'css',
+  'json',
+  'jsonc',
+  'shellscript',
+] as const
 
 export type FenceLanguageId = (typeof FENCE_LANGUAGE_IDS)[number]
+export type PreviewLanguage = Exclude<FenceLanguageId, 'shellscript'>
+
+export function hasLexicalPreview(language: FenceLanguageId | 'text'): language is PreviewLanguage {
+  return language !== 'text' && language !== 'shellscript'
+}
 
 export function languageContribution(id: string): TreeSitterLanguageContribution {
   const contribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === id)

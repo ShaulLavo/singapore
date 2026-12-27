@@ -125,7 +125,11 @@ export function setTokens(view: OverlaysDomainView, tokens: EditorTokenInput): v
   adoptTokens(view, toEditorTokenStore(tokens))
 }
 
-export function adoptTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
+export function adoptTokens(
+  view: OverlaysDomainView,
+  tokens: EditorTokenStore,
+  rescanned = false,
+): void {
   if (
     view.overlays.highlightOverlaySnapshot &&
     view.overlays.highlightOverlaySnapshot !== view.rows.model.textSnapshot
@@ -146,6 +150,15 @@ export function adoptTokens(view: OverlaysDomainView, tokens: EditorTokenStore):
     installTokens(view, tokens)
     view.overlays.sameLineTokenEdit = null
     view.overlays.tokenProjectionDirtyStartRow = null
+    return
+  }
+  // A new scan can change either side of the edit. Reconcile all mounted
+  // signatures and keep the projection shortcut for offset-only changes.
+  if (rescanned && view.overlays.sameLineTokenEdit) {
+    const edit = takeSameLineTokenEdit(view)
+    view.overlays.tokenProjectionDirtyStartRow = null
+    installTokens(view, tokens)
+    renderTokenHighlights(view, edit)
     return
   }
   const projectionStatus = tokenProjectionLiveRangeStatus(view.overlays.tokens, tokens)
@@ -436,7 +449,10 @@ function refreshRangeHighlightsAfterTokenDomChange(view: OverlaysDomainView): vo
   for (const name of view.overlays.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
 }
 
-export function renderTokenHighlights(view: OverlaysDomainView): void {
+export function renderTokenHighlights(
+  view: OverlaysDomainView,
+  edit: SameLineTokenEdit | null = null,
+): void {
   if (view.provisional) return
   if (
     view.overlays.highlightOverlaySnapshot &&
@@ -531,7 +547,7 @@ export function renderTokenHighlights(view: OverlaysDomainView): void {
         view,
         row,
         segmentsByRow.get(row.tokenHighlightSlotId) ?? [],
-        shouldForceTokenRowRebuild(row, null),
+        shouldForceTokenRowRebuild(row, edit),
         reconcileStats,
       )
       styleRulesDirty = outcome.styleRulesDirty || styleRulesDirty
@@ -698,7 +714,6 @@ function shouldForceTokenRowRebuild(
 ): boolean {
   if (!edit) return false
   if (edit.kind === 'multi-line') return row.index >= edit.rowIndex
-  if (edit.editedRowPatchedInPlace) return false
   return row.index === edit.rowIndex
 }
 

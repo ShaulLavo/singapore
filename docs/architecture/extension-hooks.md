@@ -100,12 +100,22 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 ### Syntax and language features
 
-| Hook                                                                   | Scope, phase, rights                                        | Order, cancel, dispose                                               | Consumer                       | Status    |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------ | --------- |
-| `registerSyntaxProvider`                                               | Per editor. Creates a session per document.                 | First provider returning a session wins; change reloads the session. | tree-sitter                    | supported |
-| `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`. | First provider returning a session wins.                             | shiki                          | supported |
-| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                            | Language match, then priority, then registration order.              | lsp/editor, hover              | supported |
-| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                      | A second owner throws. No change subscription.                       | find, minimap, merge conflicts | supported |
+| Hook                                                                   | Scope, phase, rights                                               | Order, cancel, dispose                                                | Consumer                       | Status    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------ | --------- |
+| `registerSyntaxProvider`                                               | Per editor. Creates a session per document.                        | First provider returning a session wins; change reloads the session.  | tree-sitter                    | supported |
+| `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`.        | First provider returning a session wins.                              | shiki                          | supported |
+| `registerViewportHighlighter`                                          | Per editor. Reads bounded parts of the current text synchronously. | One provider. Explicit host tokens and accepted ranges take priority. | lexical                        | supported |
+| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                   | Language match, then priority, then registration order.               | lsp/editor, hover              | supported |
+| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                             | A second owner throws. No change subscription.                        | find, minimap, merge conflicts | supported |
+
+A viewport highlighter returns an `EditorTokenStore` in document coordinates, clipped to
+the requested ranges, or `null` for an unsupported language. It runs during paint and must
+avoid layout reads, editor mutations and unbounded scans. The editor calls it on mounted
+text and after edits. When no backend is installed, standalone colors can settle the
+initial highlight and supply rich copy. [Preview colors](../syntax/tree-sitter.md#lexical-first-paint)
+have neither right. A throwing provider leaves the underlying colors intact. Call
+`invalidate()` on the registration when a synchronous color source changes, such as
+an imported theme. This repaints eligible text without restarting analysis.
 
 To provide a view plugin on demand, pass an `EditorDemandPluginLoader` as the second argument to
 `createEditorLanguageFeatureToken`. The first registration using that token supplies the loader

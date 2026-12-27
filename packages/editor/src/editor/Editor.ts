@@ -396,7 +396,7 @@ export class Editor {
       getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
       getMountedSyntaxRange: () => this.viewportSyntax.syntaxRangeAroundMountedRows(0, 0),
       adoptTokens: (tokens) => {
-        this.view.adoptTokens(tokens)
+        this.viewportSyntax.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
       },
       clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
@@ -406,6 +406,7 @@ export class Editor {
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
       notifyChange: (change) => this.operations.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
+      deferInitialPaint: () => this.presentation.deferInitialPaint(),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
       notifyThemeChanged: () => this.configuration.applyResolvedTheme(),
       onDidCommitTheme: (event) => {
@@ -426,7 +427,12 @@ export class Editor {
       this.projections,
       this.syntaxInstallation,
       this.telemetry,
-      () => this.notifyViewContributions('content', null),
+      () =>
+        this.notifyViewContributions(
+          'content',
+          null,
+          this.syntaxInstallation.viewportHighlighter ? ['tokens'] : [],
+        ),
     )
     try {
       this.featureReconciler.reconcile(options)
@@ -660,6 +666,7 @@ export class Editor {
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
+      onViewportHighlighterChanged: () => this.syntaxInstallation.refreshViewportHighlighter(),
       onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) =>
@@ -763,6 +770,11 @@ export class Editor {
 
   setTokens(tokens: EditorTokenInput): void {
     this.syntax.setExternalTokens(toEditorTokenStore(tokens))
+  }
+
+  /** Withdraw explicitly supplied tokens without replacing the text or selection. */
+  releaseHostTokens(): void {
+    this.syntaxInstallation.releaseHostTokens()
   }
 
   /**
@@ -1023,7 +1035,7 @@ export class Editor {
 
   /** Applies a projection’s document and presentation changes in one render. */
   runInPresentationUpdate<T>(update: () => T): T {
-    return this.runInOperation(() => this.view.runAtomicRender(update))
+    return this.runInOperation(() => this.presentation.runUpdate(update))
   }
 
   /** Each logical edit, before view updates can coalesce it. The registration survives document swaps. */

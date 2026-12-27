@@ -122,6 +122,7 @@ export class ArticleUpdate {
   render(model: MarkdownPresentation, revision: number, options: MarkdownPluginOptions) {
     const changed =
       options.highlightCode !== this.options.highlightCode ||
+      options.previewCode !== this.options.previewCode ||
       options.resolveImage !== this.options.resolveImage
     if (options.resolveImage !== this.options.resolveImage) {
       for (const image of this.article.querySelectorAll('img')) this.images.delete(image)
@@ -284,7 +285,7 @@ export class ArticleUpdate {
   }
 
   private resources(force: boolean) {
-    this.highlights.update(this.article, this.options.highlightCode, (code) => {
+    this.highlights.update(this.article, this.options, (code) => {
       if (force || !selectedRange(code)) return false
       this.deferred.add(code)
       return true

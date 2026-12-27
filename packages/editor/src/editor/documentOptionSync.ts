@@ -184,9 +184,22 @@ export function createEditorDocumentOptionSync() {
   }
 }
 
+// Read the fields while the binding tracks its inputs. A live getter can
+// change without replacing its object, so retain the values used at paint.
+function viewportSource(document: EditorBindingDocument) {
+  const source = document.viewportHighlight
+  if (source) return { languageId: source.languageId, filename: source.filename }
+}
+
 function documentConfiguration(document: EditorBindingDocument): EditorDocumentConfiguration {
   const { documentMode, documentUri, filename, languageId } = document
-  const basic = { documentMode, documentUri, filename, languageId }
+  const basic = {
+    documentMode,
+    documentUri,
+    filename,
+    languageId,
+    viewportHighlight: viewportSource(document),
+  }
   if (!(document.session || (document.buffer && document.view))) return basic
 
   return {
@@ -210,13 +223,14 @@ function openDocument(
 
   const session = documentSession(document)
   const scrollPosition = document.scrollPosition ?? document.view?.getScrollPosition()
+  const viewportHighlight = viewportSource(document)
   if (session) {
-    editor.attachSession(session, { ...document, scrollPosition })
+    editor.attachSession(session, { ...document, scrollPosition, viewportHighlight })
     return null
   }
 
   const text = document.text ?? document.defaultText ?? ''
-  editor.openDocument({ ...document, text, scrollPosition })
+  editor.openDocument({ ...document, text, scrollPosition, viewportHighlight })
   return text
 }
 

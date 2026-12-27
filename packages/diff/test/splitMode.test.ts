@@ -1,9 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserDispatcher, type BrowserDispatcher } from '@shaulavo/hotkeys'
-import { defaultEditorPacks, type Editor } from '@singapore-editor/dom'
+import { defaultEditorPacks, type Editor, type EditorPlugin } from '@singapore-editor/dom'
+import { EditorTokenStore } from '@singapore-editor/core'
+import { createLexicalPlugin, highlightLexical } from '@singapore-editor/lexical'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
 import { createDiffRegionStore } from '../src'
+import { PreparedDiffSyntaxSource } from '../src/diffSyntax'
 
 const mounted: { editor: Editor; host: HTMLElement }[] = []
 
@@ -33,6 +36,183 @@ function mount(plugin: DiffPlugin) {
 function keyOf(plugin: DiffPlugin) {
   return plugin.getPaneProjection('modified')!.rows.find((row) => row.expandKey)!.expandKey!
 }
+
+const rustSource = {
+  ...source,
+  path: 'main.rs',
+  languageId: 'rust',
+  original: 'fn run() { let value = 42; }',
+  modified: 'fn run() { let value = 43; }',
+} as const
+
+it('uses the file dialect during a pending preview and reconfigures unchanged rows', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const preview = createLexicalPlugin({ mode: 'preview' })
+  const options = {
+    mode: 'split',
+    source: rustSource,
+    borrowPreparedSyntax: () => waiting.promise,
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  } as const
+  const diff = createDiffPlugin(options)
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  const snapshot = editor.getTextSnapshot()
+  const expected = (language: string) =>
+    highlightLexical(rustSource.original, { language }).toTokens()
+  expect(expected('rust')).not.toEqual(expected('python'))
+  expect(editor.getState().languageId).toBeNull()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(expected('rust'))
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  expect(diff.getPaneProjection('original')).toMatchObject({ syntaxReady: false, tokens: [] })
+  diff.configure({ ...options, source: { ...rustSource, languageId: 'python', path: 'main.py' } })
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor.getState().languageId).toBeNull()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(expected('python'))
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(editor['syntax'].tokens.length).toBe(0)
+})
+
+it('lets a standalone lexer color a static diff by filename unless explicitly disabled', () => {
+  const lexical = createLexicalPlugin()
+  const options = {
+    mode: 'split',
+    source: { ...rustSource, languageId: undefined },
+    splitLayout: { paneOptions: { original: { plugins: [lexical] } } },
+  } as const
+  const diff = createDiffPlugin(options)
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  const snapshot = editor.getTextSnapshot()
+  const rust = highlightLexical(rustSource.original, { language: 'rust' }).toTokens()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(rust)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(rust)
+  expect(diff.getPaneProjection('original')).toMatchObject({ syntaxReady: true, tokens: rust })
+  diff.configure({ ...options, syntaxHighlight: false })
+  expect(editor['syntax'].tokens.length).toBe(0)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  expect(diff.getPaneProjection('original')?.tokens).toEqual([])
+  diff.configure({ ...options, source: { ...options.source, path: 'main.py' } })
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  const python = highlightLexical(rustSource.original, { language: 'python' }).toTokens()
+  expect(editor['syntax'].tokens.toTokens()).toEqual(python)
+  expect(editor['syntax'].copyTokens.toTokens()).toEqual(python)
+  expect(diff.getPaneProjection('original')?.tokens).toEqual(python)
+})
+
+it('republishes only the current standalone colors when a static pane scrolls', () => {
+  const changes = vi.fn()
+  const diff = createDiffPlugin({
+    mode: 'split',
+    source: {
+      ...rustSource,
+      original: 'fn old() {}\n'.repeat(500),
+      modified: 'fn new() {}\n'.repeat(500),
+    },
+    splitLayout: { paneOptions: { original: { plugins: [createLexicalPlugin()] } } },
+    onProjectionChange: changes,
+  })
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  const previous = diff.getPaneProjection('original')
+  changes.mockClear()
+  editor.setScrollPosition({ top: 5000 })
+  const next = diff.getPaneProjection('original')!
+  expect(next).not.toBe(previous)
+  expect(next.tokens[0]?.start).toBeGreaterThan(1000)
+  expect(next.tokens).toEqual(editor['syntax'].copyTokens.toTokens())
+  expect(changes.mock.calls.at(-1)?.[0].original).toBe(next)
+})
+
+it('keeps a preview-only source out of static pane projections without a backend', () => {
+  const preview = createLexicalPlugin({ mode: 'preview' })
+  const diff = createDiffPlugin({
+    mode: 'split',
+    source: rustSource,
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  })
+  mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  expect(editor['syntax'].tokens.length).toBeGreaterThan(0)
+  expect(diff.getPaneProjection('original')?.tokens).toEqual([])
+  editor.removePlugin(preview)
+  editor.addPlugin(createLexicalPlugin())
+  expect(diff.getPaneProjection('original')?.tokens).toEqual(editor['syntax'].tokens.toTokens())
+  expect(diff.getPaneProjection('original')?.tokens.length).toBeGreaterThan(0)
+})
+
+it('allows a viewport preview on the original until a pending diff answers, even with no colors', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const highlight = vi.fn(() =>
+    EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'green' } }]),
+  )
+  const preview: EditorPlugin = {
+    activate: (context) => context.registerViewportHighlighter({ mode: 'preview', highlight }),
+  }
+  const diff = createDiffPlugin({
+    source,
+    mode: 'split',
+    borrowPreparedSyntax: () => waiting.promise,
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  })
+  mount(diff)
+  const original = diff.originalEditor!
+  expect(diff.getPaneProjection('original')?.syntaxReady).toBe(false)
+  expect(original['syntax'].tokens.length).toBe(1)
+  expect(original['syntax'].copyTokens.length).toBe(0)
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(original['syntax'].tokens.length).toBe(0)
+})
+
+it('releases original paint and copy when a new syntax generation waits on the same rows', async () => {
+  const waiting = Promise.withResolvers<null>()
+  const highlight = () =>
+    EditorTokenStore.fromTokens([{ start: 40, end: 43, style: { color: 'green' } }])
+  const preview: EditorPlugin = {
+    activate: (context) => context.registerViewportHighlighter({ mode: 'preview', highlight }),
+  }
+  const options = {
+    source: { ...source, original: 'old\n'.repeat(100), modified: 'new\n'.repeat(100) },
+    mode: 'split',
+    splitLayout: { paneOptions: { original: { plugins: [preview] } } },
+  } as const
+  const reader = new PreparedDiffSyntaxSource(
+    'old',
+    Array.from({ length: 101 }, (_, i) => i * 4),
+  )
+  reader.setTokens([{ start: 40, end: 43, style: { color: 'red' } }])
+  const diff = createDiffPlugin({
+    ...options,
+    borrowPreparedSyntax: ({ side }) => (side === 'old' ? [reader] : null),
+  })
+  const { editor: modified } = mount(diff)
+  const editor = diff.originalEditor!
+  editor['view'].setScrollMetrics(0, 240, 640)
+  expect(editor['syntax'].copyTokens.styleAt(0).color).toBe('red')
+  const snapshot = editor.getTextSnapshot()
+  editor.setSelection(40, 43)
+  modified.setScrollPosition({ top: 120 })
+  editor.setScrollPosition({ top: 120 })
+  const selection = editor.getSelections()
+  const scroll = editor.getScrollPosition()
+  expect(scroll.top).toBeGreaterThan(0)
+  diff.configure({ ...options, borrowPreparedSyntax: () => waiting.promise })
+  expect(diff.getPaneProjection('original')?.syntaxReady).toBe(false)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor.getSelections()).toEqual(selection)
+  expect(editor.getScrollPosition()).toEqual(scroll)
+  expect(editor['syntax'].copyTokens.length).toBe(0)
+  expect(editor['syntax'].tokens.toTokens()).toEqual(highlight().toTokens())
+  waiting.resolve(null)
+  await expect.poll(() => diff.getPaneProjection('original')?.syntaxReady).toBe(true)
+  expect(editor['syntax'].tokens.length).toBe(0)
+})
 
 it('uses one active store subscription across both panes and releases it on removal', () => {
   const regions = createDiffRegionStore()

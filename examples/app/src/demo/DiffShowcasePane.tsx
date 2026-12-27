@@ -8,6 +8,7 @@ import {
   type HighlightingThemeSource,
 } from '@singapore-editor/highlighting'
 import { useEditor } from '@singapore-editor/react'
+import { demoPreview } from '../lexicalPreview.ts'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import { findCuratedMeta, type DemoWorkspaceStore } from './workspace.ts'
 import { useStableCallback } from './useStableCallback'
@@ -67,6 +68,7 @@ export function DiffShowcasePane({
       splitLayout: {
         paneOptions: {
           original: {
+            plugins: [demoPreview(highlightingTheme)],
             theme: editorTheme,
             fontFamily: MONO_FONT,
             fontSize,
@@ -104,6 +106,7 @@ export function DiffShowcasePane({
 
   const plugins = useMemo<readonly EditorPlugin[]>(
     () => [
+      demoPreview(highlightingTheme),
       createHighlightingPlugin({
         name: 'demo.diff.highlighting',
         service: highlightingService,

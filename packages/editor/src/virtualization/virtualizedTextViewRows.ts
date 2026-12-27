@@ -581,25 +581,18 @@ export function updateMountedRowsAfterSameLineEdit(
   items: readonly FixedRowVirtualItem[],
   patch: SameLineEditPatch,
   snapshot: FixedRowVirtualizerSnapshot,
-): boolean {
+): void {
   const updatePass = createRowUpdatePass(view, items)
-  let editedRowPatchedInPlace = false
   for (const item of items) {
     const row = view.rows.rowElements.get(item.index)
     if (!row) continue
     const freshness =
       item.index === patch.rowIndex ? 'stale' : rowFreshness(view, row, item, snapshot, updatePass)
-    if (freshness !== 'stale') {
-      updateUnchangedRow(view, row, item, updatePass, freshness)
-      if (view.disposed) return editedRowPatchedInPlace
-      continue
-    }
-    if (updateRowAfterSameLineEdit(view, row, item, patch, snapshot, updatePass)) {
-      editedRowPatchedInPlace = true
-    }
+    if (freshness === 'stale')
+      updateRowAfterSameLineEdit(view, row, item, patch, snapshot, updatePass)
+    else updateUnchangedRow(view, row, item, updatePass, freshness)
+    if (view.disposed) return
   }
-
-  return editedRowPatchedInPlace
 }
 
 export function updateMountedFoldMarkers(view: VirtualizedTextViewInternal): void {
@@ -642,24 +635,16 @@ function updateRowAfterSameLineEdit(
   patch: SameLineEditPatch,
   snapshot: FixedRowVirtualizerSnapshot,
   updatePass: RowUpdatePass,
-): boolean {
+): void {
   rowRebuildCount += 1
   const state = rowUpdateState(view, item.index, updatePass)
 
   const replacing = rowContentChanged(row, state)
   if (replacing) invalidateRowPresentations(row.element)
   try {
-    const editedRowPatchedInPlace = updateRowElementForSameLineEdit(
-      view,
-      row,
-      item,
-      state,
-      patch,
-      snapshot,
-    )
-    if (view.disposed) return false
+    updateRowElementForSameLineEdit(view, row, item, state, patch, snapshot)
+    if (view.disposed) return
     commitRowState(view, row, item, state, snapshot)
-    return editedRowPatchedInPlace
   } finally {
     if (replacing && !view.disposed) completeRowPresentation(row.element)
   }
@@ -672,12 +657,12 @@ function updateRowElementForSameLineEdit(
   state: RowUpdateState,
   patch: SameLineEditPatch,
   snapshot: FixedRowVirtualizerSnapshot,
-): boolean {
+): void {
   updateRowFrame(view, row, item)
   applyRowDecoration(view, row, item.index)
   updateGutterRowElement(view, row, item, state)
-  if (view.disposed) return false
-  const editedRowPatchedInPlace = updateRowTextForSameLineEdit(
+  if (view.disposed) return
+  updateRowTextForSameLineEdit(
     view,
     row,
     item,
@@ -687,9 +672,8 @@ function updateRowElementForSameLineEdit(
     state.inlineMapping,
     snapshot,
   )
-  if (view.disposed) return false
+  if (view.disposed) return
   updateRowFoldPresentation(row, state.foldMarker)
-  return editedRowPatchedInPlace
 }
 
 function updateRowFoldPresentation(

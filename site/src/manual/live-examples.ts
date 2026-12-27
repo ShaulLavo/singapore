@@ -8,10 +8,13 @@ import { onThemeChange } from './theme-toggle'
 installPaintSnapshotCopy(document)
 
 type Source = ExampleCapture & { text: string; language: string }
-const states = new Map<
-  HTMLElement,
-  { ready: Promise<ExampleEditor>; host: HTMLElement; editor?: ExampleEditor }
->()
+type Preparation = {
+  host: HTMLElement
+  mounted: Promise<ExampleEditor>
+  ready: Promise<ExampleEditor>
+  editor?: ExampleEditor
+}
+const states = new Map<HTMLElement, Preparation>()
 let runtime: Promise<typeof import('./example-editor')> | undefined
 let failedLoads = 0
 const load = () => {
@@ -48,21 +51,24 @@ function prepare(example: HTMLElement) {
   host.className = 'example-prepared'
   host.inert = true
   stage.append(host)
-  const state: { ready: Promise<ExampleEditor>; host: HTMLElement; editor?: ExampleEditor } = {
+  const mounted = load().then(async ({ mountExample }) => {
+    await exampleFontChosen()
+    const fallbackFont = document.documentElement.dataset.exampleFont !== 'mono'
+    const theme = example.querySelector<HTMLElement>('[data-example-theme="dark"]')!
+    const dark = getComputedStyle(theme).display !== 'none'
+    return mountExample(host, {
+      text: source.text,
+      language: source.language,
+      label: `${source.language || 'Text'} example editor`,
+      snapshot: source[dark ? 'dark' : 'light'].paint,
+      fallbackFont,
+      maxHeight: exampleHeightLimit(stage),
+    })
+  })
+  const state: Preparation = {
     host,
-    ready: load().then(async ({ mountExample }) => {
-      await exampleFontChosen()
-      const fallbackFont = document.documentElement.dataset.exampleFont !== 'mono'
-      const theme = example.querySelector<HTMLElement>('[data-example-theme="dark"]')!
-      const dark = getComputedStyle(theme).display !== 'none'
-      const editor = mountExample(host, {
-        text: source.text,
-        language: source.language,
-        label: `${source.language || 'Text'} example editor`,
-        snapshot: source[dark ? 'dark' : 'light'].paint,
-        fallbackFont,
-        maxHeight: exampleHeightLimit(stage),
-      })
+    mounted,
+    ready: mounted.then(async (editor) => {
       state.editor = editor
       await editor.ready()
       example.dataset.exampleReady = ''
@@ -72,6 +78,7 @@ function prepare(example: HTMLElement) {
   states.set(example, state)
   // A failed idle preparation is retried on a deliberate request.
   void state.ready.catch(() => {
+    if (example.hasAttribute('data-example-live')) return
     state.editor?.dispose()
     host.remove()
     states.delete(example)
@@ -89,14 +96,20 @@ function exampleHeightLimit(stage: HTMLElement): number {
   return height
 }
 
-function reveal(example: HTMLElement, editor: ExampleEditor, focus: boolean) {
+async function earlyEditor(state: Preparation) {
+  const editor = await state.mounted
+  if (!editor.preview) return state.ready
+  // Only a deliberate activation can give up the captured paint early.
+  editor.editor.setSnapshot(null, null)
+  return editor
+}
+
+function reveal(example: HTMLElement, state: Preparation, editor: ExampleEditor) {
   const y = window.scrollY
+  state.host.inert = false
   example.dataset.exampleLive = ''
-  states.get(example)!.host.inert = false
-  editor.editor.setPresentationReady(false)
-  editor.editor.setPresentationReady(true)
-  if (!focus) return
-  editor.editor.setSelection(0, 0, { reveal: false })
+  // The inert editor already has its initial caret and painted spans.
+  // Keep the prepared frame intact through focus.
   editor.element.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true })
   window.scrollTo({ top: y, behavior: 'instant' })
 }
@@ -121,8 +134,9 @@ async function makeLive(example: HTMLElement, button: HTMLButtonElement): Promis
     status.textContent = 'Preparing editor…'
   }
   try {
-    const editor = await prepare(example).ready
-    reveal(example, editor, true)
+    const state = prepare(example)
+    const editor = alreadyReady && state.editor ? state.editor : await earlyEditor(state)
+    reveal(example, state, editor)
     button.hidden = true
     status.textContent = 'Editable example'
   } catch (error) {

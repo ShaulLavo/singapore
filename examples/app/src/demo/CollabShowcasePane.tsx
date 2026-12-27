@@ -10,6 +10,7 @@ import {
   type HighlightingService,
   type HighlightingThemeSource,
 } from '@singapore-editor/highlighting'
+import { demoPreview } from '../lexicalPreview.ts'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import type { DemoWorkspaceStore } from './workspace.ts'
 
@@ -105,6 +106,7 @@ export function CollabShowcasePane({
       scrollPastEnd: false,
       inputLabel: 'Collaboration peer A (Alice)',
       plugins: [
+        demoPreview(highlightingTheme),
         createHighlightingPlugin({
           name: 'demo.collab.a.highlighting',
           service: highlightingService,
@@ -141,6 +143,7 @@ export function CollabShowcasePane({
       scrollPastEnd: false,
       inputLabel: 'Collaboration peer B (Bob)',
       plugins: [
+        demoPreview(highlightingTheme),
         createHighlightingPlugin({
           name: 'demo.collab.b.highlighting',
           service: highlightingService,

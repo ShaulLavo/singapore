@@ -36,7 +36,14 @@ export type EditorInitialPaintEvent =
 
 export type InitialHighlightReplacement = 'all' | 'syntax' | 'theme'
 export type SettledHighlightStatus = Exclude<EditorInitialHighlightStatus, 'idle' | 'loading'>
-export type CopyTokenOwner = 'none' | 'range' | 'external'
+export const CopyTokenOwner = {
+  none: 'none',
+  range: 'range',
+  external: 'external',
+  highlighter: 'highlighter',
+} as const
+
+export type CopyTokenOwner = (typeof CopyTokenOwner)[keyof typeof CopyTokenOwner]
 
 type SyntaxConfigurationTag = Parameters<
   EditorDocumentAnalysis['borrowStructural']
@@ -55,6 +62,8 @@ export type SyntaxPublicationOptions = {
   getSession(): DocumentSession | null
   adoptTokens(tokens: EditorTokenStore): void
   notifyViewUpdate(): void
+  /** The view will request publication again after its outer render. */
+  deferInitialPaint?(): boolean
   onInitialPaint?(event: EditorInitialPaintEvent): void
 }
 
@@ -69,6 +78,10 @@ const replacementPriority: Record<InitialHighlightReplacement, number> = {
 /** Owns the current document's tokens and first-paint events for the lifetime of the editor. */
 export class EditorSyntaxPublication {
   document: SyntaxDocumentContext | null = null
+  /** A view-local paint. Never part of the worker's range store or the host's base. */
+  viewport: { readonly tokens: EditorTokenStore; readonly standalone: boolean } | null = null
+  /** Explicit host colors keep their priority when an edit projects them. */
+  #hostColors = false
   #tokens = EditorTokenStore.empty()
   #copyOwner: CopyTokenOwner = 'none'
   #externalBaseTokens: {
@@ -101,6 +114,16 @@ export class EditorSyntaxPublication {
 
   get tokens(): EditorTokenStore {
     return this.#tokens
+  }
+
+  get hostColors(): boolean {
+    return this.#hostColors
+  }
+
+  get hasHostTokens(): boolean {
+    // Explicit empty answers own paint. After a range takes over copy,
+    // only a nonempty base can still contribute host colors elsewhere.
+    return this.#hostColors || Boolean(this.#externalBaseTokens?.store.length)
   }
 
   stageTokens(tokens: EditorTokenStore): void {
@@ -163,6 +186,7 @@ export class EditorSyntaxPublication {
   }
 
   get initialHighlightStatus(): EditorInitialHighlightStatus {
+    if (this.viewport?.standalone && this.#initialHighlightStatus === 'plain') return 'painted'
     return this.#initialHighlightStatus
   }
 
@@ -171,6 +195,7 @@ export class EditorSyntaxPublication {
   }
 
   get copyTokens(): EditorTokenStore {
+    if (this.viewport?.standalone) return this.viewport.tokens
     return this.hasCurrentCopyTokens() ? this.#acceptedCopyTokens : EditorTokenStore.empty()
   }
 
@@ -199,8 +224,10 @@ export class EditorSyntaxPublication {
     if (!current) return
 
     this.#copyOwner = owner
-    if (owner === 'external') this.setExternalBaseTokens(tokens)
-    if (owner === 'none') this.clearExternalBaseTokens()
+    this.#hostColors = owner === CopyTokenOwner.external
+    if (this.#hostColors) this.setExternalBaseTokens(tokens)
+    if (owner === CopyTokenOwner.none || owner === CopyTokenOwner.highlighter)
+      this.clearExternalBaseTokens()
     this.#acceptedCopyTokens = copyTokens
     this.#acceptedDocumentVersion = this.options.getDocumentVersion()
     this.#acceptedTextVersion = this.options.getTextVersion()
@@ -210,19 +237,34 @@ export class EditorSyntaxPublication {
     if (!this.#disposed) this.options.adoptTokens(this.#tokens)
   }
 
+  releaseTokens(): void {
+    this.#tokens = EditorTokenStore.empty()
+    this.#clearTokenOwnership()
+  }
+
+  #clearTokenOwnership(): void {
+    this.#hostColors = false
+    this.#acceptedDocumentVersion = -1
+    this.#acceptedTextVersion = -1
+    this.#acceptedCopyTokens = EditorTokenStore.empty()
+    this.#externalBaseTokens = null
+    this.#copyOwner = 'none'
+    this.viewport = null
+  }
+
   resetDocument(document: SyntaxDocumentContext | null): void {
+    this.#clearTokenOwnership()
     this.document = document && {
       analysis: document.analysis,
       structuralConfigurationTag: document.structuralConfigurationTag,
       highlighterConfigurationTag: document.highlighterConfigurationTag,
     }
-    this.#externalBaseTokens = null
-    this.#copyOwner = 'none'
     this.advanceColorReplacementEpoch()
     this.advanceContentVersion()
   }
 
   advanceContentVersion(): void {
+    this.viewport = null
     this.contentVersion += 1
     this.pendingReplacement = null
     this.#pendingThemeTerminal = null
@@ -250,6 +292,7 @@ export class EditorSyntaxPublication {
 
   notifyBaseTextPainted(): void {
     if (this.#disposed || this.#paintDocumentVersion !== this.options.getDocumentVersion()) return
+    if (this.options.deferInitialPaint?.()) return
 
     if (!this.#textPainted) {
       this.#textPainted = true
@@ -325,18 +368,20 @@ export class EditorSyntaxPublication {
 
   dispose(): void {
     this.#disposed = true
+    this.viewport = null
     this.document = null
   }
 
   #emitHighlightPaint(): void {
     if (this.#disposed || !this.#textPainted || this.#highlightPaintEmitted) return
-    const status = this.#initialHighlightStatus
+    const status = this.initialHighlightStatus
     if (
       status === EditorInitialHighlightStatus.loading ||
       status === EditorInitialHighlightStatus.idle
     )
       return
     if (this.#paintDocumentVersion !== this.options.getDocumentVersion()) return
+    if (this.options.deferInitialPaint?.()) return
 
     this.#highlightPaintEmitted = true
     this.options.onInitialPaint?.({ ...this.#paintEventBase(), phase: 'highlight-settled', status })

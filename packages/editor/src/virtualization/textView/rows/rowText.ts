@@ -106,42 +106,36 @@ export function updateRowTextForSameLineEdit(
   startOffset: number,
   mapping: RowInlineMapping | null,
   snapshot: FixedRowVirtualizerSnapshot,
-): boolean {
+): void {
   const { text } = content
   if (typeof text !== 'string' || bidiMeasurementRefusal(view, content)) {
     updateRowTextChunks(view, row, content, startOffset, mapping, snapshot)
-    return false
+    return
   }
 
   if (item.index !== patch.rowIndex) {
     if (row.text !== text) updateRowTextChunks(view, row, content, startOffset, mapping, snapshot)
     if (row.text === text) syncRowChunkOffsets(row, startOffset, mapping)
-    return false
+    return
   }
 
-  if (memoizedContainsRTL(view, content)) {
+  if (
+    memoizedContainsRTL(view, content) ||
+    row.hasTokenSpans ||
+    row.textNode.data !== row.text ||
+    shouldChunkLine(view, content)
+  ) {
     updateRowTextChunks(view, row, content, startOffset, mapping, snapshot)
-    return false
-  }
-
-  if (row.hasTokenSpans || row.textNode.data !== row.text) {
-    updateRowTextChunks(view, row, content, startOffset, mapping, snapshot)
-    return false
-  }
-
-  if (shouldChunkLine(view, content)) {
-    updateRowTextChunks(view, row, content, startOffset, mapping, snapshot)
-    return false
+    return
   }
 
   row.textNode.replaceData(patch.localFrom, patch.deleteLength, patch.text)
   if (row.textRenderMode === VirtualizedTextRenderMode.simple) {
     syncSimpleDirectRowChunk(row, text, startOffset, mapping)
-    return true
+    return
   }
 
   syncDirectRowChunk(row, text, startOffset, mapping)
-  return true
 }
 
 export function syncRowChunkOffsets(

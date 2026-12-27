@@ -1,5 +1,53 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { hasChromium, startPreview, type Preview } from './preview'
+import type { Locator, Page } from 'playwright'
+import { CODE_SAMPLES } from '../src/landing/codeSamples'
+import { hasChromium, pauseGrammar, startPreview, type Preview } from './preview'
+
+function coloredRanges(editor: Locator) {
+  return editor.evaluate(
+    (host) =>
+      Array.from(CSS.highlights)
+        .filter(([name]) => name.includes('-token-'))
+        .flatMap(([, group]) => Array.from(group))
+        .filter((range) => host.contains(range.startContainer)).length,
+  )
+}
+
+async function expectColoredPanes(panes: Locator) {
+  for (const pane of await panes.all())
+    await expect.poll(() => coloredRanges(pane)).toBeGreaterThan(0)
+}
+
+async function waitForParsedDiff(page: Page) {
+  await page.waitForFunction(() =>
+    performance.getEntriesByName('editor.authoritative_highlight_paint').some((entry) => {
+      const detail = (entry as PerformanceMark).detail
+      return detail?.documentId === 'landing/diff.ts' && detail.status === 'painted'
+    }),
+  )
+}
+
+async function checkEverySample(page: Page, editor: Locator, times: Locator) {
+  for (const sample of CODE_SAMPLES) {
+    await page.selectOption('[data-wb-language]', sample.language)
+    await expect
+      .poll(() => times.getAttribute('data-phase'), { message: sample.label })
+      .toBe('tree-sitter')
+    expect(await coloredRanges(editor), sample.label).toBeGreaterThan(0)
+    expect(await times.innerText()).toMatch(/Text ready.*ms.*incl\. lexer.*ms.*Parsed.*ms/s)
+  }
+}
+
+function clippedOptions(select: HTMLSelectElement) {
+  const style = getComputedStyle(select)
+  const available =
+    select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  const context = document.createElement('canvas').getContext('2d')!
+  context.font = style.font
+  return Array.from(select.options, (option) => option.text).filter(
+    (label) => context.measureText(label).width > available,
+  )
+}
 
 describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
   let preview: Preview
@@ -10,6 +58,182 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
 
   afterAll(async () => {
     await preview?.stop()
+  })
+
+  test('the original and modified diff panes have colors before and after the TypeScript worker', async () => {
+    const page = await preview.browser.newPage({ viewport: { width: 1280, height: 900 } })
+    const grammar = await pauseGrammar(page, 'typescript')
+    try {
+      await page.goto(preview.base + '/', { waitUntil: 'domcontentloaded' })
+      await page.locator('[data-wb-live]').waitFor()
+      await page.click('[data-wb-mode="diff"]')
+      const panes = page.locator('[data-wb-pane="diff"] .editor-diff-pane .editor')
+      await expect.poll(() => panes.count()).toBe(2)
+      await expect.poll(grammar.intercepted).toBe(true)
+      await expectColoredPanes(panes)
+      const original = page.locator('[data-wb-pane="diff"][data-wb-original-painted]')
+      expect(await original.count()).toBe(0)
+      grammar.release()
+      await waitForParsedDiff(page)
+      await original.waitFor()
+      await expectColoredPanes(panes)
+    } finally {
+      grammar.release()
+      await page.close()
+    }
+  })
+
+  test('the Markdown preview colors a code fence while its grammar is in flight', async () => {
+    const page = await preview.browser.newPage()
+    const grammar = await pauseGrammar(page, 'typescript')
+    try {
+      await page.goto(preview.base + '/', { waitUntil: 'domcontentloaded' })
+      await page.locator('[data-wb-live]').waitFor()
+      await page.click('[data-wb-mode="markdown"]')
+      await page.click('[data-md-mode="preview"]')
+      const code = page.locator('[data-wb-pane="markdown"] pre code')
+      const first = code.locator('span').first()
+      await expect.poll(grammar.intercepted).toBe(true)
+      await first.waitFor()
+      expect(await first.getAttribute('style')).toContain('var(--editor-syntax-')
+      const previewColor = await first.evaluate((span) => getComputedStyle(span).color)
+      expect(previewColor).not.toBe(
+        await code.evaluate((element) => getComputedStyle(element).color),
+      )
+      const text = await code.textContent()
+      grammar.release()
+      await expect.poll(() => first.getAttribute('style')).not.toContain('var(--editor-syntax-')
+      expect(await first.evaluate((span) => getComputedStyle(span).color)).toBe(previewColor)
+      expect(await code.textContent()).toBe(text)
+    } finally {
+      grammar.release()
+      await page.close()
+    }
+  })
+
+  test('the first pass is editable with the TSX grammar still in flight', async () => {
+    const page = await preview.browser.newPage()
+    const grammar = await pauseGrammar(page, 'tsx')
+    try {
+      await page.goto(preview.base + '/', { waitUntil: 'domcontentloaded' })
+      const editor = page.locator('[data-wb-pane="code"][data-wb-live] .editor')
+      const times = page.locator('[data-wb-times]')
+      await expect.poll(grammar.intercepted).toBe(true)
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('lexical')
+      expect(await editor.isVisible()).toBe(true)
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+      const first = await times.locator('[data-wb-first]').innerText()
+      const scan = await times.locator('[data-wb-scan]').innerText()
+      expect(first).toMatch(/ms$/)
+      expect(scan).toMatch(/ms$/)
+      expect(parseFloat(scan.replace('<', ''))).toBeLessThanOrEqual(
+        parseFloat(first.replace('<', '')),
+      )
+      expect(await times.locator('[data-wb-parsed]').innerText()).toBe('…')
+      await editor.locator('textarea').focus()
+      await page.keyboard.type('// early edit')
+      await expect.poll(() => editor.innerText()).toContain('// early edit')
+      grammar.release()
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('tree-sitter')
+      expect(await page.locator('[data-wb-parsed]').innerText()).toMatch(/ms$/)
+      expect(await times.locator('[data-wb-scan]').innerText()).toBe(scan)
+      expect(await times.locator('[data-wb-first]').innerText()).toBe(first)
+      expect(await editor.innerText()).toContain('// early edit')
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+    } finally {
+      grammar.release()
+      await page.close()
+    }
+  })
+
+  test('losing a grammar leaves the lexical pass visible and replay can retry', async () => {
+    const page = await preview.browser.newPage()
+    const rust = '**/tree-sitter-rust*.wasm*'
+    await page.route(rust, (route) => route.fulfill({ status: 503, body: 'Unavailable' }))
+    try {
+      await page.goto(preview.base + '/')
+      const editor = page.locator('[data-wb-host="code"] .editor')
+      const times = page.locator('[data-wb-times]')
+      await editor.waitFor()
+      await page.selectOption('[data-wb-language]', 'rust')
+      await expect.poll(() => times.getAttribute('data-phase')).toMatch(/^(error|degraded)$/)
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+      await page.unroute(rust)
+      await page.click('[data-wb-replay]')
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('tree-sitter')
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('each pass runs independently and replay keeps edits, selection and undo', async () => {
+    const page = await preview.browser.newPage({ viewport: { width: 390, height: 844 } })
+    const grammar = await pauseGrammar(page, 'rust')
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    try {
+      await page.goto(preview.base + '/#highlighting')
+      const editor = page.locator('[data-wb-host="code"] .editor')
+      const times = page.locator('[data-wb-times]')
+      const select = page.locator('[data-wb-language]')
+      await editor.waitFor()
+      await page.click('[data-wb-passes="lexical"]')
+      await select.selectOption('rust')
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('lexical')
+      expect(await times.locator('[data-wb-scan]').innerText()).toMatch(/ms$/)
+      expect(await times.locator('[data-wb-parsed]').isVisible()).toBe(false)
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+      await editor.locator('textarea').focus()
+      await page.keyboard.type('// hello')
+      await page.click('[data-wb-replay]')
+      expect(await editor.innerText()).toContain('// hello')
+      expect(grammar.intercepted()).toBe(false)
+      await page.click('[data-wb-passes="tree-sitter"]')
+      await expect.poll(grammar.intercepted).toBe(true)
+      expect(await times.locator('[data-wb-scan]').isVisible()).toBe(false)
+      expect(await times.locator('[data-wb-first]').innerText()).toMatch(/ms$/)
+      expect(await coloredRanges(editor)).toBe(0)
+      grammar.release()
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('tree-sitter')
+      expect(await coloredRanges(editor)).toBeGreaterThan(5)
+      await page.click('[data-wb-passes="both"]')
+      await select.selectOption('python')
+      await select.selectOption('rust')
+      await expect.poll(() => times.getAttribute('data-phase')).toBe('tree-sitter')
+      await editor.locator('textarea').focus()
+      await page.keyboard.type('!')
+      await expect.poll(() => editor.innerText()).toContain('// hello!')
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(() => editor.innerText()).not.toContain('// hello!')
+      expect(errors).toEqual([])
+    } finally {
+      grammar.release()
+      await page.close()
+    }
+  })
+
+  test('every sample reaches a parsed highlight without overflowing narrow controls', async () => {
+    const page = await preview.browser.newPage({ viewport: { width: 320, height: 720 } })
+    try {
+      await page.goto(preview.base + '/')
+      const editor = page.locator('[data-wb-host="code"] .editor')
+      await editor.waitFor()
+      const times = page.locator('[data-wb-times]')
+      await checkEverySample(page, editor, times)
+      expect(await page.locator('[data-wb-language]').evaluate(clippedOptions)).toEqual([])
+      expect(await page.locator('[data-theme-select]').evaluate(clippedOptions)).toEqual([])
+      const clipped = await page
+        .locator('.wb-frame, .wb-bar, .wb-highlighting, .wb-measurement')
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.scrollWidth > node.clientWidth + 1)
+            .map((node) => node.className),
+        )
+      expect(clipped).toEqual([])
+    } finally {
+      await page.close()
+    }
   })
 
   test('renders React TSX code with a line gutter and syntax colours on frame 0 before scripts run', async () => {

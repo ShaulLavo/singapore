@@ -59,18 +59,17 @@ export function MarkdownEditorPane({
     })
   }, [markdownPlugin, mode, split, editorTheme, highlightingService])
 
-  const plugins = useMemo<readonly EditorPlugin[]>(
-    () => [
-      createHighlightingPlugin({
-        name: 'demo.markdown.highlighting',
-        service: highlightingService,
-        theme: highlightingTheme,
-      }),
-      markdownPlugin,
-      createEditorFindPlugin(),
-    ],
-    [highlightingService, highlightingTheme, markdownPlugin],
-  )
+  // The preview needs Markdown structure before the fence grammars load.
+  // The source view also parses embedded languages for editing.
+  const plugins = useMemo(() => {
+    const shared: EditorPlugin[] = [markdownPlugin, createEditorFindPlugin()]
+    const highlighting = createHighlightingPlugin({
+      name: 'demo.markdown.highlighting',
+      service: highlightingService,
+      theme: highlightingTheme,
+    })
+    return { preview: shared, source: [highlighting].concat(shared) }
+  }, [highlightingService, highlightingTheme, markdownPlugin])
 
   const documentSpec = useMemo(() => {
     const buffer = workspace.getBuffer(path)
@@ -87,7 +86,7 @@ export function MarkdownEditorPane({
   const controller = useEditor({
     document: documentSpec,
     theme: editorTheme,
-    plugins,
+    plugins: mode === 'preview' ? plugins.preview : plugins.source,
     fontFamily: PROSE_FONT,
     fontSize: isNarrow ? 14.5 : 15.5,
     lineHeight: isNarrow ? 23 : 26,
@@ -197,7 +196,6 @@ function PreviewPane({
   }, [workspace, path])
   const plugin = useMemo(() => createMarkdownPlugin({ mode: 'preview' }), [])
   useEffect(() => plugin.configure(previewOptions(service, theme)), [plugin, service, theme])
-  const plugins = useMemo(() => [createHighlightingPlugin({ service }), plugin], [service, plugin])
-  const { ref } = useEditor({ document, theme, plugins, storeSync: 'none' })
+  const { ref } = useEditor({ document, theme, plugins: [plugin], storeSync: 'none' })
   return <div ref={ref} className='demo-editor-host' data-testid='demo-markdown-preview' />
 }
