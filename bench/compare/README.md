@@ -38,6 +38,23 @@ No account, provider or external network service participates in a run.
 
 ## Options
 
+### Browser API bundle sizes
+
+Build the workspace packages and run the size comparison from the repository root.
+
+```sh
+bun run build --filter='./packages/*'
+node bench/compare/editor-api.mjs > editor-api-sizes.json
+```
+
+The comparison bundles the public imports in the [setup list](editor-api.mjs)
+independently. It uses the built workspace packages for production entries and
+imports the historical fixed-row control from its benchmark directory. It reports
+raw, gzip and Brotli bytes for every emitted asset, including lazy workers and
+grammars. Each asset is compressed separately. The module list uses Vite's
+`renderedLength` to show what stayed in each build. These lengths precede final
+compression and cannot be added to estimate download size.
+
 ### Modular editor and presets
 
 The modular build produces four entries for Singapore and CodeMirror 6.

@@ -1,9 +1,11 @@
 # One editor with options and plugins
 
-**Design proposal, 27 December 2026.** The examples describe the target API.
-The [browser guide](../base-editor.md) and [extension hooks](extension-hooks.md) describe the current checkout.
+**Design and implementation notes, 27 December 2026.** The [browser guide](../base-editor.md)
+and [package examples](../../packages/singapore/README.md) describe this checkout.
+The public npm release predates these changes. The review below records the original problems,
+the current API and the remaining proposals.
 
-Start with plain text. Adding a minimap later should preserve the editor import,
+Start with plain text. Adding a minimap later preserves the editor import,
 text, undo history and event handlers.
 
 ```ts
@@ -55,8 +57,13 @@ late installation, shared owners and restoration of collapsed regions. Both pack
 roots now expose one [constructor and plugin type](../../packages/singapore/test/root.browser.test.ts).
 The [Markdown input tests](../../packages/singapore/test/markdownInput.browser.test.ts)
 exercise wrapping, IME input, directional selection, copy, resizing and row recycling.
-Additional commands and keyboard bindings still contribute to the root bundle. Use the
-[package guide](../../packages/singapore/README.md) for currently available imports.
+
+**Still proposed.** Additional commands and their default bindings still ship with
+the root. The `shortcuts()` group, `scope.command`, `scope.insertText` and
+`editor.get(capability)` below describe the intended plugin API. Current plugins use
+`scope.handle` for known commands and `scope.applyEdits` for edits. Full failure
+isolation, richer inspection and further reductions to the editor's method list
+also remain open.
 
 - [Published package review](#fresh-install-review) and [runtime feedback](#runtime-feedback)
 - [Using, extending and copying presets](#presets-are-recipes)
@@ -72,9 +79,9 @@ Additional commands and keyboard bindings still contribute to the root bundle. U
 [PR #328](https://github.com/ShaulLavo/singapore/pull/328) introduced the split on
 27 December 2026 in [commit `12fdc4c91`](https://github.com/ShaulLavo/singapore/commit/12fdc4c9191536cc7d142ac12f81a2d36fe91364).
 It added a second `Editor` class and plugin host under `/base`. The root kept the
-original editor. The two public names now hide different behavior.
+original editor. The same names exposed different behavior until this refactor.
 
-The first-use review exercised local builds in Chromium. The following programs compiled
+The first-use review exercised local builds in Chromium before this refactor. The following programs compiled
 and still surprised the caller.
 
 | What the caller did                                                                    | What happened                                                         | Required outcome                                                                        |
@@ -95,16 +102,16 @@ worked after the reviewer found the nested snapshot source. A dark TypeScript ed
 with colors, diagnostics and a minimap took about ten lines once the imports and
 options were right. The first attempt failed to compile.
 
-| Aspect             | Score | What affected it                                                                                        |
-| ------------------ | ----- | ------------------------------------------------------------------------------------------------------- |
-| First five minutes | 7/10  | One constructor and a preset got most setups running.                                                   |
-| Appearance         | 8/10  | The resulting setup code was short and readable.                                                        |
-| Naming             | 5/10  | The reviewer guessed `getText()`, `undo()`, `readOnly` and `setLanguage()`.                             |
-| Consistency        | 5/10  | In the checkout, the base and full entries export `Editor` and `EditorPlugin` with different contracts. |
-| Types              | 9/10  | The compiler caught the reviewer's incorrect names and option types.                                    |
-| Runtime feedback   | 4/10  | Several valid calls failed silently.                                                                    |
-| Capability         | 9/10  | Rich integrations took little configuration once wired correctly.                                       |
-| AI use             | 7/10  | Types helped correct guesses. Silent failures still required browser checks.                            |
+| Aspect             | Score | What affected it                                                                                     |
+| ------------------ | ----- | ---------------------------------------------------------------------------------------------------- |
+| First five minutes | 7/10  | One constructor and a preset got most setups running.                                                |
+| Appearance         | 8/10  | The resulting setup code was short and readable.                                                     |
+| Naming             | 5/10  | The reviewer guessed `getText()`, `undo()`, `readOnly` and `setLanguage()`.                          |
+| Consistency        | 5/10  | In the reviewed checkout, two entries exported `Editor` and `EditorPlugin` with different contracts. |
+| Types              | 9/10  | The compiler caught the reviewer's incorrect names and option types.                                 |
+| Runtime feedback   | 4/10  | Several valid calls failed silently.                                                                 |
+| Capability         | 9/10  | Rich integrations took little configuration once wired correctly.                                    |
+| AI use             | 7/10  | Types helped correct guesses. Silent failures still required browser checks.                         |
 
 Both reviews found the same input failure. The full editor reported editable and
 the composer displayed its placeholder, but neither retained typing until given
@@ -207,8 +214,8 @@ Two presets that both want to own the whole scroll area need separate views.
 
 ### Copy the recipe to subtract or replace behavior
 
-This is the proposed implementation of the code preset. It uses only public imports.
-The same function should work in a consumer project under any name.
+Here is the [code preset](../../packages/singapore/src/code.ts) using public imports.
+The same function works in a consumer project under any name.
 
 ```ts
 import {
@@ -231,7 +238,7 @@ export function codeEditor(): { wordWrap: boolean; plugins: readonly EditorPlugi
 `basicSetup` is a reusable list of `lineNumbers()`, `folding()` and `multiCursor()`.
 The [multi-cursor tests](../../packages/singapore/test/multiCursor.browser.test.ts)
 exercise the bare editor, individual owners, removal and switching to the code
-preset. The target also moves additional key bindings into `shortcuts()`.
+preset. The proposed `shortcuts()` group would own additional key bindings.
 To omit line numbers, copy the recipe and use the other plugins.
 
 ```ts
@@ -242,7 +249,6 @@ import {
   folding,
   multiCursor,
   occurrenceHighlight,
-  shortcuts,
 } from '@singapore-editor/singapore'
 import { find } from '@singapore-editor/find'
 
@@ -250,7 +256,6 @@ const editor = new Editor(host, {
   plugins: [
     folding(),
     multiCursor(),
-    shortcuts(),
     find(),
     bracketMatching(),
     occurrenceHighlight(),
@@ -283,12 +288,11 @@ Keep settings out of plugin lists. Reject `plugins: [{ fontSize: 14 }]` and
 the array path and a suggested fix. A preset needs no runtime type, `definePreset`,
 `combine`, exclusion flags or custom merge rules.
 
-This excerpt shows the proposed types. `EditorPlugin` is an opaque value produced
-by a factory. `PluginInput` describes what callers can put in a list or pass to `add`.
-The real settings list also includes the other live fields described below.
+This excerpt summarizes the [public types](../../packages/editor/src/editor/types.ts).
+`PluginInput` describes what callers can put in a list or pass to `add`.
+Use `attachSession` to connect a shared document.
 
 ```ts
-import type { DocumentSession } from '@singapore-editor/core'
 import type { EditorPlugin } from '@singapore-editor/singapore'
 
 type PluginInput = EditorPlugin | readonly PluginInput[] | false | null | undefined
@@ -302,18 +306,17 @@ type Settings = {
   readonly plugins?: readonly PluginInput[] | undefined
 }
 
-type EditorOptions = Settings &
-  ({ defaultText?: string; session?: never } | { session: DocumentSession; defaultText?: never })
+type EditorOptions = Settings & { defaultText?: string }
 
 type EditorPatch = Settings & { defaultText?: never; session?: never }
 
-interface Registration {
+interface PluginRegistration {
   replace(next: PluginInput): void
   dispose(): void
 }
 ```
 
-Use `update(patch: EditorPatch)` and `add(input: PluginInput): Registration`.
+Use `update(patch: EditorPatch)` and `add(input: PluginInput): PluginRegistration`.
 Live settings accept explicit `undefined` with `exactOptionalPropertyTypes`.
 At construction it selects the default. In an update it requests a reset.
 The `never` fields also catch attempts to resubmit initial text through a variable.
@@ -349,14 +352,17 @@ while wrapping is suspended. Compare the next explicit patch to that live prefer
 After `false`, a user toggle and another explicit `false`, wrapping must be off.
 Unrelated framework renders send no patch for unchanged props.
 
-For debugging, `editor.inspect('fontSize')` can report the requested and effective
-values, the runtime default and whether a constructor option or later update supplied it.
-For `readOnly` and `wordWrap` it also lists active holds. `editor.inspect()` lists installed plugins,
-their owners and inactive providers. JavaScript discards the history of object spreads,
+For debugging, `editor.inspect('fontSize')` reports the requested and effective
+values and whether the constructor, an update or the stylesheet supplied the size.
+For `readOnly` and `wordWrap` it counts active holds. `editor.inspect()` lists installed
+plugins and diagnostics, including the owners involved in conflicts. JavaScript discards the history of object spreads,
 so the inspector cannot recover the name of a preset that supplied an overwritten value.
 Keep inspection on demand and out of the typing path.
 
 ### Who handles a keystroke
+
+The following dispatch order and shortcut groups are proposals. The current editor
+still loads the [default bindings](../../packages/editor/src/keymap/presets.ts).
 
 The bare editor owns one dispatcher with the platform undo and redo bindings. Never
 dispatch the same history operation again through `beforeinput`. Respect composition
@@ -491,15 +497,17 @@ must not get overwritten by implicit empty text.
 
 Separate an editable input from the fact that a document has opened. The implicit
 empty session is **pristine** until its first committed edit or explicit load. Focus,
-selection and plugin setup leave it pristine. An explicit `defaultText: ''`
+selection and passive plugins leave it pristine. An explicit `defaultText: ''`
 already counts as a load. Never infer this state from text length or the dirty flag.
 
 - On first input, keep the edit and its undo entry. Notify document providers once
   with the committed text. Undoing back to empty does not make the session pristine again.
 - On first load or attach, preserve decorations staged for that first document. Open
-  the language service once with the real text and URI. The current
-  [replacement check](../../packages/editor/src/editor/document/documentLifecycle.ts) uses session
-  existence, which would clear those decorations and treat a placeholder as a file.
+  the language service once with the real text and URI. The
+  [replacement check](../../packages/editor/src/editor/document/documentLifecycle.ts)
+  distinguishes an open document from a draft maintained solely for input.
+- Registering an edit author explicitly claims a buffer. Expose that buffer immediately
+  and keep it through the first `syncText`. A later `setText` still replaces the document.
 - Once live, `setText` deliberately replaces the document. When fetching a file,
   start with `readOnly: true`, discard obsolete responses, load the text and then
   enable editing. A host that accepts drafts while loading must check for intervening
@@ -618,8 +626,8 @@ highlighter and language services have distinct jobs. They all install through
 `plugins`. Preserve the preview-to-final handoff and ignore stale replies after a
 language switch. A language server accepts a URI through plain options. Selecting a
 grammar alone does not start a language server. A theme object still supports custom
-colors and imported VS Code themes. Accept `'dark'` and `'light'` as shorthand for
-the corresponding `{ type }` objects.
+colors and imported VS Code themes. Use `theme: { type: 'dark' }` in this checkout.
+The shorter `'dark'` and `'light'` strings are proposed conveniences.
 
 ### Investigate concurrent loading
 
@@ -627,6 +635,11 @@ One editor remained in `loading` for at least six seconds on a page with many
 editors. The reviewer could not reproduce this with one or two editors and excluded
 it from the score. The report does not establish a hang, a cause or a six-second
 performance limit.
+
+The [concurrent mount test](../../packages/singapore/test/editorOptions.browser.test.ts)
+creates four editors using one TypeScript plugin, disposes one while loading and
+checks that all three remaining views reach `ready` with distinct text. This
+case passed. The original six-second observation remains unconfirmed.
 
 Compare one and two editors with progressively larger groups in the fresh Vite
 fixture. Try simultaneous and staggered mounts, cold and warm assets, and disposal
@@ -779,6 +792,8 @@ options can call `scope.inlineReplacements` in setup. Its registration has `inva
 and `dispose`. The [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
 exercise independently removable providers over the same text.
 
+The next example shows the proposed command and shortcut API.
+
 ```ts
 import { definePlugin } from '@singapore-editor/singapore'
 
@@ -820,7 +835,8 @@ removal. Check the current document revision before publishing async results.
 
 ### Calling an installed plugin
 
-A plugin value can be shared by several editors. Obtain a particular view's
+A plugin value can be shared by several editors. The existing low-level lookup
+is `editor.getFeature(token)`. The proposed API would expose a view's
 service with `editor.get(capability)`. The plugin package exports the typed
 token and registers the implementation with `scope.provideCapability(token, api)`.
 For example, `editor.get(diffCapability)?.getProjection()` reads the current diff.
@@ -882,6 +898,10 @@ updates the existing view. Turning it off releases its last registration and wor
 Turning it on again starts a new instance. Neither change should restart TypeScript.
 
 ### What survives a failed update
+
+These are acceptance criteria for failure handling. The current implementation
+already detects malformed lists and conflicting definitions. A malformed list
+throws before the settings patch runs.
 
 Validate input shape and dependency cycles before mutation. Reject malformed requests
 with a diagnostic and retain the prior configuration. For valid requests, commit the
@@ -999,8 +1019,43 @@ Measure a second build with Markdown and wrapping active to show what each adds.
 The isolated prototype measured 57,885 bytes gzip with wrapping available and
 57,890 with it enabled. It passed the nine rendering cases on Chromium, Firefox
 and WebKit on macOS and Linux. This establishes feasibility for the small renderer.
-Measure the actual root separately as features move out. If it exceeds the budget,
-inspect retained modules and their imports. Keep `wordWrap` a built-in option.
+The production editor keeps its existing renderer and makes optional behavior
+removable. Its measured cost is higher.
+
+### Current bundle measurements
+
+The bare editor emits **269,983 bytes gzip**, about 200 KiB above the proposed
+budget. Enabling wrapping changes that by six bytes. Line numbers, folding and
+multiple cursors bring their own implementations. The construction API is unified,
+but the editor still ships a large set of built-in operations.
+
+The [bundle comparison](../../bench/compare/README.md#browser-api-bundle-sizes)
+ran on Linux with Node 26.12.0 and Vite 8.3.1. Sizes are KiB, including CSS,
+workers, lazy chunks and any grammars. These totals measure all emitted files.
+An application can fetch some of them later or never request them.
+
+| Setup                              |     Raw |  Gzip | Brotli |
+| ---------------------------------- | ------: | ----: | -----: |
+| Fixed-row benchmark control        |   177.5 |  54.6 |   48.7 |
+| `new Editor(host)`                 |   917.5 | 263.7 |  218.2 |
+| `wordWrap: true`                   |   917.5 | 263.7 |  218.3 |
+| `lineNumbers()`                    |   920.8 | 264.9 |  219.3 |
+| `folding()`                        |   963.6 | 277.0 |  228.9 |
+| `multiCursor()`                    |   926.3 | 266.4 |  220.3 |
+| `basicSetup`                       |   975.1 | 280.4 |  231.6 |
+| `composer()`                       |   923.6 | 266.0 |  220.1 |
+| `codeEditor()`                     | 1,056.8 | 304.2 |  251.3 |
+| Code preset and TypeScript grammar | 3,305.9 | 684.5 |  554.3 |
+| Markdown in reveal mode            | 2,382.2 | 728.6 |  614.6 |
+
+Vite retained 282 modules for the bare editor. The [editor layer](../../packages/editor/src/editor)
+accounts for 34% of the summed `renderedLength` values and
+[virtualization](../../packages/editor/src/virtualization) for 33%.
+These percentages describe the retained source. Rebuild after each extraction
+to measure the actual change in compressed size. Start with
+[editing actions](../../packages/editor/src/editor/editing/editActions.ts)
+and the [keymap](../../packages/editor/src/keymap/presets.ts). Preserve
+the same caret, wrapping, IME and history behavior in every configuration.
 
 ### Package and size checks
 
@@ -1009,18 +1064,17 @@ Use short factory names from the owning packages. Keep per-language imports so a
 TypeScript example does not pull in every grammar. The root import must stay small
 even when the package also exports optional factories.
 
-Extend the [packed bundle checks](../../scripts/umbrella-bundle.ts) and
-[release consumer](../../scripts/release-tarballs.ts) to compare the root entry,
-wrapping alone, one selected plugin, `basicSetup`, composer, code with
-TypeScript and a copied recipe. Include CSS, lazy chunks, workers and WASM. Verify
-that bare and composer builds exclude unrelated features. A copied recipe without
-folding must omit folding code and CSS. A runtime flag alone cannot guarantee that.
+The [packed bundle checks](../../scripts/umbrella-bundle.ts) verify that a bare editor
+excludes gutters, folding, interactive multiple cursors, optional syntax, Find, Markdown
+and diff. Adding only line numbers still excludes folding code and CSS. A plain composer
+also excludes grammar packages, the minimap and code tools. The
+[release consumer](../../scripts/release-tarballs.ts) checks the installed declarations
+and runs the browser fixtures with React and Solid.
 
-Record raw, gzip and Brotli sizes against a fresh run of the
-[base benchmark](../performance/modular-editor-2026-12-26/README.md) with the same
-toolchain. Compare first input, first paint, scrolling and large-file memory. Investigate
-growth before retiring the old entry. Keep the module exclusion checks even if file names
-change. Do not use the old full editor as the size baseline for the new root.
+Keep these module checks when filenames change. Recheck first input, first paint,
+scrolling and large-file memory as features move. The
+[earlier measurements](../performance/modular-editor-2026-12-26/README.md)
+describe the fixed-row control and cannot predict the current editor's timings.
 
 ## Migration
 
@@ -1061,24 +1115,23 @@ Audit overlapping names as well as removed exports. In particular, migrate the
 consumer fixtures, adapter controllers and diff pane options together. Old kit
 results and new preset results must never share a call site.
 
-### Implementation order
+### Implementation status
 
-1. **Preserve first input.** Integrate the isolated [empty editor fix](#the-first-document).
-   Retain its regression cases, the [fixed-row control cases](../../packages/editor/test/fixedRowsEditor.browser.test.ts)
-   and the [configuration tests](../../packages/editor/test/configuration.browser.test.ts).
-2. **Move optional behavior out of the root.** Record a minimal root bundle and its
-   module list. Extract one capability at a time. Test its absence, installation
-   and removal on the same editor. Measure the retained code after each extraction.
-3. **Consolidate rendering.** Run the [prototype cases](#the-first-prototype) against
-   that same root editor. Preserve native input, wrapping, decorations and Markdown
-   behavior. Measure large-file costs and verify physical IME input before cutover.
-4. **Move the recipes and bindings.** Replace the four kit implementations and
-   migrate both adapters, optional packages, examples, playground, benchmarks and
-   packed consumers. Test against built package exports, including fresh object
-   literals and reused options.
-5. **Remove the split.** All application imports, adapters and release fixtures use
-   the root. The control remains isolated in the benchmark. Keep checking production
-   files and exports for the obsolete name. Ship the migration guide with the change.
+- The [empty editor fix](#the-first-document) has its own regression suite and can
+  ship separately from the API migration. Explicit authors, saved paint and shared
+  sessions have distinct cases.
+- The root owns input, wrapping and rendering. Optional plugins supply gutters,
+  folding, interactive multiple cursors and syntax. The [fixed-row control](../../packages/editor/test/fixedRowsEditor.browser.test.ts)
+  remains isolated in the benchmark.
+- The four presets, both bindings, the demos and the packed fixtures use the same
+  editor. The [migration guide](../base-editor.md#migrating-the-experimental-base-entry)
+  covers the removed exports.
+- The production [Markdown input test](../../packages/singapore/test/markdownInput.browser.test.ts)
+  exercises the prototype interaction on the root editor. Browser automation covered
+  Chromium, Firefox and WebKit. Physical IME verification and a fresh comparison of
+  large-file costs remain outstanding.
+- For each further extraction, verify absence from the bare bundle, then install and
+  remove the plugin on one live editor. Preserve text, selection and undo.
 
 ### Documentation is part of the API
 
@@ -1163,8 +1216,9 @@ The design commits to a single small editor, application-owned options, one plug
 model and presets that consumers can copy. The following details are proposals to
 validate with the first implementation.
 
-- Which modules account for the difference between the root bundle and the
-  [prototype](#the-first-prototype)? Track them as optional behavior moves out.
+- Which editing actions and shortcut groups can move out of the bare editor
+  without changing ordinary typing, accessibility or platform conventions?
+  Compare each change to the [current measurements](#current-bundle-measurements).
 - Do real integrations need several independently keyed instances of a first-party
   plugin? Keep singletons as the default and test the need before adding keys
   to each factory.
