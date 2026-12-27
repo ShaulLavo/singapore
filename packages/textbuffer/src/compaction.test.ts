@@ -21,11 +21,10 @@ import type {
   PieceTreeNode,
   RealAnchor,
 } from './pieceTableTypes'
-import { createNode } from './node'
-import { PIECE_ORDER_STEP } from './orders'
+import { createNode, firstOrder, isStandIn } from './node'
 import { buildReverseIndex, reverseIndexSlot } from './reverseIndex'
 import { createSnapshot } from './snapshot'
-import { flattenPieces } from './tree'
+import { flattenNodes, flattenPieces } from './tree'
 
 const randomSource = (seed: number) => {
   let state = seed >>> 0
@@ -170,27 +169,28 @@ describe('compaction between edits', () => {
     const anchors: RealAnchor[] = []
     const build = (hold: boolean) => {
       let snapshot = createPieceTableSnapshot('ab')
-      for (let cycle = 0; cycle < 30; cycle++) {
+      for (let cycle = 0; cycle < 36; cycle++) {
         const text = `deleted ${cycle}`
         snapshot = insertIntoPieceTable(snapshot, 1, text)
         if (hold) anchors.push(anchorAt(snapshot, 4, 'left'), anchorAt(snapshot, 4, 'right'))
         snapshot = deleteFromPieceTable(snapshot, 1, text.length)
       }
+      // Leave a suffix outside the repair window.
+      for (let i = 0; i < 20; i++) snapshot = insertIntoPieceTable(snapshot, 2, 'z')
       return snapshot
     }
     let control = build(true)
     let candidate = build(false)
     compact(candidate)
-    // Inserting at one spot halves the same order gap until none is left.
-    let relabels = 0
+    const standIn = flattenPieces(candidate.root, []).find(isStandIn)!
     for (let edit = 0; edit < 200; edit++) {
       control = insertIntoPieceTable(control, 1, `${edit % 10}`)
-      const before = candidate.root
       candidate = insertIntoPieceTable(candidate, 1, `${edit % 10}`)
-      if (flattenPieces(candidate.root, []).every((piece) => piece.order % 1024 === 0)) relabels++
-      if (before && edit % 50 === 49) compact(candidate)
+      if (edit % 50 === 49) compact(candidate)
     }
-    expect(relabels).toBeGreaterThan(0)
+    const moved = flattenPieces(candidate.root, []).find(isStandIn)!
+    expect(moved.start).toBe(standIn.start)
+    expect(moved.order).not.toBe(standIn.order)
     for (const anchor of anchors) {
       const resolved = resolveAnchor(candidate, anchor)
       expect(resolved.liveness).toBe('deleted')
@@ -313,10 +313,37 @@ const splitNodesOf = (node: PieceTableReverseSlot | null, into: Set<object>): Se
   return splitNodesOf(node.right, into)
 }
 
-// Inserting at one spot halves the same order gap until a relabel spreads
-// every order out again, PIECE_ORDER_STEP apart.
-const isRelabelled = (snapshot: PieceTableSnapshot): boolean =>
-  flattenPieces(snapshot.root, []).every((piece) => piece.order % PIECE_ORDER_STEP === 0)
+const insert = (from: number, text = 'x'): PieceTableEdit => ({ from, to: from, text })
+
+test('two exhausted gaps copy and read only a neighbourhood of a fragmented tree', () => {
+  let snapshot = applyBatchToPieceTable(
+    createPieceTableSnapshot('a\n'.repeat(1000)),
+    Array.from({ length: 1000 }, (_, line) => insert(2 * line + 1, '+')),
+  )
+  const edits = (step: number) => [insert(2995 + step), insert(2998 + 2 * step)]
+  for (let step = 0; step < 39; step++) snapshot = applyBatchToPieceTable(snapshot, edits(step))
+
+  const tree = { reads: 0 }
+  let entries = 0
+  const root = observedTree(snapshot.root, tree)
+  const index = observedIndex(snapshot.reverseIndex, () => entries++)
+  const before = createSnapshot(snapshot.buffers, root, index)
+  const nodes = new Set(flattenNodes(root, []))
+  const left = anchorAt(before, 3034, 'left')
+  const right = anchorAt(before, 3034, 'right')
+  tree.reads = 0
+  entries = 0
+  const after = applyBatchToPieceTable(before, edits(39))
+  expect(tree.reads).toBeLessThan(1000)
+  expect(entries).toBeLessThan(160)
+  expect(after.pieceCount).toBe(2081)
+  expect(flattenNodes(after.root, []).filter((node) => !nodes.has(node)).length).toBeLessThan(64)
+  expect(resolveAnchor(after, left)).toEqual({ offset: 3034, liveness: 'live' })
+  expect(resolveAnchor(after, right)).toEqual({ offset: 3035, liveness: 'live' })
+  expect(resolveAnchor(before, right)).toEqual({ offset: 3034, liveness: 'live' })
+  expectValid(before)
+  expectValid(after)
+})
 
 describe('work proportional to the tree, not the history', () => {
   const churnAtOneSpot = (cycles: number, passEvery: number) => {
@@ -346,15 +373,14 @@ describe('work proportional to the tree, not the history', () => {
     let reads = 0
     const index = observedIndex(history.reverseIndex, () => reads++)
     let snapshot = createSnapshot(history.buffers, history.root, index) as PieceTableSnapshot
-    let relabels = 0
+    const originalOrder = firstOrder(snapshot.root!)
     let mostReads = 0
     for (let edit = 0; edit < 120; edit++) {
       reads = 0
       snapshot = insertIntoPieceTable(snapshot, 1, `${edit % 10}`)
-      if (isRelabelled(snapshot)) relabels++
       mostReads = Math.max(mostReads, reads)
     }
-    expect(relabels).toBeGreaterThan(0)
+    expect(firstOrder(snapshot.root!)).not.toBe(originalOrder)
     // At most a whole leaf of the vector per piece in the tree.
     expect(mostReads).toBeLessThan(16 * snapshot.pieceCount)
     expectValid(snapshot)

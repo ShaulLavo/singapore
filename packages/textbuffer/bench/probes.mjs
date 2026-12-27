@@ -128,6 +128,9 @@ const requiredCounters = {
   singapore: [
     'node.cloneNode.calls',
     'node.own.calls',
+    'relabel.rank.loopIterations',
+    'relabel.orderAt.loopIterations',
+    'relabel.rewrite.calls',
     'reverseIndex.appendSlot.calls',
     'reverseIndex.copyBranch.calls',
     'reverseIndex.privateTail.calls',
@@ -172,6 +175,7 @@ export function prepareProbes(destination) {
       'edits',
       'snapshot',
       'orders',
+      'relabel',
     ],
     vscode: ['pieceTreeBase', 'pieceTreeBuilder', 'rbTreeBase'],
   }
