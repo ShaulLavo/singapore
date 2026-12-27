@@ -1,0 +1,10 @@
+.input/
+.gen/
+*.tar
+*.cpuprofile
+/aging.mjs
+/adaptive.mjs
+/follow-run.mjs
+/follow-worker.mjs
+/*.jsonl
+/editor-mix/

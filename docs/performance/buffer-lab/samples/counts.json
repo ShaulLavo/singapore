@@ -1,0 +1,92 @@
+{
+  "avl": {
+    "typing": {
+      "reuse": 1,
+      "copies": 23615,
+      "slots": 0,
+      "height": 3,
+      "pieces": 4
+    },
+    "random": {
+      "reuse": 25230,
+      "copies": 76753,
+      "slots": 0,
+      "height": 17,
+      "pieces": 15399
+    },
+    "eight-cursors": {
+      "reuse": 39206,
+      "copies": 79523,
+      "slots": 0,
+      "height": 17,
+      "pieces": 15275
+    },
+    "medium": {
+      "reuse": 477195,
+      "copies": 1,
+      "slots": 0,
+      "height": 17,
+      "pieces": 60000
+    }
+  },
+  "pages": {
+    "typing": {
+      "reuse": 0,
+      "copies": 20000,
+      "slots": 63613,
+      "height": 1,
+      "pieces": 4
+    },
+    "random": {
+      "reuse": 57,
+      "copies": 21419,
+      "slots": 268209,
+      "height": 4,
+      "pieces": 15399
+    },
+    "eight-cursors": {
+      "reuse": 12243,
+      "copies": 16972,
+      "slots": 268165,
+      "height": 4,
+      "pieces": 15275
+    },
+    "medium": {
+      "reuse": 91192,
+      "copies": 1,
+      "slots": 1,
+      "height": 5,
+      "pieces": 60000
+    }
+  },
+  "copy": {
+    "typing": {
+      "reuse": 0,
+      "copies": 20000,
+      "slots": 63613,
+      "height": 1,
+      "pieces": 4
+    },
+    "random": {
+      "reuse": 0,
+      "copies": 21476,
+      "slots": 268975,
+      "height": 4,
+      "pieces": 15399
+    },
+    "eight-cursors": {
+      "reuse": 0,
+      "copies": 29215,
+      "slots": 366714,
+      "height": 4,
+      "pieces": 15275
+    },
+    "medium": {
+      "reuse": 0,
+      "copies": 91193,
+      "slots": 1159636,
+      "height": 5,
+      "pieces": 60000
+    }
+  }
+}

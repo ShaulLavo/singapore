@@ -19,7 +19,8 @@ Tests and checks read some of the data here, and other documents link to these p
 | [Plain-text baseline](editor-core-2026-12-26/README.md)        | Full editor before the base entry, with raw samples                                                                |
 | [AVL sequence tree](e040-balanced-tree.md)                     | Why the sequence tree is an AVL tree edited in one descent                                                         |
 | [Heap cost per piece](piece-heap-cost.md)                      | What a piece costs the garbage collector                                                                           |
-| [Packed B+ tree](packed-piece-bplus.md)                        | The cost of packed leaves for replace-all, typing and retained versions                                            |
+| [Choosing a text buffer](buffer-lab/README.md)                 | Recorded edits, retained history, mixed reads, compact layouts, and a faster bulk constructor                      |
+| [First packed B+ tree](packed-piece-bplus.md)                  | The cost of packed leaves for replace-all, typing and retained versions                                            |
 | [SAB transport](sab-transport-2026-09-12.md)                   | Why workers get strings instead of shared document storage                                                         |
 | [Input latency](input-latency.md)                              | The paired input-latency gate and its limits                                                                       |
 | [File-open first paint](first-paint.md)                        | How unprepared opens publish text before scanning for folds                                                        |

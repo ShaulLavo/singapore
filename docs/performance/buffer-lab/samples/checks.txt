@@ -1,0 +1,274 @@
+$ sh matrix.sh
+$ bun prepare.mjs
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (122.530167ms)
+✔ crowded gaps and same-offset batches (33.342334ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (77.012667ms)
+✔ independent replacement gap and live bias (0.345583ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (31.624458ms)
+✔ precision regression from #329 and retained middle after two gap repairs (133.411208ms)
+✔ delete inserted text and retype through many local repairs (1.270042ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (31.433666ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 503.962625
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (116.596083ms)
+✔ crowded gaps and same-offset batches (37.83275ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (79.56875ms)
+✔ independent replacement gap and live bias (0.405417ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (33.547208ms)
+✔ precision regression from #329 and retained middle after two gap repairs (125.863333ms)
+✔ delete inserted text and retype through many local repairs (1.552125ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (30.554375ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 493.094583
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (114.422792ms)
+✔ crowded gaps and same-offset batches (28.881583ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (75.737208ms)
+✔ independent replacement gap and live bias (0.349917ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (30.580583ms)
+✔ precision regression from #329 and retained middle after two gap repairs (111.601875ms)
+✔ delete inserted text and retype through many local repairs (1.208834ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (30.596292ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 459.017292
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (135.847583ms)
+✔ crowded gaps and same-offset batches (37.566333ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (77.368833ms)
+✔ independent replacement gap and live bias (0.377792ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (30.770334ms)
+✔ precision regression from #329 and retained middle after two gap repairs (196.608833ms)
+✔ delete inserted text and retype through many local repairs (1.609791ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (39.137041ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 585.338875
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (125.61625ms)
+✔ crowded gaps and same-offset batches (37.539916ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (73.278583ms)
+✔ independent replacement gap and live bias (0.379541ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (35.243375ms)
+✔ precision regression from #329 and retained middle after two gap repairs (150.994708ms)
+✔ delete inserted text and retype through many local repairs (1.462042ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (88.522667ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 586.473375
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (127.995666ms)
+✔ crowded gaps and same-offset batches (38.2565ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (72.544208ms)
+✔ independent replacement gap and live bias (0.379708ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (30.179792ms)
+✔ precision regression from #329 and retained middle after two gap repairs (135.170167ms)
+✔ delete inserted text and retype through many local repairs (2.15075ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (41.454834ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 521.056208
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (137.687417ms)
+✔ crowded gaps and same-offset batches (37.405584ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (74.000125ms)
+✔ independent replacement gap and live bias (0.350208ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (33.666167ms)
+✔ precision regression from #329 and retained middle after two gap repairs (132.457833ms)
+✔ delete inserted text and retype through many local repairs (1.408167ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (35.475875ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 533.271417
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (142.312167ms)
+✔ crowded gaps and same-offset batches (43.945708ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (79.812459ms)
+✔ independent replacement gap and live bias (0.3865ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (35.091417ms)
+✔ precision regression from #329 and retained middle after two gap repairs (226.916459ms)
+✔ delete inserted text and retype through many local repairs (1.647291ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (34.375084ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 640.433
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (126.714458ms)
+✔ crowded gaps and same-offset batches (36.88625ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (75.706667ms)
+✔ independent replacement gap and live bias (0.461ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (32.842334ms)
+✔ precision regression from #329 and retained middle after two gap repairs (143.05525ms)
+✔ delete inserted text and retype through many local repairs (1.506792ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (38.298833ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 527.381542
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (136.00075ms)
+✔ crowded gaps and same-offset batches (40.836417ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (75.201584ms)
+✔ independent replacement gap and live bias (0.33275ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (32.75275ms)
+✔ precision regression from #329 and retained middle after two gap repairs (139.504542ms)
+✔ delete inserted text and retype through many local repairs (1.987834ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (34.102833ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 535.902625
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (121.635667ms)
+✔ crowded gaps and same-offset batches (38.13825ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (74.420458ms)
+✔ independent replacement gap and live bias (0.36075ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (32.473834ms)
+✔ precision regression from #329 and retained middle after two gap repairs (126.214834ms)
+✔ delete inserted text and retype through many local repairs (1.381416ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (33.500791ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 498.650166
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (148.158958ms)
+✔ crowded gaps and same-offset batches (46.073791ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (80.157333ms)
+✔ independent replacement gap and live bias (0.415166ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (35.419667ms)
+✔ precision regression from #329 and retained middle after two gap repairs (253.885916ms)
+✔ delete inserted text and retype through many local repairs (1.914542ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (38.989291ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 681.753708
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (121.170208ms)
+✔ crowded gaps and same-offset batches (30.887958ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (79.410333ms)
+✔ independent replacement gap and live bias (0.402459ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (23.792292ms)
+✔ precision regression from #329 and retained middle after two gap repairs (137.692583ms)
+✔ delete inserted text and retype through many local repairs (1.364417ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (96.760791ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 567.475833
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (121.13125ms)
+✔ crowded gaps and same-offset batches (37.964667ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (81.582625ms)
+✔ independent replacement gap and live bias (0.379667ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (25.534666ms)
+✔ precision regression from #329 and retained middle after two gap repairs (124.088583ms)
+✔ delete inserted text and retype through many local repairs (1.48025ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (36.30225ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 503.426
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (120.53725ms)
+✔ crowded gaps and same-offset batches (31.702833ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (79.521083ms)
+✔ independent replacement gap and live bias (0.396167ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (32.040541ms)
+✔ precision regression from #329 and retained middle after two gap repairs (127.465709ms)
+✔ delete inserted text and retype through many local repairs (1.498959ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (31.925125ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 496.020875
+$ node --test check.mjs
+✔ retained and branched snapshots, anchors, reads and indexes (118.640083ms)
+✔ crowded gaps and same-offset batches (37.764791ms)
+✔ surrogate repair, empty tree, paste, cross-leaf delete and old tombstones (76.227708ms)
+✔ independent replacement gap and live bias (0.363709ms)
+✔ bulk build differential including adjacent ranges, omissions and wide inserts (30.990792ms)
+✔ precision regression from #329 and retained middle after two gap repairs (136.347041ms)
+✔ delete inserted text and retype through many local repairs (1.40425ms)
+✔ sealed leaves, edits across page gaps and old roots after thawing (39.539625ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 511.705833

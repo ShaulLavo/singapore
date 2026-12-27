@@ -1,0 +1,29 @@
+{
+  "name": "singapore-buffer-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "extract": "node extract.mjs",
+    "prepare:lab": "bun prepare.mjs",
+    "test": "node --test check.mjs",
+    "test:matrix": "sh matrix.sh",
+    "final": "sh final.sh",
+    "bench": "node run.mjs",
+    "report": "node report.mjs",
+    "test:cross": "node --test followup/cross.mjs",
+    "followup": "sh followup/run.sh",
+    "counts": "node followup/counters.mjs",
+    "prepare:ranked": "bun run prepare:lab && node ranked/prepare.mjs",
+    "test:ranked": "bun run prepare:ranked && node --test ranked/check.mjs",
+    "test:lifecycle": "bun run prepare:ranked && node lifecycle/prepare.mjs && node --test lifecycle/check.mjs",
+    "recorded:fetch": "node recorded/fetch.mjs",
+    "test:adoption": "bun run prepare:ranked && node ranked/package-test.mjs",
+    "verify:samples": "node followup/verify.mjs && node report.mjs && node audit.mjs && node commands/audit.mjs && node browser/audit.mjs",
+    "prepare:comparisons": "bun run prepare:ranked && node lifecycle/prepare.mjs && node recorded/common.mjs && bun scans/prepare.mjs && node crossover/prepare.mjs",
+    "test:comparisons": "bun run test:matrix && bun run test:ranked && bun run test:lifecycle && bun run test:adoption && bun run test:deletion",
+    "test:deletion": "node --test controls/deletion.mjs",
+    "browser:build": "bun run prepare:ranked && bun browser/build.mjs",
+    "test:browser": "node browser/run.mjs",
+    "test:projection": "node --test browser/check.mjs"
+  }
+}

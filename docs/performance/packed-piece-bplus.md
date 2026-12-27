@@ -1,6 +1,11 @@
 # Packed B+ tree versus persistent AVL
 
-**Keep the AVL implementation.** Packed leaves roughly halved retained
+The [follow-up study](buffer-lab/README.md) changes the bulk result. It
+compares an improved B+ tree with AVL after both order fixes. It also tests
+direct construction on both layouts and replays recorded sessions. This page
+preserves the original control and the limitations of that first prototype.
+
+**First result.** Packed leaves roughly halved retained
 storage at 1.2 million pieces, and collecting the live tree took less time.
 Building that tree took 3.29 s versus 2.08 s. All six pairs showed higher
 replace-all CPU and wall time and higher ordinary typing p99 with this

@@ -1,0 +1,7 @@
+# Recorded editing sessions
+
+Hold out four [sequential editing histories](https://github.com/josephg/editing-traces/tree/762fa6c51605c88a05ebe5c4b9d4540caca30b97/sequential_traces) from layout selection. The Rust and Svelte histories come from Joseph Gentle's VS Code tracker. His Markdown post and Martin Kleppmann's LaTeX paper supply longer prose histories. Read the upstream notes for authorship and terms. Download separately and check the pinned file hashes. Only aggregate measurements and verification hashes are kept here.
+
+One recorded transaction is one buffer call. Validate descending non-overlapping patches and absence of surrogate pairs before treating code point offsets as UTF-16. Include original ordering, deletions, varied insert lengths and multi-patch changes. Verify the supplied final content and indexes. Keep the last 200 snapshots for the main replay and verify their text. Replay edits only. The original sessions do not record reads or the duration of editor work.
+
+Check the two engine families before ranking. Try the selected 32/16 configuration, smaller 16/8 object pages and numeric pages on the same streams. No retuning after seeing the results. Compare with the production AVL with both order fixes and use the same local repair policy for pages. Preserve sequence numbers, anchors and invisible units. Record CPU, wall time, high percentiles and retained memory separately. Repeated trials vary scheduling and engine behavior, not the four source histories.
