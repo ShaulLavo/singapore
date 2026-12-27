@@ -5252,6 +5252,27 @@ describe('Editor', () => {
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 5 }])
     }
 
+    it.each(['clear', 'restore'])('keeps the current text drag during history %s', (action) => {
+      const source = createEditorTextBuffer('alpha')
+      createEditorBufferSession(source).applyEdits([{ from: 5, to: 5, text: ' bravo' }])
+      const history = source.serializeHistory()!
+      const buffer = createEditorTextBuffer('alpha bravo')
+      if (action === 'clear') expect(buffer.restoreHistory(history)).toBe(true)
+      const session = createEditorBufferSession(buffer)
+      session.setSelection(6, 11)
+      editor.attachSession(session)
+      mockEditorViewport(editorRoot(), 200, 200, 200)
+      pressMouse({ clientX: 64, clientY: 10 })
+      moveMouse({ clientX: 0, clientY: 10 })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 6, headOffset: 11 }])
+      if (action === 'clear') expect(buffer.clearHistory().kind).toBe('checkout')
+      if (action === 'restore') expect(buffer.restoreHistory(history)).toBe(true)
+      releaseMouse({ clientX: 0, clientY: 10 })
+      expect(editor.materializeFullText()).toBe('bravoalpha ')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('alpha bravo')
+    })
+
     it('cancels a text drag when clear releases the draft before mouseup', () => {
       dragSelectedWord()
       editor.clear()

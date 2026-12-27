@@ -89,7 +89,7 @@ export class EditorDocumentController {
   }
 
   /** Neither snapshot nor selection identity can distinguish an intervening edit and undo. */
-  trackInputTarget(session = this.inputSession): () => boolean {
+  trackInputTarget(session = this.inputSession, matchesSelection?: () => boolean): () => boolean {
     const version = this.documentVersion
     const buffer = editorBufferSession(session)?.buffer
     const revision = buffer?.getRevision()
@@ -100,7 +100,7 @@ export class EditorDocumentController {
       this.inputSession === session &&
       buffer?.getRevision() === revision &&
       session?.getSnapshot() === snapshot &&
-      session?.getSelections() === selections
+      (matchesSelection ? matchesSelection() : session?.getSelections() === selections)
   }
 
   get pristine(): boolean {

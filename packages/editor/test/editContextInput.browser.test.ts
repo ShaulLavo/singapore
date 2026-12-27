@@ -66,6 +66,51 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     host.remove()
   })
 
+  it.each(['pristine', 'explicit', 'cleared', 'selection', 'after a peer edit'])(
+    'preserves composition after reapplying the same selection (%s)',
+    async (scenario) => {
+      const selected = scenario === 'selection' || scenario === 'after a peer edit'
+      editor = new Editor(host, { inputRoute: route })
+      if (scenario === 'explicit') editor.setText('')
+      if (scenario === 'cleared') {
+        editor.setText('previous')
+        editor.clear()
+      }
+      if (selected) editor.setText('a word')
+      editor.focus()
+      if (selected) editor.setSelection(6, 2)
+      await commands.proofImeComposition('に')
+      if (scenario === 'after a peer edit') {
+        const peer = createEditorBufferSession(editor.getBufferSession()!.buffer)
+        peer.applyEdits([{ from: 0, to: 0, text: 'new ' }])
+      }
+      const before = editor.materializeFullText()
+      const { anchorOffset, headOffset } = editor.getSelections()[0]!
+      editor.setSelection(anchorOffset, headOffset)
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe(before.slice(0, headOffset) + '日本')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe(before)
+    },
+  )
+
+  it('keeps an equivalent selection across a subsequent disjoint edit', async () => {
+    const peer = await composeOverWord()
+    editor.setSelection(7, 11)
+    peer.applyEdits([{ from: 0, to: 0, text: 'new ' }])
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('new header\n日本\ntail')
+  })
+
+  it('does not revive a moved selection when a host restores the original range', async () => {
+    const peer = await composeOverWord()
+    editor.setSelection(0, 3)
+    editor.setSelection(7, 11)
+    peer.applyEdits([{ from: 0, to: 0, text: 'new ' }])
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('new header\nword\ntail')
+  })
+
   it('keeps a fresh editor pristine until the first IME commit', async () => {
     editor = new Editor(host, { inputRoute: route })
     editor.focus()
@@ -309,6 +354,51 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
       )
     },
   )
+
+  it.each([
+    { name: 'unchanged text', prefix: 'A', remove: true, suffix: '' },
+    { name: 'both sides edited', prefix: 'A', remove: false, suffix: 'B' },
+    { name: 'repeated prefix', prefix: 'head word ', remove: false, suffix: '' },
+  ])(
+    'follows a history checkout with $name at the original word',
+    async ({ prefix, remove, suffix }) => {
+      const text = 'head word tail'
+      const buffer = createEditorTextBuffer(text)
+      const peer = createEditorBufferSession(buffer)
+      const base = buffer.getHistoryGraph().currentId
+      const edits = [{ from: 0, to: 0, text: prefix }]
+      if (suffix) edits.push({ from: text.length, to: text.length, text: suffix })
+      peer.applyEdits(edits)
+      if (remove) peer.applyEdits([{ from: 0, to: prefix.length, text: '' }])
+      editor = new Editor(host, { inputRoute: route })
+      editor.attachSession(createEditorBufferSession(buffer))
+      editor.focus()
+      const offset = remove ? 5 : 5 + prefix.length
+      editor.setSelection(offset, offset + 4)
+      await commands.proofImeComposition('に')
+      expect(buffer.checkoutHistoryState(base).kind).toBe('checkout')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 9 }])
+      await commands.proofInsertText('日本')
+      expect(editor.materializeFullText()).toBe('head 日本 tail')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe(text)
+    },
+  )
+
+  it('never overwrites a different word of the same length after checkout', async () => {
+    const buffer = createEditorTextBuffer('head word tail')
+    const peer = createEditorBufferSession(buffer)
+    const base = buffer.getHistoryGraph().currentId
+    peer.applyEdits([{ from: 6, to: 8, text: 'oo' }])
+    editor = new Editor(host, { inputRoute: route })
+    editor.attachSession(createEditorBufferSession(buffer))
+    editor.focus()
+    editor.setSelection(5, 9)
+    await commands.proofImeComposition('に')
+    expect(buffer.checkoutHistoryState(base).kind).toBe('checkout')
+    await commands.proofInsertText('日本')
+    expect(editor.materializeFullText()).toBe('head word tail')
+  })
 
   it.each(['remote', 'external', 'replay', 'local', 'view'] as const)(
     'follows a safe %s write routed through this view',

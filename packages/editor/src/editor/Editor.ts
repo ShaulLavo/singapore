@@ -467,7 +467,7 @@ export class Editor {
       getLanguageId: () => this.document.inputLanguageId,
       getSyntaxInjections: () => this.syntax.injections,
       getSession: () => this.lifecycle.ensureInputSession(),
-      trackInputTarget: (session) => this.document.trackInputTarget(session),
+      trackInputTarget: (session, matches) => this.document.trackInputTarget(session, matches),
       isPristine: () => this.document.pristine,
       getSessionOptions: () => this.document.sessionOptions,
       getPasteHandlers: () =>

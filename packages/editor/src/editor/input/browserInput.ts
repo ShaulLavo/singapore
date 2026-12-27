@@ -325,6 +325,7 @@ export class BrowserInput {
     const session = this.session
     if (!session) return
 
+    this.#compositionTarget?.observeSelection()
     const snapshot = session.getSnapshot()
     this.onSelectionChanged(session, snapshot, session.getSelections())
     const selections = session.getSelections().selections.map((selection) => {
@@ -1267,6 +1268,7 @@ export class BrowserInput {
     headOffset: number,
     affinity: SelectionAffinity = 'after',
   ): void {
+    this.#compositionTarget?.observeSelection()
     this.options.view.setSelection(anchorOffset, headOffset, affinity)
     this.transitionInputState({ owner: 'dom', type: 'selection-reconciled' })
     // A drag paints from offsets it worked out for itself and never reaches

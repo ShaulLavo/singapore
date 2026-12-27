@@ -124,9 +124,9 @@ export class EditorOperationController {
       }))
     }
     this.withOperation((operation) => {
-      const textChanged = isTextSessionChange(change)
-      if (textChanged) this.inputSelection.resetMouseSelection()
-      if (this.document.pristine && textChanged) {
+      // A history-only checkout leaves the drag's document offsets intact.
+      if (change.edits.length > 0) this.inputSelection.resetMouseSelection()
+      if (this.document.pristine && isTextSessionChange(change)) {
         operation.record(change, totalName, totalStart, options, true)
         this.hooks.openInputDocument()
         return

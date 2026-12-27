@@ -1194,8 +1194,15 @@ verify both edits survive and undo keeps the peer's insertion.
 
 Clearing or restoring undo history also sends a checkout event. Without a
 new text revision, the selection stays valid and both input routes can
-finish the replacement. A checkout that changes text goes through the same
-range checks as undo and redo.
+finish the replacement. A text drag can also finish at its original offsets.
+A checkout can summarize several edits as one replacement spanning unchanged
+text. Compare the actual text under the anchors in bounded reads, including
+when the version advanced with no visible change.
+
+Reapplying the same selection during composition creates new selection IDs.
+Both input routes should accept the commit when every directed range still
+matches. A real move cancels the candidate even if the host subsequently
+restores the range. Synchronous text gates still require the original target.
 
 EditContext delivers the replacement range in the first `textupdate`.
 An application can already have applied remote edits inside `compositionstart`.
