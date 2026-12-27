@@ -5,6 +5,7 @@ import {
   type DocumentTextSnapshot,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
+  EditorSyntaxAnalysisKind,
   EditorTokenStore,
   toEditorTokenStore,
 } from '@singapore-editor/core'
@@ -86,6 +87,9 @@ export class SyntaxRangePaint {
   } | null = null
   // Range paint can outlive the cache while a replacement parse is in flight.
   #carriedStrips: readonly EditorSyntaxRange[] | null = null
+  // A runtime without queryRange may still answer only part of a document.
+  // Copy freshness says nothing about the extent of accepted paint.
+  #documentCoverage: 'full' | EditorSyntaxRange | null = null
   #previewEdits: { readonly rows: readonly EditorSyntaxRange[]; readonly ranged: boolean } | null =
     null
   #awaitingProjection = false
@@ -131,7 +135,13 @@ export class SyntaxRangePaint {
   ) => {
     const base = this.publication.tokens
     // Coverage includes spans left plain by the worker. Preserve these too.
-    const covered = this.highlighter.active ? [] : this.rangeCoverage()
+    const coverage = this.#documentCoverage
+    if (
+      coverage === 'full' &&
+      this.publication.initialHighlightStatus !== EditorInitialHighlightStatus.error
+    )
+      return null
+    const covered = this.#coveredRanges()
     let ranges = subtractSyntaxRanges(request.ranges, covered)
     if (this.#previewEdits) {
       const changed = intersectSyntaxRanges(ranges, this.#previewEdits.rows)
@@ -144,6 +154,13 @@ export class SyntaxRangePaint {
     const tokens = provider.highlight({ ...request, ranges })
     if (!tokens || (!base.length && !covered.length)) return tokens
     return mergeTokensOnStrips(base, tokens, ranges, base.styles)
+  }
+
+  #coveredRanges(): readonly EditorSyntaxRange[] {
+    if (this.highlighter.active) return []
+    const coverage = this.#documentCoverage
+    if (coverage && coverage !== 'full') return [coverage]
+    return this.rangeCoverage()
   }
 
   ownsRange(snapshot: DocumentTextSnapshot | null): boolean {
@@ -205,61 +222,56 @@ export class SyntaxRangePaint {
   }
 
   #stripsToCarry(entries: readonly CachedSyntaxRangeEntry[]): readonly EditorSyntaxRange[] {
-    const fresh = tokenStrips(entries)
+    const coverage = this.#documentCoverage
+    const fresh = coverage && coverage !== 'full' ? [coverage] : tokenStrips(entries)
     return this.#carriedStrips ? fresh.concat(this.#carriedStrips) : fresh
   }
 
   /** Keep projected colors outside edited rows until a fresh worker answer replaces them. */
-  #markPreviewEdit(change: DocumentSessionChange, hasRanges: boolean): void {
+  #markPreviewEdit(change: DocumentSessionChange, projected: readonly EditorSyntaxRange[]): void {
     const { textSnapshot, edits } = change
-    // A settled answer can be entirely plain, or its last token can be
-    // deleted. Keep its coverage through subsequent edits in either case.
-    const settled = this.publication.hasCurrentCopyTokens()
-    const hasPaint =
-      settled || hasRanges || this.#previewEdits !== null || this.publication.tokens.length > 0
+    const ranged = this.#documentCoverage !== 'full' && this.#previewEdits?.ranged !== false
     if (
       !edits.length ||
-      !hasPaint ||
+      (ranged && !projected.length) ||
       this.publication.initialHighlightStatus === EditorInitialHighlightStatus.error
     ) {
       this.#previewEdits = null
       return
     }
-    // A range reply can make copy current for just one row. Retire only
-    // the covered portions and keep any other edits awaiting their answer.
+    // An answer retires the part of the carried paint it replaced. Missing
+    // strips are already eligible for preview, so never keep edits there.
     const pending = this.#previewEdits?.rows ?? []
     const remaining =
-      hasRanges && pending.length ? subtractSyntaxRanges(pending, this.rangeCoverage()) : pending
+      ranged && pending.length ? intersectSyntaxRanges(pending, this.#carriedStrips ?? []) : pending
     const lost = droppedTokenSpans(this.publication.tokens, change)
     const rows = previewRows(
       textSnapshot,
       edits,
       lost.length ? mergeSyntaxRanges(remaining.concat(lost)) : remaining,
     )
-    // Retained leases expose queryRange even for full-only providers. Use
-    // actual ownership from the last answer across successive edits.
-    const ranged =
-      !this.highlighter.active &&
-      (hasRanges || this.#carriedStrips !== null || this.#previewEdits?.ranged === true)
-    this.#previewEdits = { rows, ranged }
+    const kept = ranged ? intersectSyntaxRanges(rows, projected) : rows
+    this.#previewEdits = { rows: kept, ranged }
   }
 
   acceptEdit(change: DocumentSessionChange, entries: readonly CachedSyntaxRangeEntry[]): void {
     const host = this.options.pluginHost
+    const strips = this.highlighter.active ? [] : this.#stripsToCarry(entries)
+    const projected = strips.length
+      ? projectRangesThroughEdits(strips, change.edits, change.textSnapshot.length)
+      : null
     if (host.getViewportHighlighter?.() && (this.highlighter.active || host.hasSyntaxProviders())) {
-      this.#markPreviewEdit(change, entries.length > 0)
+      this.#markPreviewEdit(change, projected ?? [])
     } else {
       this.#previewEdits = null
     }
+    this.#documentCoverage = null
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
     this.publication.projectExternalBaseTokens(change)
     if (this.highlighter.active) return
-    const strips = this.#stripsToCarry(entries)
-    this.#carriedStrips =
-      strips.length > 0
-        ? projectRangesThroughEdits(strips, change.edits, change.textSnapshot.length)
-        : null
+    // An empty projection still needs to restore host paint under the deleted strips.
+    this.#carriedStrips = projected
     this.#awaitingProjection = change.edits.length > 0 && this.#carriedStrips !== null
     this.publication.setCopyOwner('none')
   }
@@ -292,6 +304,8 @@ export class SyntaxRangePaint {
     if (carry && !this.highlighter.active) {
       if (carry.length > 0) this.#carriedStrips = this.#stripsToCarry(carry)
     } else {
+      if (!this.highlighter.active || this.publication.copyOwner !== CopyTokenOwner.highlighter)
+        this.#documentCoverage = null
       this.#previewEdits = null
       this.#rangeTokenOwner = null
       this.#carriedStrips = null
@@ -571,7 +585,9 @@ export class SyntaxRangePaint {
     current: boolean,
     copyTokens: EditorTokenStore,
     owner: CopyTokenOwner,
+    coverage: 'full' | EditorSyntaxRange | null = null,
   ): void {
+    if (current) this.#documentCoverage = owner === CopyTokenOwner.highlighter ? 'full' : coverage
     if (current && owner !== 'range') this.#previewEdits = null
     if (current && (owner === CopyTokenOwner.external || owner === CopyTokenOwner.highlighter)) {
       this.#rangeTokenOwner = null
@@ -728,6 +744,7 @@ export class SyntaxRangePaint {
   }
 
   beginDocument(): void {
+    this.#documentCoverage = null
     this.#previewEdits = null
     this.#preparedInitialTokensInstalled = false
   }
@@ -738,6 +755,9 @@ export class SyntaxRangePaint {
     configurationGeneration: number,
   ): void {
     const tokens = toEditorTokenStore(result.tokens)
+    const analysis = result.projection.analysis
+    const coverage =
+      analysis?.kind === EditorSyntaxAnalysisKind.partial ? analysis.coveredRange : 'full'
     this.#rangeTokenOwner = null
     this.#carriedStrips = null
     this.#awaitingProjection = false
@@ -754,7 +774,7 @@ export class SyntaxRangePaint {
     } else {
       this.highlighter.commit(
         status,
-        () => this.applyTokens(tokens, true, tokens, 'none'),
+        () => this.applyTokens(tokens, true, tokens, 'none', coverage),
         configurationGeneration,
       )
     }

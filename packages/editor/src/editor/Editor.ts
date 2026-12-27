@@ -427,7 +427,12 @@ export class Editor {
       this.projections,
       this.syntaxInstallation,
       this.telemetry,
-      () => this.notifyViewContributions('content', null),
+      () =>
+        this.notifyViewContributions(
+          'content',
+          null,
+          this.syntaxInstallation.viewportHighlighter ? ['tokens'] : [],
+        ),
     )
     try {
       this.featureReconciler.reconcile(options)
@@ -1612,14 +1617,7 @@ export class Editor {
       this.presentation.commitSnapshotIfReady()
       return
     }
-    // The viewport scan runs inside the atomic edit. Deliver it with the
-    // content pass once both the new text and the new colors are visible.
-    const includesPaint = kind === 'content' && this.syntaxInstallation.viewportHighlighter
-    this.viewContributions.notify(
-      kind,
-      change ?? null,
-      includesPaint ? also.concat('tokens') : also,
-    )
+    this.viewContributions.notify(kind, change ?? null, also)
   }
 
   private requestViewUpdate(contribution: EditorViewContribution | null): void {

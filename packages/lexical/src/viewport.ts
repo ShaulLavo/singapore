@@ -95,6 +95,36 @@ type ScanWindow = {
   readonly blocks: Map<number, Block>
   readonly checkpoints: Map<number, ScanState>
   remaining: number
+  contextUnits: number
+  contextBlocks: number
+}
+
+function blockAt(window: ScanWindow, offset: number) {
+  return Math.floor(window.text.lineAt(offset) / window.blockLines)
+}
+
+// Reserve each request before spending budget on earlier lines or gaps.
+// Two distant pieces of the same block can require separate reads.
+function reserveRanges(window: ScanWindow, ranges: readonly EditorSyntaxRange[]) {
+  for (const { startIndex, endIndex } of ranges) {
+    if (endIndex <= startIndex) continue
+    if (window.contextBlocks > 0)
+      window.contextBlocks -= blockAt(window, endIndex - 1) - blockAt(window, startIndex) + 1
+    window.contextUnits -= endIndex - startIndex
+    if (window.contextUnits <= 0) break
+  }
+  window.contextUnits = Math.max(0, window.contextUnits)
+  window.contextBlocks = Math.max(0, window.contextBlocks)
+}
+
+function shareContext(window: ScanWindow, end: number, next: number) {
+  const units = next - end
+  if (units > MAX_CONTEXT || units > window.contextUnits) return false
+  const blocks = Math.max(0, blockAt(window, next) - blockAt(window, end - 1) - 1)
+  if (blocks > window.contextBlocks) return false
+  window.contextBlocks -= blocks
+  window.contextUnits -= units
+  return true
 }
 
 function scanRange(window: ScanWindow, range: EditorSyntaxRange) {
@@ -102,14 +132,20 @@ function scanRange(window: ScanWindow, range: EditorSyntaxRange) {
   const first = text.lineAt(range.startIndex)
   const aligned = first - (first % blockLines)
   let row = aligned
-  const earliest = Math.max(0, range.startIndex - MAX_CONTEXT)
+  const contextUnits = Math.min(MAX_CONTEXT, window.contextUnits)
+  const earliest = Math.max(0, range.startIndex - contextUnits)
   // Reuse known state for an overlapping scroll. On a jump, start a little earlier
   // without walking back through the file to find a comment or template opener.
-  if (!checkpoints.has(text.lineStart(row))) {
+  if (aligned && !checkpoints.has(text.lineStart(row))) {
     const context = text.lineAt(earliest)
-    row = Math.min(aligned, Math.ceil(context / blockLines) * blockLines)
+    row = Math.max(
+      aligned - window.contextBlocks * blockLines,
+      Math.min(aligned, Math.ceil(context / blockLines) * blockLines),
+    )
   }
   let start = Math.max(earliest, text.lineStart(row))
+  window.contextUnits -= range.startIndex - start
+  window.contextBlocks -= (aligned - row) / blockLines
   let state = checkpoints.get(start) ?? startState()
   while (start < range.endIndex && window.remaining > 0 && window.blocks.size < MAX_BLOCKS) {
     const endRow = row + blockLines
@@ -130,6 +166,7 @@ function scanRange(window: ScanWindow, range: EditorSyntaxRange) {
 // Scan nearby gaps together, since the text between them supplies context
 // for the next gap. Clip the result so worker-owned colors stay untouched.
 function scanGaps(window: ScanWindow, ranges: readonly EditorSyntaxRange[]) {
+  if (ranges.length > 1 || ranges[0]?.startIndex) reserveRanges(window, ranges)
   if (ranges.length === 1) {
     scanRange(window, ranges[0]!)
     return window.runs
@@ -138,11 +175,12 @@ function scanGaps(window: ScanWindow, ranges: readonly EditorSyntaxRange[]) {
   let joined = false
   while (index < ranges.length && window.remaining > 0 && window.blocks.size < MAX_BLOCKS) {
     const range = ranges[index++]!
+    if (range.endIndex <= range.startIndex) continue
     let endIndex = range.endIndex
     const limit = range.startIndex + window.remaining
     while (index < ranges.length && endIndex < limit) {
       const next = ranges[index]!
-      if (next.startIndex > endIndex + MAX_CONTEXT || next.startIndex >= limit) break
+      if (next.startIndex >= limit || !shareContext(window, endIndex, next.startIndex)) break
       endIndex = Math.max(endIndex, next.endIndex)
       index++
       joined = true
@@ -188,6 +226,8 @@ export class LexicalViewport<T> {
       blocks: new Map(),
       checkpoints: last?.checkpoints ?? new Map(),
       remaining: MAX_INPUT,
+      contextUnits: MAX_INPUT,
+      contextBlocks: MAX_BLOCKS,
     }
     const runs = scanGaps(window, ranges)
     this.language = language

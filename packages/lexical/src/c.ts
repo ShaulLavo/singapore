@@ -182,6 +182,7 @@ function cppSpecial(input: Input, ch: string) {
     if (end) return input.raw(end, ')' + text.slice(index + 2, end - 1) + '"')
   }
   if (ch === ':' && input.next === ':') return input.emit(index + 2, Kind.plain, '::')
+  if (ch === '<' && input.previous === '#include') return cSpecial(input, ch)
   if (
     ch === '<' &&
     (input.previous === 'template' || /[\w>]/.test(text[index - 1] ?? '')) &&

@@ -108,6 +108,15 @@ test.each(['c', 'cpp'])(
   },
 )
 
+test.each(['#include<vector>', '#include <vector>', '# include<path/name.h>'])(
+  'C++ recognizes %s as a header before looking for template arguments',
+  (directive) => {
+    const probe = check(directive + '\nstd::vector<int> items;', { language: 'cpp' })
+    probe(directive.slice(directive.indexOf('<')), 'string')
+    probe('int', 'type.builtin')
+  },
+)
+
 test('Go import detection never inspects blank lines after an identifier', () => {
   const text = 'x := value' + '\n'.repeat(8000) + '"'
   const slice = vi.fn((start: number, end: number) => text.slice(start, end))

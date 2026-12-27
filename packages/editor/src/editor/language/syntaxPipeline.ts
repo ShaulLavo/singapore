@@ -88,13 +88,6 @@ export class EditorSyntaxInstallation {
     if (publication.hostColors || !publication.document) return publication.tokens
     const hasBackend = hasAnalysisProviders(pluginHost)
     const standalone = provider.mode === 'standalone' && !hasBackend
-    if (
-      hasBackend &&
-      publication.hasCurrentCopyTokens() &&
-      publication.copyOwner !== 'range' &&
-      publication.initialHighlightStatus !== EditorInitialHighlightStatus.error
-    )
-      return publication.tokens
     const version = this.#options.getTextVersion()
     try {
       // The controller can outlive a removed backend. Its projected tokens

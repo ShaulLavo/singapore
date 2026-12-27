@@ -12,7 +12,7 @@ import {
 import { createPlugin, tokensInput } from '../src/createPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
-import { previewRows } from '../src/editor/language/previewRows'
+import * as preview from '../src/editor/language/previewRows'
 import type { EditorPlugin, EditorViewportHighlightRequest } from '../src/plugins'
 import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
@@ -394,6 +394,101 @@ test('a full structural response protects unchanged rows during another parse', 
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens)
 })
 
+test('replacing a range provider does not grant its answer full-document ownership', async () => {
+  const ready = Promise.withResolvers<void>()
+  const lexer = viewport()
+  const first = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    queryRange: async (range) => createEmptySyntaxResult({ requestedRanges: [range] }),
+  }))
+  const next = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async analyze() {
+      await ready.promise
+      return createEmptySyntaxResult()
+    },
+  }))
+  const editor = mountVisibleEditor({ plugins: [lexer, first], folding: false, lineHeight: 20 })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one two three\n'.repeat(50000), { languageId: 'typescript' })
+  await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+  editor.addPlugin(next)
+  editor.removePlugin(first)
+  try {
+    editor.setScrollPosition({ top: 600000 })
+    const tokens = editor['syntax'].tokens
+    expect(tokens.toTokens()[0]?.style.color).toBe('orange')
+    expect(tokens.startAt(0)).toBeGreaterThan(350000)
+  } finally {
+    ready.resolve()
+  }
+  await expect.poll(() => editor['syntax'].tokens.length).toBe(0)
+})
+
+test('a partial answer from a full-only runtime owns only its covered range', async () => {
+  const blue = { start: 0, end: 3, style: { color: 'blue' } }
+  const partial = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async analyze() {
+      const result = createEmptySyntaxResult()
+      const coveredRange = { startIndex: 0, endIndex: 3 }
+      return {
+        ...result,
+        tokens: [blue],
+        projection: { ...result.projection, analysis: { kind: 'partial', coveredRange } },
+      }
+    },
+  }))
+  const editor = mountVisibleEditor({ plugins: [viewport(), partial], folding: false })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one\ntwo', { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual([blue])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([
+    blue,
+    { start: 3, end: 7, style: { color: 'orange' } },
+  ])
+  editor.edit({ from: 5, to: 6, text: 'W' })
+  expect(editor['syntax'].tokens.toTokens().at(-1)?.end).toBe(7)
+  expect(editor['syntax'].tokens.toTokens()[0]).toEqual(blue)
+})
+
+test('after visible coverage settles an offscreen batch leaves no rows to project', async () => {
+  let color = 'blue'
+  const parser = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    async queryRange(range) {
+      return {
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens: [{ start: range.startIndex, end: range.startIndex + 1, style: { color } }],
+      }
+    },
+  }))
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), parser],
+    folding: false,
+    lineHeight: 20,
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  const prefix = 'one\ntwo\n' + 'unchanged\n'.repeat(30000)
+  editor.setText(prefix + 'a\nb\n'.repeat(2000), { languageId: 'typescript' })
+  const first = () => editor['syntax'].copyTokens.toTokens()[0]?.style.color
+  await expect.poll(first).toBe('blue')
+  color = 'purple'
+  const changes = Array.from({ length: 2000 }, (_, i) => {
+    const from = prefix.length + i * 4
+    return { from, to: from + 1, text: 'z' }
+  })
+  editor.edit(changes.concat({ from: 4, to: 5, text: 'T' }))
+  await expect.poll(first).toBe('purple')
+  const rows = vi.spyOn(preview, 'previewRows')
+  try {
+    editor.edit({ from: 5, to: 5, text: '!' })
+    expect(rows.mock.calls[0]?.[2]).toHaveLength(0)
+  } finally {
+    rows.mockRestore()
+  }
+})
+
 test('a partial first-row response leaves later pending edits eligible on the next change', async () => {
   let partial = false
   const plugin = createSyntaxPlugin(() => ({
@@ -578,6 +673,23 @@ test.each([false, true])(
   },
 )
 
+test('same-line edits inside crossing worker tokens preserve both unedited rows', async () => {
+  const answer = EditorTokenStore.fromTokens([
+    { start: 0, end: 9, style: { color: 'blue' } },
+    { start: 5, end: 14, style: { color: 'purple' } },
+  ])
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), backend(async () => ({ tokens: answer }))],
+    folding: false,
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('aaaa\nbbbb\ncccc', { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
+  editor.edit({ from: 6, to: 7, text: 'B' })
+  const colors = editor['syntax'].tokens.toTokens().map((token) => token.style.color)
+  expect(colors).toEqual(['blue', 'orange', 'purple'])
+})
+
 test('an edit keeps untouched rows plain after an empty full answer', async () => {
   const editor = mountVisibleEditor({
     plugins: [viewport(), backend(async () => ({ tokens: EditorTokenStore.empty() }))],
@@ -646,7 +758,8 @@ test('standalone edits notify token watchers once after the atomic render', () =
         }),
       }),
   }
-  const editor = mountVisibleEditor({ plugins: [viewport(), observer, raw], folding: false })
+  const lexer = viewport()
+  const editor = mountVisibleEditor({ plugins: [lexer, observer, raw], folding: false })
   editor['view'].setScrollMetrics(0, 200)
   editor.setText('const x = 1')
   watched.length = 0
@@ -659,6 +772,13 @@ test('standalone edits notify token watchers once after the atomic render', () =
   expect(watched.at(-1)).toBe(editor['syntax'].tokens)
   expect(contributions).toEqual(watched)
   expect(watched).toHaveLength(2)
+  editor.runInPresentationUpdate(() => {
+    editor.edit({ from: 0, to: 3, text: 'var' })
+    editor.removePlugin(lexer)
+  })
+  expect(watched.at(-1)?.length).toBe(0)
+  expect(watched).toHaveLength(3)
+  expect(contributions).toEqual(watched)
 })
 
 test('an atomic scroll delivers the new window to token-only subscriptions once', () => {
@@ -880,7 +1000,7 @@ test('pending rows follow unsorted edits that split and join lines', () => {
     { from: 0, to: 0, text: '0\n' },
   ]
   const text = createStringTextSnapshot('0\naa\nbc\nde hi\njk')
-  expect(previewRows(text, edits, pending)).toEqual([
+  expect(preview.previewRows(text, edits, pending)).toEqual([
     { startIndex: 0, endIndex: 4 },
     { startIndex: 5, endIndex: 7 },
     { startIndex: 8, endIndex: 13 },
@@ -907,7 +1027,7 @@ test('pending rows advance through a second 10,000-cursor batch in a single swee
     },
     text: 'x',
   }))
-  const rows = previewRows(text, edits, pending)
+  const rows = preview.previewRows(text, edits, pending)
   expect(rows.length).toBe(count)
   expect(rows.at(-1)).toEqual({ startIndex: text.length - 6, endIndex: text.length - 3 })
   expect(reads).toBeLessThan(count * 32)

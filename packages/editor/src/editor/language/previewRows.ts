@@ -8,51 +8,74 @@ import {
   type TextReadSnapshot,
 } from '@singapore-editor/core'
 import { mergeSyntaxRanges } from '@singapore-editor/core/internals'
+import { firstEditEndingAtOrAfter } from '../../syntax/textEditBatch'
 
 function orderedEdits(edits: readonly TextEdit[]) {
   return edits.length < 2 ? edits : edits.toSorted((a, b) => a.from - b.from || a.to - b.to)
 }
 
-// For ordered edits, every end before the first touched token is already
-// behind the cursor. Sweep nested tokens only once across the whole batch.
-function nestedEnds(tokens: EditorTokenStore) {
-  let next = 0
-  let end = 0
-  return (first: number, last: number) => {
-    next = Math.max(first, next)
-    while (next <= last) end = Math.max(end, tokens.endAt(next++))
-    return end
-  }
-}
-
-// Projection drops a token cut by a line break or a replacement across
-// its edge. Include the full affected extent outside the edited rows.
-export function droppedTokenSpans(tokens: EditorTokenStore, change: DocumentSessionChange) {
-  const lost: EditorSyntaxRange[] = []
-  if (!tokens.length) return lost
+function changesLines(change: DocumentSessionChange) {
   const { transaction } = change
   const before =
     change.kind === DocumentSessionChangeKind.undo
       ? transaction?.snapshotAfter
       : transaction?.snapshotBefore
   let previous: TextReadSnapshot | undefined
-  const furthest = tokens.monotonicEnd ? undefined : nestedEnds(tokens)
-  const edits = furthest ? orderedEdits(change.edits) : change.edits
+  return ({ from, to, text }: TextEdit) => {
+    if (text.includes('\n')) return true
+    if (from === to) return false
+    if (before) previous ??= createDocumentTextSnapshot(before)
+    return !previous || previous.lineAt(from) !== previous.lineAt(to)
+  }
+}
+
+function touches(edits: readonly TextEdit[], start: number, end: number) {
+  const edit = edits[firstEditEndingAtOrAfter(edits, start + 1)]
+  return edit !== undefined && edit.from < end
+}
+
+// A projection drops a token when an edit removes either edge or changes
+// lines inside it. Crossing tokens can both survive an interior replacement.
+// Visit each candidate once, even when it encloses several thousand edits.
+function droppedOverlaps(tokens: EditorTokenStore, change: DocumentSessionChange) {
+  const edits = orderedEdits(change.edits)
+  const breaks = edits.filter(changesLines(change))
+  const lost: EditorSyntaxRange[] = []
+  const visit = (startIndex: number, endIndex: number) => {
+    if (
+      touches(breaks, startIndex, endIndex) ||
+      touches(edits, startIndex, startIndex + 1) ||
+      touches(edits, endIndex - 1, endIndex)
+    )
+      lost.push({ startIndex, endIndex })
+  }
+  let next = 0
   for (const { from, to, text } of edits) {
-    const insertsBreak = text.includes('\n')
-    if (from === to && !insertsBreak) continue
+    if (from === to && !text.includes('\n')) continue
+    const limit = tokens.firstStartingAtOrAfter(to)
+    const first = Math.max(next, tokens.firstEndingAfter(from, limit))
+    if (first < limit) tokens.forEachInRange(first, limit, visit)
+    next = limit
+  }
+  return lost
+}
+
+// In a disjoint store only the outermost tokens can extend past an edit.
+export function droppedTokenSpans(tokens: EditorTokenStore, change: DocumentSessionChange) {
+  if (!tokens.nonOverlapping) return droppedOverlaps(tokens, change)
+  const lost: EditorSyntaxRange[] = []
+  if (!tokens.length) return lost
+  const lineChanged = changesLines(change)
+  for (const edit of change.edits) {
+    const { from, to } = edit
+    if (from === to && !edit.text.includes('\n')) continue
     const first = tokens.firstEndingAfter(from)
     const last = tokens.firstStartingAtOrAfter(to) - 1
     if (last < first) continue
     const startIndex = tokens.startAt(first)
-    const endIndex = furthest ? furthest(first, last) : tokens.endAt(last)
+    const endIndex = tokens.endAt(last)
     if (startIndex >= from && endIndex <= to) continue
-    // A same-line replacement contained in the outer token keeps its
-    // extent, even if a smaller token nested inside it is replaced.
-    if (startIndex < from && to < endIndex && !insertsBreak && tokens.endAt(first) === endIndex) {
-      if (before) previous ??= createDocumentTextSnapshot(before)
-      if (previous && previous.lineAt(from) === previous.lineAt(to)) continue
-    }
+    if (first === last && startIndex < from && to < endIndex && !lineChanged(edit)) continue
     lost.push({ startIndex, endIndex })
   }
   return lost

@@ -32,6 +32,45 @@ function read(
   })!
 }
 
+test.each([1, 64, 128])(
+  'reserves the requested %i blocks before scanning blank context',
+  (blocks) => {
+    const start = 2048
+    const source = '\n'.repeat(start) + 'const x=1\n'.repeat(blocks * 8)
+    const text = createStringTextSnapshot(source)
+    const reads = vi.spyOn(text, 'readRange')
+    const view = viewport()
+    const tokens = read(view, text, start)
+    expect(tokens.startAt(0)).toBe(start)
+    expect(tokens.endAt(tokens.length - 1)).toBe(source.length - 1)
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(128)
+    expect(read(view, text, start)).toBe(tokens)
+  },
+)
+
+test.each([
+  { description: 'blank rows', gap: '\n'.repeat(1500) },
+  { description: 'wide rows', gap: '\n' + ' '.repeat(1900) + '\n' },
+  { description: 'separate pieces of one line', gap: ' '.repeat(2050) },
+])('context between sparse requests cannot starve later code across $description', ({ gap }) => {
+  const line = 'const x=1'
+  const prefix = '\n'.repeat(2048)
+  const source = prefix + (line + gap).repeat(12)
+  const textSnapshot = createStringTextSnapshot(source)
+  const reads = vi.spyOn(textSnapshot, 'readRange')
+  const ranges = Array.from({ length: 12 }, (_, i) => {
+    const startIndex = prefix.length + i * (line.length + gap.length)
+    return { startIndex, endIndex: startIndex + line.length }
+  })
+  const tokens = viewport().highlight({ textSnapshot, languageId: 'typescript', ranges })!
+  const starts = new Set(tokens.toTokens().map((token) => token.start))
+  for (const range of ranges) expect(starts.has(range.startIndex)).toBe(true)
+  expect(reads.mock.calls.reduce((n, [start, end]) => n + end - start, 0)).toBeLessThanOrEqual(
+    16384,
+  )
+  expect(reads.mock.calls.length).toBeLessThanOrEqual(128)
+})
+
 test('a distant horizontal window and a giant line have bounded reads', () => {
   const line = 'const value = 123; '
   const text = createStringTextSnapshot(line.repeat(100_000))
