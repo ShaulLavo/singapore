@@ -62,12 +62,14 @@
     "bench:prepare": "node bench/prepare.mjs",
     "bench:height": "node bench/height.mjs",
     "bench:test": "vitest run --config bench/vitest.config.mjs",
-    "bench:check": "bun run build && bun run bench:prepare && bun run bench:test",
+    "bench:check": "bun run build && bun run bench:prepare && bun run bench:test && node bench/packed/prepare.mjs && node --test bench/packed/tree.test.mjs",
     "lint": "standards oxlint .",
     "format": "standards oxfmt --write .",
     "format:check": "standards oxfmt --check .",
     "bench:profile": "node bench/profile.mjs",
-    "bench:profile:check": "bun run build && bun run bench:prepare && node --expose-gc --test bench/profile.spec.mjs"
+    "bench:profile:check": "bun run build && bun run bench:prepare && node --expose-gc --test bench/profile.spec.mjs",
+    "bench:packed": "bun run build && node bench/packed/prepare.mjs && node bench/packed/run.mjs",
+    "bench:packed:check": "bun run build && node bench/packed/prepare.mjs && node --test bench/packed/tree.test.mjs"
   },
   "devDependencies": {
     "@codemirror/state": "6.7.6",

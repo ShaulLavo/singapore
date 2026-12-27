@@ -11,6 +11,13 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "bench/*.mjs", "scripts/*.mjs", "test/*.mjs", "vitest*.config.ts"],
+  "include": [
+    "src/**/*.ts",
+    "bench/*.mjs",
+    "bench/packed/*.mjs",
+    "scripts/*.mjs",
+    "test/*.mjs",
+    "vitest*.config.ts"
+  ],
   "exclude": ["src/**/*.test.ts"]
 }
