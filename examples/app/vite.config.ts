@@ -22,6 +22,7 @@ const WORKSPACE_MANIFEST_URLS: readonly URL[] = [
   new URL('../../packages/find/package.json', import.meta.url),
   new URL('../../packages/gutters/package.json', import.meta.url),
   new URL('../../packages/highlighting/package.json', import.meta.url),
+  new URL('../../packages/lexical/package.json', import.meta.url),
   new URL('../../packages/lsp/package.json', import.meta.url),
   new URL('../../packages/markdown/package.json', import.meta.url),
   new URL('../../packages/minimap/package.json', import.meta.url),

@@ -84,6 +84,19 @@ async function openDemoFile(page: Page, filePath: string): Promise<void> {
   await page.getByTestId(`wb-tree-row-${filePath}`).click()
 }
 
+// The lexical preview can meet the color threshold before the worker even starts.
+async function expectAppHighlightSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    performance.getEntriesByName('editor.authoritative_highlight_paint', 'mark').some((entry) => {
+      const detail = (entry as PerformanceMark).detail as {
+        documentId?: string
+        status?: string
+      } | null
+      return detail?.documentId === 'src/App.tsx' && detail.status === 'painted'
+    }),
+  )
+}
+
 test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff in built production bundle with zero warnings/errors', async ({
   page,
 }) => {
@@ -92,6 +105,7 @@ test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff i
   await page.goto('/')
   await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
   await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+  await expectAppHighlightSettled(page)
   await expectSyntaxHighlights(page, 'demo-code-editor', 4)
 
   await openDemoFile(page, 'docs/release-notes.md')
@@ -123,6 +137,7 @@ test('recovers Tree-sitter highlighting after a transient 503 on the worker impl
   await page.goto('/')
   await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
   await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+  await expectAppHighlightSettled(page)
   await expectSyntaxHighlights(page, 'demo-code-editor', 4)
   expect(mainChunkRequests).toBeGreaterThanOrEqual(2)
 })

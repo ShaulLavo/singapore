@@ -21,6 +21,7 @@ import {
   WORKBENCH_CODE_SAMPLE,
 } from '../landing/samples'
 import { WORKBENCH_THEMES } from '../landing/themes'
+import { CODE_SAMPLES } from '../landing/codeSamples'
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const github = 'https://github.com/ShaulLavo/singapore'
@@ -97,7 +98,7 @@ const description =
           <div class="stack-item">
             <span class="stack-item-name">Code editor</span>
             <span class="stack-item-detail"
-              >59 Tree-sitter grammars, VS Code JSON themes, LSP, diff, minimap</span
+              >Instant lexical colors, 59 Tree-sitter grammars, VS Code themes, LSP</span
             >
           </div>
           <div class="stack-item">
@@ -118,7 +119,7 @@ const description =
           </div>
         </div>
 
-        <div class="wb-frame" data-workbench data-workbench-mode="code">
+        <div class="wb-frame" data-workbench data-workbench-mode="code" id="highlighting">
           <div class="wb-bar">
             <div class="wb-tabs" role="tablist" aria-label="Interactive editor modes">
               <button
@@ -163,6 +164,10 @@ const description =
             </div>
 
             <div class="wb-controls" data-wb-controls="code">
+              <label class="wb-control-label" for="wb-language">Language</label>
+              <select id="wb-language" class="wb-select" data-wb-language aria-label="Code sample language">
+                {CODE_SAMPLES.map((sample) => <option value={sample.language}>{sample.label}</option>)}
+              </select>
               <label class="wb-control-label" for="wb-theme-select">Theme</label>
               <select
                 id="wb-theme-select"
@@ -199,6 +204,31 @@ const description =
               <button type="button" class="wb-pill" data-diff-mode="split" aria-pressed="true"
                 >Split</button
               >
+            </div>
+          </div>
+
+          <div class="wb-highlighting" data-wb-controls="code">
+            <div class="wb-passes" role="group" aria-label="Syntax highlighting">
+              <span class="wb-control-label">Highlighting</span>
+              <div class="wb-pick">
+                <button type="button" data-wb-passes="both" aria-pressed="true" title="Show lexical colors while Tree-sitter loads">Both</button>
+                <button type="button" data-wb-passes="lexical" aria-pressed="false" title="Use the lexical scanner alone">Lexical</button>
+                <button type="button" data-wb-passes="tree-sitter" aria-pressed="false" title="Wait for Tree-sitter without a preview">Tree-sitter</button>
+              </div>
+            </div>
+            <div class="wb-measurement">
+              <span class="wb-times" role="status" aria-atomic="true" data-wb-times data-passes="both" title="Text ready and Parsed are elapsed times since attaching this sample. Text ready includes the lexer.">
+                <span>Text ready <b data-wb-first>…</b></span>
+                <span class="wb-scan" title="Time spent scanning the initial viewport and packing its tokens">incl. lexer <b data-wb-scan>…</b></span>
+                <span class="wb-arrow" aria-hidden="true">→</span>
+                <span class="wb-parsed" title="Elapsed time until Tree-sitter delivers the final highlighting">Parsed <b data-wb-parsed>…</b></span>
+              </span>
+              <button type="button" class="wb-replay" data-wb-replay aria-label="Replay highlighting" title="Run the selected highlighting again on your current text">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 11a9 9 0 1 1 2.4 7.2M3 4v7h7"/>
+                </svg>
+                <span>Replay</span>
+              </button>
             </div>
           </div>
 

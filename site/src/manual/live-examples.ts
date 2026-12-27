@@ -8,10 +8,13 @@ import { onThemeChange } from './theme-toggle'
 installPaintSnapshotCopy(document)
 
 type Source = ExampleCapture & { text: string; language: string }
-const states = new Map<
-  HTMLElement,
-  { ready: Promise<ExampleEditor>; host: HTMLElement; editor?: ExampleEditor }
->()
+type Preparation = {
+  host: HTMLElement
+  mounted: Promise<ExampleEditor>
+  ready: Promise<ExampleEditor>
+  editor?: ExampleEditor
+}
+const states = new Map<HTMLElement, Preparation>()
 let runtime: Promise<typeof import('./example-editor')> | undefined
 let failedLoads = 0
 const load = () => {
@@ -48,21 +51,24 @@ function prepare(example: HTMLElement) {
   host.className = 'example-prepared'
   host.inert = true
   stage.append(host)
-  const state: { ready: Promise<ExampleEditor>; host: HTMLElement; editor?: ExampleEditor } = {
+  const mounted = load().then(async ({ mountExample }) => {
+    await exampleFontChosen()
+    const fallbackFont = document.documentElement.dataset.exampleFont !== 'mono'
+    const theme = example.querySelector<HTMLElement>('[data-example-theme="dark"]')!
+    const dark = getComputedStyle(theme).display !== 'none'
+    return mountExample(host, {
+      text: source.text,
+      language: source.language,
+      label: `${source.language || 'Text'} example editor`,
+      snapshot: source[dark ? 'dark' : 'light'].paint,
+      fallbackFont,
+      maxHeight: exampleHeightLimit(stage),
+    })
+  })
+  const state: Preparation = {
     host,
-    ready: load().then(async ({ mountExample }) => {
-      await exampleFontChosen()
-      const fallbackFont = document.documentElement.dataset.exampleFont !== 'mono'
-      const theme = example.querySelector<HTMLElement>('[data-example-theme="dark"]')!
-      const dark = getComputedStyle(theme).display !== 'none'
-      const editor = mountExample(host, {
-        text: source.text,
-        language: source.language,
-        label: `${source.language || 'Text'} example editor`,
-        snapshot: source[dark ? 'dark' : 'light'].paint,
-        fallbackFont,
-        maxHeight: exampleHeightLimit(stage),
-      })
+    mounted,
+    ready: mounted.then(async (editor) => {
       state.editor = editor
       await editor.ready()
       example.dataset.exampleReady = ''
@@ -72,6 +78,7 @@ function prepare(example: HTMLElement) {
   states.set(example, state)
   // A failed idle preparation is retried on a deliberate request.
   void state.ready.catch(() => {
+    if (example.hasAttribute('data-example-live')) return
     state.editor?.dispose()
     host.remove()
     states.delete(example)
@@ -121,7 +128,11 @@ async function makeLive(example: HTMLElement, button: HTMLButtonElement): Promis
     status.textContent = 'Preparing editor…'
   }
   try {
-    const editor = await prepare(example).ready
+    const state = prepare(example)
+    const editor = await state.mounted
+    // Only a deliberate activation can give up the captured paint early.
+    if (editor.preview && !alreadyReady) editor.editor.setSnapshot(null, null)
+    else await state.ready
     reveal(example, editor, true)
     button.hidden = true
     status.textContent = 'Editable example'

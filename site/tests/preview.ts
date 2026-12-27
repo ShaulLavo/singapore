@@ -1,4 +1,4 @@
-import { chromium, type Browser } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -19,6 +19,17 @@ const require = createRequire(import.meta.url)
 export const hasChromium = () => existsSync(chromium.executablePath())
 
 export type Preview = { readonly base: string; readonly browser: Browser; stop(): Promise<void> }
+
+export async function pauseGrammar(page: Page, language: string) {
+  const release = Promise.withResolvers<void>()
+  let intercepted = false
+  await page.route(`**/tree-sitter-${language}*.wasm*`, async (route) => {
+    intercepted = true
+    await release.promise
+    await route.continue()
+  })
+  return { release: release.resolve, intercepted: () => intercepted }
+}
 
 /** Serves the built site under its built base path on a free loopback port. */
 export async function startPreview(mode: 'preview' | 'dev' = 'preview'): Promise<Preview> {

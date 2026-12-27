@@ -1,4 +1,5 @@
 import { Editor } from '@singapore-editor/dom'
+import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import { createLineGutterPlugin } from '@singapore-editor/gutters'
@@ -12,6 +13,7 @@ export function mountPlayground(element: HTMLElement): Editor {
   const editor = new Editor(element, {
     theme: { type: 'dark', backgroundColor: '#23211d', foregroundColor: '#d6d1c6' },
     plugins: [
+      createLexicalPlugin({ mode: 'preview' }),
       createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS),
       createLineGutterPlugin(),
       createEditorFindPlugin(),

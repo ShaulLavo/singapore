@@ -27,6 +27,7 @@ import {
   type TypeScriptLspDiagnosticSummary,
   type TypeScriptLspStatus,
 } from '@singapore-editor/typescript-lsp'
+import { demoPreview } from '../lexicalPreview.ts'
 import { createFoldChevronIcon } from '../foldGutterIcon.ts'
 import { LARGE_FILE_PATH, languageIdForDemoPath, type DemoWorkspaceStore } from './workspace.ts'
 import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
@@ -165,6 +166,7 @@ export function CodeEditorPane({
 
   const plugins = useMemo<readonly EditorPlugin[]>(() => {
     const base: EditorPlugin[] = [
+      demoPreview(highlightingTheme),
       createHighlightingPlugin({
         name: 'demo.highlighting',
         service: highlightingService,

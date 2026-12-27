@@ -1,12 +1,62 @@
 import { build, createServer as createViteServer } from 'vite'
-import { chromium, type Browser } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import { createServer as allocateServer } from 'node:net'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import type { CaptureInput } from '../src/manual/examples'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+
+async function captureThemes(page: Page, input: string) {
+  const source = JSON.parse(input) as CaptureInput
+  return page.evaluate(async (example) => {
+    const run = (
+      window as unknown as {
+        capture(example: CaptureInput, theme: string): Promise<unknown>
+      }
+    ).capture
+    return {
+      light: await run(example, 'light'),
+      dark: await run(example, 'dark'),
+    }
+  }, source)
+}
+
+async function respond(
+  page: Page,
+  cache: Map<string, string>,
+  input: string,
+  response: ServerResponse,
+) {
+  try {
+    let result = cache.get(input)
+    if (!result) {
+      result = JSON.stringify(await captureThemes(page, input))
+      cache.set(input, result)
+    }
+    response.setHeader('content-type', 'application/json')
+    response.end(result)
+  } catch (error) {
+    response.statusCode = 500
+    response.end(String(error))
+  }
+}
+
+function captureServer(page: Page, cache: Map<string, string>) {
+  let queue = Promise.resolve()
+  return createServer((request, response) => {
+    let input = ''
+    request.on('data', (chunk) => {
+      input += chunk
+    })
+    request.on('end', () => {
+      queue = queue.then(() => respond(page, cache, input, response))
+    })
+  })
+}
+
 async function freePort() {
   const server = allocateServer()
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -48,42 +98,8 @@ export async function startCapture() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await page.goto(`http://127.0.0.1:${assetPort}/scripts/capture.html`)
     await page.waitForFunction(() => 'capture' in window)
-    let queue = Promise.resolve()
     const cache = new Map<string, string>()
-    api = createServer((request, response) => {
-      let input = ''
-      request.on('data', (chunk) => {
-        input += chunk
-      })
-      request.on('end', () => {
-        queue = queue.then(async () => {
-          try {
-            let result = cache.get(input)
-            if (!result) {
-              const source = JSON.parse(input) as { text: string; language: string }
-              const capture = await page.evaluate(async ({ text, language }) => {
-                const run = (
-                  window as unknown as {
-                    capture(text: string, language: string, theme: string): Promise<unknown>
-                  }
-                ).capture
-                return {
-                  light: await run(text, language, 'light'),
-                  dark: await run(text, language, 'dark'),
-                }
-              }, source)
-              result = JSON.stringify(capture)
-              cache.set(input, result)
-            }
-            response.setHeader('content-type', 'application/json')
-            response.end(result)
-          } catch (error) {
-            response.statusCode = 500
-            response.end(String(error))
-          }
-        })
-      })
-    })
+    api = captureServer(page, cache)
     const port = await freePort()
     await new Promise<void>((resolve) => api!.listen(port, '127.0.0.1', resolve))
     await writeFile(

@@ -7,6 +7,7 @@ import {
 import type { EditorTheme } from '@singapore-editor/core'
 import type { HighlightingService } from '@singapore-editor/highlighting'
 import type { MarkdownPluginOptions } from '@singapore-editor/markdown'
+import { previewCode } from '../lexicalPreview.ts'
 
 export function previewOptions(
   service: HighlightingService,
@@ -14,6 +15,7 @@ export function previewOptions(
 ): MarkdownPluginOptions {
   return {
     mode: 'preview',
+    previewCode,
     openLink: (href) => {
       window.open(href, '_blank', 'noopener,noreferrer')
     },
