@@ -1,8 +1,12 @@
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import {
+  applyBatchToPieceTable,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '@singapore-editor/core'
 import { createPlugin, EDITOR_PASTE_HANDLER, type EditorPasteHandler } from '@singapore-editor/dom'
 import { Editor, type EditorPlugin } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 
 let host: HTMLDivElement
@@ -39,6 +43,30 @@ test('a bare editor accepts and undoes the first keystroke without a load', asyn
   expect(editor.dispatchCommand('redo')).toBe(true)
   expect(editor.materializeFullText()).toBe('a')
 })
+
+test.each(['syncText', 'setContent'])(
+  'an explicit edit author keeps the first key after %s',
+  async (method) => {
+    const author = vi.fn(applyBatchToPieceTable)
+    const plugin = createPlugin({
+      name: 'test.author',
+      view(scope) {
+        scope.authorEdits(author)
+      },
+    })
+    editor = new Editor(host, { plugins: [plugin] })
+    const session = editor.getBufferSession()
+    if (method === 'syncText') editor.syncText('')
+    if (method === 'setContent') editor.setContent('draft')
+    editor.focus()
+    await userEvent.keyboard('x')
+    expect(editor.materializeFullText()).toBe(method === 'syncText' ? 'x' : 'draftx')
+    expect(author.mock.calls.map(([, edits]) => edits[0]!.text)).toEqual(
+      method === 'syncText' ? ['x'] : ['draft', 'x'],
+    )
+    expect(editor.getBufferSession()).toBe(session)
+  },
+)
 
 test('a composer accepts a multiline draft and submits it once without a load', async () => {
   const drafts: string[] = []

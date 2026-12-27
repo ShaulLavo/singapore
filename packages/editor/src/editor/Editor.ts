@@ -1044,7 +1044,11 @@ export class Editor {
   authorEdits(author: DocumentEditAuthor): EditorDisposable {
     const session = editorBufferSession(this.lifecycle.ensureInputSession())
     if (!session) throw new TypeError('edit author requires a document')
-    return this.contributionLifetime.claim(session.buffer.setEditAuthor(author))
+    const registration = this.contributionLifetime.claim(session.buffer.setEditAuthor(author))
+    // An explicit author owns this buffer, including the first controlled sync.
+    if (this.document.pristine)
+      notifyRegistrationAdded(registration, () => this.lifecycle.openInputDocument())
+    return registration
   }
 
   reconcile(

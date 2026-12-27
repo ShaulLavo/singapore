@@ -128,7 +128,7 @@ export class EditorDocumentLifecycle {
       session === this.document.session && version === this.document.documentVersion
     this.startOwnedDocument(session)
     if (!current()) return
-    // The operation publishes the edit. Providers see the committed text on their first update.
+    // This also opens a draft explicitly claimed by an edit author, before it has any text.
     this.host.view.runAtomicRender(() => this.renderOwned(session.getTextSnapshot()))
     if (!current()) return
     this.host.notify('document')
