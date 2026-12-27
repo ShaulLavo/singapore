@@ -333,6 +333,24 @@ test('detach freezes a borrowed snapshot and clear starts a new editable draft',
   expect(editor.materializeFullText()).toBe('')
 })
 
+test('a render-only preview releases the pristine caret, candidate and pending host update', async () => {
+  const input = focusEmpty('editor')
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  input.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '語' }))
+  editor.runWhenCompositionEnds(() => editor.setText('obsolete'))
+  const candidate = () => host.querySelector('.editor-virtualized-composition')
+  const caret = () => host.querySelector('.editor-virtualized-caret:not([hidden])')
+  expect(candidate()?.textContent).toBe('語')
+  editor.setContent('preview')
+  expect(candidate()).toBeNull()
+  expect(caret()).toBeNull()
+  expect(editor.getSelections()).toEqual([])
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+  await Promise.resolve()
+  expect(editor.materializeFullText()).toBe('preview')
+  expect(caret()).toBeNull()
+})
+
 test('a render-only snapshot stays inert until an explicit load', async () => {
   editor = new Editor(host)
   editor.focus()

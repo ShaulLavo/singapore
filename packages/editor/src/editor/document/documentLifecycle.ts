@@ -114,8 +114,10 @@ export class EditorDocumentLifecycle {
   /** A host-rendered snapshot has no editable buffer behind its displayed text. */
   discardPristineInput(): void {
     if (!this.document.pristine) return
+    this.host.input.clearPendingDocumentSync()
     this.bufferBinding.disposeBufferSubscriptions()
     this.document.detachSession()
+    this.host.input.clearSelectionHighlight()
     this.syncViewEditability()
   }
 

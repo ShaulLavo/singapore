@@ -82,6 +82,24 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe('a')
   })
 
+  it('drops the native candidate and caret when a preview takes over a fresh view', async () => {
+    editor = new Editor(host, { inputRoute: route })
+    editor.focus()
+    await commands.proofImeComposition('語')
+    expect(host.querySelector('.editor-virtualized-composition')?.textContent).toBe('語')
+    editor.setContent('preview')
+    expect(host.querySelector('.editor-virtualized-composition')).toBeNull()
+    expect(host.querySelector('.editor-virtualized-caret:not([hidden])')).toBeNull()
+    await commands.proofImeComposition('')
+    expect(editor.materializeFullText()).toBe('preview')
+    editor.clear()
+    editor.focus()
+    await commands.proofInsertText('x')
+    expect(editor.materializeFullText()).toBe('x')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('')
+  })
+
   it('mounts the element the route names', async () => {
     await open('hello world', 5)
     const input = editor.getInputElement()
@@ -212,6 +230,55 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe('hello there world')
   })
 })
+
+function editContextInput(editor: Editor): EventTarget {
+  const input = editor.getInputElement() as HTMLElement & { editContext: EventTarget | null }
+  if (!input.editContext) throw new Error('Expected an attached EditContext')
+  return input.editContext
+}
+
+function textUpdate(context: EventTarget, text: string): void {
+  context.dispatchEvent(
+    Object.assign(new Event('textupdate'), {
+      text,
+      updateRangeStart: 0,
+      updateRangeEnd: 0,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    }),
+  )
+}
+
+it.each(['before clear', 'after clear'])(
+  'resumes EditContext when the discarded composition ends %s',
+  (when) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'width: 600px; height: 200px; display: flex'
+    document.body.append(host)
+    const editor = new Editor(host, { inputRoute: 'edit-context' })
+    try {
+      editor.focus()
+      const original = editContextInput(editor)
+      original.dispatchEvent(new CompositionEvent('compositionstart'))
+      editor.detachSession()
+      const end = new CompositionEvent('compositionend', { data: '古' })
+      if (when === 'before clear') original.dispatchEvent(end)
+      editor.clear()
+      if (when === 'after clear') {
+        textUpdate(original, '古')
+        original.dispatchEvent(end)
+      }
+      expect(editor.getPresentationState()).toBe('empty')
+      textUpdate(editContextInput(editor), 'x')
+      expect(editor.materializeFullText()).toBe('x')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('')
+    } finally {
+      editor.dispose()
+      host.remove()
+    }
+  },
+)
 
 describe('what a screen reader reads on the EditContext route', () => {
   let host: HTMLDivElement

@@ -1132,3 +1132,16 @@ the discarded composition until it ends or another starts. The
 [regression tests](../../packages/singapore/test/firstInput.browser.test.ts)
 also commit a fresh candidate and undo it. This is an editor lifecycle issue.
 No upstream issue was filed.
+
+## EditContext can finish composing while detached
+
+In Chromium, start a composition on the editor's EditContext, detach the
+session, dispatch `compositionend` on the old context and call `clear()`.
+If the end listener only runs while editing is enabled, a subsequent
+`textupdate` can be mistaken for the discarded candidate.
+
+The [input controller](../../packages/editor/src/editor/input/browserInput.ts)
+observes the end of a composition for the lifetime of the view. Text updates
+remain disabled while detached. The [EditContext tests](../../packages/editor/test/editContextInput.browser.test.ts)
+simulate completion on either side of `clear()` and exercise a preview
+handoff with Chromium's native composition commands.

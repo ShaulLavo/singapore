@@ -164,6 +164,11 @@ export class BrowserInput {
     el.addEventListener('compositionstart', this.#handleCompositionStart)
     el.addEventListener('compositionupdate', this.#handleCompositionUpdate)
     el.addEventListener('compositionend', this.#handleCompositionEnd)
+    // A discarded composition may end while the context is detached from the input.
+    this.options.view.editContext?.addEventListener(
+      'compositionend',
+      this.#handleEditContextCompositionEnd,
+    )
     el.addEventListener('keyup', this.#syncSessionSelectionFromDom)
     el.addEventListener('mouseup', this.#syncSessionSelectionFromDom)
     el.ownerDocument.addEventListener('selectionchange', this.#syncCustomSelectionFromDom)
@@ -184,6 +189,10 @@ export class BrowserInput {
     el.removeEventListener('compositionstart', this.#handleCompositionStart)
     el.removeEventListener('compositionupdate', this.#handleCompositionUpdate)
     el.removeEventListener('compositionend', this.#handleCompositionEnd)
+    this.options.view.editContext?.removeEventListener(
+      'compositionend',
+      this.#handleEditContextCompositionEnd,
+    )
     el.removeEventListener('keyup', this.#syncSessionSelectionFromDom)
     el.removeEventListener('mouseup', this.#syncSessionSelectionFromDom)
     el.ownerDocument.removeEventListener('selectionchange', this.#syncCustomSelectionFromDom)
@@ -201,6 +210,7 @@ export class BrowserInput {
       return
     }
 
+    if (this.#inputState.compositionActive) this.#discardComposition()
     this.#uninstallNativeInputHandlers()
   }
 
@@ -514,7 +524,6 @@ export class BrowserInput {
         'compositionstart',
         this.#handleCompositionStart as EventListener,
       )
-      editContext.addEventListener('compositionend', this.#handleEditContextCompositionEnd)
       editContext.addEventListener('characterboundsupdate', this.#handleCharacterBoundsUpdate)
     } else {
       this.options.view.inputElement.addEventListener('input', this.#handleHiddenInputChange, {
@@ -535,7 +544,6 @@ export class BrowserInput {
         'compositionstart',
         this.#handleCompositionStart as EventListener,
       )
-      editContext.removeEventListener('compositionend', this.#handleEditContextCompositionEnd)
       editContext.removeEventListener('characterboundsupdate', this.#handleCharacterBoundsUpdate)
     } else {
       this.options.view.inputElement.removeEventListener('input', this.#handleHiddenInputChange, {
@@ -602,6 +610,7 @@ export class BrowserInput {
     'input.compositionend',
     (event: Event): void => {
       this.#discardedComposition = false
+      if (!this.#nativeInputHandlersInstalled) return
       const composition = this.#editContextComposition
       this.#editContextComposition = null
       const text = (event as CompositionEvent).data ?? ''
@@ -675,6 +684,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionstart',
     (event: CompositionEvent): void => {
+      if (!canTypeText(this.options)) return
       this.#discardedComposition = false
       const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
       this.#clearLazyHiddenInput()
