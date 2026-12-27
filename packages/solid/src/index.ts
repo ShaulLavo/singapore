@@ -434,7 +434,8 @@ function createReactiveEffects(
     createEffect(() => {
       const instance = runtime.getEditor()
       if (!instance) return
-      const input = controlledOptionInput(options, descriptor)
+      // Read through reactive getters before leaving the tracked computation.
+      const input = descriptor.validate(controlledOptionInput(options, descriptor))
       untrack(() => documentState.applyControl(instance, descriptor, input))
     })
   }

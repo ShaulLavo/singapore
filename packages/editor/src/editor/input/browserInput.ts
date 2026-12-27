@@ -104,7 +104,7 @@ export class BrowserInput {
   #releaseSelectionCopy: (() => void) | null = null
   #inputState: EditorInputState = createEditorInputState()
   #nativeInputHandlersInstalled = false
-  #pendingDocumentSync: (() => void) | null = null
+  #pendingDocumentSync: { run: () => void; discard: (() => void) | undefined } | null = null
   // What the editor last wrote into the hidden input, which is the other half of every diff: an
   // input event only says the element changed, never what it changed from. Nothing but a write
   // advances it — an event the editor decides not to act on leaves the element holding text it can
@@ -486,24 +486,28 @@ export class BrowserInput {
     }
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    this.#pendingDocumentSync = run
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    const previous = this.#pendingDocumentSync
+    this.#pendingDocumentSync = { run, discard }
+    previous?.discard?.()
     this.#flushDocumentSync()
   }
 
   releaseDocument(): void {
+    const pending = this.#pendingDocumentSync
     this.#pendingDocumentSync = null
     this.#clearLazyHiddenInput()
     this.#hiddenInputDirty = false
     // A late compositionend belongs to the session that was released.
     if (this.#inputState.compositionActive) this.#discardComposition()
+    pending?.discard?.()
   }
 
   #flushDocumentSync = (): void => {
     if (this.#inputState.compositionActive) return
-    const run = this.#pendingDocumentSync
+    const pending = this.#pendingDocumentSync
     this.#pendingDocumentSync = null
-    run?.()
+    pending?.run()
   }
 
   transitionInputState(transition: EditorInputStateTransition): void {

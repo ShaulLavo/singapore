@@ -245,13 +245,14 @@ export class EditorDocumentLifecycle {
     this.applyDocumentScrollPosition(scroll)
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    if (this.isDisposed()) return
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    if (this.isDisposed()) return discard?.()
     // A first IME commit opens the document without changing the session it started in.
     const session = this.ensureInputSession()
     this.host.input.runWhenCompositionEnds(() => {
-      if (!this.isDisposed() && session === this.document.inputSession) run()
-    })
+      if (this.isDisposed() || session !== this.document.inputSession) return discard?.()
+      run()
+    }, discard)
   }
 
   detachSession(): void {

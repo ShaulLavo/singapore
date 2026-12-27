@@ -127,8 +127,8 @@ export class InputSelectionController {
     return this.options.getSession()
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    this.#browser.runWhenCompositionEnds(run)
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    this.#browser.runWhenCompositionEnds(run, discard)
   }
 
   releaseDocument(): void {

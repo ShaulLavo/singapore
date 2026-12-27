@@ -1,6 +1,7 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { batch, createRoot, createSignal } from 'solid-js'
+import { createStore } from 'solid-js/store'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
@@ -351,6 +352,68 @@ describe('createEditor', () => {
 
     expect(warn).toHaveBeenCalledTimes(1)
     mounted.dispose()
+  })
+
+  it('tracks nested selection and scroll fields without replacing the option objects', async () => {
+    const [selection, setSelection] = createStore({ anchor: 1, head: 2 })
+    const [scrollPosition, setScroll] = createStore({ top: 1, left: 0 })
+    const mounted = mountInRoot({ document: { defaultText: 'alpha' }, selection, scrollPosition })
+    try {
+      const editor = mounted.controller.editor()!
+      const scroll = vi.spyOn(editor, 'setScrollPosition')
+      setSelection('head', 4)
+      setScroll('top', 6)
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 4 }])
+      expect(scroll).toHaveBeenCalledWith({ top: 6, left: 0 })
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('keeps a nested selection getter reactive across pending text', async () => {
+    const [head, setHead] = createSignal(2)
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const selection = {
+      anchor: 1,
+      get head() {
+        return head()
+      },
+    }
+    const mounted = mountInRoot({ document: doc, selection })
+    try {
+      setDoc({ defaultText: 'alpha' })
+      await flushEffects()
+      setHead(4)
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 4 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('can select new text after a load cancels deferred controls', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+    const [selection, setSelection] = createSignal({ anchor: 1, head: 2 })
+    const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+      await flushEffects()
+      mounted.controller.commands.setText('bravo')
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+      await flushEffects()
+      setSelection({ anchor: 2, head: 4 })
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('bravo')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 2, headOffset: 4 }])
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('does not evaluate the document before the view mounts', () => {

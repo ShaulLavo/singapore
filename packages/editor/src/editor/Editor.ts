@@ -1375,9 +1375,9 @@ export class Editor {
     this.lifecycle.configure(configuration)
   }
 
-  /** Replace the pending host update while the view is composing text. */
-  runWhenCompositionEnds(run: () => void): void {
-    this.lifecycle.runWhenCompositionEnds(run)
+  /** Run now or after composition. Replacing the pending update or document discards it. */
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    this.lifecycle.runWhenCompositionEnds(run, discard)
   }
 
   addPlugin(plugin: EditorPlugin): EditorDisposable {

@@ -141,9 +141,13 @@ export function createEditorDocumentOptionSync() {
     const configuration = documentConfiguration(document)
     const pendingText = text === knownText && hasKnownSource(editor) ? undefined : text
     const requested = generation
-    let applied = false
-    editor.runWhenCompositionEnds(() => {
-      applied = true
+    let settled = false
+    const discard = () => {
+      settled = true
+      deferred = null
+    }
+    const apply = () => {
+      settled = true
       if (requested !== generation) return
       const queued = deferred
       deferred = null
@@ -163,9 +167,10 @@ export function createEditorDocumentOptionSync() {
         if (requested !== generation) return
         controls.apply(editor, descriptor, input)
       }
-    })
+    }
+    editor.runWhenCompositionEnds(apply, discard)
     // Composition postpones the text. Coalesce its controls too, in descriptor order.
-    if (!applied) deferred ??= new Map()
+    if (!settled) deferred ??= new Map()
   }
 
   return {

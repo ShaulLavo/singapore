@@ -235,6 +235,29 @@ describe('useEditor', () => {
     },
   )
 
+  it('can select new text after a load cancels deferred controls', async () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      act(() => {
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      })
+      const document = { defaultText: 'alpha', languageId: 'plaintext' }
+      mounted.render({ document, selection: { anchor: 1, head: 2 } })
+      await act(async () => {
+        mounted.controller.commands.setText('bravo')
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+        await Promise.resolve()
+      })
+      mounted.render({ document, selection: { anchor: 2, head: 4 } })
+      expect(editor.materializeFullText()).toBe('bravo')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 2, headOffset: 4 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('applies the latest pending range after composition accepts longer controlled text', async () => {
     const mounted = mountReactEditor({ document: { text: 'a' }, inputRoute: 'textarea' })
     try {

@@ -200,8 +200,8 @@ function drop(input: HTMLElement): void {
   input.dispatchEvent(event)
 }
 
-test('a fresh editor accepts dropped text and gives it one undo entry', () => {
-  drop(focusEmpty('editor'))
+test.each(emptyEditors)('a fresh %s accepts dropped text and gives it one undo entry', (kind) => {
+  drop(focusEmpty(kind))
   expect(editor.materializeFullText()).toBe('first drop')
   expect(editor.dispatchCommand('undo')).toBe(true)
   expect(editor.getState().canUndo).toBe(false)
