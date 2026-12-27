@@ -229,7 +229,9 @@ export class EditorViewportSyntax {
     const painted = this.limitedRows
     if (!painted || !this.view.canPaintViewportTokens(this.document.textSnapshot)) return
     const { start, end } = this.view.getViewport().visibleRange
-    if (start >= painted.start && end <= painted.end) return
+    // The previous scan may have exhausted its budget on leading rows.
+    // Even a smaller window can expose an unpainted tail near EOF.
+    if (start === painted.start && end === painted.end) return
     this.getInstallation().refreshViewportHighlighter()
   }
 

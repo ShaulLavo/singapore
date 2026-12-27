@@ -163,6 +163,35 @@ it.each([
   },
 )
 
+it('keeps settled range paint and copy on host release when the document opened plain', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'height:200px;width:600px;display:flex'
+  document.body.append(host)
+  const editor = new Editor(host)
+  const open = vi.fn(() => ({
+    ...createEmptySyntaxRuntime(),
+    queryRange: async (range: { startIndex: number; endIndex: number }) => ({
+      ...createEmptySyntaxResult({ requestedRanges: [range] }),
+      tokens: [{ start: range.startIndex, end: range.startIndex + 1, style: { color: 'green' } }],
+    }),
+  }))
+  try {
+    editor.setText('const value = 1\n'.repeat(12000), { languageId: 'typescript' })
+    editor.addPlugin(createSyntaxPlugin(open))
+    await expect.poll(() => editor['syntax'].copyTokens.length).toBeGreaterThan(0)
+    const paint = editor['syntax'].tokens
+    const copy = editor['syntax'].copyTokens
+    open.mockClear()
+    editor.releaseHostTokens()
+    expect(editor['syntax'].tokens).toBe(paint)
+    expect(editor['syntax'].copyTokens).toBe(copy)
+    expect(open).not.toHaveBeenCalled()
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
 it('keeps host tokens edited before syntax loads and drops the colors left behind', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'height:200px;width:600px;display:flex'

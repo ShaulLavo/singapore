@@ -121,8 +121,9 @@ export class EditorSyntaxPublication {
   }
 
   get hasHostTokens(): boolean {
-    // A range answer can take over copy while other rows still show the host base.
-    return this.#hostColors || this.#externalBaseTokens !== null
+    // Explicit empty answers own paint. After a range takes over copy,
+    // only a nonempty base can still contribute host colors elsewhere.
+    return this.#hostColors || Boolean(this.#externalBaseTokens?.store.length)
   }
 
   stageTokens(tokens: EditorTokenStore): void {

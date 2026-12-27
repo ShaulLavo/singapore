@@ -221,6 +221,26 @@ test.each(['css-highlight', 'spans'] as const)(
   },
 )
 
+test.each(['css-highlight', 'spans'] as const)(
+  'scrolling past the end frees the scan budget for the last visible declarations with %s',
+  (tokenPainting) => {
+    const { host, editor, snapshot } = mount([createLexicalPlugin()], {
+      tokenPainting,
+      lineHeight: 20,
+      scrollPastEnd: true,
+      wordWrap: false,
+    })
+    const prefix = ('// ' + 'x'.repeat(2044) + '\n').repeat(8)
+    editor.setText(prefix + 'const a = 1\nconst b = 2\nconst c = 3', { languageId: 'typescript' })
+    const end = snapshot().viewport.visibleRange.end
+    editor.setScrollPosition({ top: 160 })
+    expect(snapshot().viewport.visibleRange).toEqual({ start: 8, end })
+    expect(colored(host, tokenPainting, 8, 'const')).toBe(true)
+    expect(colored(host, tokenPainting, 10, 'const')).toBe(true)
+    expect(editor['syntax'].copyTokens.startAt(0)).toBe(prefix.length)
+  },
+)
+
 test('a horizontal jump scans the mounted part of a minified line', () => {
   const { editor, snapshot } = mount([createLexicalPlugin()])
   const unit = 'const answer=42; '
