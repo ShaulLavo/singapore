@@ -50,6 +50,7 @@ export class EditorDocumentController {
   private readonly highlightPrefix: string
   #currentTextSnapshot: TextSnapshot = createStringTextSnapshot('')
   #currentSession: DocumentSession | null = null
+  #pristine = true
   #currentSessionOptions: Pick<EditorSessionOptions, 'onChange'> = {}
   #currentDocumentId: string | null = null
   #currentDocumentMode: EditorDocumentMode
@@ -75,10 +76,34 @@ export class EditorDocumentController {
   }
 
   get liveTextSnapshot(): TextSnapshot {
-    return this.#currentSession?.getTextSnapshot() ?? this.#currentTextSnapshot
+    return this.session?.getTextSnapshot() ?? this.#currentTextSnapshot
   }
 
   get session(): DocumentSession | null {
+    return this.#pristine ? null : this.#currentSession
+  }
+
+  // Input needs a caret and history before there is a document for providers to open.
+  get inputSession(): DocumentSession | null {
+    return this.#currentSession
+  }
+
+  get pristine(): boolean {
+    return this.#pristine
+  }
+
+  createInputSession(): DocumentSession {
+    const created = createEditorDocumentSession('', this.#currentDocumentMode)
+    this.#setOwnedMode = created.setMode
+    this.#currentSession = created.session
+    return created.session
+  }
+
+  commitInputSession(): DocumentSession {
+    if (!this.#currentSession) throw new Error('First edit requires an input session')
+    this.#pristine = false
+    this.#currentDocumentVersion += 1
+    this.#currentLanguageId = this.languageFor(this.#configuration)
     return this.#currentSession
   }
 
@@ -114,6 +139,10 @@ export class EditorDocumentController {
     return this.#currentLanguageId
   }
 
+  get inputLanguageId(): EditorSyntaxLanguageId | null {
+    return this.#pristine ? this.languageFor(this.#configuration) : this.languageId
+  }
+
   get documentVersion(): number {
     return this.#currentDocumentVersion
   }
@@ -143,7 +172,7 @@ export class EditorDocumentController {
   }
 
   configure(configuration: EditorDocumentConfiguration): DocumentConfigurationChange | undefined {
-    if (!this.#currentSession) return
+    if (!this.session) return
     const previous = this.#configuration
     this.#configuration = { ...previous, ...configuration }
     const nextMode = this.#setOwnedMode ? this.#ownedMode() : 'session'
@@ -164,6 +193,9 @@ export class EditorDocumentController {
 
   setDefaults(options: Pick<EditorOptions, 'documentMode' | 'languageId'>): void {
     this.#defaults = { documentMode: options.documentMode, languageId: options.languageId }
+    if (!this.#pristine) return
+    this.#currentDocumentMode = this.#ownedMode()
+    this.#setOwnedMode?.(this.#currentDocumentMode)
   }
 
   #ownedMode(): EditorDocumentMode {
@@ -194,7 +226,9 @@ export class EditorDocumentController {
 
   canEditDocument(): boolean {
     return (
-      this.editability === 'editable' && this.#currentDocumentMode === EditorDocumentMode.session
+      (this.#pristine || this.#currentSession !== null) &&
+      this.editability === 'editable' &&
+      this.#currentDocumentMode === EditorDocumentMode.session
     )
   }
 
@@ -202,6 +236,7 @@ export class EditorDocumentController {
     session: DocumentSession,
     options: EditorSessionOptions = {},
   ): EditorDocumentAttachment {
+    this.#pristine = false
     this.#currentDocumentVersion += 1
     this.#currentDocumentId = options.documentId ?? null
     this.#setOwnedMode = null
@@ -240,6 +275,7 @@ export class EditorDocumentController {
   }
 
   detachSession(): void {
+    this.#pristine = false
     this.#currentSession = null
     this.#currentSessionOptions = {}
     this.#setOwnedMode = null
@@ -254,6 +290,7 @@ export class EditorDocumentController {
     this.#currentFilename = undefined
     this.setRenderedTextSnapshot(createStringTextSnapshot(''))
     this.detachSession()
+    this.#pristine = true
     return this.#currentDocumentVersion
   }
 
@@ -261,6 +298,7 @@ export class EditorDocumentController {
     document: EditorOpenDocumentOptions,
     options: ResetOwnedDocumentOptions,
   ): EditorDocumentAttachment & { readonly text: string } {
+    this.#pristine = false
     this.#currentDocumentVersion += 1
     this.#currentDocumentId =
       options.documentId ??

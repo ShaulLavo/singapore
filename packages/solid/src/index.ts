@@ -276,10 +276,11 @@ function mountEditor(
     runtime.setEditor(instance)
     runtime.setState(instance.getState())
     runtime.setTextSnapshot(instance.getTextSnapshot())
+    // On remount, selection effects must see the document their offsets belong to.
+    untrack(() => documentState.sync(instance, readReactive(options.document)))
   })
 
   untrack(() => {
-    documentState.sync(instance, readReactive(options.document))
     for (const descriptor of DOCUMENT_OPTIONS) {
       optionSync.apply(instance, descriptor, controlledOptionInput(options, descriptor))
     }

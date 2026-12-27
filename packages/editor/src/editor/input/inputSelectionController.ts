@@ -505,8 +505,8 @@ export class InputSelectionController {
     selection?: EditorSelectionRange | readonly EditorSelectionRange[],
     options: DocumentSessionApplyEditsOptions = {},
   ): boolean {
-    // True only when the edits reached the document; a read-only, provisional or empty editor
-    // refuses them, and callers that report success must say so.
+    // Report success only for edits that landed. Read-only, provisional and detached views
+    // refuse edits.
     return this.options.runInOperation(() => {
       const session = this.session
       if (!session) return false

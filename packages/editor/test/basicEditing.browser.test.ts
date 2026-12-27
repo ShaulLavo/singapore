@@ -45,6 +45,20 @@ describe.each(['default', 'edit-context'] as const)('%s editor basic editing', (
     expect(instance.getSelections()).toMatchObject([{ anchorOffset: anchor, headOffset: head }])
   }
 
+  it('accepts the first key and keyboard undo before any text has been supplied', async () => {
+    if (!editor) throw new Error('Editor fixture has not mounted')
+    editor.focus()
+    await commands.proofType('a')
+    expect(editor.materializeFullText()).toBe('a')
+    expectSelection(editor, 1)
+    const modifier = detectPlatform() === 'mac' ? 'Meta' : 'Control'
+    await commands.proofKeyPress(`${modifier}+z`)
+    expect(editor.materializeFullText()).toBe('')
+    expectSelection(editor, 0)
+    await commands.proofKeyPress('Enter')
+    expect(editor.materializeFullText()).toBe('\n')
+  })
+
   it('renders setText and accepts typing without a document session', async () => {
     const instance = await open('first\nsecond')
     await expect

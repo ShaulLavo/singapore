@@ -191,7 +191,8 @@ export class EditorDocumentBufferBinding {
   }
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
-    if (this.document.session !== session) return
+    if (this.document.inputSession !== session) return
+    if (this.document.pristine && !isTextSessionChange(event.change)) return
     const selections = publishedSelectionForView(event.change, session.view)
     if (event.change.kind === DocumentSessionChangeKind.saveCheckpoint) {
       const change = { ...event.change, selections }
@@ -246,7 +247,7 @@ export class EditorDocumentBufferBinding {
     totalStart = nowMs(),
     options: SessionChangeOptions = {},
   ): void {
-    if (editorBufferSession(this.document.session) && isTextSessionChange(change)) {
+    if (editorBufferSession(this.document.inputSession) && isTextSessionChange(change)) {
       if (this.hooks.operation()?.amend(change, totalName, totalStart, options)) return
       if (this.publishedBufferSnapshots.has(change.textSnapshot)) return
       this.pendingBufferChangeOptions.set(change.textSnapshot, {

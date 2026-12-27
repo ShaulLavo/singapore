@@ -54,6 +54,38 @@ describe('decoration tracking', () => {
     container.remove()
   })
 
+  it.each(['load', 'attach'])('preserves staged decorations on first %s only', (action) => {
+    editor.dispose()
+    editor = new Editor(container, { plugins: [createRegisteringPlugin(captured)] })
+    editor.focus()
+    editor.setSelection(0)
+    const text = 'alpha world gamma'
+    if (action === 'load') editor.setText(text)
+    else editor.attachSession(createDocumentSession(text))
+
+    expect(captured.store!.decorationsInRange('text', 0, text.length)).toHaveLength(1)
+    editor.setText(text)
+    expect(captured.store!.decorationsInRange('text', 0, text.length)).toHaveLength(0)
+  })
+
+  it('treats an explicit empty default and an undone first edit as live documents', () => {
+    editor.dispose()
+    editor = new Editor(container, {
+      defaultText: '',
+      plugins: [createRegisteringPlugin(captured)],
+    })
+    editor.setText('alpha world gamma')
+    expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(0)
+
+    editor.clear()
+    editor.edit({ from: 0, to: 0, text: 'x' })
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    editor.addPlugin(createRegisteringPlugin(captured))
+    expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(1)
+    editor.setText('alpha world gamma')
+    expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(0)
+  })
+
   it('carries a registered decoration through edits its owner never hears about', () => {
     const store = captured.store!
     const marked = () => store.decorationsInRange('text', 0, 1_000).map((d) => [d.start, d.end])

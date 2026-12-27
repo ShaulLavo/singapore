@@ -59,6 +59,7 @@ type BrowserInputOptions = Pick<
   InputSelectionControllerOptions,
   | 'el'
   | 'getSession'
+  | 'isPristine'
   | 'view'
   | 'selectionSyncMode'
   | 'getTextSnapshot'
@@ -250,16 +251,20 @@ export class BrowserInput {
 
   acceptReconcile(): void {
     if (this.#inputState.compositionActive) {
-      this.#compositionRange = null
-      this.#editContextComposition = null
-      this.transitionInputState({ type: 'composition-end' })
-      this.options.view.setCompositionPreedit('')
+      this.#discardComposition()
       const input = this.options.view.inputElement
       const focused = input.ownerDocument.activeElement === input
       input.blur()
       if (focused) input.focus({ preventScroll: true })
     }
     this.markSessionSelectionForNextInput()
+  }
+
+  #discardComposition(): void {
+    this.#compositionRange = null
+    this.#editContextComposition = null
+    this.transitionInputState({ type: 'composition-end' })
+    this.options.view.setCompositionPreedit('')
   }
 
   syncSessionSelectionHighlight(): void {
@@ -433,6 +438,8 @@ export class BrowserInput {
 
   clearPendingDocumentSync(): void {
     this.#pendingDocumentSync = null
+    // A late compositionend belongs to the session that was released.
+    if (this.#inputState.compositionActive) this.#discardComposition()
   }
 
   #flushDocumentSync = (): void => {
@@ -1078,6 +1085,7 @@ export class BrowserInput {
   // See browser-quirks.md#ios-focus-selection-collapse for focusin range restoration.
   #syncInputOnFocus = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    if (this.options.isPristine()) this.options.view.setSelection(0, 0)
     this.#refreshHiddenInputContent({ force: true })
   }
 

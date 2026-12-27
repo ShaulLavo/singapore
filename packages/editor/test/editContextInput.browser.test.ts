@@ -49,6 +49,39 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     host.remove()
   })
 
+  it('keeps a fresh editor pristine until the first IME commit', async () => {
+    editor = new Editor(host, { inputRoute: route })
+    editor.focus()
+    await commands.proofImeComposition('に')
+    await commands.proofImeComposition('')
+    expect(editor.getPresentationState()).toBe('empty')
+    expect(editor.getState().canUndo).toBe(false)
+    await commands.proofImeComposition('にほ')
+    const afterComposition: string[] = []
+    editor.runWhenCompositionEnds(() => afterComposition.push(editor.materializeFullText()))
+    expect(editor.materializeFullText()).toBe('')
+    expect(afterComposition).toEqual([])
+    await commands.proofInsertText('日本')
+    expect(afterComposition).toEqual(['日本'])
+    expect(editor.materializeFullText()).toBe('日本')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('')
+    expect(editor.getState().canUndo).toBe(false)
+  })
+
+  it('drops preedit and pending host updates when clear releases the draft', async () => {
+    editor = new Editor(host, { inputRoute: route })
+    editor.focus()
+    await commands.proofImeComposition('語')
+    editor.runWhenCompositionEnds(() => editor.setText('obsolete'))
+    editor.clear()
+    expect(host.querySelector('.editor-virtualized-composition')).toBeNull()
+    await commands.proofImeComposition('')
+    expect(editor.getPresentationState()).toBe('empty')
+    await commands.proofType('a')
+    expect(editor.materializeFullText()).toBe('a')
+  })
+
   it('mounts the element the route names', async () => {
     await open('hello world', 5)
     const input = editor.getInputElement()

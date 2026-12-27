@@ -25,6 +25,7 @@ import {
   coalescedPassChange,
   EditorOperation,
   EditorOperationFlushScope,
+  isTextSessionChange,
   recordEditorOperationUpdate,
 } from '../operation'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
@@ -42,6 +43,7 @@ import { editorSessionChangeLog } from '../../logging'
 
 type OperationHooks = {
   readonly isDisposed: () => boolean
+  readonly openInputDocument: () => void
   readonly publishSyntaxDisplayDemand: () => void
   readonly notifyViewContributions: (
     kind: EditorViewContributionUpdateKind,
@@ -122,6 +124,11 @@ export class EditorOperationController {
       }))
     }
     this.withOperation((operation) => {
+      if (this.document.pristine && isTextSessionChange(change)) {
+        operation.record(change, totalName, totalStart, options)
+        this.hooks.openInputDocument()
+        return
+      }
       operation.record(this.renderer.acceptSessionChange(change), totalName, totalStart, options)
     })
   }

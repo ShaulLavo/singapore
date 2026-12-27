@@ -464,12 +464,16 @@ export class Editor {
       },
       view: this.view,
       workScheduler: this.workScheduler,
-      getLanguageId: () => this.languageId,
+      getLanguageId: () => this.document.inputLanguageId,
       getSyntaxInjections: () => this.syntax.injections,
-      getSession: () => this.session,
+      getSession: () => this.lifecycle.ensureInputSession(),
+      isPristine: () => this.document.pristine,
       getSessionOptions: () => this.document.sessionOptions,
       getPasteHandlers: () =>
-        this.capabilities.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
+        this.capabilities.languageFeatures.ordered(
+          EDITOR_PASTE_HANDLER,
+          this.document.inputLanguageId,
+        ),
       getSyntaxTokens: () => this.syntax.copyTokens,
       getEditorTheme: () => this.configuration.resolvedTheme(),
       getTextSnapshot: () => this.getTextSnapshot(),
@@ -527,6 +531,7 @@ export class Editor {
       options,
       {
         isDisposed: () => this.disposed,
+        openInputDocument: () => this.lifecycle.openInputDocument(),
         publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
         notifyViewContributions: (kind, change, also) =>
           this.notifyViewContributions(kind, change, also),
@@ -754,6 +759,7 @@ export class Editor {
   setContent(text: string): void {
     const session = editorBufferSession(this.session)
     if (!session) {
+      this.lifecycle.discardPristineInput()
       this.renderer.renderContent(text)
       return
     }
@@ -772,6 +778,7 @@ export class Editor {
   applyEdit(edit: TextEdit, tokens: EditorTokenInput, textSnapshot: TextSnapshot): void {
     const session = editorBufferSession(this.session)
     if (!session) {
+      this.lifecycle.discardPristineInput()
       this.renderer.renderEdit(edit, toEditorTokenStore(tokens), textSnapshot)
       return
     }
@@ -822,6 +829,7 @@ export class Editor {
         internal: { operation: 'setDocument', sessionKind: 'buffer' },
       })
     }
+    this.lifecycle.discardPristineInput()
     this.renderer.renderContent(
       document.text,
       document.tokens !== undefined ? toEditorTokenStore(document.tokens) : undefined,
@@ -1033,8 +1041,7 @@ export class Editor {
   }
 
   authorEdits(author: DocumentEditAuthor): EditorDisposable {
-    this.lifecycle.ensureAnonymousSession()
-    const session = this.getBufferSession()
+    const session = editorBufferSession(this.lifecycle.ensureInputSession())
     if (!session) throw new TypeError('edit author requires a document')
     return this.contributionLifetime.claim(session.buffer.setEditAuthor(author))
   }
@@ -1046,9 +1053,9 @@ export class Editor {
   ): void {
     this.runInOperation(() => {
       if (this.disposed) return
-      this.lifecycle.ensureAnonymousSession()
-      if (!this.session) return
-      const change = this.session.reconcile(base, batches, options)
+      const session = this.lifecycle.ensureInputSession()
+      if (!session) return
+      const change = session.reconcile(base, batches, options)
       if (change.kind !== DocumentSessionChangeKind.none)
         this.bufferBinding.applySessionChange(change, 'editor.reconcile', nowMs())
     })
@@ -1058,11 +1065,11 @@ export class Editor {
     this.runInOperation(() => {
       if (!this.lifecycle.canEditDocument()) return
 
-      this.lifecycle.ensureAnonymousSession()
-      if (!this.session) return
+      const session = this.lifecycle.ensureInputSession()
+      if (!session) return
 
       const edits = normalizeEditorEditInput(editOrEdits)
-      const change = this.session.applyEdits(edits, options)
+      const change = session.applyEdits(edits, options)
       if (change.kind === DocumentSessionChangeKind.none) return
 
       this.bufferBinding.applySessionChange(change, 'editor.edit', nowMs())
@@ -1438,10 +1445,12 @@ export class Editor {
     this.lifecycle.attachSession(session, options)
   }
 
+  /** Stop following the session and leave its last snapshot inert until load, attach or clear. */
   detachSession(): void {
     this.lifecycle.detachSession()
   }
 
+  /** Release the document and return to empty input, respecting any read-only holds. */
   clear(): void {
     this.lifecycle.clear()
   }
