@@ -14,6 +14,9 @@ switch (scenario) {
   case 'grammar':
     await mountCode()
     break
+  case 'typescript':
+    await mountTypeScript()
+    break
   case 'markdown':
     await mountMarkdown()
     break
@@ -52,6 +55,44 @@ async function mountCode() {
     plugins,
     defaultValue: 'const answer = "yes";\n',
   })
+}
+
+async function mountTypeScript() {
+  const { codeEditor } = await import('@singapore-editor/singapore/code')
+  const { typescript } = await import('@singapore-editor/tree-sitter-languages/typescript')
+  const { minimap } = await import('@singapore-editor/minimap')
+  const { typescriptLsp } = await import('@singapore-editor/typescript-lsp')
+  const code = codeEditor()
+  const state = { connections: 0, codes: [], errors: [] }
+  const language = typescript()
+  const service = typescriptLsp({
+    uri: 'file:///src/main.ts',
+    diagnosticDelayMs: 0,
+    onConnectionCreated() {
+      state.connections++
+    },
+    onDiagnostics(summary) {
+      state.codes = summary.diagnostics.map((diagnostic) => diagnostic.code)
+      state.freshness = summary.freshness
+    },
+    onError: (error) => state.errors.push(String(error)),
+  })
+  const render = (value, overview) =>
+    update({
+      ...code,
+      value,
+      onChange: (next) => render(next, overview),
+      onDiagnostic: (report) => state.errors.push(report.code),
+      onStateChange: (snapshot) => {
+        state.language = snapshot.languageId
+        state.syntax = snapshot.syntaxStatus
+      },
+      theme: { type: 'dark' },
+      plugins: [code.plugins, language, overview && minimap(), service],
+    })
+  window.umbrellaFixture.typescript = state
+  window.umbrellaFixture.correct = () => render('const answer: number = 42', false)
+  render('const answer: number = "42"', true)
 }
 
 async function mountMarkdown() {

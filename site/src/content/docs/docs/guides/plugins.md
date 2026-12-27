@@ -1,40 +1,41 @@
 # Write a plugin
 
-Use a plugin when a feature needs an editor-owned lifecycle. Start with a plain `EditorPlugin`, then use the extension entry point for commands and view contributions.
+Use a plugin when behavior belongs to a view and should stop when you remove it. Configure the editor's own settings, such as font size or wrapping, directly on the editor.
 
-## Plugins for the base editor
+## Write a reusable plugin in the checkout
 
-The [base entry](../start-here/quick-start.md#choose-individual-editing-features)
-has its own plugin type. Each activation receives one view and returns hooks
-for that view. For example, bind a shortcut that inserts the current date at
-every active caret.
+The following example requires the unreleased workspace packages. Define the factory once and call it with the options for each view. This example displays a UTF-16 length without copying the document into a string.
 
 ```ts
-import { Editor, multiCursor, shortcuts, type EditorPlugin } from '@singapore-editor/dom/base'
+import { Editor, definePlugin, textInput } from '@singapore-editor/singapore'
 
-const date: EditorPlugin = {
-  activate(view) {
-    return {
-      commands: {
-        insertDate: () => view.insertText(new Date().toISOString().slice(0, 10)),
-      },
+const characterCount = definePlugin<{ target: HTMLElement }>({
+  name: 'notes.character-count',
+  setup(scope, options) {
+    const render = () => {
+      options.get('target').textContent = String(scope.read(textInput).length)
     }
+    scope.watch(textInput, render)
+    options.watch('target', render)
   },
-}
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
-  plugins: [
-    date,
-    multiCursor(),
-    shortcuts([{ key: 'Mod+Shift+I', run: (view) => view.dispatchCommand('insertDate') }]),
-  ],
 })
+
+const host = document.querySelector<HTMLElement>('#editor')!
+const target = document.createElement('output')
+host.after(target)
+const editor = new Editor(host, { plugins: [characterCount({ target })] })
+editor.setText('Write here')
 ```
 
-`editor.addPlugin(plugin)` returns a disposable registration. Removing it
-calls the activation's optional `dispose` hook. The following sections cover
-the full editor.
+`scope.watch` runs immediately and on changes. The editor releases both subscriptions on removal. Return a cleanup function from `setup` for resources you create yourself.
 
-## 1. Define a plugin
+To change the target, keep the same factory and pass a new request in `editor.update({ plugins: [characterCount({ target: next })] })`. That call replaces the declared list. To manage a plugin independently, use `const tools = editor.add(plugin)`, then `tools.replace(next)` or `tools.dispose()`. A plugin with conflicting options appears in `editor.inspect().diagnostics` with the owners of each request.
+
+## Low-level plugin activation
+
+A plain `EditorPlugin` exposes the underlying activation and disposal contract.
+
+### Define a plugin
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
@@ -52,11 +53,11 @@ const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
 })
 ```
 
-## 2. Own the cleanup
+### Own the cleanup
 
 The disposable returned by activation releases the feature's work when that activation ends. A plugin that starts a worker, subscribes to host state or mounts DOM must release those resources through its lifecycle. Disposing the editor releases its owned plugin activations.
 
-## 3. Add only the contributions you need
+### Add only the contributions you need
 
 The `/extensions` entry point exposes view contributions, capability tokens and decoration APIs. The experimental `createPlugin` authoring API uses named inputs and view scopes to describe the data a feature reads. Its public API can still change. Consult the generated reference before adopting it.
 

@@ -48,6 +48,8 @@ The [text tests](../../packages/singapore/test/textOperations.browser.test.ts) c
 selection edits, shared history and read-only writes. The [setup tests](../../packages/singapore/test/setupFeedback.browser.test.ts)
 cover grammar selection, host sizing, recovery and warning deduplication.
 React and Solid now use one [command implementation](../../packages/editor/src/editor/bindingCommands.ts).
+The [change event tests](../../packages/singapore/test/changeEvents.browser.test.ts)
+separate local text notifications from selection, loads and peer updates.
 The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover
 late installation, shared owners and restoration of collapsed regions. The root still
 includes additional commands and key bindings, and the separate `/base` implementation
@@ -167,6 +169,16 @@ should flag the assignment. Change `"42"` to `42` and the diagnostic should clea
 The URI is a plain plugin option. No named document or shared session is required.
 For colors and a minimap alone, omit the language service import and use
 `[code.plugins, typescript(), minimap()]`.
+
+The [packed browser fixtures](../../scripts/fixtures/umbrella/browser.mjs) check that
+the TypeScript setup works in React and Solid. Both tests exercise Find, syntax
+colors, the overview and error 2322. Correcting the assignment and turning off
+the overview keeps the language service connected.
+
+The catalog bundles its WebAssembly and query files. Upstream grammars are build
+dependencies. Installing the native Svelte binding used to fail on Node 26 even
+in a TypeScript-only project. The packed tests also load Svelte from the catalog
+and verify that the application did not install the native package.
 
 ### Compose two presets
 
@@ -519,7 +531,10 @@ paint, composition and buffer leases.
 | `onStateChange(state, change)` | State notifications, including selection, load and syntax changes. No implicit string copy.                               |
 | `onDidTransaction(listener)`   | The underlying logical transactions before view updates coalesce. Keep snapshots and origin information for integrations. |
 
-Classify edits by origin at the transaction boundary.
+The [buffer binding](../../packages/editor/src/editor/document/documentBufferBinding.ts)
+records which view authored an edit. The [operation controller](../../packages/editor/src/editor/document/operationController.ts)
+delivers the committed snapshot to the string callback only when the final text
+change in the batch was local. Both adapters use that same notification.
 
 | Origin                                                     | `onTextChange`                                       | `onStateChange`                      |
 | ---------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------ |

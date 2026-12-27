@@ -39,6 +39,7 @@ editor.openDocument({
 ## API highlights
 
 - `createTypeScriptLspPlugin()` connects the worker language service.
+- In the checkout, use `typescriptLsp({ uri })` in a plugin list. Supply a `TypeScriptLspWorkspace` to share files or update them after mounting.
 - `setWorkspaceFiles()` supplies imported files.
 - `upsertWorkspaceFiles()` updates those files.
 

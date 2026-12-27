@@ -7,7 +7,7 @@ import {
 } from '@singapore-editor/dom'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMinimapPlugin } from '../src/index'
+import { createMinimapPlugin, minimap } from '../src/index'
 import { canUseMinimapWorker } from '../src/workerClient'
 import type { MinimapWorkerRequest, MinimapWorkerResponse } from '../src/types'
 
@@ -32,6 +32,28 @@ afterEach(() => {
 })
 
 describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the browser', () => {
+  it('shares equivalent requests in a view and releases each view independently', async () => {
+    const options = { maxColumn: 16 }
+    const request = minimap(options)
+    expect(actors).toEqual([])
+    const first = mount('first\nfile', request)
+    const second = mount('second\nfile', request)
+    await stable(2)
+    const canvas = first.host.querySelector('.editor-minimap-canvas')
+    const other = second.host.querySelector('.editor-minimap-canvas')
+    expect(canvas).toBeTruthy()
+    expect(other).toBeTruthy()
+    expect(other).not.toBe(canvas)
+    const owner = first.editor.add(minimap({ ...options }))
+    first.editor.update({ plugins: [] })
+    expect(first.host.querySelector('.editor-minimap-canvas')).toBe(canvas)
+    owner.dispose()
+    await stable(1)
+    expect(first.host.querySelector('.editor-minimap')).toBeNull()
+    expect(second.host.querySelector('.editor-minimap-canvas')).toBe(other)
+    expect(actors).toHaveLength(2)
+  })
+
   it('sends colors before rendering the scrolled window on unchanged text', async () => {
     const { editor } = mount('abcd\n'.repeat(2000))
     await stable(1)
@@ -226,7 +248,10 @@ describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the brows
   })
 })
 
-function mount(text: string) {
+function mount(
+  text: string,
+  overview = createMinimapPlugin({ maxColumn: 16, showSlider: 'always' }),
+) {
   let current: EditorViewContributionContext | null = null
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;position:relative;width:360px;height:260px'
@@ -235,7 +260,7 @@ function mount(text: string) {
     defaultText: text,
     lineHeight: 20,
     plugins: [
-      createMinimapPlugin({ maxColumn: 16, showSlider: 'always' }),
+      overview,
       {
         name: 'observe-minimap-owner',
         activate: (context) =>

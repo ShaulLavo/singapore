@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { preview } from 'vite'
 
-const scenarios = { base, code, grammar, markdown, composer, snapshot, patch, live }
+const scenarios = { base, code, grammar, typescript, markdown, composer, snapshot, patch, live }
 const root = process.argv[2]
 assert(root, 'Pass a built umbrella fixture root')
 
@@ -83,6 +83,40 @@ async function grammar(page) {
   await page.waitForFunction(() =>
     Array.from(CSS.highlights.values()).some((highlight) => highlight.size > 0),
   )
+}
+
+async function typescript(page) {
+  await grammar(page)
+  const view = page.locator('.editor-virtualized')
+  assert.equal(await view.getAttribute('data-editor-theme-type'), 'dark')
+  const canvas = page.locator('.editor-minimap .editor-minimap-canvas').first()
+  await canvas.waitFor()
+  await page.waitForFunction(() => {
+    const state = window.umbrellaFixture.typescript
+    return state.syntax === 'ready' && state.freshness === 'current' && state.codes.includes(2322)
+  })
+  const initial = await page.evaluate(() => window.umbrellaFixture.typescript)
+  assert.equal(initial.language, 'typescript')
+  assert(initial.connections > 0)
+  assert.deepEqual(initial.errors, [])
+  await page.locator('.editor-virtualized-input').press('ControlOrMeta+f')
+  const find = page.locator('.editor-find-input').first()
+  await find.waitFor()
+  await find.press('Escape')
+  await page.evaluate(() => window.umbrellaFixture.correct())
+  await canvas.waitFor({ state: 'detached' })
+  await visibleText(page, 'const answer: number = 42')
+  await page.waitForFunction(() => {
+    const state = window.umbrellaFixture.typescript
+    return state.freshness === 'current' && state.codes.length === 0
+  })
+  const corrected = await page.evaluate(() => window.umbrellaFixture.typescript)
+  assert.equal(
+    corrected.connections,
+    initial.connections,
+    'A minimap toggle must retain the language service',
+  )
+  assert.deepEqual(corrected.errors, [])
 }
 
 async function markdown(page) {

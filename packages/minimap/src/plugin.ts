@@ -1,5 +1,6 @@
 import './style.css'
 import type { EditorDisposable } from '@singapore-editor/core'
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   type EditorCapabilityContribution,
   type EditorCapabilityContributionContext,
@@ -21,6 +22,12 @@ import { resolveMinimapOptions } from './options'
 import type { EditorMinimapOptions, ResolvedMinimapOptions } from './types'
 import { minimapViewportGeometry, type MinimapScrollGeometry } from './viewportGeometry'
 import { canUseMinimapWorker, MinimapWorkerClient, type MinimapHost } from './workerClient'
+
+/** Show a document overview. Each editor owns its canvases and decoration registry. */
+export const minimap = createPluginFactory<EditorMinimapOptions>({
+  name: 'minimap',
+  create: createMinimapPlugin,
+})
 
 export function createMinimapPlugin(options: EditorMinimapOptions = {}): EditorPlugin {
   const resolved = resolveMinimapOptions(options)

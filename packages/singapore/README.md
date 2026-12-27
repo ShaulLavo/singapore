@@ -56,6 +56,26 @@ editor.setText('const answer: number = 42')
 
 To combine presets, spread their settings and explicitly group their plugin arrays. Set your own preferences after the spreads. To leave a feature out, copy the preset's imports and list, then delete the feature you don't need.
 
+### TypeScript with diagnostics and a minimap
+
+Install `@singapore-editor/tree-sitter-languages`, `@singapore-editor/typescript-lsp` and `@singapore-editor/minimap` from the same checkout. The grammar supplies colors. The language service reports the deliberate type error on `"42"`. Remove the quotes to clear it.
+
+```ts
+import { Editor } from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
+import { typescriptLsp } from '@singapore-editor/typescript-lsp'
+import { minimap } from '@singapore-editor/minimap'
+
+const code = codeEditor()
+const editor = new Editor(document.getElementById('editor')!, {
+  ...code,
+  defaultText: 'const answer: number = "42"',
+  theme: { type: 'dark' },
+  plugins: [code.plugins, typescript(), minimap(), typescriptLsp({ uri: 'file:///src/main.ts' })],
+})
+```
+
 ### Add folding on demand
 
 ```ts
@@ -122,6 +142,25 @@ export function bindFind(editor: Editor, toggle: HTMLInputElement) {
 | Open different text      | `editor.setText(next)`                        | Starts a new document with fresh history. Other views keep their buffer.          |
 
 Use `editor.undo()` and `editor.redo()` for history buttons. Each edit method returns `false` when the view rejects a write. `editor.getText()` copies the entire document, so reserve it for operations like saving. Keep a [text snapshot](../core/README.md) for bounded reads. React and Solid controllers share `getText()` and the same `commands.insertText`, `commands.replaceText`, `commands.edit`, `commands.undo` and `commands.redo` methods.
+
+### Listen for changes
+
+For small drafts, `onTextChange` copies the whole text once per local edit batch, including undo and redo. Loading, syncing, moving the caret or editing a shared buffer from another view leaves this callback quiet. `onStateChange` follows view state, including the selection and syntax, without requesting a full string. Use `onDidTransaction` if you need each logical edit before batching.
+
+```ts
+import { Editor } from '@singapore-editor/singapore'
+
+const status = document.getElementById('status')!
+const editor = new Editor(document.getElementById('editor')!, {
+  onTextChange: (text) => localStorage.setItem('draft', text),
+  onStateChange: (state) => {
+    status.textContent = String(state.length)
+  },
+})
+editor.setText(localStorage.getItem('draft') ?? '')
+```
+
+In JSX, `onChange(text)` remains the controlled value callback. The browser constructor's previous `onChange(state, change)` spelling is deprecated in favor of `onStateChange`.
 
 ### Diagnose a setup
 

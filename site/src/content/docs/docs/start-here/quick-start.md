@@ -32,7 +32,7 @@ Choose Make live under a code example to try editing it. Changes stay in this br
 
 ## Choose individual editing features
 
-Use `wordWrap` for wrapping and `plugins` for optional behavior. For example, the TypeScript plugin below adds syntax highlighting without a code kit.
+Use `wordWrap` for wrapping and `plugins` for optional behavior. The same editor can start with plain text and gain a grammar, a gutter or a minimap.
 
 ### Add TypeScript highlighting
 
@@ -49,9 +49,21 @@ editor.setText('const answer: number = 42', { languageId: 'typescript' })
 
 Serve the worker and grammar assets with the application. See [bundling](../guides/bundling.md) for deployment details.
 
-### Experimental base entry
+### Change the setup in the checkout
 
-The repository checkout also includes a smaller, fixed-row editor at `@singapore-editor/singapore/base` with its own [plugin API](../guides/plugins.md#plugins-for-the-base-editor). Its `basicSetup` array includes shortcuts, folding, line numbers and multiple cursors. Version 0.0.7 on npm does not include this entry.
+The following example requires the unreleased workspace packages. It adds a grammar and line numbers to an existing view, then changes the font size without opening the text again.
+
+```ts
+import { Editor, lineNumbers } from '@singapore-editor/singapore'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
+
+const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, { wordWrap: true })
+editor.setText('const answer: number = 42')
+editor.update({ plugins: [lineNumbers(), typescript()] })
+editor.update({ fontSize: 16 })
+```
+
+Use `editor.update({ plugins: [] })` to go back to plain text. `editor.inspect().diagnostics` explains setup problems. `editor.getText()` copies the whole document for saving. See [writing a plugin](../guides/plugins.md) for a reusable example.
 
 ## Open a named document
 

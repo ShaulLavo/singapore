@@ -23,7 +23,7 @@ import type { GrammarCoverageManifest } from './release-consumer/coverage-manife
 import { buildPackedUmbrellaBrowser, copyUmbrellaBrowserDriver } from './umbrella-browser'
 import { checkPackedBaseBundle, checkPackedComposerBundle } from './umbrella-bundle'
 import {
-  addFixtureTarball,
+  installFixturePlugins,
   installUmbrellaFixtures,
   umbrellaFrameworkVersions,
 } from './umbrella-install'
@@ -492,9 +492,6 @@ async function qualifyPackedUmbrella(
   const archives = Object.fromEntries(
     Object.entries(packageUrls).map(([name, url]) => [name, fileURLToPath(url)]),
   )
-  const grammarName = '@singapore-editor/tree-sitter-languages'
-  const grammarArchive = archives[grammarName]
-  if (!grammarArchive) throw new Error('Missing packed language catalog')
   const versions = await umbrellaFrameworkVersions(tools)
   const driver = await copyUmbrellaBrowserDriver(tools)
   await withTemporaryConsumer(async (root, signal) => {
@@ -505,7 +502,7 @@ async function qualifyPackedUmbrella(
         await checkPackedComposerBundle(fixture.root)
         continue
       }
-      await addFixtureTarball(fixture.root, grammarName, grammarArchive, scope)
+      await installFixturePlugins(fixture.root, archives, scope)
       await buildPackedUmbrellaBrowser(fixture.root, fixture.variant)
       await run(['node', driver, fixture.root], tools, scope)
     }
@@ -552,18 +549,22 @@ function smokeScript(
 function nodeGrammarSmokeScript(): string {
   return (
     `import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'\n` +
+    `import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'\n` +
     `import { Language, Parser } from 'web-tree-sitter'\n\n` +
     `await Parser.init()\n` +
-    `const assets = await JAVASCRIPT_TREE_SITTER_LANGUAGE.load()\n` +
-    `const language = await Language.load(assets.wasmUrl)\n` +
-    `const parser = new Parser().setLanguage(language)\n` +
-    `const tree = parser.parse('export const answer = 42;\\n')\n` +
-    `if (!tree || tree.rootNode.hasError) {\n` +
-    `  throw new Error('Node grammar smoke failed to parse JavaScript')\n` +
+    `const svelte = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'svelte')\n` +
+    `if (!svelte) throw new Error('The packed catalog is missing Svelte')\n` +
+    `for (const [grammar, source] of [[JAVASCRIPT_TREE_SITTER_LANGUAGE, 'export const answer = 42;\\n'], [svelte, '<h1>Hello</h1>']]) {\n` +
+    `  const assets = await grammar.load()\n` +
+    `  if (!assets.highlightQuerySource) throw new Error('Missing queries for ' + grammar.id)\n` +
+    `  const language = await Language.load(assets.wasmUrl)\n` +
+    `  const parser = new Parser().setLanguage(language)\n` +
+    `  const tree = parser.parse(source)\n` +
+    `  if (!tree || tree.rootNode.hasError) throw new Error('Node grammar smoke failed for ' + grammar.id)\n` +
+    `  tree.delete()\n` +
+    `  parser.delete()\n` +
     `}\n` +
-    `tree.delete()\n` +
-    `parser.delete()\n` +
-    `console.log('verified Node grammar loading')\n`
+    `console.log('verified Node grammar loading for JavaScript and Svelte')\n`
   )
 }
 

@@ -1,5 +1,7 @@
 import type { Editor as DomEditor } from '@singapore-editor/dom'
 import { find } from '@singapore-editor/find'
+import { minimap } from '@singapore-editor/minimap'
+import { typescriptLsp } from '@singapore-editor/typescript-lsp'
 import {
   Editor,
   definePlugin,
@@ -35,6 +37,12 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
   const options = {
     ...code,
     defaultText: 'let value = 42',
+    onTextChange: (text) => {
+      target.textContent = text
+    },
+    onStateChange: (state) => {
+      target.title = String(state.length)
+    },
     plugins: [code.plugins, optional, typescript(), counter({ target })],
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
@@ -46,7 +54,7 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
     if (issue.code === 'MISSING_LANGUAGE_PROVIDER') target.title = issue.languageId
     if (issue.code === 'PLUGIN_CONFLICT') target.title = issue.owners.join(', ')
   }
-  const tools = editor.add(find())
+  const tools = editor.add([find(), minimap(), typescriptLsp({ uri: 'file:///src/main.ts' })])
   tools.replace([lineNumbers(), folding({ gutter: false }), find()])
   const patch: EditorPatch = { maxHeight: undefined, fontSize: 16 }
   editor.update(patch)

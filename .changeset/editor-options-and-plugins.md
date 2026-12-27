@@ -1,6 +1,8 @@
 ---
 '@singapore-editor/core': minor
 '@singapore-editor/tree-sitter': minor
+'@singapore-editor/minimap': minor
+'@singapore-editor/typescript-lsp': minor
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
 '@singapore-editor/gutters': minor
@@ -26,3 +28,9 @@ Use `definePlugin` to create per-view behavior with live options and owned subsc
 Use `insertText` at the selection, `replaceText` to replace a shared draft with undo, and `setText` to open unrelated text. The root editor and the React and Solid command controllers now return booleans for `edit`, `insertText` and `replaceText`.
 
 `onDiagnostic` reports missing grammars, collapsed hosts and blocked programmatic writes. Syntax providers can advertise support through `supportsLanguage` without loading a grammar. Tree-sitter uses its language registry for this check.
+
+Use `onTextChange(text)` for local edits and `onStateChange(state, change)` for loads, selection changes and other editor state. The browser's old `onChange` state handler remains available during migration. Controlled JSX still uses `onChange(text)`. React and Solid no longer echo an imperative `setText` load through the text callback. Use `replaceText` for a local edit.
+
+The Minimap and TypeScript LSP packages expose `minimap()` and `typescriptLsp({ uri })` for declarative plugin lists. Both create their own state per editor. The existing factories are still available for integrations that manage an instance directly.
+
+The language catalog now uses upstream grammar packages only at build time. Its published WebAssembly and queries work without installing native grammar bindings in consuming applications.

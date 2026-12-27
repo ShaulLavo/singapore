@@ -4,7 +4,7 @@ import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import type { LanguageServerConnectionContext } from '@singapore-editor/lsp/editor'
-import { createTypeScriptLspPlugin } from '../src'
+import { createTypeScriptLspPlugin, typescriptLsp, type TypeScriptLspPluginOptions } from '../src'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -75,6 +75,42 @@ function fixture(fileName = 'main.ts', useDocumentMetadata = false) {
     })
   return { host, editor, state, context, symbols, plugin, uri }
 }
+
+test('a TypeScript plugin reports a real error and survives equivalent option updates', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:480px;height:180px'
+  document.body.append(host)
+  let connections = 0
+  let errors: number | undefined
+  let codes: readonly (number | string | undefined)[] = []
+  const options: TypeScriptLspPluginOptions = {
+    uri: 'file:///src/main.ts',
+    diagnosticDelayMs: 0,
+    onConnectionCreated() {
+      connections++
+    },
+    onDiagnostics(summary) {
+      if (summary.freshness !== 'current') return
+      errors = summary.counts.error
+      codes = summary.diagnostics.map((diagnostic) => diagnostic.code)
+    },
+  }
+  const service = typescriptLsp(options)
+  expect(connections).toBe(0)
+  const editor = new Editor(host, { plugins: [service] })
+  cleanup.push(() => {
+    editor.dispose()
+    host.remove()
+  })
+  editor.setText('const answer: number = "42"', { languageId: 'typescript' })
+  await expect.poll(() => codes).toContain(2322)
+  expect(errors).toBe(1)
+  editor.update({ plugins: [typescriptLsp({ ...options })] })
+  editor.replaceText('const answer: number = 42')
+  await expect.poll(() => errors).toBe(0)
+  expect(connections).toBe(1)
+  expect(editor.getState().documentId).toBeNull()
+})
 
 test('plain TSX resolves the declarations supplied by the plugin host', async () => {
   const { editor, state, context, plugin, uri } = fixture('main.tsx')

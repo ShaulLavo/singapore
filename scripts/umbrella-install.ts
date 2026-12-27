@@ -8,6 +8,7 @@ const DOM = '@singapore-editor/dom'
 const FRAMEWORKS = ['react', 'react-dom', 'solid-js'] as const
 const OPTIONAL_PACKAGES = [
   '@singapore-editor/tree-sitter-languages',
+  '@singapore-editor/minimap',
   '@singapore-editor/typescript-lsp',
 ]
 
@@ -74,19 +75,28 @@ export async function installUmbrellaFixtures(
   return installs
 }
 
-export async function addFixtureTarball(
+export async function installFixturePlugins(
   root: string,
-  name: string,
-  archive: string,
+  archives: ArchivePaths,
   signal: AbortSignal,
 ): Promise<void> {
   const path = join(root, 'package.json')
   const manifest = JSON.parse(await readFile(path, 'utf8')) as {
     readonly dependencies: Record<string, string>
   }
-  manifest.dependencies[name] = `file:${archive}`
+  for (const name of OPTIONAL_PACKAGES) {
+    const archive = archives[name]
+    assert(archive, `Missing packed plugin ${name}`)
+    manifest.dependencies[name] = `file:${archive}`
+  }
   await writeFile(path, JSON.stringify(manifest))
   await npmInstall(root, signal)
+  const paths = await installedPackagePaths(root)
+  assert.deepEqual(
+    installedPaths(paths, 'tree-sitter-svelte'),
+    [],
+    'Svelte must use bundled assets',
+  )
 }
 
 async function npmInstall(directory: string, signal: AbortSignal): Promise<string> {
@@ -112,15 +122,19 @@ async function npmInstall(directory: string, signal: AbortSignal): Promise<strin
   return log
 }
 
+async function installedPackagePaths(directory: string): Promise<string[]> {
+  const lock = JSON.parse(await readFile(join(directory, 'package-lock.json'), 'utf8')) as {
+    readonly packages: Readonly<Record<string, unknown>>
+  }
+  return Object.keys(lock.packages)
+}
+
 async function checkInstall(
   directory: string,
   peers: readonly Framework[],
   log: string,
 ): Promise<void> {
-  const lock = JSON.parse(await readFile(join(directory, 'package-lock.json'), 'utf8')) as {
-    readonly packages: Readonly<Record<string, unknown>>
-  }
-  const paths = Object.keys(lock.packages)
+  const paths = await installedPackagePaths(directory)
   const resolve = createRequire(join(directory, 'package.json')).resolve
   for (const suffix of ['', '/base', '/react', '/solid']) {
     assert(resolve(UMBRELLA + suffix), `Missing umbrella entry ${suffix}`)

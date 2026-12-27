@@ -1,4 +1,4 @@
-export { createMinimapPlugin } from './plugin'
+export { minimap, createMinimapPlugin } from './plugin'
 export type {
   EditorMinimapDecoration,
   EditorMinimapOptions,
