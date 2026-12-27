@@ -128,8 +128,12 @@ export class EditorDocumentLifecycle {
       session === this.document.session && version === this.document.documentVersion
     this.startOwnedDocument(session)
     if (!current()) return
-    // This also opens a draft explicitly claimed by an edit author, before it has any text.
-    this.host.view.runAtomicRender(() => this.renderOwned(session.getTextSnapshot()))
+    this.host.view.runAtomicRender(() => {
+      this.renderOwned(session.getTextSnapshot())
+      // An edit author can open an empty draft without an input operation to
+      // paint the caret. Keep the native page selection where the user left it.
+      if (current()) this.host.input.syncSessionSelectionHighlight()
+    })
     if (!current()) return
     this.host.notify('document')
     if (!current()) return

@@ -1219,6 +1219,17 @@ included in the next diff. Restore the input window immediately outside IME
 composition. The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
 reproduce the leak with synthetic input events on Chromium, Firefox and WebKit.
 
+## An edit author can open the view before its first selection paint
+
+Verified in Chromium, Firefox and WebKit on macOS. Register an edit author
+while mounting an editor, synchronize an empty value and focus the input.
+The editor accepted typing, but its caret and IME candidate were invisible.
+The draft had become a document before focus, so the pristine focus handler
+no longer initialized the caret. [Opening the draft](../../packages/editor/src/editor/document/documentLifecycle.ts)
+now paints its selection without moving a selection elsewhere on the page.
+The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+check both visible composition and the final edit with and without a sync.
+
 ## Reassigning an attached EditContext ends a composition
 
 Verified on macOS with Chromium's native IME commands on 2026-12-27. Start

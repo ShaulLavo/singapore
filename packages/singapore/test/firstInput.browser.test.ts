@@ -44,21 +44,61 @@ test('a bare editor accepts and undoes the first keystroke without a load', asyn
   expect(editor.materializeFullText()).toBe('a')
 })
 
+function authorPlugin(author: typeof applyBatchToPieceTable) {
+  return createPlugin({
+    name: 'test.author',
+    view(scope) {
+      scope.authorEdits(author)
+    },
+  })
+}
+
+test.each(['no sync', 'empty sync', 'first value'])(
+  'an authored editor paints the first caret and IME candidate after %s',
+  (scenario) => {
+    const outside = document.createElement('p')
+    outside.textContent = 'outside'
+    document.body.append(outside)
+    const selection = document.getSelection()!
+    const author = vi.fn(applyBatchToPieceTable)
+    try {
+      selection.selectAllChildren(outside)
+      editor = new Editor(host, { inputRoute: 'textarea', plugins: [authorPlugin(author)] })
+      if (scenario === 'empty sync') editor.syncText('')
+      if (scenario === 'first value') editor.syncText('first')
+      expect(selection.toString()).toBe('outside')
+    } finally {
+      selection.removeAllRanges()
+      outside.remove()
+    }
+    editor.focus()
+    const input = editor.getInputElement()
+    expect(host.querySelector('.editor-virtualized-caret:not([hidden])')).toBeTruthy()
+    const before = editor.materializeFullText()
+    const offset = editor.getSelections()[0]!.headOffset
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    input.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'に' }))
+    expect(host.querySelector('.editor-virtualized-composition')?.textContent).toBe('に')
+    expect(editor.materializeFullText()).toBe(before)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }))
+    expect(host.querySelector('.editor-virtualized-composition')).toBeNull()
+    expect(editor.materializeFullText()).toBe(
+      before.slice(0, offset) + '日本' + before.slice(offset),
+    )
+    expect(author.mock.calls.at(-1)?.[1]).toEqual([{ from: offset, to: offset, text: '日本' }])
+  },
+)
+
 test.each(['syncText', 'setContent'])(
   'an explicit edit author keeps the first key after %s',
   async (method) => {
     const author = vi.fn(applyBatchToPieceTable)
-    const plugin = createPlugin({
-      name: 'test.author',
-      view(scope) {
-        scope.authorEdits(author)
-      },
-    })
-    editor = new Editor(host, { plugins: [plugin] })
+    editor = new Editor(host, { plugins: [authorPlugin(author)] })
     const session = editor.getBufferSession()
     if (method === 'syncText') editor.syncText('')
     if (method === 'setContent') editor.setContent('draft')
     editor.focus()
+    expect(host.querySelector('.editor-virtualized-caret:not([hidden])')).toBeTruthy()
     await userEvent.keyboard('x')
     expect(editor.materializeFullText()).toBe(method === 'syncText' ? 'x' : 'draftx')
     expect(author.mock.calls.map(([, edits]) => edits[0]!.text)).toEqual(
