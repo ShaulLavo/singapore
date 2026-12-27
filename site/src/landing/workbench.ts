@@ -4,7 +4,12 @@ import {
   type EditorInlineReplacementContext,
   type InlineReplacementSpec,
 } from '@singapore-editor/dom'
-import { createDiffPlugin, type DiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
+import {
+  createDiffPlugin,
+  type DiffPlugin,
+  type DiffProjection,
+  type DiffViewMode,
+} from '@singapore-editor/diff/editor'
 import { createLexicalPlugin, highlightLexical } from '@singapore-editor/lexical'
 import {
   createHighlightingPlugin,
@@ -261,10 +266,16 @@ function mountComposerPane(
 
 const originalPreview = createLexicalPlugin({ mode: 'preview' })
 
-function diffPluginOptions(state: WorkbenchState, theme: EditorTheme) {
+function diffPluginOptions(state: WorkbenchState, theme: EditorTheme, pane: HTMLElement) {
   return {
     mode: state.diffMode,
     syntaxBackend: { kind: 'tree-sitter' as const, provider: state.highlighting.syntaxProvider() },
+    onProjectionChange({ original }: DiffProjection) {
+      pane.toggleAttribute(
+        'data-wb-original-painted',
+        Boolean(original?.syntaxReady && original.tokens.length),
+      )
+    },
     source: {
       kind: 'live' as const,
       original: WORKBENCH_DIFF_ORIGINAL,
@@ -288,7 +299,7 @@ function diffPluginOptions(state: WorkbenchState, theme: EditorTheme) {
 
 function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
   const theme = paletteTheme(host, 'code-bg')
-  const diffPlugin = createDiffPlugin(diffPluginOptions(state, theme))
+  const diffPlugin = createDiffPlugin(diffPluginOptions(state, theme, pane))
   const editor = new Editor(host, {
     detectIndentation: false,
     folding: false,
@@ -427,9 +438,11 @@ function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: Workbenc
       if (!next || next === state.diffMode) return
       state.diffMode = next
       syncSubmodeButtons(root, '[data-diff-mode]', next)
-      const diffPlugin = state.panes.diff?.diffPlugin
-      if (!diffPlugin) return
-      diffPlugin.configure(diffPluginOptions(state, paletteTheme(stage, 'code-bg')))
+      const pane = state.panes.diff
+      if (!pane?.diffPlugin) return
+      pane.diffPlugin.configure(
+        diffPluginOptions(state, paletteTheme(stage, 'code-bg'), pane.element),
+      )
     })
   }
 }

@@ -192,6 +192,35 @@ test('Shiki owns the final colors regardless of registration order', async () =>
   }
 })
 
+test.each(['css-highlight', 'spans'] as const)(
+  'visible text takes priority over long overscan rows with %s',
+  (tokenPainting) => {
+    const { host, editor, snapshot } = mount([createLexicalPlugin()], {
+      tokenPainting,
+      lineHeight: 20,
+      wordWrap: false,
+    })
+    const long = '// ' + 'x'.repeat(2044) + '\n'
+    const line = 'const value = 42\n'
+    const prefix = long.repeat(48)
+    editor.setText(prefix + line.repeat(100), { languageId: 'typescript' })
+    editor.setScrollPosition({ top: 48 * 20 })
+    const first = host.querySelector('[data-editor-virtual-row="48"]')
+    expect(colored(host, tokenPainting, 48, 'const')).toBe(true)
+    expect(
+      snapshot()
+        .tokens.toTokens()
+        .some((token) => token.start === prefix.length),
+    ).toBe(true)
+    expect(editor['syntax'].copyTokens).toBe(snapshot().tokens)
+    editor.setScrollPosition({ top: 54 * 20 })
+    expect(host.querySelector('[data-editor-virtual-row="48"]')).toBe(first)
+    expect(colored(host, tokenPainting, 66, 'const')).toBe(true)
+    editor.setScrollPosition({ top: 48 * 20 })
+    expect(colored(host, tokenPainting, 48, 'const')).toBe(true)
+  },
+)
+
 test('a horizontal jump scans the mounted part of a minified line', () => {
   const { editor, snapshot } = mount([createLexicalPlugin()])
   const unit = 'const answer=42; '

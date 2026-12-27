@@ -26,6 +26,7 @@ export function paintTimes(root: HTMLElement) {
   function timed(provider: EditorViewportHighlighter): EditorViewportHighlighter {
     return {
       mode: provider.mode,
+      maxInputLength: provider.maxInputLength,
       highlight(request) {
         if (!measuring) return provider.highlight(request)
         const begin = performance.now()

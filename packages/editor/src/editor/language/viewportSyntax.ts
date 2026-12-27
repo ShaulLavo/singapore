@@ -10,6 +10,8 @@ import { type EditorDocumentController, editorBufferSession } from '../documentC
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import { clamp } from '../../style-utils'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { VirtualizedTextViewState } from '../../virtualization/virtualizedTextViewTypes'
+import type { FixedRowVisibleRange } from '../../virtualization/viewport/fixedRowVirtualizer'
 
 const VISIBLE_SYNTAX_OVERSCAN_CHARS = 20_000
 
@@ -38,10 +40,35 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
   return 0
 }
 
+function mountedRanges(
+  rows: VirtualizedTextViewState['mountedRows'],
+  visible?: FixedRowVisibleRange,
+): EditorSyntaxRange[] {
+  const ranges: EditorSyntaxRange[] = []
+  for (const row of rows) {
+    if (row.source !== 'document') continue
+    if (visible && (row.index < visible.start || row.index >= visible.end)) continue
+    const start = row.chunks[0]?.startOffset ?? row.startOffset
+    const end = row.chunks.at(-1)?.endOffset ?? row.endOffset
+    if (end <= start) continue
+    const last = ranges.at(-1)
+    if (last && start <= last.endIndex + 2) {
+      ranges[ranges.length - 1] = {
+        startIndex: last.startIndex,
+        endIndex: Math.max(end, last.endIndex),
+      }
+      continue
+    }
+    ranges.push({ startIndex: start, endIndex: end })
+  }
+  return ranges
+}
+
 export class EditorViewportSyntax {
   private viewportPainted = false
   private viewportPaintPending = false
   private hasShownViewport = false
+  private limitedRows: FixedRowVisibleRange | null = null
 
   constructor(
     private readonly document: EditorDocumentController,
@@ -75,6 +102,7 @@ export class EditorViewportSyntax {
   }
 
   handleViewportScroll(): void {
+    this.refreshLimitedRows()
     this.publishSyntaxDisplayDemand()
     // Within the mounted window the virtualizer reports only scroll position.
     // The first move beyond a prepared screen needs its deferred colors now.
@@ -96,6 +124,7 @@ export class EditorViewportSyntax {
     // A deferred palette or ownership change still needs its first scan.
     if (this.viewportPaintPending && this.view.canPaintViewportTokens(this.document.textSnapshot))
       this.adoptTokens(this.getInstallation().baseTokens)
+    this.refreshLimitedRows()
     if (!prepared) this.publishSyntaxDisplayDemand()
     const { scrollTop, scrollRow, viewportHeight } = this.view.getState()
     if (viewportHeight > 0) this.hasShownViewport = true
@@ -194,30 +223,31 @@ export class EditorViewportSyntax {
     this.view.adoptTokens(tokens, previous || this.viewportPainted)
   }
 
+  // The virtualizer keeps its mounted rows during small scrolls. Only a
+  // highlighter that skipped overscan needs a new scan inside that window.
+  private refreshLimitedRows(): void {
+    const painted = this.limitedRows
+    if (!painted || !this.view.canPaintViewportTokens(this.document.textSnapshot)) return
+    const { start, end } = this.view.getViewport().visibleRange
+    if (start >= painted.start && end <= painted.end) return
+    this.getInstallation().refreshViewportHighlighter()
+  }
+
   /** Same-line edits publish without remounting rows. A queued remount prepares its own colors. */
   private tokensForPaint(base: EditorTokenStore): EditorTokenStore {
     this.viewportPainted = false
+    this.limitedRows = null
     const installation = this.getInstallation()
     const provider = installation.viewportHighlighter
     const snapshot = this.document.textSnapshot
     this.viewportPaintPending = provider !== null && !this.view.canPaintViewportTokens(snapshot)
     if (!provider || this.viewportPaintPending) return base
-    const ranges: EditorSyntaxRange[] = []
     const mounted = this.view.getState().mountedRows
-    for (const row of mounted) {
-      if (row.source !== 'document') continue
-      const start = row.chunks[0]?.startOffset ?? row.startOffset
-      const end = row.chunks.at(-1)?.endOffset ?? row.endOffset
-      if (end <= start) continue
-      const last = ranges.at(-1)
-      if (last && start <= last.endIndex + 2) {
-        ranges[ranges.length - 1] = {
-          startIndex: last.startIndex,
-          endIndex: Math.max(end, last.endIndex),
-        }
-        continue
-      }
-      ranges.push({ startIndex: start, endIndex: end })
+    let ranges = mountedRanges(mounted)
+    const limit = provider.maxInputLength
+    if (limit !== undefined && ranges.reduce((n, r) => n + r.endIndex - r.startIndex, 0) > limit) {
+      this.limitedRows = this.view.getViewport().visibleRange
+      ranges = mountedRanges(mounted, this.limitedRows)
     }
     // Before first layout a plain editor may have no geometry yet. After
     // a real viewport has been shown, hiding it must leave no rows to copy.
@@ -231,7 +261,7 @@ export class EditorViewportSyntax {
       filename: source.filename ?? (id?.includes('.') ? id : undefined),
       ranges,
     })
-    this.viewportPainted = installation.hasViewportTokens
+    this.viewportPainted = installation.viewportHighlightMode !== undefined
     return tokens
   }
 

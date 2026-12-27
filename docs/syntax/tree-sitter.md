@@ -178,6 +178,12 @@ chunks, including horizontal windows on long lines. The controller composes thos
 colors for display only. Both painters use the same store. After an edit, projected
 colors outside the edited rows can stay on screen while the worker catches up.
 
+A viewport highlighter can declare `maxInputLength` in UTF-16 units. When the
+mounted chunks exceed it, the editor requests just the visible rows. The
+highlighter still bounds its own reads if the screen itself exceeds that limit.
+`EditorViewSnapshot.viewportHighlightMode` distinguishes standalone colors
+from a preview and is absent when the paint contains no viewport contribution.
+
 The preview never answers a worker request, settles readiness, publishes structural
 facts or enters the copy or range caches. A range answer replaces its entire
 interval, including plain text. A full answer replaces the whole preview. The worker

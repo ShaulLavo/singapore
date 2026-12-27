@@ -120,6 +120,11 @@ export class EditorSyntaxPublication {
     return this.#hostColors
   }
 
+  get hasHostTokens(): boolean {
+    // A range answer can take over copy while other rows still show the host base.
+    return this.#hostColors || this.#externalBaseTokens !== null
+  }
+
   stageTokens(tokens: EditorTokenStore): void {
     this.#tokens = tokens
   }

@@ -394,6 +394,44 @@ test('a full structural response protects unchanged rows during another parse', 
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens)
 })
 
+test('switching from full to range answers retires previously edited rows', async () => {
+  const reply = Promise.withResolvers<void>()
+  let ranged = false
+  let paused = false
+  const full = { start: 0, end: 3, style: { color: 'blue' } }
+  const fresh = { ...full, style: { color: 'purple' } }
+  const parser = createSyntaxPlugin(() => ({
+    ...createEmptySyntaxRuntime(),
+    canQueryRange: () => ranged,
+    analyze: async () => ({ ...createEmptySyntaxResult(), tokens: [full] }),
+    async queryRange(range) {
+      if (paused) await reply.promise
+      return { ...createEmptySyntaxResult({ requestedRanges: [range] }), tokens: [fresh] }
+    },
+  }))
+  const editor = mountVisibleEditor({
+    plugins: [viewport(), parser],
+    folding: false,
+    lineHeight: 20,
+  })
+  editor['view'].setScrollMetrics(0, 200)
+  editor.setText('one\ntwo\n' + 'later\n'.repeat(15000), { languageId: 'typescript' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()[0]).toEqual(full)
+  ranged = true
+  editor.edit({ from: 1, to: 2, text: 'N' })
+  await expect.poll(() => editor['syntax'].copyTokens.toTokens()[0]).toEqual(fresh)
+  paused = true
+  try {
+    editor.edit({ from: 5, to: 6, text: 'W' })
+    expect(editor['syntax'].tokens.toTokens()).toEqual([
+      fresh,
+      { start: 4, end: 7, style: { color: 'orange' } },
+    ])
+  } finally {
+    reply.resolve()
+  }
+})
+
 test('replacing a range provider does not grant its answer full-document ownership', async () => {
   const ready = Promise.withResolvers<void>()
   const lexer = viewport()

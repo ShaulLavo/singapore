@@ -60,8 +60,10 @@ export class EditorSyntaxInstallation {
     return this.#options.pluginHost.getViewportHighlighter?.() ?? null
   }
 
-  get hasViewportTokens(): boolean {
-    return this.#options.publication.viewport !== null
+  get viewportHighlightMode(): EditorViewportHighlighter['mode'] | undefined {
+    const paint = this.#options.publication.viewport
+    if (!paint) return
+    return paint.standalone ? 'standalone' : 'preview'
   }
 
   refreshViewportHighlighter(): void {
@@ -73,7 +75,7 @@ export class EditorSyntaxInstallation {
 
   releaseHostTokens(): void {
     const { publication, pluginHost } = this.#options
-    if (this.#disposed || !publication.hostColors) return
+    if (this.#disposed || !publication.hasHostTokens) return
     publication.releaseTokens()
     if (hasAnalysisProviders(pluginHost)) this.#pipeline.reloadHighlighterAndSyntax()
     publication.publishTokens()

@@ -588,7 +588,9 @@ export class SyntaxRangePaint {
     coverage: 'full' | EditorSyntaxRange | null = null,
   ): void {
     if (current) this.#documentCoverage = owner === CopyTokenOwner.highlighter ? 'full' : coverage
-    if (current && owner !== 'range') this.#previewEdits = null
+    // A first range answer after a full parse has no carried strips. Its
+    // coverage now decides which rows need a preview, including the next edit.
+    if (current && (owner !== 'range' || !this.#carriedStrips?.length)) this.#previewEdits = null
     if (current && (owner === CopyTokenOwner.external || owner === CopyTokenOwner.highlighter)) {
       this.#rangeTokenOwner = null
       this.#carriedStrips = null

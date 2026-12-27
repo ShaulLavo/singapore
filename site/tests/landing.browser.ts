@@ -71,8 +71,11 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await expect.poll(() => panes.count()).toBe(2)
       await expect.poll(grammar.intercepted).toBe(true)
       await expectColoredPanes(panes)
+      const original = page.locator('[data-wb-pane="diff"][data-wb-original-painted]')
+      expect(await original.count()).toBe(0)
       grammar.release()
       await waitForParsedDiff(page)
+      await original.waitFor()
       await expectColoredPanes(panes)
     } finally {
       grammar.release()

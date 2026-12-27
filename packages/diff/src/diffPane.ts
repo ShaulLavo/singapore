@@ -1,6 +1,7 @@
 import {
   createPlugin,
   EDITOR_SNIPPET_TOKENS_FEATURE,
+  type EditorInput,
   type EditorDecorationContributionContext,
   type EditorGutterRowContext,
   type EditorPlugin,
@@ -30,6 +31,15 @@ import { DiffRenderRowType, DiffSide } from './types'
 const INLINE_STYLE = { backgroundColor: 'rgba(255, 255, 255, 0.18)' }
 const ROW_SOURCE = 'singapore.diff'
 
+// A preview can be visible while the pane waits for its own syntax source.
+// Only a standalone paint can supply tokens in the absence of that source.
+const standalonePaint: EditorInput<EditorTokenStore | undefined> = {
+  id: 'diff.standalone',
+  kinds: ['tokens', 'content'],
+  read: (snapshot) =>
+    snapshot.viewportHighlightMode === 'standalone' ? snapshot.tokens : undefined,
+}
+
 export type DiffRowHit = {
   readonly side: DiffGutterSide
   readonly rowIndex: number
@@ -55,6 +65,7 @@ export class DiffPane {
   private gutter: EditorDisposable | null = null
   private snippet: EditorDisposable | null = null
   private syntax: DiffSyntaxController | null = null
+  private standaloneTokens: EditorTokenStore | undefined
   private syntaxFile: DiffFile | null = null
   private rows: DiffPaneRows | null = null
   private live = false
@@ -225,6 +236,8 @@ export class DiffPane {
 
   projection(tokens?: EditorTokenStore): DiffPaneProjection | null {
     if (!this.rows) return null
+    if (!this.live && !this.syntax && this.syntaxOptions.syntaxHighlight !== false)
+      tokens = this.standaloneTokens
     const tokenSource = tokens ?? this.syntax?.getTokens()
     const ready = this.syntax?.isReady() ?? true
     if (
@@ -263,6 +276,10 @@ export class DiffPane {
 
   private attach(scope: EditorViewScope): void {
     this.scope = scope
+    scope.watch(standalonePaint, (tokens) => {
+      this.standaloneTokens = tokens
+      if (this.rows && !this.live && !this.syntax) this.tokensChanged()
+    })
     const { scrollElement } = scope.view
     panes.set(scrollElement, this)
     scope.own(
@@ -292,6 +309,7 @@ export class DiffPane {
       this.rows = null
       this.syntax?.dispose()
       this.syntax = null
+      this.standaloneTokens = undefined
       this.syntaxFile = null
       this.gutter?.dispose()
       this.gutter = null

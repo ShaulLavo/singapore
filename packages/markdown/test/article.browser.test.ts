@@ -125,6 +125,44 @@ it('applies the editor palette to pending fenced code and replaces the preview o
   expect(text('pre code')).toBe('const total = 42')
 })
 
+it('keeps finished fences when only the provisional callback changes', async () => {
+  const highlightCode = vi.fn(async () => [{ start: 0, end: 5, style: { color: 'green' } }])
+  const { set, plugin, host } = mount({ highlightCode })
+  set('```ts\nconst n = 1\n```')
+  const token = () => host.querySelector<HTMLElement>('article pre code span')
+  await expect.poll(() => token()?.style.color).toBe('green')
+  const original = token()
+  const previewCode = vi.fn(() => [{ start: 0, end: 5, style: { color: 'red' } }])
+  plugin.configure({ mode: 'preview', highlightCode, previewCode })
+  await Promise.resolve()
+  expect(highlightCode).toHaveBeenCalledTimes(1)
+  expect(previewCode).not.toHaveBeenCalled()
+  expect(token()).toBe(original)
+})
+
+it('replaces or clears pending spans without restarting the worker', async () => {
+  let finish!: (tokens: []) => void
+  const worker = new Promise<[]>((resolve) => {
+    finish = resolve
+  })
+  const highlightCode = vi.fn(() => worker)
+  const previewCode = () => [{ start: 0, end: 5, style: { color: 'red' } }]
+  const { set, plugin, text } = mount({ highlightCode, previewCode })
+  const update = (next?: MarkdownPluginOptions['previewCode']) =>
+    plugin.configure({ mode: 'preview', highlightCode, previewCode: next })
+  set('```ts\nconst n = 1\n```')
+  await expect.poll(() => text('pre code span')).toBe('const')
+  update(() => [])
+  expect(text('pre code span')).toBeUndefined()
+  update(previewCode)
+  expect(text('pre code span')).toBe('const')
+  update()
+  expect(text('pre code span')).toBeUndefined()
+  expect(text('pre code')).toBe('const n = 1')
+  expect(highlightCode).toHaveBeenCalledTimes(1)
+  finish([])
+})
+
 it('can still preview when the worker throws before returning a promise', async () => {
   const { set, text } = mount({
     highlightCode() {

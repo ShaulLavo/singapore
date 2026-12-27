@@ -150,6 +150,7 @@ export class EditorSnapshotReader {
         },
         lineStartsView,
         tokens: this.syntaxInstallation.pipeline.tokens,
+        viewportHighlightMode: this.syntaxInstallation.viewportHighlightMode,
         brackets: this.syntaxInstallation.pipeline.brackets,
         selections: this.inputSelection.resolveViewSelections(),
         metrics: viewState.metrics,

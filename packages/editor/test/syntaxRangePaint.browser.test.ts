@@ -200,6 +200,13 @@ it('keeps host tokens edited before syntax loads and drops the colors left behin
       .toBe(true)
     expect(editor['syntax'].tokens.toTokens()).toContainEqual(shifted)
     expect(editor['syntax'].tokens.startAt(0)).toBe(shifted.start)
+    editor.releaseHostTokens()
+    expect(editor['syntax'].tokens.toTokens()).not.toContainEqual(shifted)
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+    expect(editor['syntax'].tokens.toTokens()).not.toContainEqual(shifted)
+    expect(editor['syntax'].tokens.toTokens().some((token) => token.style.color === 'green')).toBe(
+      true,
+    )
   } finally {
     editor.dispose()
     host.remove()

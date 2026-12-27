@@ -141,7 +141,9 @@ dense index. Neither operation limits which lines the editor can reach.
 
 The optional [viewport lexer](../packages/lexical/src/viewport.ts) reads at most
 **16,384 UTF-16 units** per paint, including up to **2,048** units of preceding
-context per window. It uses **8 lines** per block with the editor palette and
+context per window. When mounted rows exceed this budget the editor gives
+visible rows priority over offscreen rows and refreshes them as you scroll.
+It uses **8 lines** per block with the editor palette and
 **24 lines** with VS Code scopes, so more of a multiline call fits in one
 block. Either mode retains up to **128
 blocks** from the last paint. Each view keeps up to **256** checkpoints for the

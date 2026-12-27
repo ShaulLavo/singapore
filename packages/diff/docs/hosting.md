@@ -54,6 +54,11 @@ columns are zero-based UTF-16 offsets. With full sources, the mapping also
 returns absolute UTF-16 offsets in the normalized source. A partial patch can
 supply line and column without an absolute offset.
 
+With a standalone viewport highlighter, static panes publish the current
+window's tokens and update them on scroll. With a diff syntax backend, the
+pane waits for its answer before publishing tokens. Provisional colors can
+already be visible while `syntaxReady` is false.
+
 Use `diffRowAtEvent(event)` to resolve a pointer over a row or its gutter.
 Collapsed rows and live deletions can lack buffer offsets. To navigate to a
 collapsed line, expand its region before looking up the pane offset.

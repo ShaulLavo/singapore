@@ -259,6 +259,7 @@ export function viewportPlugin(
       const viewport = new LexicalViewport(options, resolve, EditorTokenStore.fromPacked)
       const registration = context.registerViewportHighlighter({
         mode: options.mode ?? 'standalone',
+        maxInputLength: MAX_INPUT,
         highlight: (request) => viewport.highlight(request),
       })
       const unsubscribe = options.theme?.subscribe?.(registration.invalidate)

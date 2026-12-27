@@ -1,4 +1,7 @@
-import type { EditorResolvedSelection } from '../../runtime/extensionInputs'
+import type {
+  EditorResolvedSelection,
+  EditorViewportHighlighter,
+} from '../../runtime/extensionInputs'
 import type { DisplayTextRowSource } from '../../text/displayTransforms'
 import type {
   TextReadSnapshot,
@@ -299,6 +302,8 @@ export type EditorViewSnapshot = {
   readonly lineStarts: readonly number[]
   readonly lineStartsView: EditorLineStartsView
   readonly tokens: EditorTokenStore
+  /** Actual ownership of viewport colors in this paint. Absent for host or worker colors alone. */
+  readonly viewportHighlightMode?: EditorViewportHighlighter['mode']
   /** Bracket positions from the last structural parse, sorted by offset; empty when unavailable. */
   readonly brackets: readonly BracketInfo[]
   readonly selections: readonly EditorResolvedSelection[]
