@@ -79,8 +79,11 @@ and substitutes the packed sequence tree in one copy. Both pay for the same
 batch validation and sorting, buffer log, line indexes, snapshot epochs,
 order allocation, reverse-index vector and split trees. Both keep tombstones,
 coalesce typing into the newest chunk, and update the index once per batch.
-There is no local relabelling or precision fix in either build. Changing the
-checkout changes the control.
+Neither measured build included local relabelling or the precision fix.
+On newer checkouts the benchmark keeps full relabelling in both copies
+because local repair depends on AVL node layout. Both copies use the
+checkout's order allocator. The results isolate the two layouts under
+the same relabelling policy and do not measure the local repair optimization.
 
 Each packed leaf stores up to 16 descriptors in an exact-length Float64Array.
 Six doubles encode buffer, start, signed length, order, line breaks and first

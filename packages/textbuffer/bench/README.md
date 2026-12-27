@@ -198,6 +198,7 @@ Run `bun run bench:packed:check` for the deterministic differential tests or
 `bun run bench:packed smoke` for a quick replay. `bun run bench:packed standard`
 writes the paired samples as JSON to stdout. These commands build isolated
 copies of the package under `bench/.cache/bplus` to swap just the sequence
-tree and count full relabels. This experiment has per-edit clocks and GC
+tree and count full relabels. Both copies use full relabelling even when
+production uses local AVL repair. This experiment has per-edit clocks and GC
 observation, so its timings belong in a separate comparison.
 See the [method and measurements](../../../docs/performance/packed-piece-bplus.md).
