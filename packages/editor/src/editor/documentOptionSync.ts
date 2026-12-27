@@ -109,6 +109,7 @@ export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOpt
 /** Shared document reconciliation for framework bindings. */
 export function createEditorDocumentOptionSync() {
   const controls = createEditorOptionSync()
+  let deferred: Map<EditorOptionDescriptor, unknown> | null = null
   let key: DocumentKey = NO_DOCUMENT
   let pending = false
   let generation = 0
@@ -130,26 +131,51 @@ export function createEditorDocumentOptionSync() {
     return knownSource === editor.getTextSnapshot()
   }
 
+  function resetControls() {
+    deferred = null
+    controls.reset()
+  }
+
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
     const pendingText = text === knownText && hasKnownSource(editor) ? undefined : text
+    const requested = generation
+    let applied = false
     editor.runWhenCompositionEnds(() => {
+      applied = true
+      if (requested !== generation) return
+      const queued = deferred
+      deferred = null
       applyDocumentText(() => {
         if (pendingText === undefined || (pendingText === knownText && hasKnownSource(editor)))
           return editor.configureDocument(configuration)
 
         knownText = pendingText
+        const previous = editor.getTextSnapshot()
         editor.syncText(pendingText, configuration)
+        if (requested !== generation) return
         knownSource = editor.getTextSnapshot()
+        if (previous !== knownSource) controls.reset('selection')
       })
+      if (!queued) return
+      for (const [descriptor, input] of queued) {
+        if (requested !== generation) return
+        controls.apply(editor, descriptor, input)
+      }
     })
+    // Composition postpones the text. Coalesce its controls too, in descriptor order.
+    if (!applied) deferred ??= new Map()
   }
 
   return {
     generation: () => generation,
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
+      if (deferred) {
+        deferred.set(descriptor, input)
+        return
+      }
       // A saved preview and the zero-offset draft cannot resolve a pending file's range.
       if (descriptor.name === 'selection') {
         if (pending) return
@@ -165,7 +191,7 @@ export function createEditorDocumentOptionSync() {
     },
     applyingDocumentText: () => applying,
     clear: () => {
-      controls.reset()
+      resetControls()
       pending = false
       key = NO_DOCUMENT
       generation += 1
@@ -173,7 +199,7 @@ export function createEditorDocumentOptionSync() {
       knownSource = null
     },
     openImperatively: (document: EditorOpenDocumentOptions) => {
-      controls.reset()
+      resetControls()
       pending = false
       key = documentKey(document)
       generation += 1
@@ -187,7 +213,7 @@ export function createEditorDocumentOptionSync() {
       const nextKey = documentKey(document)
       if (nextKey !== key) {
         // An unchanged range or scroll position still belongs to the new document.
-        controls.reset()
+        resetControls()
         key = nextKey
         generation += 1
         knownText = null

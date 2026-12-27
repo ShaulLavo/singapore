@@ -12,3 +12,5 @@ Registering an edit author explicitly opens the buffer it owns. The first contro
 Calling `clear()` returns to an empty input. Clearing or replacing the document cancels pending drags and composition edits. Calling `detachSession()` leaves the last snapshot in place with editing disabled. Solid restores the document before applying the selection on remount.
 
 React and Solid wait for a pending document before applying controlled selections. Each new document receives its own selection even when the offsets match the previous document. Controlled text updates also move the painted caret to its new offset without disturbing a selection elsewhere on the page.
+
+Solid applies settings before a new document and its selection, regardless of the order of updates in a batch. Browser-only document accessors stay lazy during server rendering. Both bindings apply the latest pending controls after a composition completes.

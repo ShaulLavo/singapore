@@ -353,6 +353,52 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
+  it('does not evaluate the document before the view mounts', () => {
+    const read = vi.fn(() => ({ defaultText: 'initialized' }))
+    createRoot((dispose) => {
+      createEditor({ document: read })
+      expect(read).not.toHaveBeenCalled()
+      dispose()
+    })
+    expect(read).not.toHaveBeenCalled()
+    const mounted = mountInRoot(() => {
+      const controller = createEditor({ document: () => doc() })
+      const [doc] = createSignal({ defaultText: 'initialized' })
+      return controller
+    })
+    expect(mounted.controller.materializeFullText()).toBe('initialized')
+    mounted.dispose()
+  })
+
+  it.each(['settings first', 'document first'])(
+    'applies read-only configuration before exposing a new document (%s)',
+    async (order) => {
+      const [doc, setDoc] = createSignal({ documentId: 'first', defaultText: 'open' })
+      const [mode, setMode] = createSignal<'readonly' | 'editable'>('editable')
+      let target: Editor | null = null
+      const seen: string[] = []
+      const mounted = mountInRoot({
+        document: doc,
+        editability: mode,
+        onChange(state) {
+          if (state.documentId !== 'second' || seen.length) return
+          seen.push(state.editability)
+          target?.edit({ from: 0, to: 0, text: '!' })
+        },
+      })
+      target = mounted.controller.editor()
+      batch(() => {
+        if (order === 'settings first') setMode('readonly')
+        setDoc({ documentId: 'second', defaultText: 'protected' })
+        if (order === 'document first') setMode('readonly')
+      })
+      await flushEffects()
+      expect(seen).toEqual(['readonly'])
+      expect(mounted.controller.materializeFullText()).toBe('protected')
+      mounted.dispose()
+    },
+  )
+
   it('defers the latest controlled selection until each pending document arrives', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
     const [selection, setSelection] = createSignal({ anchor: 1, head: 3 })
@@ -372,6 +418,32 @@ describe('createEditor', () => {
       await flushEffects()
       expect(mounted.controller.editor()).toBe(editor)
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 2 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies a pending range after composition accepts longer controlled text', async () => {
+    const [text, setText] = createSignal('a')
+    const [selection, setSelection] = createSignal({ anchor: 0, head: 0 })
+    const mounted = mountInRoot({
+      document: () => ({ text: text() }),
+      selection,
+      inputRoute: 'textarea',
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      batch(() => {
+        setSelection({ anchor: 1, head: 3 })
+        setText('alpha')
+      })
+      expect(editor.materializeFullText()).toBe('a')
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('alpha')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
     } finally {
       mounted.dispose()
     }

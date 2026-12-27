@@ -119,7 +119,7 @@ export type EditorOptionDescriptor<
 
 export type EditorOptionSync = {
   apply(editor: EditorOptionTarget | null, descriptor: EditorOptionDescriptor, input: unknown): void
-  reset(): void
+  reset(name?: EditorControlledOptionName): void
 }
 
 type AppliedOption = {
@@ -416,9 +416,13 @@ export function createEditorOptionSync(): EditorOptionSync {
       // reads `undefined` as the default swallow the host's next request to turn the option back on.
       if (descriptor.applyTo(editor, value)) applied[descriptor.id] = { value }
     },
-    // A new editor knows none of the values this tracker recorded for the previous one.
-    reset: () => {
-      applied.length = 0
+    reset: (name) => {
+      if (!name) {
+        applied.length = 0
+        return
+      }
+      const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === name)
+      if (option) applied[option.id] = undefined
     },
   }
 }

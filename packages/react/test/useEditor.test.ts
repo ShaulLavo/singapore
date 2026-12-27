@@ -235,6 +235,48 @@ describe('useEditor', () => {
     },
   )
 
+  it('applies the latest pending range after composition accepts longer controlled text', async () => {
+    const mounted = mountReactEditor({ document: { text: 'a' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      act(() => {
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      })
+      mounted.render({ document: { text: 'alpha' }, selection: { anchor: 2, head: 4 } })
+      mounted.render({ document: { text: 'alpha' }, selection: { anchor: 1, head: 3 } })
+      expect(editor.materializeFullText()).toBe('a')
+      await act(async () => {
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+        await Promise.resolve()
+      })
+      expect(editor.materializeFullText()).toBe('alpha')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('restores an unchanged controlled range after text temporarily contracts', () => {
+    const selection = { anchor: 1, head: 3 }
+    const scrollPosition = { top: 0, left: 0 }
+    const mounted = mountReactEditor({ document: { text: 'test' }, selection, scrollPosition })
+    try {
+      const scroll = vi.spyOn(mounted.controller.getEditor()!, 'setScrollPosition')
+      mounted.render({ document: { text: '' }, selection, scrollPosition })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      mounted.render({ document: { text: 'alpha' }, selection, scrollPosition })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('waits for the controlled text to contain the requested range', () => {
     const selection = { anchor: 1, head: 3 }
     const mounted = mountReactEditor({ document: null, selection })

@@ -202,8 +202,8 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     lifecycle = 'ready'
     if (pendingHost) mount(pendingHost)
     configuration.track()
+    createReactiveEffects(options, runtime, documentState, configuration.read)
   })
-  createReactiveEffects(options, runtime, documentState, configuration.read)
   onCleanup(() => {
     lifecycle = 'disposed'
     dispose()
@@ -406,27 +406,37 @@ function createReactiveEffects(
   documentState: EditorDocumentOptionSync,
   configuration: Accessor<EditorConfigurationOptions>,
 ): void {
-  createEffect(() => {
-    const instance = runtime.getEditor()
-    const next = configuration()
-    untrack(() => instance?.reconfigure(next))
-  })
-  // Resolve the document before selection effects even if a batch sets the range first.
+  const settings = createMemo(configuration)
+  let applied: EditorConfigurationOptions | undefined
+  const configure = (instance: Editor) => {
+    const next = settings()
+    if (applied === next) return
+    applied = next
+    untrack(() => instance.reconfigure(next))
+  }
   createRenderEffect(() => {
     const instance = runtime.getEditor()
-    documentState.sync(instance, readReactive(options.document))
+    if (instance) configure(instance)
+  })
+  createRenderEffect(() => {
+    const instance = runtime.getEditor()
     if (!instance) return
+    // A batch can invalidate the document first. Read the latest settings
+    // before opening it, without subscribing this effect to settings changes.
+    untrack(() => configure(instance))
+    if (runtime.getEditor() !== instance) return
+    documentState.sync(instance, readReactive(options.document))
+    if (runtime.getEditor() !== instance) return
     untrack(() => applyDocumentControls(instance, options, documentState))
   })
-  // One effect per descriptor, so each option tracks only the source it was given.
+  // Controls run after the render effects. Each tracks only its own accessor.
   for (const descriptor of DOCUMENT_OPTIONS) {
-    createEffect(() =>
-      documentState.applyControl(
-        runtime.getEditor(),
-        descriptor,
-        controlledOptionInput(options, descriptor),
-      ),
-    )
+    createEffect(() => {
+      const instance = runtime.getEditor()
+      if (!instance) return
+      const input = controlledOptionInput(options, descriptor)
+      untrack(() => documentState.applyControl(instance, descriptor, input))
+    })
   }
 }
 
