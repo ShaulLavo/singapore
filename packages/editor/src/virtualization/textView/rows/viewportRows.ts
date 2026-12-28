@@ -189,7 +189,10 @@ function estimatedDisplayRowColumns(view: ViewportDomainView, rowIndex: number):
 
 function applyContentWidth(view: ViewportDomainView, visualColumns: number): void {
   const charWidth = characterWidth(view)
-  const width = Math.ceil(Math.max(charWidth, visualColumns * charWidth))
+  const measured = Math.max(charWidth, visualColumns * charWidth)
+  // The wrapped extent still has to include a fractional caret cell and gutter.
+  // Rounding the text first can add a pixel of horizontal scrolling.
+  const width = view.viewport.wrapEnabled ? measured : Math.ceil(measured)
   if (width !== view.viewport.contentWidth) view.viewport.contentWidth = width
 
   applySpacerWidth(view)

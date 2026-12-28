@@ -25,7 +25,7 @@ it.each(['virtualized', 'static'] as const)(
       fontFamily: 'monospace',
       scrollMode: initialMode,
     })
-    editor.setScrollMode('virtualized')
+    editor.update({ height: 'container', maxHeight: undefined })
     const lines = (200 * 1024 * 1024) / 128
     const text = `${'x'.repeat(127)}\n`.repeat(lines) + 'tail'
     editor.setText(text)
@@ -62,7 +62,7 @@ it.each([
       scrollMode: initialMode,
       textMetrics: { rowHeight: 20, characterWidth: 8 },
     })
-    editor.setScrollMode('virtualized')
+    editor.update({ height: 'container', maxHeight: undefined })
     if (operation === 'grow') editor.setText('x')
     await frames()
     const lines = 500_000
@@ -105,7 +105,7 @@ it.each(['virtualized', 'static'] as const)(
       scrollMode: initialMode,
       textMetrics: { rowHeight: 20, characterWidth: 8 },
     })
-    editor.setScrollMode('virtualized')
+    editor.update({ height: 'container', maxHeight: undefined })
     const lines = 500_000
     const text = 'x\n'.repeat(lines) + 'tail'
     editor.setText(text)

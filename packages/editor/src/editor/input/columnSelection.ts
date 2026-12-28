@@ -30,6 +30,7 @@ type ColumnSelectionRectangle = {
   // The text the columns were measured against. Any edit leaves them describing characters that
   // have since moved, so identity here is what expires the rectangle.
   readonly snapshot: PieceTableSnapshot
+  readonly tabSize: number
   readonly fromRow: number
   readonly fromColumn: number
   readonly toRow: number
@@ -52,22 +53,10 @@ type ColumnSelectionChange = {
   readonly revealOffset: number
 }
 
-export const COLUMN_SELECTION_COMMANDS: ReadonlySet<EditorCommandId> = new Set([
-  'cursorColumnSelectLeft',
-  'cursorColumnSelectRight',
-  'cursorColumnSelectUp',
-  'cursorColumnSelectDown',
-  'cursorColumnSelectPageUp',
-  'cursorColumnSelectPageDown',
-])
-
 export class ColumnSelection {
   #run: ColumnSelectionRun | null = null
 
-  constructor(
-    private readonly tabSize: number,
-    private readonly view: Pick<VirtualizedTextView, 'pageRowDelta'>,
-  ) {}
+  constructor(private readonly view: Pick<VirtualizedTextView, 'tabSize' | 'pageRowDelta'>) {}
 
   reset(): void {
     this.#run = null
@@ -146,7 +135,7 @@ export class ColumnSelection {
   } {
     const snapshot = session.getSnapshot()
     const readLine = createNavigationLineReader(snapshot, session.getTextSnapshot())
-    const tabSize = this.tabSize
+    const tabSize = rectangle.tabSize
     const step = rectangle.toRow < rectangle.fromRow ? -1 : 1
     const rows = Math.abs(rectangle.toRow - rectangle.fromRow) + 1
     const ranges: DocumentSessionSelectionRange[] = []
@@ -198,7 +187,11 @@ export class ColumnSelection {
   #columnSelectionRectangle(session: DocumentSession): ColumnSelectionRectangle | null {
     const snapshot = session.getSnapshot()
     const run = this.#run
-    if (run?.rectangle.snapshot === snapshot && run.selections === session.getSelections()) {
+    if (
+      run?.rectangle.snapshot === snapshot &&
+      run.rectangle.tabSize === this.view.tabSize &&
+      run.selections === session.getSelections()
+    ) {
       return run.rectangle
     }
 
@@ -213,6 +206,7 @@ export class ColumnSelection {
     const to = this.#columnSelectionCorner(session, resolved.headOffset)
     return {
       snapshot,
+      tabSize: this.view.tabSize,
       fromRow: from.row,
       fromColumn: from.column,
       toRow: to.row,
@@ -229,7 +223,7 @@ export class ColumnSelection {
     const line = createNavigationLineReader(snapshot, session.getTextSnapshot())(offset)
     return {
       row: point.row,
-      column: bufferColumnToVisualColumn(line.text, point.column, this.tabSize),
+      column: bufferColumnToVisualColumn(line.text, point.column, this.view.tabSize),
     }
   }
 }

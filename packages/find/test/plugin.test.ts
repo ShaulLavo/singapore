@@ -18,7 +18,7 @@ import type {
 import {
   createEditorFindContributionProviders,
   createEditorFindPlugin,
-  EDITOR_FIND_FEATURE,
+  find,
   type EditorFindContributionProviders,
 } from '../src'
 
@@ -52,10 +52,10 @@ describe('createEditorFindPlugin', () => {
 
     expect(registrations).toEqual([
       {
-        token: EDITOR_FIND_FEATURE,
+        token: find,
         feature: expect.objectContaining({
-          openFind: expect.any(Function),
-          toggleFind: expect.any(Function),
+          open: expect.any(Function),
+          toggle: expect.any(Function),
           replaceAll: expect.any(Function),
         }),
       },
@@ -96,13 +96,13 @@ describe('createEditorFindPlugin', () => {
   it('keeps widget creation lazy until find opens', () => {
     const providers = createEditorFindContributionProviders()
     const context = viewContext()
-    const features: { openFind(): boolean }[] = []
+    const features: { open(): boolean }[] = []
     const viewContribution = providers.view.createContribution(context)
 
     providers.capability.createContribution(
       createTestCapabilityContributionContext({
         registerFeature: (_token, value) => {
-          features.push(value as { openFind(): boolean })
+          features.push(value as { open(): boolean })
           return { dispose: vi.fn() }
         },
       }),
@@ -110,7 +110,7 @@ describe('createEditorFindPlugin', () => {
 
     const feature = features[0]
     expect(context.container.querySelector('.editor-find-widget')).toBeNull()
-    expect(feature?.openFind()).toBe(true)
+    expect(feature?.open()).toBe(true)
     expect(context.container.querySelector('.editor-find-widget')).not.toBeNull()
 
     viewContribution?.dispose()
@@ -187,16 +187,16 @@ describe('createEditorFindPlugin', () => {
 })
 
 function openFindWidget(providers: EditorFindContributionProviders): void {
-  const features: { openFind(): boolean }[] = []
+  const features: { open(): boolean }[] = []
   providers.capability.createContribution(
     createTestCapabilityContributionContext({
       registerFeature: (_token, value) => {
-        features.push(value as { openFind(): boolean })
+        features.push(value as { open(): boolean })
         return { dispose: vi.fn() }
       },
     }),
   )
-  features[0]?.openFind()
+  features[0]?.open()
 }
 
 // The host keeps a reservation as scroll-surface padding; mirroring that here

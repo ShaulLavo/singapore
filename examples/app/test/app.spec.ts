@@ -414,7 +414,9 @@ test('the source browser fixes spelling, formats, renames and outlines with Type
   await expect
     .poll(
       async () => {
-        await page.keyboard.press('Alt+Shift+Period')
+        await page.keyboard.press(
+          process.platform === 'darwin' ? 'Meta+Alt+Period' : 'Alt+Shift+Period',
+        )
         return editor.textContent()
       },
       { intervals: [300] },

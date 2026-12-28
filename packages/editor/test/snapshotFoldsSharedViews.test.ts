@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
@@ -24,22 +25,22 @@ describe('snapshot folds in shared buffer views', () => {
     const replacement = 'header\n  child\n'.repeat(5_000)
     mounted.editor.edit({ from: 0, to: TEXT.length, text: replacement })
     await vi.advanceTimersByTimeAsync(150)
-    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']!['fallbackFolds'].index).toBeNull()
     const snapshot = buffer.getSnapshot()
 
     mounted.editor.setFolding(false)
     await vi.runAllTimersAsync()
     expect(buffer.getSnapshot()).toBe(snapshot)
-    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']!['fallbackFolds'].index).toBeNull()
     expect(mounted.editor['view'].getState().foldMarkers).toEqual([])
     expect(mounted.editor.fold(0)).toBe(false)
 
     mounted.editor.edit({ from: 0, to: replacement.length, text: TEXT })
     await vi.runAllTimersAsync()
-    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']!['fallbackFolds'].index).toBeNull()
     mounted.editor.setFolding(true)
     await vi.runAllTimersAsync()
-    expect(mounted.editor['folds']['fallbackFolds'].index?.ready).toBe(true)
+    expect(mounted.editor['folds']!['fallbackFolds'].index?.ready).toBe(true)
     expect(mounted.editor.fold(0)).toBe(true)
     expect(mounted.editor.materializeFullText()).toBe(TEXT)
   })
@@ -47,12 +48,12 @@ describe('snapshot folds in shared buffer views', () => {
   it('switches indentation inference while retaining the configured tab width', async () => {
     const mounted = mount(createEditorTextBuffer(TEXT), 'indentation')
     await vi.runAllTimersAsync()
-    mounted.editor.setTabSize(8)
+    mounted.editor.update({ tabSize: 8 })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(2)
 
-    mounted.editor.setDetectIndentation(false)
+    mounted.editor.update({ detectIndentation: false })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(8)
-    mounted.editor.setDetectIndentation(true)
+    mounted.editor.update({ detectIndentation: true })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(2)
     expect(mounted.editor.materializeFullText()).toBe(TEXT)
   })
@@ -131,13 +132,13 @@ describe('snapshot folds in shared buffer views', () => {
 
     second.editor.edit({ from: 0, to: TEXT.length, text: replacement })
     await vi.advanceTimersByTimeAsync(150)
-    expect(second.editor['folds']['fallbackFolds'].index).toBeNull()
+    expect(second.editor['folds']!['fallbackFolds'].index).toBeNull()
     first.editor.dispose()
     const firstSnapshots = first.snapshots.length
 
     await vi.runAllTimersAsync()
 
-    expect(second.editor['folds']['fallbackFolds'].index?.ready).toBe(true)
+    expect(second.editor['folds']!['fallbackFolds'].index?.ready).toBe(true)
     expect(second.editor.getTextSnapshot()).toBe(buffer.getTextSnapshot())
     expect(second.editor.materializeFullText()).toBe(replacement)
     expect(second.editor['view'].getState().foldMarkers).toHaveLength(5_000)
@@ -156,7 +157,10 @@ function mount(buffer: EditorTextBuffer, viewId: string) {
   const container = document.createElement('div')
   document.body.append(container)
   const { plugin, snapshots } = snapshotRecorder()
-  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [plugin] })
+  const editor = createVisibleEditor(container, {
+    tabSize: 2,
+    plugins: [createFoldingPlugin(), plugin],
+  })
   editor['view'].setScrollMetrics(0, 240, 640)
   editor.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, viewId)), {
     documentId: 'shared.txt',

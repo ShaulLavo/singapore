@@ -1,6 +1,6 @@
 import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
-import { createEditorFindPlugin } from '@singapore-editor/find'
+import { find } from '@singapore-editor/find'
 
 import './jumpHistoryDemo.css'
 
@@ -24,11 +24,11 @@ for (const name of ['First view', 'Second view']) {
   host.className = 'jump-demo-editor'
   pane.append(heading, toolbar, host)
   document.body.append(pane)
-  const editor = new Editor(host, { plugins: [createEditorFindPlugin()] })
+  const editor = new Editor(host, { plugins: [find()] })
   editor.attachSession(session)
   addAction(toolbar, 'Back', () => editor.jumpBack())
   addAction(toolbar, 'Forward', () => editor.jumpForward())
-  addAction(toolbar, 'Find', () => editor.openFind())
+  addAction(toolbar, 'Find', () => editor.get(find)?.open())
   const line = document.createElement('input')
   line.type = 'number'
   line.min = '1'

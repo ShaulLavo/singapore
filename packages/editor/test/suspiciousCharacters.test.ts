@@ -354,7 +354,7 @@ describe('suspicious characters as an editor option', () => {
   it('marks what was already on screen when the option is turned back on', () => {
     mountEditor({ ambiguous: false, invisible: false })
 
-    editor.setSuspiciousCharacters({})
+    editor.update({ suspiciousCharacters: {} })
 
     expect(markerKinds()).toEqual(['space', 'space', 'space', 'ambiguous'])
   })

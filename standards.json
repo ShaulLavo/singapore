@@ -114,7 +114,6 @@
       "packages/editor": {
         "entry": [
           "src/index.ts",
-          "src/base.ts",
           "src/logging/evlog.ts",
           "src/internals.ts",
           "bench/**/*.ts",
@@ -199,7 +198,6 @@
       "packages/singapore": {
         "entry": [
           "src/index.ts",
-          "src/base.ts",
           "src/code.ts",
           "src/markdown.ts",
           "src/composer.ts",

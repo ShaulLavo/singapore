@@ -2,7 +2,17 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { preview } from 'vite'
 
-const scenarios = { base, code, grammar, markdown, composer, snapshot, patch, live }
+const scenarios = {
+  basicSetup,
+  code,
+  grammar,
+  typescript,
+  markdown,
+  composer,
+  snapshot,
+  patch,
+  live,
+}
 const root = process.argv[2]
 assert(root, 'Pass a built umbrella fixture root')
 
@@ -25,11 +35,11 @@ try {
       await page.goto(`http://127.0.0.1:${address.port}/?scenario=${scenario}`)
       await verify(page)
       const fetchedGrammar =
-        (scenario === 'base' || scenario === 'code') &&
+        (scenario === 'basicSetup' || scenario === 'code') &&
         requests.some((url) => new URL(url).pathname.endsWith('.wasm'))
       assert(!fetchedGrammar, 'Plain editors must not fetch a grammar')
       await page.evaluate(() => window.umbrellaFixture.dispose())
-      await page.locator('.editor-virtualized, .sg-base').first().waitFor({ state: 'detached' })
+      await page.locator('.editor-virtualized').first().waitFor({ state: 'detached' })
       assert.deepEqual(errors, [], `${scenario} must load and run without errors`)
       console.log(`Verified ${scenario}`)
     } catch (error) {
@@ -52,21 +62,30 @@ try {
   }
 }
 
-async function base(page) {
-  const input = page.getByRole('textbox')
-  await input.waitFor()
-  assert.equal(await input.evaluate((element) => getComputedStyle(element).whiteSpace), 'pre')
-  const label = page.locator('.sg-base-line').first()
-  assert.equal(
-    await label.evaluate((element) => getComputedStyle(element, '::before').content),
-    '"1"',
+async function basicSetup(page) {
+  const input = page.locator('.editor-virtualized-input')
+  await input.waitFor({ state: 'attached' })
+  await visibleText(page, 'nested')
+  const label = page.locator('.editor-virtualized-line-number').first()
+  assert.equal(await label.evaluate((node) => getComputedStyle(node).counterSet), 'editor-line 1')
+  assert.match(
+    await label.evaluate((node) => getComputedStyle(node, '::before').content),
+    /counter\(editor-line/,
   )
-  await page.getByRole('button', { name: 'Fold line 1', exact: true }).click()
-  await page.getByText('nested', { exact: true }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Collapse foldable region', exact: true }).first().click()
+  await page
+    .locator('.editor-virtualized-row')
+    .filter({ hasText: 'nested' })
+    .waitFor({ state: 'detached' })
+  await input.focus()
   await page.keyboard.type('!')
-  await page.getByText('head!', { exact: true }).waitFor()
+  await visibleText(page, 'head!')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-  await page.getByText('head', { exact: true }).waitFor()
+  await page
+    .locator('.editor-virtualized-row')
+    .filter({ hasText: 'head!' })
+    .waitFor({ state: 'detached' })
+  await visibleText(page, 'head')
 }
 
 async function code(page) {
@@ -83,6 +102,42 @@ async function grammar(page) {
   await page.waitForFunction(() =>
     Array.from(CSS.highlights.values()).some((highlight) => highlight.size > 0),
   )
+}
+
+async function typescript(page) {
+  await grammar(page)
+  const view = page.locator('.editor-virtualized')
+  assert.equal(await view.getAttribute('data-editor-theme-type'), 'dark')
+  const canvas = page.locator('.editor-minimap .editor-minimap-canvas').first()
+  await canvas.waitFor()
+  await page.waitForFunction(() => {
+    const state = window.umbrellaFixture.typescript
+    if (state.errors.length) throw new Error(state.errors.join('\n'))
+    return state.syntax === 'ready' && state.freshness === 'current' && state.codes.includes(2322)
+  })
+  const initial = await page.evaluate(() => window.umbrellaFixture.typescript)
+  assert.equal(initial.language, 'typescript')
+  assert(initial.connections > 0)
+  assert.deepEqual(initial.errors, [])
+  await page.locator('.editor-virtualized-input').press('ControlOrMeta+f')
+  const find = page.locator('.editor-find-input').first()
+  await find.waitFor()
+  await find.press('Escape')
+  await page.evaluate(() => window.umbrellaFixture.correct())
+  await canvas.waitFor({ state: 'detached' })
+  await visibleText(page, 'const answer: number = 42')
+  await page.waitForFunction(() => {
+    const state = window.umbrellaFixture.typescript
+    if (state.errors.length) throw new Error(state.errors.join('\n'))
+    return state.freshness === 'current' && state.codes.length === 0
+  })
+  const corrected = await page.evaluate(() => window.umbrellaFixture.typescript)
+  assert.equal(
+    corrected.connections,
+    initial.connections,
+    'A minimap toggle must retain the language service',
+  )
+  assert.deepEqual(corrected.errors, [])
 }
 
 async function markdown(page) {
@@ -109,7 +164,9 @@ async function composer(page) {
   assert.equal(await label.evaluate((element) => getComputedStyle(element).pointerEvents), 'none')
   const input = page.locator('.editor-virtualized-input')
   await input.press('Enter')
-  assert.deepEqual(await page.evaluate(() => window.umbrellaFixture.submissions), ['submit'])
+  assert.deepEqual(await page.evaluate(() => window.umbrellaFixture.submissions), [
+    { text: '', intent: 'submit' },
+  ])
   await page.keyboard.type('hello')
   await visibleText(page, 'hello')
   await label.waitFor({ state: 'hidden' })

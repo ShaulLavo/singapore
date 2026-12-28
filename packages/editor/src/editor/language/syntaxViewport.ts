@@ -33,7 +33,11 @@ import type {
   PreparedSyntax,
   RequestGuard,
 } from './syntaxControllerTypes'
-import type { SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
+import {
+  CopyTokenOwner,
+  type SettledHighlightStatus,
+  type SyntaxPublication,
+} from './syntaxPublication'
 import {
   composeViewportScope,
   entriesNeedAuthoritativeRecordsQuery,
@@ -331,7 +335,7 @@ export class SyntaxViewport {
     shown: readonly EditorSyntaxRange[],
     discarded: readonly CachedSyntaxRangeEntry[],
   ): void {
-    if (this.highlighter.active || this.publication.copyOwner !== 'range') return
+    if (this.highlighter.active || this.publication.copyOwner !== CopyTokenOwner.range) return
     if (!this.revision.canQueryCurrentSyntaxRange()) return
     const available = subtractSyntaxRanges(shown, this.#unavailableRanges)
     const hits = this.#recent.take(snapshot, available, this.#rangeEntries)
@@ -1515,7 +1519,10 @@ export class SyntaxViewport {
     if (!this.highlighter.active) {
       const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
       if (gaps.length > 0) this.paint.paintAfterRangeGaps(this.#rangeEntries, snapshot)
-      if (this.publication.copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
+      if (
+        this.publication.copyOwner !== CopyTokenOwner.external &&
+        (gaps.length > 0 || entriesChanged)
+      ) {
         this.paint.compactRangeCopyStore(
           this.#rangeEntries,
           this.publication.tokens,

@@ -261,18 +261,25 @@ function createProviderView(
       }
     : {}
 
+  const registeredLanguage = (languageId: string, filename?: string) => {
+    const resolved = resolveTreeSitterSourceLanguage(
+      { languageId, filename },
+      undefined,
+      shared.registry,
+    )
+    if (!resolved) return null
+    return (
+      shared.registry.resolveLanguageAlias(resolved.languageId) ??
+      shared.registry.resolveLanguageAlias(resolved.fallbackLanguageId)
+    )
+  }
+
   const provider: TreeSitterSyntaxProvider = {
     [providerRegistry]: shared.registry,
+    supportsLanguage: (languageId, filename) => registeredLanguage(languageId, filename) !== null,
     async prepareLanguage(languageId, filename) {
       if (viewDisposed) return
-      const resolved = resolveTreeSitterSourceLanguage(
-        { languageId, filename },
-        undefined,
-        shared.registry,
-      )
-      if (!resolved) return
-      const primary = shared.registry.resolveLanguageAlias(resolved.languageId)
-      const id = primary ?? shared.registry.resolveLanguageAlias(resolved.fallbackLanguageId)
+      const id = registeredLanguage(languageId, filename)
       if (!id) return
       const lease = shared.worker.acquire()
       if (!lease) return

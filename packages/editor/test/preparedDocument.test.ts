@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   createEditorSyntaxController,
   EditorSyntaxController,
@@ -1344,7 +1345,7 @@ describe('prepared editor documents', () => {
     const prepared = prepareFileTs(buffer)
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const editor = createVisibleEditor(container, { plugins: [plugin] })
+    const editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
     snapshots.length = 0
 
     editor.attachSession(
@@ -1379,7 +1380,7 @@ describe('prepared editor documents', () => {
     const prepared = prepareFileTs(buffer)
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const editor = createVisibleEditor(container, { plugins: [plugin] })
+    const editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
     firstRowFoldStates.length = 0
 
     editor.attachSession(
@@ -1441,7 +1442,7 @@ describe('prepared editor documents', () => {
     await expect(outcome).resolves.toBe('ready')
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const editor = createVisibleEditor(container, { plugins: [plugin] })
+    const editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
     foldCounts.length = 0
 
     editor.attachSession(

@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
+import { detectPlatform } from '@shaulavo/hotkeys'
 import { Editor } from '../src/editor/Editor'
 import { createDocumentSession } from '@singapore-editor/core'
 import '../src/style.css'
+
+const nativeModifier = detectPlatform() === 'mac' ? 'Meta' : 'Control'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -29,15 +32,15 @@ it('copies ordered styled fragments with trusted keys into rich and plain receiv
   editor.setTokens([{ start: 0, end: 5, style: { color: '#123456' } }])
   try {
     editor.focus()
-    await commands.proofKeyPress('Control+c')
+    await commands.proofKeyPress(`${nativeModifier}+c`)
     rich.focus()
-    await commands.proofKeyPress('Control+v')
+    await commands.proofKeyPress(`${nativeModifier}+v`)
     expect(rich.textContent).toBe('const\nother & text')
     const styled = [...rich.querySelectorAll('span')].find((node) => node.textContent === 'const')
     expect(styled).toBeDefined()
     expect(getComputedStyle(styled!).color).toBe('rgb(18, 52, 86)')
     plain.focus()
-    await commands.proofKeyPress('Control+v')
+    await commands.proofKeyPress(`${nativeModifier}+v`)
     expect(plain.value).toBe('const\nother & text')
   } finally {
     editor.dispose()
@@ -58,17 +61,17 @@ it('pastes identical text copied from a non-editor control at the caret', async 
     editor.setText('same\ntarget')
     editor.setSelection(1)
     editor.focus()
-    await commands.proofKeyPress('Control+c')
+    await commands.proofKeyPress(`${nativeModifier}+c`)
     expect(await navigator.clipboard.readText()).toBe('same\n')
 
     external.value = 'same\n'
     external.focus()
     external.select()
-    await commands.proofKeyPress('Control+c')
+    await commands.proofKeyPress(`${nativeModifier}+c`)
 
     editor.setSelection(6)
     editor.focus()
-    await commands.proofKeyPress('Control+v')
+    await commands.proofKeyPress(`${nativeModifier}+v`)
     expect(editor.materializeFullText()).toBe('same\ntsame\narget')
   } finally {
     editor.dispose()
@@ -175,7 +178,7 @@ async function copyByRoute(
   plain: string,
 ): Promise<void> {
   editor.focus()
-  if (route === 'keys') await commands.proofKeyPress('Control+c')
+  if (route === 'keys') await commands.proofKeyPress(`${nativeModifier}+c`)
   else expect(editor.dispatchCommand('copy')).toBe(true)
   await expect.poll(() => navigator.clipboard.readText()).toBe(plain)
 }
@@ -183,5 +186,5 @@ async function copyByRoute(
 async function pasteByOtherRoute(editor: Editor, copyRoute: 'keys' | 'command'): Promise<void> {
   editor.focus()
   if (copyRoute === 'keys') expect(editor.dispatchCommand('paste')).toBe(true)
-  else await commands.proofKeyPress('Control+v')
+  else await commands.proofKeyPress(`${nativeModifier}+v`)
 }

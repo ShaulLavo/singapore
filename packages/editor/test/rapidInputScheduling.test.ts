@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -420,8 +421,8 @@ describe('feature debounce preservation during 0 ms syntax publication', () => {
       dispose: () => undefined,
     }
     editor = new Editor(container, {
-      folding: true,
       plugins: [
+        createFoldingPlugin(),
         {
           activate: (context) =>
             context.registerSyntaxProvider(

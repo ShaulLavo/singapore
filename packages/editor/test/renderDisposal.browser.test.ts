@@ -251,10 +251,10 @@ it('refuses document paint capture cleanly when a gutter callback shrinks 150 ro
 it('refuses document paint capture when a staged gutter disposeCell mutates tabSize, text, lineHeight, or theme', async () => {
   const replacementText = Array.from({ length: 150 }, (_, index) => `\talt-${index}`).join('\n')
   const mutations = {
-    tabSize: (editor: Editor) => editor.setTabSize(12),
+    tabSize: (editor: Editor) => editor.update({ tabSize: 12 }),
     text: (editor: Editor) => editor.setText(replacementText),
-    lineHeight: (editor: Editor) => editor.setLineHeight(40),
-    theme: (editor: Editor) => editor.setTheme({ foregroundColor: '#ff0000' }),
+    lineHeight: (editor: Editor) => editor.update({ lineHeight: 40 }),
+    theme: (editor: Editor) => editor.update({ theme: { foregroundColor: '#ff0000' } }),
   }
   for (const mutate of Object.values(mutations)) {
     let mutated = false

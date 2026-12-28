@@ -28,6 +28,7 @@ on:
       - 'scripts/browser-test-timeouts.ts'
       - 'scripts/build-package.ts'
       - 'scripts/format-generated.ts'
+      - 'scripts/parser-distribution.ts'
       - 'scripts/run-temp-dir.ts'
       - 'scripts/workspace-root*'
   workflow_dispatch:
@@ -78,6 +79,7 @@ jobs:
             - 'scripts/browser-test-timeouts.ts'
             - 'scripts/build-package.ts'
             - 'scripts/format-generated.ts'
+            - 'scripts/parser-distribution.ts'
             - 'scripts/run-temp-dir.ts'
             - 'scripts/workspace-root*'
       - if: &site-build ${{ github.event_name != 'pull_request' || steps.filter.outputs.site != 'false' }}

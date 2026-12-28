@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createInlineMap } from '../src/text/inlineMap'
@@ -286,10 +287,12 @@ it.for(['light', 'dark'] as const)(
     try {
       editor.setText(source)
       editor.setSelection(source.length)
-      editor.setInlineReplacementProvider((context) =>
-        markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
-          linkTargets: parser.linkTargets(0, source.length),
-        }),
+      editor.add(
+        inlineReplacements((context) =>
+          markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
+            linkTargets: parser.linkTargets(0, source.length),
+          }),
+        ),
       )
       editor.setTokens([{ start: 0, end: source.indexOf(')') + 1, style: { color: '#ff0000' } }])
       await expect.poll(() => host.querySelector('a')?.textContent).toBe('MMMM')

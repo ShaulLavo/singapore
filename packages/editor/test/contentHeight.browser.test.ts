@@ -1,9 +1,9 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, expect, it } from 'vitest'
 import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession, createPieceTableSnapshot } from '@singapore-editor/core'
-import { createInlineMap } from '../src/text/inlineMap'
-import { createEditorFindPlugin } from '../../find/src/plugin'
+import { createDocumentSession } from '@singapore-editor/core'
+import { find } from '../../find/src/plugin'
 import '../src/style.css'
 import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
 import type { EditorViewportSnapshot } from '../src/plugins'
@@ -51,7 +51,7 @@ function mount(
     lineHeight: 20,
     fontSize: 14,
     fontFamily: 'monospace',
-    plugins: [createEditorFindPlugin()],
+    plugins: [find()],
   })
   mounted.push({ editor, host, parent })
   parent.scrollTop = before.offsetHeight
@@ -114,7 +114,7 @@ it('reports the clipped row window and releases its rows when scrolled offscreen
   clip.append(parent)
   mounted[mounted.length - 1]!.parent = clip
   let viewport: EditorViewportSnapshot | undefined
-  editor.addPlugin({
+  editor.add({
     name: 'page-viewport-proof',
     activate: (context) =>
       context.registerViewContribution({
@@ -204,12 +204,12 @@ it('lets explicit height override the old alias and maps the old static editor t
   editor.setText('row\n'.repeat(200))
   await frames()
   expect(scroller(host).dataset.editorScrollMode).toBe('virtualized')
-  editor.setScrollMode('static')
-  expect(scroller(host).dataset.editorScrollMode).toBe('virtualized')
-  editor.setHeight('content', 80)
+  const legacy = mount(390, { scrollMode: 'static' })
+  expect(scroller(legacy.host).dataset.editorScrollMode).toBe('virtualized')
+  editor.update({ height: 'content', maxHeight: 80 })
   await frames()
   expect(scroller(host).clientHeight).toBe(80)
-  editor.setScrollMode('content')
+  editor.update({ height: 'content', maxHeight: undefined })
   expect(scroller(host).dataset.editorScrollMode).toBe('content')
 })
 
@@ -268,7 +268,7 @@ it('publishes changed height after edits, width and font changes without a resiz
   host.style.width = '180px'
   await frames()
   expect(editor.getContentHeight()).toBeGreaterThan(first)
-  editor.setFontSize(20)
+  editor.update({ fontSize: 20 })
   await frames()
   expect(host.getBoundingClientRect().height).toBe(editor.getContentHeight())
   editor.setText('short\ntext')
@@ -292,13 +292,13 @@ it('uses the same content extent with a document session and switches scroll mod
   editor.attachSession(session)
   await frames()
   expect(host.getBoundingClientRect().height).toBe(820)
-  editor.setScrollMode('virtualized')
+  editor.update({ height: 'container', maxHeight: undefined })
   host.style.height = '100px'
   await frames()
   expect(getComputedStyle(scroller(host)).overflowY).toBe('auto')
   expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(41)
   host.style.height = ''
-  editor.setScrollMode('content')
+  editor.update({ height: 'content', maxHeight: undefined })
   await frames()
   expect(host.getBoundingClientRect().height).toBe(820)
   expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(41)
@@ -325,7 +325,7 @@ it.each(['cold', 'prefetched'] as const)(
         cache === 'prefetched'
           ? await fetch(fontUrl, { cache: 'no-store' }).then((response) => response.arrayBuffer())
           : undefined
-      editor.setFontFamily(`"${family}", "${fallbackFamily}"`)
+      editor.update({ fontFamily: `"${family}", "${fallbackFamily}"` })
       editor.setText('W'.repeat(400))
       probe.style.cssText = 'position:absolute;left:0;top:0;white-space:pre;visibility:hidden'
       probe.textContent = 'W'
@@ -378,8 +378,8 @@ it.each(['text', 'atomic'] as const)(
     editor.setText(text)
     await frames()
     expect(editor.getContentHeight()).toBe(20)
-    editor.setInlineMap(
-      createInlineMap(createPieceTableSnapshot(text), [
+    const preview = editor.add(
+      inlineReplacements(() => [
         {
           id: 'syntax-preview',
           startIndex: 0,
@@ -399,7 +399,7 @@ it.each(['text', 'atomic'] as const)(
       expect(host.querySelectorAll('[data-editor-virtual-row]')).toHaveLength(1)
     }
     expect(host.getBoundingClientRect().height).toBe(editor.getContentHeight())
-    editor.setInlineMap(null)
+    preview.dispose()
     await frames()
     expect(host.getBoundingClientRect().height).toBe(20)
   },
@@ -410,17 +410,17 @@ it('find results and heading jumps reveal through the outside scroller', async (
   const text = 'first heading\n' + 'body\n'.repeat(80) + 'needle heading'
   editor.setText(text)
   await frames()
-  editor.openFind()
+  editor.get(find)?.open()
   const input = host.querySelector<HTMLInputElement>(
     '.editor-find-input:not(.editor-find-input-standalone)',
   )!
   input.value = 'needle'
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  editor.findNext()
+  editor.get(find)?.next()
   await frames()
   expect(parent.scrollTop).toBeGreaterThan(360)
   expect(editor.getScrollPosition().top).toBe(0)
-  editor.closeFind()
+  editor.get(find)?.close()
   editor.jumpTo(0)
   await frames()
   expect(row(host, 0).getBoundingClientRect().top).toBeGreaterThanOrEqual(
@@ -436,7 +436,7 @@ it('changes to content height for a document past the old row limit', async () =
   await frames()
 
   host.style.height = ''
-  editor.setHeight('content')
+  editor.update({ height: 'content', maxHeight: undefined })
   await frames()
   expect(editor.getContentHeight()).toBe(240_020)
   expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(50)
@@ -447,8 +447,7 @@ it('changes to content height for a document past the old row limit', async () =
 
 it('reaches the last row after capping the page editor at the native height limit', async () => {
   const { editor, host, parent } = mount()
-  editor.setWordWrap(false)
-  editor.setLineHeight(120)
+  editor.update({ wordWrap: false, lineHeight: 120 })
   const count = 150_000
   const text = 'row\n'.repeat(count) + 'tail'
   editor.setText(text)
@@ -486,7 +485,7 @@ it('reveals caret and heading offsets through document scrolling', async () => {
 it('keeps unwrapped rows complete and reveals horizontally outside the editor', async () => {
   const { editor, host, parent } = mount(180)
   parent.style.width = '180px'
-  editor.setWordWrap(false)
+  editor.update({ wordWrap: false })
   const text = 'W'.repeat(200)
   editor.setText(text)
   parent.scrollTop = 360

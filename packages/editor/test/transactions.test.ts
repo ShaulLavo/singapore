@@ -41,6 +41,22 @@ function mount(text = 'abc', onChange?: () => void) {
 }
 
 describe('exact plugin transactions on the simple API', () => {
+  it('keeps an equal replacement that changes character identity', () => {
+    const { editor, scope } = mount('x')
+    const original = { bunch: 'original', counter: 0 }
+    const replacement = { bunch: 'replacement', counter: 0 }
+    scope.reconcile(createPieceTableSnapshot('x', { charIds: original }), [], { edits: [] })
+    scope.authorEdits((snapshot) =>
+      applyCharIdEdit(snapshot, {
+        delete: [{ start: original, count: 1 }],
+        insert: { start: replacement, text: 'x', at: { after: 'start' } },
+      }),
+    )
+    expect(editor.edit({ from: 0, to: 1, text: 'x' }, { history: 'skip' })).toBe(true)
+    expect(editor.getText()).toBe('x')
+    expect(charIdAt(editor.getBufferSession()!.getSnapshot(), 0)).toEqual(replacement)
+  })
+
   it('binds the edit author to the first controlled value until the document is replaced', () => {
     const author = vi.fn(applyBatchToPieceTable)
     const plugin = createPlugin({
@@ -334,7 +350,7 @@ describe('exact plugin transactions on the simple API', () => {
     expect(transactions.map((event) => event.origin)).toEqual(['local', 'undo', 'redo'])
     expect(transactions[1]!.edits).toEqual([{ from: 1, to: 3, text: 'b' }])
     expect(transactions[2]!.edits).toEqual([{ from: 1, to: 2, text: 'XY' }])
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
     editor.edit({ from: 0, to: 0, text: '!' })
     expect(transactions).toHaveLength(3)
   })

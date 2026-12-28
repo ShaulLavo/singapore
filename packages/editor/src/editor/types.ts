@@ -1,4 +1,5 @@
 import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import type { ShortcutConflictDiagnostic } from '../keymap/pluginShortcuts'
 import type { EditorSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import type {
   DocumentSessionApplyEditsOptions,
@@ -139,20 +140,45 @@ export type EditorState = {
 
 export type EditorChangeHandler = (state: EditorState, change: DocumentSessionChange | null) => void
 
-export interface EditorFeature {
-  /** Matches the name of the plugin this feature creates. */
-  readonly name: string
-  create(): EditorPlugin
-  /** Return true when the active plugin can keep its current installation. */
-  reconfigure(active: EditorPlugin, previous: EditorFeature): boolean
+export type PluginConflictDiagnostic = {
+  readonly code: 'PLUGIN_CONFLICT'
+  readonly plugin: string
+  readonly owners: readonly string[]
+  readonly fix: string
 }
 
-export interface EditorKit {
-  readonly name: string
-  /** The host's explicit options take precedence. Mount-only options apply at construction. */
-  readonly defaults?: Partial<EditorOptions>
-  readonly features: readonly EditorFeature[]
+export type PluginFailureDiagnostic = {
+  readonly code: 'PLUGIN_FAILED'
+  readonly plugin: string
+  readonly phase: 'create' | 'setup' | 'update'
+  readonly fix: string
 }
+
+export type EditorWriteOperation = 'edit' | 'insertText' | 'replaceText'
+
+export type EditorDiagnostic =
+  | PluginConflictDiagnostic
+  | PluginFailureDiagnostic
+  | ShortcutConflictDiagnostic
+  | {
+      readonly code: 'MISSING_LANGUAGE_PROVIDER'
+      readonly languageId: string
+      readonly fix: string
+    }
+  | {
+      readonly code: 'ZERO_HOST_HEIGHT'
+      readonly setting: 'height'
+      readonly fix: string
+    }
+  | {
+      readonly code: 'READ_ONLY_EDIT'
+      readonly operation: EditorWriteOperation
+      readonly reason: 'preference' | 'plugin'
+      readonly fix: string
+    }
+
+/** Group plugins freely and use a boolean condition to switch a group off. */
+export type PluginInput = EditorPlugin | readonly PluginInput[] | false | null | undefined
 
 export type EditorOptions = {
   readonly documentKey?: string | null
@@ -165,39 +191,45 @@ export type EditorOptions = {
   readonly presentationReady?: boolean
   readonly onPresentationChange?: (state: 'provisional' | 'live' | 'empty') => void
   readonly defaultText?: string
-  readonly languageId?: EditorSyntaxLanguageId | null
+  readonly languageId?: EditorSyntaxLanguageId | null | undefined
   readonly documentMode?: EditorDocumentMode
+  /** Block edits through this view. A read-only plugin hold still takes precedence. */
+  readonly readOnly?: boolean | undefined
   readonly editability?: EditorEditability
-  readonly theme?: EditorTheme | null
+  readonly theme?: EditorTheme | null | undefined
+  /** Selection, load, syntax and document state notifications without copying the text. */
+  readonly onStateChange?: EditorChangeHandler
+  /** Copy the whole string once per local edit batch, including undo and redo. O(document length). */
+  readonly onTextChange?: ((text: string) => void) | undefined
+  /** @deprecated Use onStateChange for state or onTextChange for local text edits. */
   readonly onChange?: EditorChangeHandler
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
   readonly onDidCommitTheme?: (event: EditorThemeCommitEvent) => void
-  readonly kit?: EditorKit
-  readonly features?: readonly EditorFeature[]
-  readonly plugins?: readonly EditorPlugin[]
+  readonly plugins?: readonly PluginInput[] | undefined
+  readonly onDiagnostic?: (diagnostic: EditorDiagnostic) => void
   /** Touch selection actions are enabled by default. False hides the menu and keeps touch input. */
   readonly touchSelection?: boolean | TouchSelectionMenuOptions
-  readonly keymap?: EditorKeymapOptions
+  readonly keymap?: EditorKeymapOptions | undefined
   readonly hotkeys?: HostedBrowserDispatcher
   readonly hotkeysParent?: HostedFocusNode
   readonly keymapContext?: EditorKeymapMetadata
   readonly cursorLineHighlight?: EditorCursorLineHighlightOptions
-  readonly hiddenCharacters?: HiddenCharactersMode
+  readonly hiddenCharacters?: HiddenCharactersMode | undefined
   /** In pixels. Popups the editor opens follow it. Unset, the stylesheet decides (13px). */
-  readonly fontSize?: number
+  readonly fontSize?: number | undefined
   /** A CSS `font-family` list. Unset, the stylesheet decides (`monospace`). */
-  readonly fontFamily?: string
+  readonly fontFamily?: string | undefined
   /** Row height in pixels, not a ratio; independent of `fontSize`. */
-  readonly lineHeight?: number
+  readonly lineHeight?: number | undefined
   readonly rangeDecorations?: readonly EditorRangeDecoration[]
   /**
    * Empty pixels at the gutter's leading edge, before the first lane: room between a screen edge
    * and the line numbers. Row decorations and diff tints cover it. Defaults to 0.
    */
-  readonly gutterLeadingInset?: number
+  readonly gutterLeadingInset?: number | undefined
   /** `fixed` keeps gutters at the viewport edge; `content` scrolls them with text. Defaults to `fixed`. */
-  readonly gutterScroll?: EditorGutterScroll
-  readonly rowGap?: number
+  readonly gutterScroll?: EditorGutterScroll | undefined
+  readonly rowGap?: number | undefined
   readonly rowPositioning?: EditorRowPositioning
   /**
    * How mounted rows paint syntax tokens: `'css-highlight'` uses CSS Custom Highlights, `'spans'`
@@ -211,34 +243,34 @@ export type EditorOptions = {
    */
   readonly rtlMoveVisually?: boolean
   /** Where the editor gets its height. Defaults to `container`. */
-  readonly height?: EditorHeight
+  readonly height?: EditorHeight | undefined
   /** Positive CSS pixels. A content-height editor scrolls internally once it reaches this height. */
-  readonly maxHeight?: number
+  readonly maxHeight?: number | undefined
   /** @deprecated Use `height`. Explicit height takes precedence. */
   readonly scrollMode?: EditorScrollMode
   readonly selectionSyncMode?: EditorSelectionSyncMode
   /** Confusable and invisible characters to point out; both families report unless turned off. */
-  readonly suspiciousCharacters?: EditorSuspiciousCharactersOptions
+  readonly suspiciousCharacters?: EditorSuspiciousCharactersOptions | undefined
   /**
    * Columns a tab character spans, and the indentation width when `detectIndentation` is off or a
    * document gives no sign of its own. Defaults to 4.
    */
-  readonly tabSize?: number
+  readonly tabSize?: number | undefined
   /**
    * Guesses each document's indentation width from its text, falling back to `tabSize`. On by
    * default; turn it off where the text is not a document's own, such as a diff projection.
    */
-  readonly detectIndentation?: boolean
+  readonly detectIndentation?: boolean | undefined
   /**
-   * Offers fold regions: syntax, indentation, contributed and hand-drawn. On by default; off, the
+   * Permits installed folding plugins to display regions. When disabled, the
    * fold commands find nothing to fold, as a diff projection needs.
    */
-  readonly folding?: boolean
+  readonly folding?: boolean | undefined
   /**
    * Hands Tab back to the page instead of indenting with it, for a reader who would otherwise have
    * no key left to leave the editor by. Ctrl+M turns it on and off from inside.
    */
-  readonly tabMovesFocus?: boolean
+  readonly tabMovesFocus?: boolean | undefined
   readonly textMetrics?: BrowserTextMetrics
   /**
    * `'edit-context'` takes typed text through EditContext where the engine has it (Chromium), so
@@ -247,20 +279,22 @@ export type EditorOptions = {
    */
   readonly inputRoute?: EditorInputRoute
   /** The input's accessible name. Defaults to "Editor input". */
+  readonly ariaLabel?: string | undefined
+  /** @deprecated Use ariaLabel. */
   readonly inputLabel?: string
-  readonly inputKind?: EditorInputKind
+  readonly inputKind?: EditorInputKind | undefined
   /**
    * Leaves room below the last row so it can scroll to the top of the viewport, as desktop code
    * editors do. Off by default: the scroll range ends at the last row.
    */
   readonly scrollPastEnd?: boolean
   /** Soft-wraps long lines to the viewport width instead of scrolling horizontally. */
-  readonly wordWrap?: boolean
+  readonly wordWrap?: boolean | undefined
   /**
    * Where a wrapped row ends: `'character'` (the default) at the column that fills it, `'word'` at
    * the last word boundary, keeping every replacement on one row.
    */
-  readonly wordWrapBreak?: EditorWrapBreak
+  readonly wordWrapBreak?: EditorWrapBreak | undefined
   /** Replaces every language's auto-closing pairs; an empty list turns auto-close off. */
   readonly autoClosingPairs?: readonly EditorAutoClosingPair[]
   /** What typing an opener over a selection wraps it with. Unset, the auto-closing pairs. */
@@ -311,6 +345,7 @@ export type EditorEditSelection = {
   readonly head?: number
 }
 
+/** Post-edit selections are in the new text's coordinates, primary first as in Editor.setSelections. */
 export type EditorEditOptions = DocumentSessionApplyEditsOptions
 
 export type EditorEditInput = TextEdit | readonly TextEdit[]

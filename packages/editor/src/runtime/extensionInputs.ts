@@ -107,6 +107,8 @@ export type EditorViewportHighlightRequest = {
 export type EditorViewportHighlighter = {
   /** Preview colors never settle highlighting or supply rich copy, even without a backend. */
   readonly mode: 'standalone' | 'preview'
+  /** Allow setup diagnostics to check a language without scanning any text. */
+  supportsLanguage?(languageId: string, filename?: string): boolean
   /** Omit offscreen rows when the mounted text would exceed this many UTF-16 units. */
   readonly maxInputLength?: number
   /** Return null for unsupported languages. Read only a bounded window of the snapshot. */

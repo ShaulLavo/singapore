@@ -55,7 +55,7 @@ function snippetTokens(
     plugins: [createHighlightingPlugin({ service: highlighting, theme })],
   })
   disposeAfterTest(() => editor.dispose())
-  const feature = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
+  const feature = editor.get(EDITOR_SNIPPET_TOKENS_FEATURE)
   expect(feature, 'the editor registers a snippet tokens feature').not.toBeNull()
   return feature!
 }

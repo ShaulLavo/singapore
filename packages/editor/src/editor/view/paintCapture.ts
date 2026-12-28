@@ -9,7 +9,7 @@ import type { EditorGutterContribution } from '../../plugins'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { DocumentPaintCapture } from '../../paint/documentPaint'
 import type { EditorDocumentController } from '../documentController'
-import type { EditorPaintSnapshotSupport } from './paintSnapshotSupport'
+import type { EditorPaintSnapshotSupport } from '../../virtualization/virtualizedTextViewInternals'
 import type { EditorViewContributionController } from './viewContributions'
 import { EditorViewContributionUpdateKind } from '../../viewContributionUpdateKind'
 

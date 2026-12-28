@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { createDocumentSession } from '@singapore-editor/core'
-import { Editor as DOMEditor } from '@singapore-editor/dom'
+import { captureMaterializations } from '../../editor/test/factories/materializations'
 import { Editor, useEditor, type EditorProps } from '@singapore-editor/react'
 import {
   cancelledRanges,
@@ -19,6 +19,7 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('React Editor', () => {
@@ -99,7 +100,7 @@ describe('React Editor', () => {
   )
 
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const dispose = vi.fn()
     const plugins = [{ name: 'lifecycle-probe', activate: () => undefined, dispose }]
     const mounted = mount({ defaultValue: 'alpha', plugins })
@@ -121,6 +122,7 @@ describe('React Editor', () => {
   })
 
   it('forwards controlled edits and displays parent updates without an echo', async () => {
+    const materialize = captureMaterializations()
     const onChange = vi.fn<(text: string) => void>()
     const mounted = mount({ value: 'alpha', onChange })
 
@@ -128,6 +130,7 @@ describe('React Editor', () => {
     const editor = mounted.editor()
     await typeAtEnd(editor, 'x')
     expect(onChange).toHaveBeenCalledExactlyOnceWith('alphax')
+    expect(materialize).toHaveBeenCalledTimes(1)
 
     mounted.render({ value: 'alphax', onChange })
     await expect.poll(mounted.text).toBe('alphax')
@@ -135,6 +138,21 @@ describe('React Editor', () => {
     await expect.poll(mounted.text).toBe('external')
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(mounted.editor()).toBe(editor)
+  })
+
+  it('types the next key after the text transformed by the parent', async () => {
+    const changes: string[] = []
+    function onChange(next: string): void {
+      changes.push(next)
+      mounted.render({ value: next.toUpperCase(), onChange })
+    }
+    const mounted = mount({ value: 'ABC', onChange })
+    await expect.poll(mounted.text).toBe('ABC')
+    await typeAtEnd(mounted.editor(), '{Home}{ArrowRight}ß')
+    await expect.poll(mounted.text).toBe('ASSBC')
+    await userEvent.keyboard('y')
+    await expect.poll(mounted.text).toBe('ASSYBC')
+    expect(changes).toEqual(['AßBC', 'ASSyBC'])
   })
 
   it('keeps IME text after an unchanged selection arrives during composition', async () => {

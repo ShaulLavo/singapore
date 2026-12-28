@@ -27,11 +27,36 @@ import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 
 type ViewOptions = Pick<EditorOptions, 'wordWrap' | 'detectIndentation' | 'tabMovesFocus' | 'theme'>
 
+export function initialViewOptions(options: EditorOptions, initialTabSize: number) {
+  return {
+    gutterLeadingInset: options.gutterLeadingInset,
+    gutterScroll: options.gutterScroll,
+    cursorLineHighlight: options.cursorLineHighlight,
+    hiddenCharacters: options.hiddenCharacters,
+    fontSize: options.fontSize,
+    fontFamily: options.fontFamily,
+    lineHeight: options.lineHeight,
+    rowGap: options.rowGap,
+    rowPositioning: options.rowPositioning,
+    tokenPainting: options.tokenPainting,
+    sizing: editorSizing(options.height, options.maxHeight, options.scrollMode),
+    tabSize: initialTabSize,
+    textMetrics: options.textMetrics,
+    theme: options.theme ?? null,
+    inputRoute: options.inputRoute,
+    inputLabel: options.ariaLabel ?? options.inputLabel,
+    inputKind: options.inputKind,
+    scrollPastEnd: options.scrollPastEnd,
+    wrap: options.wordWrap ?? false,
+    wrapBreak: options.wordWrapBreak,
+  }
+}
+
 export class EditorViewConfiguration {
   constructor(
     private readonly document: EditorDocumentController,
     private readonly view: VirtualizedTextView,
-    private readonly folds: EditorFolds,
+    private readonly folds: () => EditorFolds | null,
     private readonly telemetry: EditorLifecycleLogger,
     initialTabSize: number,
     options: ViewOptions,
@@ -103,12 +128,24 @@ export class EditorViewConfiguration {
     return this.isWordWrapEnabled()
   }
 
+  setWordWrapBreak(mode: NonNullable<EditorOptions['wordWrapBreak']>): void {
+    this.view.setWrapEnabled(this.view.isWrapEnabled(), mode)
+  }
+
   isWordWrapEnabled(): boolean {
     return this.view.isWrapEnabled()
   }
 
   get wordWrapPreference(): boolean {
     return this.suspendedWrapPreference ?? this.isWordWrapEnabled()
+  }
+
+  inspectWordWrap() {
+    return {
+      requested: this.wordWrapPreference,
+      effective: this.isWordWrapEnabled(),
+      holds: this.wrapSuspensions,
+    }
   }
 
   suspendWordWrap(): EditorDisposable {
@@ -260,7 +297,7 @@ export class EditorViewConfiguration {
       ? guessedTabSize(this.document.liveTextSnapshot, configured)
       : configured
     // Indentation folds are measured in the width in effect.
-    this.folds.scheduleFallbackFoldProjection()
+    this.folds()?.scheduleFallbackFoldProjection()
     this.notify('layout')
     this.telemetry.log({
       action: 'editor.layout.tab_size_changed',
@@ -275,12 +312,27 @@ export class EditorViewConfiguration {
     this.tabSize = enabled
       ? guessedTabSize(this.document.liveTextSnapshot, this.configuredTabSize)
       : this.configuredTabSize
-    this.folds.scheduleFallbackFoldProjection()
+    this.folds()?.scheduleFallbackFoldProjection()
     this.notify('layout')
+  }
+
+  private fontSizeSource: 'constructor' | 'update' = 'constructor'
+
+  inspectFontSize() {
+    const element = this.view.scrollElement
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+    const effective = Number.parseFloat(style?.fontSize ?? '')
+    const requested = Number.parseFloat(element.style.getPropertyValue('--editor-font-size'))
+    return {
+      requested: Number.isFinite(requested) ? requested : undefined,
+      effective: Number.isFinite(effective) ? effective : null,
+      source: Number.isFinite(requested) ? this.fontSizeSource : ('stylesheet' as const),
+    }
   }
 
   /** Undefined hands the size back to the stylesheet. */
   setFontSize(fontSize: number | undefined): void {
+    this.fontSizeSource = 'update'
     this.announceFontMetrics(this.view.setFontSize(fontSize), 'font_size')
   }
 

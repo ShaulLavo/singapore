@@ -55,7 +55,7 @@ it('replaces the live syntax operation when a second grammar is installed or rem
     await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
     expect(hasPaintedSyntax(host)).toBe(false)
 
-    const registration = editor.addPlugin(javaScript())
+    const registration = editor.add(javaScript())
     await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
     expect(hasPaintedSyntax(host)).toBe(true)
 
@@ -292,7 +292,7 @@ it('paints a plain editor after adding the built JavaScript grammar plugin', asy
     editor.setText('const answer = "yes";\n', { languageId: 'javascript' })
     await expect.poll(() => paints.map(paintOutcome)).toEqual(['text', 'plain'])
     expect(hasPaintedSyntax(host)).toBe(false)
-    editor.addPlugin(javaScript())
+    editor.add(javaScript())
     await expect.poll(() => hasPaintedSyntax(host)).toBe(true)
     expect(paints.map(paintOutcome)).toEqual(['text', 'plain', 'painted'])
   } finally {
@@ -333,10 +333,10 @@ it('paints with a later provider after a lazy controller factory throws', async 
   try {
     editor.setText('const answer = "yes";\n', { languageId: 'javascript' })
     await expect.poll(() => paints.map(paintOutcome)).toEqual(['text', 'plain'])
-    editor.addPlugin(broken)
+    const registration = editor.add(broken)
     await expect.poll(() => failures).toEqual(['controller construction failed'])
-    editor.removePlugin(broken)
-    editor.addPlugin(javaScript())
+    registration.dispose()
+    editor.add(javaScript())
     await expect.poll(() => hasPaintedSyntax(host)).toBe(true)
     expect(attempts).toBe(1)
     expect(paints.map(paintOutcome).filter((phase) => phase === 'text')).toEqual(['text'])

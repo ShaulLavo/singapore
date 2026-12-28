@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { createPaintSnapshotPlugin, defineEditorFeature, Editor } from '@singapore-editor/dom'
+import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
 import { toEditorTokenStore } from '@singapore-editor/core'
 import { createDiffRegionStore, parseGitPatch } from '../src'
 import {
@@ -56,40 +56,35 @@ const snapshot = {
 } as const
 
 test('keeps the host read-only when its snapshot diff is removed', () => {
-  const { editor, diff: live } = mount({ source: { kind: 'live', original } }, modified)
-  editor.removePlugin(live)
-  editor.reconfigure({ editability: 'editable', plugins: [createDiffPlugin({ source: snapshot })] })
+  const { editor } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ plugins: [] })
+  editor.update({ readOnly: false, plugins: [createDiffPlugin({ source: snapshot })] })
   expect(editor.getState().editability).toBe('readonly')
-  editor.reconfigure({ editability: 'readonly' })
+  editor.update({ readOnly: true, plugins: [] })
   editor.openDocument({ text: 'protected' })
   editor.edit({ from: 0, to: 0, text: 'changed ' })
   expect(editor.getState().editability).toBe('readonly')
   expect(editor.materializeFullText()).toBe('protected')
-  editor.setEditability('editable')
+  editor.update({ readOnly: false })
   editor.edit({ from: 0, to: 0, text: 'changed ' })
   expect(editor.materializeFullText()).toBe('changed protected')
 })
 
 test('closes a split removed from its own mount notification', () => {
-  const { editor, host, diff: initial } = mount({ source: { kind: 'live', original } }, modified)
-  editor.removePlugin(initial)
+  const { editor, host } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ plugins: [] })
   const states: ('mounted' | 'closed')[] = []
-  const feature = defineEditorFeature({
-    name: 'singapore.diff',
-    options: {},
-    create: () =>
-      createDiffPlugin({
-        source: { kind: 'live', original },
-        mode: 'split',
-        splitLayout: {
-          onPaneStateChange(state) {
-            states.push(state ? 'mounted' : 'closed')
-            if (state) editor.reconfigure({})
-          },
-        },
-      }),
+  const plugin = createDiffPlugin({
+    source: { kind: 'live', original },
+    mode: 'split',
+    splitLayout: {
+      onPaneStateChange(state) {
+        states.push(state ? 'mounted' : 'closed')
+        if (state) editor.update({ plugins: [] })
+      },
+    },
   })
-  editor.reconfigure({ features: [feature] })
+  editor.update({ plugins: [plugin] })
   expect(states).toEqual(['mounted', 'closed'])
   expect(host.querySelector('[data-diff-pane]')).toBeNull()
   expect(editor.materializeFullText()).toBe(modified)
@@ -118,7 +113,7 @@ test('disposes both panes when the editor is disposed from the initial split cal
   expect(host.childNodes).toHaveLength(0)
 })
 
-test.each(['configure', 'addPlugin'] as const)(
+test.each(['configure', 'add'] as const)(
   'cancels a custom layout when renderPanes disposes the editor during %s',
   (entry) => {
     const source = { kind: 'live', original } as const
@@ -143,8 +138,8 @@ test.each(['configure', 'addPlugin'] as const)(
     if (entry === 'configure') {
       expect(diff.configure(options)).toBe(true)
     } else {
-      editor.removePlugin(existing)
-      editor.addPlugin(diff)
+      editor.update({ plugins: [] })
+      editor.add(diff)
     }
 
     expect(renders).toBe(1)
@@ -187,7 +182,7 @@ test('applies the unified request from renderPanes without publishing a split', 
   const { editor, diff, host } = mount({ source }, modified)
   const wrapper = document.createElement('section')
   const states: string[] = []
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
 
   expect(
     diff.configure({
@@ -548,7 +543,7 @@ test('publishes matching rows after a syntax borrower edits during a live split 
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
   expect(editor.isWordWrapEnabled()).toBe(true)
 
   diff.configure({ source: { kind: 'live', original: text }, mode: 'split' })
@@ -563,7 +558,7 @@ test.each([true, false])('aligns split rows and restores a wrap preference of %s
   }
   expect(markerY(editor)).toBe(markerY(originalEditor))
   expect(editor.isWordWrapEnabled()).toBe(false)
-  if (wrap) editor.setWordWrap(true)
+  if (wrap) editor.update({ wordWrap: true })
   else expect(editor.dispatchCommand('editor.action.toggleWordWrap')).toBe(true)
   expect(editor.isWordWrapEnabled()).toBe(false)
   diff.configure({ source: { kind: 'live', original: text } })
@@ -573,14 +568,14 @@ test.each([true, false])('aligns split rows and restores a wrap preference of %s
 test('persists wrap on a document replaced during a split', () => {
   const source = { kind: 'live', original } as const
   const { editor, diff } = mount({ source }, modified)
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
   diff.configure({ source, mode: 'split' })
   editor.openDocument({ text: 'replacement' })
   expect(editor.isWordWrapEnabled()).toBe(false)
 
   const session = editor.getBufferSession()
   if (!session) throw new Error('Expected the replacement buffer and view')
-  editor.removePlugin(diff)
+  editor.update({ plugins: [] })
   expect(editor.isWordWrapEnabled()).toBe(true)
   editor.detachSession()
 
@@ -693,7 +688,8 @@ test.each(['unified', 'split'] as const)(
       left.setSelection(0, oldProjection.text.length)
       expect(copy(left)).toBe(oldProjection.text)
     }
-    expect(editor.removePlugin(diff)).toBe(true)
+    editor.update({ plugins: [] })
+    expect(diff.getProjection()).toBeNull()
     expect(released.filter((value) => value.startsWith('abort:'))).toHaveLength(loans.length)
     expect(released.filter((value) => value === 'old' || value === 'new')).toHaveLength(2)
   },
@@ -757,6 +753,52 @@ test('keeps patch gaps in chrome until full source text is supplied', () => {
   expect(editor.materializeFullText()).toBe('one\ntwo\nthree\nbefore\nafter')
 })
 
+test('an old split configuration cannot override a host font or theme', () => {
+  const { editor, diff, host } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ fontSize: 16, fontFamily: 'monospace', theme: { type: 'dark' } })
+  const layout = { paneOptions: { original: { fontSize: 11 } } }
+  // JavaScript consumers may still supply the old right-pane override.
+  Object.assign(layout.paneOptions, {
+    modified: { fontSize: 14, fontFamily: 'serif', theme: { type: 'light' } },
+  })
+  const source = { kind: 'live', original } as const
+  updateDiffPlugin(diff, { source, mode: 'split', splitLayout: layout })
+  const right = host.querySelector<HTMLElement>('[data-diff-pane="modified"] .editor')!
+  expect(editor.inspect('fontSize')).toMatchObject({ requested: 16, effective: 16 })
+  expect(right.style.getPropertyValue('--editor-font-family')).toBe('monospace')
+  expect(right.dataset.editorThemeType).toBe('dark')
+  expect(diff.originalEditor!.inspect('fontSize').effective).toBe(11)
+  editor.update({ fontSize: 19 })
+  expect(diff.originalEditor!.inspect('fontSize').effective).toBe(11)
+  updateDiffPlugin(diff, { source })
+  expect(editor.inspect('fontSize').effective).toBe(19)
+})
+
+test('the original pane follows live typography without remounting either editor', () => {
+  const source = { kind: 'live', original } as const
+  const { editor, diff, host } = mount({ source }, modified)
+  editor.update({ fontSize: 16, fontFamily: 'monospace', lineHeight: 24, theme: { type: 'dark' } })
+  updateDiffPlugin(diff, { source, mode: 'split' })
+  const left = diff.originalEditor!
+  const view = host.querySelector<HTMLElement>('[data-diff-pane="original"] .editor')!
+  expect(left.inspect('fontSize').effective).toBe(16)
+  expect(view.dataset.editorThemeType).toBe('dark')
+  const snapshot = editor.getTextSnapshot()
+  editor.update({ fontSize: 20, fontFamily: 'serif', lineHeight: 28, theme: { type: 'light' } })
+  expect(diff.originalEditor).toBe(left)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(left.inspect('fontSize').effective).toBe(20)
+  expect(view.style.getPropertyValue('--editor-font-family')).toBe('serif')
+  expect(view.dataset.editorThemeType).toBe('light')
+  expect(getComputedStyle(view).lineHeight).toBe('28px')
+  editor.update({ fontSize: undefined, fontFamily: undefined })
+  expect(left.inspect('fontSize').requested).toBeUndefined()
+  expect(view.style.getPropertyValue('--editor-font-family')).toBe('')
+  updateDiffPlugin(diff, { source })
+  editor.update({ fontSize: 18 })
+  expect(editor.inspect('fontSize').effective).toBe(18)
+})
+
 test('keeps the live editor and undo across custom split, unified and removal', async () => {
   const source = { kind: 'live', original: 'head\nremoved\ntail\nlast' } as const
   const { editor, diff, host } = mount({ source }, 'head\ntail\nlast')
@@ -780,7 +822,7 @@ test('keeps the live editor and undo across custom split, unified and removal', 
       return wrapper
     },
     onPaneStateChange: (state) => states.push(state?.original ?? null),
-    paneOptions: { original: { inputLabel: 'Before' }, modified: { fontSize: 17 } },
+    paneOptions: { original: { ariaLabel: 'Before', fontSize: 17 } },
   }
   expect(updateDiffPlugin(diff, { source, mode: 'split', splitLayout })).toBe(true)
   const left = diff.originalEditor!
@@ -788,7 +830,9 @@ test('keeps the live editor and undo across custom split, unified and removal', 
   expect(left.getState().editability).toBe('readonly')
   expect(editor.getState().editability).toBe('editable')
   expect(wrapper.contains(container)).toBe(true)
-  expect(container?.style.getPropertyValue('--editor-font-size')).toBe('17px')
+  expect(container?.style.getPropertyValue('--editor-font-size')).toBe(originalFont)
+  expect(left.inspect('fontSize').effective).toBe(17)
+  expect(left.getInputElement().getAttribute('aria-label')).toBe('Before')
   expect(document.activeElement).toBe(input)
   expect(copy(editor)).toBe('tail')
   await userEvent.keyboard('T')
@@ -811,7 +855,8 @@ test('keeps the live editor and undo across custom split, unified and removal', 
   expect(editor.dispatchCommand('undo')).toBe(true)
   expect(editor.materializeFullText()).toBe('head\ntail\nlast')
   expect(host.querySelector('.editor-diff-row-deletion')?.textContent).toContain('removed')
-  expect(editor.removePlugin(diff)).toBe(true)
+  editor.update({ plugins: [] })
+  expect(diff.getProjection()).toBeNull()
   expect(host.querySelector('.editor-diff-row-deletion')).toBeNull()
   expect(editor.dispatchCommand('redo')).toBe(true)
   expect(editor.materializeFullText()).toBe('head\nT\nlast')

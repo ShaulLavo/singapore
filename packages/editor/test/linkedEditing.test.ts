@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -36,6 +37,7 @@ describe('linked editing', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     editor = new Editor(container, {
+      plugins: [multiCursor()],
       onChange: (_state, change) => {
         if (change?.kind === 'edit') changes.push(change)
       },

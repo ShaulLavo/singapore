@@ -79,31 +79,11 @@ export function DiffShowcasePane({
       splitLayout: {
         renderPanes: renderDiffPanes,
         paneOptions: {
-          original: {
-            plugins: [demoPreview(highlightingTheme)],
-            fontFamily: MONO_FONT,
-            fontSize,
-            lineHeight,
-            inputLabel: `Original: ${path}`,
-          },
-          modified: {
-            fontFamily: MONO_FONT,
-            fontSize,
-            lineHeight,
-          },
+          original: { plugins: [demoPreview(highlightingTheme)], ariaLabel: `Original: ${path}` },
         },
       },
     }),
-    [
-      mode,
-      original,
-      path,
-      highlightingService,
-      highlightingTheme,
-      fontSize,
-      lineHeight,
-      renderDiffPanes,
-    ],
+    [mode, original, path, highlightingService, highlightingTheme, renderDiffPanes],
   )
 
   // Created once with the first options; the effect below reconfigures it.

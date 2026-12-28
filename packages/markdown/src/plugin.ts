@@ -56,6 +56,7 @@ export function reconfigureMarkdownPlugin(
 
 export class MarkdownPlugin implements EditorPlugin {
   readonly name = MARKDOWN_PLUGIN_NAME
+  readonly primaryLanguage = { id: 'markdown', extensions: ['.md', '.markdown'] }
   private readonly mounts = new Set<MarkdownMount>()
   private options: Configuration
 

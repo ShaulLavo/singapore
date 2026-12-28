@@ -7,7 +7,7 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 ## Install
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/scope-lines
+npm install @singapore-editor/core @singapore-editor/dom @singapore-editor/scope-lines
 ```
 
 ## Usage
@@ -27,7 +27,7 @@ document.body.append(host)
 const editor = new Editor(host, {
   plugins: [createScopeLinesPlugin(), createStickyScrollPlugin(), createBracketColorsPlugin()],
 })
-editor.setText('const value = 1\n')
+editor.setText('function run() {\n' + '  step()\n'.repeat(60) + '}')
 ```
 
 ## API highlights
@@ -40,8 +40,10 @@ editor.setText('const value = 1\n')
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. Add these plugins to show enclosing scopes and bracket nesting.
-Bracket pair colors need a syntax plugin. Indent guides and sticky headers can use indentation.
+`@singapore-editor/dom` owns the browser view. Bracket pair colors need a syntax plugin.
+Indent guides and sticky headers can use indentation alone. In the [workspace build](../../docs/development.md#set-up),
+the two readers share ranges without enabling fold commands or displaying a gutter.
+Add `folding()` from `@singapore-editor/gutters` if you also want fold controls.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

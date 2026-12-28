@@ -59,7 +59,7 @@ describe('tab-focus mode', () => {
 
   it('leaves the key alone once the reader has asked for it', () => {
     open('alpha', 0)
-    editor.setTabMovesFocus(true)
+    editor.update({ tabMovesFocus: true })
 
     const event = pressKey('Tab')
 
@@ -69,7 +69,7 @@ describe('tab-focus mode', () => {
 
   it('leaves shift+Tab alone as well, which outdents just as far into the document', () => {
     open('\talpha', 1)
-    editor.setTabMovesFocus(true)
+    editor.update({ tabMovesFocus: true })
 
     const event = pressKey('Tab', { shiftKey: true })
 
@@ -86,18 +86,18 @@ describe('tab-focus mode', () => {
     hosted.dispose()
   })
 
-  it('reports the state the setter left it in', () => {
-    expect(editor.setTabMovesFocus(true)).toBe(true)
+  it('reports Tab behavior after a live update', () => {
+    editor.update({ tabMovesFocus: true })
     expect(editor.isTabMovesFocusEnabled()).toBe(true)
 
-    expect(editor.setTabMovesFocus(false)).toBe(false)
+    editor.update({ tabMovesFocus: false })
     expect(editor.isTabMovesFocusEnabled()).toBe(false)
   })
 
   it('lets nothing the editor is in the middle of keep the key', () => {
     open('con', 3)
     editor.setInlineSuggestion({ from: 0, to: 3, text: 'const answer' })
-    editor.setTabMovesFocus(true)
+    editor.update({ tabMovesFocus: true })
 
     const event = pressKey('Tab')
 
@@ -163,8 +163,6 @@ describe('tab-focus mode', () => {
   })
 
   it('is in the registry a host binding drives options through', () => {
-    // A framework binding never names an option; it walks this list. A setter with no entry beside
-    // it is reachable from a call and from nothing a host writes down.
     const descriptor = EDITOR_OPTION_DESCRIPTORS.find((entry) => entry.name === 'tabMovesFocus')
     if (!descriptor) throw new Error('tabMovesFocus is not in the option registry')
 

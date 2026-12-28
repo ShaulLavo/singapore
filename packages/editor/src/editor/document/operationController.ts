@@ -24,6 +24,7 @@ import type { EditorDecorationStore } from '../view/decorationStore'
 import {
   coalescedPassChange,
   EditorOperation,
+  type EditorOperationFlush,
   EditorOperationFlushScope,
   isTextSessionChange,
   recordEditorOperationUpdate,
@@ -66,9 +67,13 @@ export class EditorOperationController {
     private readonly secondaryChanges: EditorSecondaryChangeWork,
     private readonly telemetry: EditorLifecycleLogger,
     private readonly highlightPrefix: string,
-    private readonly options: Pick<EditorOptions, 'onChange'>,
+    private readonly options: Pick<EditorOptions, 'onChange' | 'onStateChange' | 'onTextChange'>,
     private readonly hooks: OperationHooks,
   ) {}
+
+  private get stateListener(): EditorOptions['onStateChange'] {
+    return this.options.onStateChange ?? this.options.onChange
+  }
 
   get current(): EditorOperation | null {
     return this.operation
@@ -197,7 +202,7 @@ export class EditorOperationController {
       const { change } = flush.latest
       this.operationFlush.publish(this.snapshots.captureState(change), change, (state) => {
         onSessionChange?.(change)
-        this.options.onChange?.(state, change)
+        this.stateListener?.(state, change)
       })
       return
     }
@@ -269,15 +274,31 @@ export class EditorOperationController {
         measureEditorPerformance('editor.notifyChangeWithTiming', () =>
           this.notifyChangeWithTiming(change, state),
         )
+        if (this.secondaryChanges.isCurrent(documentVersion)) this.notifyLocalText(flush)
       },
     )
     recordEditorOperationUpdate(flush, passChange)
   }
 
+  private notifyLocalText(flush: EditorOperationFlush): void {
+    const notify = this.options.onTextChange
+    if (!notify) return
+    const last = flush.changes.findLast(({ change }) => change.edits.length > 0)
+    if (!last || last.options.textSource) return
+    const { kind, textSnapshot } = last.change
+    if (
+      kind !== DocumentSessionChangeKind.edit &&
+      kind !== DocumentSessionChangeKind.undo &&
+      kind !== DocumentSessionChangeKind.redo
+    )
+      return
+    notify(textSnapshot.materializeFullText())
+  }
+
   notifyChange(change: DocumentSessionChange | null): void {
     this.hooks.publishSyntaxDisplayDemand()
     this.hooks.notifyEditorFeatureContributions(change)
-    this.operationFlush.publish(this.snapshots.captureState(change), change, this.options.onChange)
+    this.operationFlush.publish(this.snapshots.captureState(change), change, this.stateListener)
   }
 
   notifySyntaxChange(change: DocumentSessionChange | null): void {
@@ -286,18 +307,18 @@ export class EditorOperationController {
     if (!this.secondaryChanges.hasDeferredFeatures) {
       this.hooks.notifyEditorFeatureContributions(change)
     }
-    this.operationFlush.publish(this.snapshots.captureState(change), change, this.options.onChange)
+    this.operationFlush.publish(this.snapshots.captureState(change), change, this.stateListener)
   }
 
   notifyChangeWithTiming(change: DocumentSessionChange, state?: EditorState): void {
     this.hooks.publishSyntaxDisplayDemand()
     const notifyStart = nowMs()
     const timedChange = appendTiming(change, 'editor.notify', notifyStart)
-    if (state) return this.options.onChange?.(state, timedChange)
+    if (state) return this.stateListener?.(state, timedChange)
     this.operationFlush.publish(
       this.snapshots.captureState(timedChange),
       timedChange,
-      this.options.onChange,
+      this.stateListener,
     )
   }
 }

@@ -2,14 +2,19 @@ import { ContentView } from './view/contentView'
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
-import { EditorViewConfiguration } from './viewConfiguration'
+import { EditorViewConfiguration, initialViewOptions } from './viewConfiguration'
+import { VIEW_SETTINGS, type ViewSettings } from './optionDescriptors'
 import {
+  APPLY_BINDING_OPTIONS,
   EditorConfiguration,
-  editorDocumentDefaults,
-  editorOptionsWithKitDefaults,
+  editorEditability,
+  validateEditorOptions,
   type EditorConfigurationOptions,
+  type EditorPatch,
 } from './configuration/editorConfiguration'
-import { EditorFeatureReconciler } from './configuration/featureReconciler'
+import { EditorPluginReconciler } from './configuration/pluginReconciler'
+import { EditorDiagnostics } from './configuration/editorDiagnostics'
+import type { PluginRegistration } from './configuration/pluginGroup'
 import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
@@ -22,12 +27,17 @@ import { EditorSnapshotReader } from './view/snapshotReader'
 import { EditorDocumentBufferBinding } from './document/documentBufferBinding'
 import { EditorInlinePresentation } from './view/inlinePresentation'
 import { EditorDisplayProjections } from './view/displayProjections'
-import { EditorFolds } from './editorFolds'
+import type { EditorFolds } from './editorFolds'
+import { EDITOR_MULTI_CURSOR } from './input/multiCursorSupport'
+import { EDITOR_FOLDING, EDITOR_FOLD_MARKERS } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
-import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
-import { nowMs, type EditorSyntaxRecords } from '@singapore-editor/core/internals'
+import {
+  lastAddedSelectionIndex,
+  nowMs,
+  type EditorSyntaxRecords,
+} from '@singapore-editor/core/internals'
 import {
   beginEditorPerformanceCommand,
   endEditorPerformanceInput,
@@ -36,6 +46,7 @@ import {
   EditorEventSource,
   createError,
   type DocumentSession,
+  type DocumentSessionChange,
   type DocumentSessionReconcileOptions,
   type DocumentEditAuthor,
   type EditorTextTransaction,
@@ -45,12 +56,9 @@ import {
   editorCommandMutates,
   isEditorCommandId,
   type EditorAnyCommandId,
-  type EditorContributedCommandDeclaration,
   type EditorDisposable,
   type EditorSyntaxLanguageId,
   type FoldRange,
-  type EditorTheme,
-  type EditorTokenStore,
   toEditorTokenStore,
   type EditorTokenInput,
   type EditorDocument,
@@ -62,7 +70,7 @@ import { normalizeSuspiciousCharactersOptions } from '../unicode/unicodeHighligh
 import type { JumpCause } from './jumpHistory'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { EditorPaintCapture, type EditorViewportPaintCapture } from './view/paintCapture'
+import type { EditorViewportPaintCapture } from './view/paintCapture'
 import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
@@ -70,10 +78,10 @@ import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-import type { EditorCommandContext } from './commands'
-import { normalizeEditorEditInput } from './input/editInput'
+import type { EditorCommandContext, PluginCommandDeclaration } from './commands'
+import { applyEditorEdits } from './input/editInput'
 import { EditorDemandPlugins } from './demandPlugins'
-import { EditorCommandRouter } from './commandRouter'
+import { createEditorCommandRouter, type EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore } from './view/decorationStore'
@@ -83,15 +91,19 @@ import { normalizeEditorSelectionSyncMode } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
 import { EditorLifecycleLogger } from './lifecycleLogger'
 import { EditorContributionLifetime } from './contributionLifetime'
-import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
-import { syncTextEdit } from './editing/textEdits'
+import { repeatedCaretEdits, syncTextEdit } from './editing/textEdits'
+import { selectionsWithLastAddedAtEnd, TextChangeSource } from './editorUtils'
 import type {
   EditorDocumentConfiguration,
   EditorEditInput,
+  EditorDiagnostic,
+  EditorWriteOperation,
   EditorEditOptions,
+  EditorEditSelection,
   EditorEditability,
   EditorOptions,
+  PluginInput,
   EditorOpenDocumentOptions,
   EditorRangeDecoration,
   EditorScrollPosition,
@@ -102,13 +114,10 @@ import type {
 } from './types'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
-import type { InlineMap } from '../text/inlineMap'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
-  type EditorInlineReplacementProvider,
-  type EditorInlineReplacementProviderOptions,
   type EditorResolvedSelection,
   EditorPluginHost,
   type EditorCapabilityToken,
@@ -116,12 +125,10 @@ import {
   type EditorPlugin,
   type EditorSelectionRange,
   type EditorViewContribution,
-  type EditorInternalViewContributionContext,
   type EditorViewportSnapshot,
 } from '../plugins'
 import {
   VirtualizedTextView,
-  type HiddenCharactersMode,
   type VirtualizedTextRowDecoration,
 } from '../virtualization/virtualizedTextView'
 import { observeBrowserTextMetricsInvalidation } from '../virtualization/browserMetrics'
@@ -132,12 +139,15 @@ export class Editor {
   private readonly optionConfiguration: EditorConfiguration
   private readonly projections: EditorDisplayProjections
   private readonly inline: EditorInlinePresentation
-  private readonly folds: EditorFolds
+  private folds: EditorFolds | null = null
+  private foldingEnabled: boolean
+  private dormantFolds: { version: number; ranges: readonly FoldRange[] } | null = null
   private readonly view: VirtualizedTextView
   private readonly el: HTMLDivElement
   private readonly keymapContext: EditorOptions['keymapContext']
   private readonly pluginHost: EditorPluginHost
-  private readonly featureReconciler: EditorFeatureReconciler
+  private readonly pluginReconciler: EditorPluginReconciler
+  private readonly diagnostics: EditorDiagnostics
   private readonly demandPlugins?: EditorDemandPlugins
   private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
@@ -160,7 +170,6 @@ export class Editor {
   private readonly viewportSyntax: EditorViewportSyntax
   private readonly renderer: EditorDocumentRenderer
   private readonly presentation: EditorPresentation
-  private readonly paintCapture: EditorPaintCapture
   private readonly workScheduler: EditorWorkScheduler
   private readonly ownsWorkScheduler: boolean
   private readonly secondaryChanges: EditorSecondaryChangeWork
@@ -170,7 +179,6 @@ export class Editor {
   private readonly syntaxInstallation: EditorSyntaxInstallation
   private readonly viewInputs: EditorViewInputContributions
   private readonly inputSelection: InputSelectionController
-  private readonly selectionRanges: SelectionRangeStore
   private readonly telemetry: EditorLifecycleLogger
   private readonly announcer: EditorAnnouncer
   private readonly themeCommitEvents = new EditorEventSource<EditorThemeCommitEvent>({
@@ -208,8 +216,8 @@ export class Editor {
 
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
+    validateEditorOptions(options)
     this.optionConfiguration = new EditorConfiguration(options)
-    options = editorOptionsWithKitDefaults(options)
     const initialTabSize = normalizeTabSize(options.tabSize)
     this.keymapContext = options.keymapContext
     // On the host's container rather than on the scrolling element: everything under that element is
@@ -224,17 +232,34 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
-    this.featureReconciler = new EditorFeatureReconciler(this.pluginHost)
     this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
     this.ownsWorkScheduler = !options.workScheduler
     this.secondaryWork = new EditorSecondaryWorkScheduler(this.workScheduler)
     this.document = new EditorDocumentController({
+      inferLanguage: (filename) => this.pluginHost.inferLanguage(filename),
       defaultDocumentMode: options.documentMode,
       defaultLanguageId: options.languageId,
-      defaultEditability: options.editability,
+      defaultEditability: editorEditability(options),
       highlightPrefix: this.highlightPrefix,
+    })
+    this.diagnostics = new EditorDiagnostics(
+      options.onDiagnostic,
+      this.document,
+      this.pluginHost,
+      this.secondaryWork,
+    )
+    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, {
+      requireReadOnly: () => this.requireReadOnly(),
+      report: (issue) => this.diagnostics.report(issue),
+      logFailure: (name, phase, error) =>
+        this.telemetry.pluginFailure(
+          phase === 'create' ? 'editor.plugin.install_failed' : 'editor.plugin.update_failed',
+          name,
+          error,
+          0,
+        ),
     })
     this.anchors = new EditorDocumentAnchors(this.document)
     this.transactions = new EditorDocumentTransactions(this.document, () => this.disposed)
@@ -261,31 +286,12 @@ export class Editor {
     this.view = new VirtualizedTextView(container, {
       className: 'editor',
       highlightRegistry: getHighlightRegistry(),
-      gutterLeadingInset: options.gutterLeadingInset,
-      gutterScroll: options.gutterScroll,
-      cursorLineHighlight: options.cursorLineHighlight,
-      hiddenCharacters: options.hiddenCharacters,
-      fontSize: options.fontSize,
-      fontFamily: options.fontFamily,
-      lineHeight: options.lineHeight,
-      rowGap: options.rowGap,
-      rowPositioning: options.rowPositioning,
-      tokenPainting: options.tokenPainting,
-      sizing: editorSizing(options.height, options.maxHeight, options.scrollMode),
-      tabSize: initialTabSize,
-      textMetrics: options.textMetrics,
-      theme: options.theme ?? null,
-      inputRoute: options.inputRoute,
-      inputLabel: options.inputLabel,
-      inputKind: options.inputKind,
-      scrollPastEnd: options.scrollPastEnd,
+      ...initialViewOptions(options, initialTabSize),
       workScheduler: this.workScheduler,
       onContentHeightChange: (height) => {
         if (!this.contentView) this.viewportNotifications.notifyContentHeight(height)
       },
-      wrap: options.wordWrap ?? false,
-      wrapBreak: options.wordWrapBreak,
-      onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
+      onFoldToggle: (marker) => this.folds?.handleFoldToggle(marker),
       prepareMountedTokens: () => this.viewportSyntax?.prepareMountedTokens(),
       onViewportChange: (prepared) => {
         if (prepared?.tokens)
@@ -297,13 +303,19 @@ export class Editor {
     })
     this.presentation = new EditorPresentation(this.document, this.view, options, {
       isDisposed: () => this.disposed,
-      paintSupport: () => this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE),
+      paintSupport: () => this.get(EDITOR_PAINT_SNAPSHOT_FEATURE),
       syntax: () => this.syntax,
-      capture: () => this.paintCapture,
+      capture: (support) =>
+        new support.Capture(
+          this.view,
+          this.viewContributions,
+          () => this.configuration.resolvedTheme(),
+          () => this.projections.composedGutterContributions(),
+        ),
       contributions: () => this.viewContributions,
       syncViewEditability: () => this.lifecycle.syncViewEditability(),
       publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
-      flushFallbackFoldProjection: () => this.folds.flushFallbackFoldProjection(),
+      flushFallbackFoldProjection: () => this.folds?.flushFallbackFoldProjection(),
       applyScrollPosition: (position) => this.applyScrollPosition(position),
       syncDomSelection: () => this.inputSelection.syncDomSelection(),
       remeasureTextMetrics: () => this.configuration.remeasureTextMetrics(),
@@ -315,7 +327,10 @@ export class Editor {
       this.presentation,
       () => this.syntaxInstallation,
       this.telemetry,
-      () => this.notifyViewContributions('viewport', null),
+      (width, height) => {
+        this.diagnostics.viewportChanged(this.el, width, height)
+        this.notifyViewContributions('viewport', null)
+      },
     )
     this.projections = new EditorDisplayProjections(
       this.document,
@@ -329,32 +344,11 @@ export class Editor {
         runInOperation: (run) => this.runInOperation(run),
       },
     )
-    this.folds = new EditorFolds(
-      this.view,
-      this.document,
-      this.projections.registry,
-      this.telemetry,
-      this.announcer,
-      this.secondaryWork,
-      options.folding ?? true,
-      {
-        preparingDocument: () => this.presentation.preparing,
-        syntax: () => this.syntax,
-        selections: () => this.inputSelection.resolveViewSelections(),
-        tabSize: () => this.configuration.effectiveTabSize,
-        isDisposed: () => this.disposed,
-        loggingEnabled: () => this.pluginHost.hasLoggers(),
-        layoutChanged: () => this.notifyViewContributions('layout', null),
-        projectionSource: () => this.projections.currentDisplayProjectionSource(),
-        setSelections: (selections, timingName, revealOffset) =>
-          this.applyRequestedSelections(selections, timingName, revealOffset),
-        runInOperation: (run) => this.runInOperation(run),
-      },
-    )
+    this.foldingEnabled = options.folding ?? true
     this.configuration = new EditorViewConfiguration(
       this.document,
       this.view,
-      this.folds,
+      () => this.folds,
       this.telemetry,
       initialTabSize,
       options,
@@ -399,8 +393,11 @@ export class Editor {
         this.viewportSyntax.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
       },
-      clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
-      setSyntaxFolds: (folds) => this.folds.setSyntaxFolds(folds),
+      clearSyntaxFolds: () => {
+        this.dormantFolds = null
+        this.folds?.clearSyntaxFolds()
+      },
+      setSyntaxFolds: (folds) => this.setSyntaxFolds(folds),
       setSyntaxCaptures: (captures, records, publication) =>
         this.inline.setSyntaxCaptures(captures, records, publication),
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
@@ -423,7 +420,7 @@ export class Editor {
       this.document,
       this.view,
       this.bufferBinding,
-      this.folds,
+      () => this.folds,
       this.projections,
       this.syntaxInstallation,
       this.telemetry,
@@ -433,9 +430,10 @@ export class Editor {
           null,
           this.syntaxInstallation.viewportHighlighter ? ['tokens'] : [],
         ),
+      (run) => this.runInOperation(run),
     )
     try {
-      this.featureReconciler.reconcile(options)
+      this.pluginReconciler.reconcile(options.plugins)
     } catch (error) {
       this.disposeFailedPluginMount()
       throw error
@@ -553,7 +551,7 @@ export class Editor {
         input: this.inputSelection,
         configuration: this.configuration,
         renderer: this.renderer,
-        folds: this.folds,
+        folds: () => this.folds,
         inline: this.inline,
         projections: this.projections,
         decorations: this.decorations,
@@ -565,61 +563,29 @@ export class Editor {
       this.bufferBinding,
       this.transactions,
       this.operations,
-      (version) => this.secondaryChanges.refreshSyntax(version, null),
+      (version) => this.refreshDocumentSyntax(version),
       this.navigationHistory,
       this.telemetry,
       () => this.viewportSyntax.visibleSyntaxPrefetchRange(),
       () => this.getScrollPosition(),
       () => this.disposed,
     )
-    this.selectionRanges = new SelectionRangeStore({
+    const selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
       getLanguageId: () => this.languageId,
-      getSyntaxFolds: () => this.folds.syntaxFoldProjection(),
+      getSyntaxFolds: () => this.syntaxFoldRanges(),
       getProviders: () => this.pluginHost.getSelectionRangeProviders(),
-      setSelections: (selections, timingName, revealOffset) =>
-        this.applyRequestedSelections(selections, timingName, revealOffset),
+      setSelections: (selections, timingName, revealOffset, primaryIndex) =>
+        this.applyRequestedSelections(selections, timingName, revealOffset, primaryIndex),
     })
-    this.commandRouter = new EditorCommandRouter({
-      newline: (context) => this.inputSelection.applyNewlineCommand(context),
-      clipboard: (command, context) => this.inputSelection.applyClipboardCommand(command, context),
-      history: (command, context) => this.inputSelection.applyHistoryCommand(command, context),
-      cursorHistory: (command) => this.navigationHistory.applyCursorHistory(command),
-      jumpHistory: (command) => this.navigationHistory.applyJumpHistory(command),
-      delete: (direction, context) => this.inputSelection.applyDeleteCommand(direction, context),
-      indent: (direction, context) => this.inputSelection.applyIndentCommand(direction, context),
-      editAction: (command, context) =>
-        this.inputSelection.applyEditActionCommand(command, context),
-      fold: (command) => this.folds.applyFoldCommand(command),
-      inlineSuggest: (command, context) =>
-        this.inputSelection.applyInlineSuggestCommand(command, context),
-      selectAll: (context) => this.inputSelection.applySelectAllCommand(context),
-      smartSelect: (direction) => this.selectionRanges.apply(direction),
-      addNextOccurrence: (context) => this.inputSelection.applyAddNextOccurrenceCommand(context),
-      clearSecondarySelections: (context) =>
-        this.inputSelection.applyClearSecondarySelections(context),
-      insertCursor: (direction, context) =>
-        this.inputSelection.applyInsertCursorCommand(direction, context),
-      selectExactOccurrences: (command, context) =>
-        this.inputSelection.applySelectExactOccurrencesCommand(command, context),
-      moveSelectionToNextOccurrence: (context) =>
-        this.inputSelection.applyMoveSelectionToNextOccurrenceCommand(context),
-      toggleWordWrap: () => {
-        this.setWordWrap(!this.configuration.wordWrapPreference)
-        return true
-      },
-      toggleTabFocusMode: () => {
-        const moves = this.setTabMovesFocus(!this.isTabMovesFocusEnabled())
-        // Said, not shown: the reader this key exists for is the one who cannot see an indicator
-        // change, and the next press of Tab is about to do something other than what it did.
-        this.announcer.alert(
-          moves ? 'Tab moves focus out of the editor' : 'Tab inserts indentation',
-        )
-        return true
-      },
-      navigation: (command, context) =>
-        this.inputSelection.applyNavigationCommand(command, context),
-    })
+    this.commandRouter = createEditorCommandRouter(
+      this.inputSelection,
+      this.navigationHistory,
+      selectionRanges,
+      this.configuration,
+      this.announcer,
+      () => this.folds,
+    )
     if (this.syntax.providerTheme || this.syntax.theme) this.configuration.applyResolvedTheme()
     if (this.pluginHost.hasHighlighterProviders() || this.pluginHost.hasSyntaxProviders()) {
       this.syntax.refreshHighlighterTheme()
@@ -636,15 +602,39 @@ export class Editor {
       this.projections.rowDecorations,
       this.decorations,
       () => this.viewContributions,
-      (element, owner) => this.createViewContributionContext(element, owner),
+      {
+        editor: this,
+        viewInputs: this.viewInputs,
+        configuration: this.configuration,
+        anchors: this.anchors,
+        inline: this.inline,
+        viewportNotifications: this.viewportNotifications,
+        highlightPrefix: this.highlightPrefix,
+        workScheduler: this.workScheduler,
+        requireReadOnly: () => this.requireReadOnly(),
+        getSnapshot: () => this.snapshots.captureView(),
+        requestViewUpdate: (contribution) => this.requestViewUpdate(contribution),
+        revealLine: (row) => {
+          if (this.contentView) return this.contentView.revealLine(row)
+          this.view.scrollToRow(row)
+        },
+        prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
+        announce: (message) => this.announcer.status(message),
+        setSelection: (anchor, head, timingName, options) =>
+          this.applyRequestedSelection(anchor, head, timingName, options),
+        setSelections: (selections, timingName, revealOffset) =>
+          this.applyRequestedSelections(selections, timingName, revealOffset, 0),
+      },
     )
     this.contributions.installDocumentProviders(this.pluginHost)
+    this.syncOptionalControllers()
     this.keymap = new EditorHotkeys({
       target: this.el,
       hotkeys: options.hotkeys,
       parent: options.hotkeysParent,
       readContext: () => this.readHotkeysContext(),
       commands: this.getCommandIds(),
+      reportConflict: (issue) => this.diagnostics.report(issue),
       keymap: options.keymap,
       dispatch: (command, context) => this.dispatchCommand(command, context),
     })
@@ -663,42 +653,21 @@ export class Editor {
       (contribution) => this.contributionLifetime.releaseOf(contribution, 'view'),
     )
     this.projections.initializeGutters()
-    this.paintCapture = new EditorPaintCapture(
-      this.view,
-      this.viewContributions,
-      () => this.configuration.resolvedTheme(),
-      () => this.projections.composedGutterContributions(),
-    )
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
-      onViewportHighlighterChanged: () => this.syntaxInstallation.refreshViewportHighlighter(),
+      onViewportHighlighterChanged: () => {
+        this.syntaxInstallation.refreshViewportHighlighter()
+        this.diagnostics.checkLanguage()
+      },
       onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
-      onViewContributionProviderAdded: (provider) =>
-        this.contributions.addViewContributionProvider(provider),
-      onViewContributionProviderRemoved: (provider) =>
-        this.contributions.removeViewContributionProvider(provider),
-      onCommandContributionProviderAdded: (provider) =>
-        this.contributions.commandContributions.add(provider),
-      onCommandContributionProviderRemoved: (provider) =>
-        this.contributions.commandContributions.remove(provider),
+      ...this.contributions.providerEvents(() => this.syncOptionalControllers()),
       onContributedCommandsChanged: () => {
         if (this.disposed) return
         this.keymap.updateCommands(this.getCommandIds())
+        this.keymap.updatePluginShortcuts(this.getContributedCommandDeclarations())
       },
-      onCapabilityContributionProviderAdded: (provider) =>
-        this.contributions.capabilityContributions.add(provider),
-      onCapabilityContributionProviderRemoved: (provider) =>
-        this.contributions.capabilityContributions.remove(provider),
-      onEditContributionProviderAdded: (provider) =>
-        this.contributions.editContributions.add(provider),
-      onEditContributionProviderRemoved: (provider) =>
-        this.contributions.editContributions.remove(provider),
-      onDecorationContributionProviderAdded: (provider) =>
-        this.contributions.addDecorationContributionProvider(provider),
-      onDecorationContributionProviderRemoved: (provider) =>
-        this.contributions.removeDecorationContributionProvider(provider),
       onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
       onInjectedTextRowProvidersChanged: () =>
         this.projections.handleInjectedTextRowProvidersChanged(),
@@ -706,10 +675,14 @@ export class Editor {
         this.inline.handleInlineReplacementProvidersChanged(source),
     })
     this.inputSelection.install()
+    this.environmentRegistrations.add(
+      this.pluginHost.onDidChangeHighlightProviders(() => this.diagnostics.checkLanguage()),
+    )
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.lifecycle.initializeDefaultText(options.defaultText)
+    if (options.languageId) this.diagnostics.checkLanguage()
     try {
-      this.featureReconciler.runLifecycle(() => {
+      this.pluginReconciler.runLifecycle(() => {
         for (const provider of this.pluginHost.getViewContributionProviders())
           this.contributions.addViewContributionProvider(provider)
       })
@@ -720,7 +693,7 @@ export class Editor {
     if (this.disposed) return
     this.demandPlugins = new EditorDemandPlugins(
       this.capabilities.languageFeatures,
-      this.pluginHost,
+      (plugin) => this.add(plugin),
       (id, error) => this.telemetry.pluginFailure('editor.plugin.install_failed', id, error, 0),
     )
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
@@ -730,10 +703,16 @@ export class Editor {
     this.telemetry.mounted(mountDurationMs)
   }
 
+  private refreshDocumentSyntax(version: number): void {
+    this.diagnostics.checkLanguage()
+    this.secondaryChanges.refreshSyntax(version, null)
+  }
+
   private disposeFailedPluginMount(): void {
     this.disposed = true
+    this.diagnostics.dispose()
     try {
-      this.featureReconciler.dispose()
+      this.pluginReconciler.dispose()
     } finally {
       this.syntaxInstallation.dispose()
       this.environmentRegistrations.dispose()
@@ -772,7 +751,7 @@ export class Editor {
       return
     }
     const to = session.getSnapshot().length
-    this.editBufferSession(session, 'setContent', [{ from: 0, to, text }], null)
+    this.renderer.editBufferSession(session, 'setContent', [{ from: 0, to, text }], null)
   }
 
   setTokens(tokens: EditorTokenInput): void {
@@ -795,39 +774,7 @@ export class Editor {
       this.renderer.renderEdit(edit, toEditorTokenStore(tokens), textSnapshot)
       return
     }
-    this.editBufferSession(session, 'applyEdit', [edit], toEditorTokenStore(tokens))
-  }
-
-  private editBufferSession(
-    session: EditorBufferSession,
-    operation: string,
-    edits: readonly TextEdit[],
-    tokens: EditorTokenStore | null,
-  ): void {
-    // The same gate edit() applies, so a read-only or still-provisional view cannot write the buffer.
-    if (this.view.isProvisional || !this.document.canEditDocument()) {
-      throw createError({
-        code: 'EDITOR_NOT_EDITABLE',
-        status: 409,
-        message: `${operation} cannot edit the buffer through an editor that is not editable`,
-        why: 'The editor is read-only, or is still showing saved paint in place of its document.',
-        fix: 'Make the editor editable, or wait until it has finished opening the document.',
-        internal: {
-          operation,
-          provisional: this.view.isProvisional,
-          editability: this.document.editability,
-          documentMode: this.document.documentMode,
-        },
-      })
-    }
-    // Tokens are adopted inside the edit's operation: its listeners run when it ends, and one of
-    // them may open another document that these tokens do not describe.
-    this.runInOperation(() => {
-      const change = session.applyEdits(edits)
-      if (change.kind !== DocumentSessionChangeKind.none)
-        this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
-      if (tokens) this.renderer.adoptTokens(tokens)
-    })
+    this.renderer.editBufferSession(session, 'applyEdit', [edit], toEditorTokenStore(tokens))
   }
 
   setDocument(document: EditorDocument): void {
@@ -849,22 +796,13 @@ export class Editor {
     )
   }
 
-  /** Turns soft wrap on or off. Returns the state actually in effect afterwards. */
-  setWordWrap(enabled: boolean): boolean {
-    return this.configuration.setWordWrap(enabled)
+  /** @internal */
+  get [VIEW_SETTINGS](): ViewSettings {
+    return this.configuration
   }
 
   isWordWrapEnabled(): boolean {
     return this.configuration.isWordWrapEnabled()
-  }
-
-  /**
-   * Gives Tab back to the page, or takes it for indentation again. Returns the state in effect
-   * afterwards. Nothing is announced from here: a host writing its own controls says what it did in
-   * its own words, and the key that toggles this from inside the editor speaks for itself.
-   */
-  setTabMovesFocus(enabled: boolean): boolean {
-    return this.configuration.setTabMovesFocus(enabled)
   }
 
   getInputElement(): HTMLElement {
@@ -920,25 +858,6 @@ export class Editor {
     this.view.setFoldMap(foldMap)
   }
 
-  /**
-   * Installs the inline replacements this document renders instead of parts of its own text — the
-   * entry point a markdown live-preview view drives. Passing null restores raw buffer text.
-   */
-  setInlineMap(inlineMap: InlineMap | null): void {
-    this.view.setInlineMap(inlineMap)
-  }
-
-  /**
-   * Registers a provider that turns the document's syntax captures into inline replacements. The map
-   * is rebuilt whenever fresh captures land. Passing null removes the transform.
-   */
-  setInlineReplacementProvider(
-    provider: EditorInlineReplacementProvider | null,
-    options: EditorInlineReplacementProviderOptions = {},
-  ): void {
-    this.inline.setInlineReplacementProvider(provider, options)
-  }
-
   /** Parsed records for this exact text revision; absent while analysis catches up. */
   getSyntaxRecords(): EditorSyntaxRecords | null {
     return this.inline.getSyntaxRecords()
@@ -949,28 +868,85 @@ export class Editor {
     return this.inline.setInlineSuggestion(edit)
   }
 
+  private syncOptionalControllers(): void {
+    if (this.disposed) return
+    this.inputSelection.setMultiCursor(this.get(EDITOR_MULTI_CURSOR))
+    const commands = this.get(EDITOR_FOLDING)
+    const Controller = commands ?? this.get(EDITOR_FOLD_MARKERS)
+    if (!Controller) return this.releaseFolding()
+    if (this.folds) return this.folds.setInteractive(commands !== null)
+    const ranges = this.syntaxFoldRanges()
+    this.dormantFolds = null
+    const folds = new Controller(
+      this.view,
+      this.document,
+      this.projections.registry,
+      this.telemetry,
+      this.announcer,
+      this.secondaryWork,
+      this.foldingEnabled,
+      commands !== null,
+      {
+        preparingDocument: () => this.presentation.preparing,
+        syntax: () => this.syntax,
+        selections: () => this.inputSelection.resolveViewSelections('primary'),
+        tabSize: () => this.configuration.effectiveTabSize,
+        isDisposed: () => this.disposed,
+        loggingEnabled: () => this.pluginHost.hasLoggers(),
+        layoutChanged: () => this.notifyViewContributions('layout', null),
+        projectionSource: () => this.projections.currentDisplayProjectionSource(),
+        setSelections: (selections, timingName, revealOffset) =>
+          this.applyRequestedSelections(selections, timingName, revealOffset, 0),
+        runInOperation: (run) => this.runInOperation(run),
+      },
+    )
+    this.folds = folds
+    if (!this.session) return
+    const saved = this.getBufferSession()?.view.getFoldState()
+    folds.setSyntaxFolds(ranges)
+    folds.restoreViewFolds(saved)
+    folds.scheduleFallbackFoldProjection()
+    this.notifyViewContributions('layout', null)
+  }
+
+  private releaseFolding(): void {
+    const folds = this.folds
+    if (!folds) return
+    this.folds = null
+    this.setSyntaxFolds(folds.syntaxFoldProjection())
+    folds.release()
+    this.notifyViewContributions('layout', null)
+  }
+
+  private syntaxFoldRanges(): readonly FoldRange[] {
+    if (this.folds) return this.folds.syntaxFoldProjection()
+    return this.dormantFolds?.version === this.textVersion ? this.dormantFolds.ranges : []
+  }
+
   setSyntaxFolds(folds: readonly FoldRange[]): void {
-    this.folds.setSyntaxFolds(folds)
+    if (this.folds) return this.folds.setSyntaxFolds(folds)
+    // A controller enabled after syntax arrived can adopt it without a new parse.
+    this.dormantFolds = folds.length ? { version: this.textVersion, ranges: folds } : null
   }
 
   toggleFold(offset?: number): boolean {
-    return this.folds.toggleFold(offset)
+    return this.folds?.toggleFold(offset) ?? false
   }
 
   fold(offset?: number): boolean {
-    return this.folds.fold(offset)
+    return this.folds?.fold(offset) ?? false
   }
 
   unfold(offset?: number): boolean {
-    return this.folds.unfold(offset)
+    return this.folds?.unfold(offset) ?? false
   }
 
   foldAll(): boolean {
-    return this.folds.foldAll()
+    return this.folds?.foldAll() ?? false
   }
 
   unfoldAll(): boolean {
-    return this.folds.unfoldAll()
+    return this.folds?.unfoldAll() ?? false
   }
 
   setText(text: string, options: EditorSetTextOptions = {}): void {
@@ -980,11 +956,7 @@ export class Editor {
         const transactionBefore = this.transactions.captureReplacement()
         const currentScrollPosition = this.getScrollPosition()
         const documentVersion = this.lifecycle.resetOwnedDocument(
-          {
-            ...options,
-            text,
-            documentMode: options.documentMode ?? this.document.requestedMode,
-          },
+          { ...options, text },
           {
             documentId: null,
             persistentIdentity: false,
@@ -993,7 +965,7 @@ export class Editor {
           transactionBefore,
         )
         this.operations.notifyChange(null)
-        this.secondaryChanges.refreshSyntax(documentVersion, null)
+        this.refreshDocumentSyntax(documentVersion)
         this.telemetry.documentEvent('setTextCount')
       }),
     )
@@ -1015,6 +987,37 @@ export class Editor {
     else this.runInPresentationUpdate(sync)
   }
 
+  // An echo that rewrites the last keystroke removes the character the
+  // caret was anchored to. Keep the next keystroke after the transformed text.
+  private replacementCarets(session: DocumentSession, edit: TextEdit) {
+    if (edit.from === edit.to || !edit.text) return
+    const selections = this.inputSelection.resolveViewSelections()
+    if (selections.some(({ anchorOffset, headOffset }) => anchorOffset !== headOffset)) return
+    const primary = lastAddedSelectionIndex(session.getSelections())
+    const edits = repeatedCaretEdits(session.getTextSnapshot(), edit, selections)
+    const delta = edit.from + edit.text.length - edit.to
+    if (edits) {
+      const shift = delta / edits.length
+      const carets = selections.map(({ headOffset, affinity }, index) => ({
+        anchor: headOffset + shift * (index + 1),
+        affinity,
+      }))
+      return { edits, selections: selectionsWithLastAddedAtEnd(carets, primary) }
+    }
+    const carets: EditorEditSelection[] = []
+    let replaced = false
+    for (const { headOffset, affinity } of selections) {
+      if (headOffset > edit.from && headOffset <= edit.to) {
+        if (headOffset !== edit.to && delta !== 0) return
+        replaced = true
+      }
+      const anchor = headOffset >= edit.to ? headOffset + delta : headOffset
+      carets.push({ anchor, affinity })
+    }
+    if (replaced)
+      return { edits: [edit], selections: selectionsWithLastAddedAtEnd(carets, primary) }
+  }
+
   private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
     const session = this.session
     if (!session) return
@@ -1023,17 +1026,22 @@ export class Editor {
     if (edit.from === edit.to && edit.text.length === 0) return
 
     const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
-    const change = session.applyEdits([edit], {
+    const replacement = this.replacementCarets(session, edit)
+    const change = session.applyEdits(replacement?.edits ?? [edit], {
       history: 'skip',
+      selections: replacement?.selections,
     })
     if (change.kind === DocumentSessionChangeKind.none) return
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
+      textSource: TextChangeSource.external,
     })
     if (this.disposed || session !== this.session) return
-    // A controlled value can move the anchored caret without moving the page selection.
-    this.inputSelection.syncSessionSelectionHighlight()
+    // Refresh the caret without changing the page selection. A transformed
+    // keystroke also moves the next input past the replacement.
+    if (replacement) this.inputSelection.adoptSessionSelection()
+    else this.inputSelection.syncSessionSelectionHighlight()
     this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
   }
@@ -1082,33 +1090,71 @@ export class Editor {
     })
   }
 
-  edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): void {
-    this.runInOperation(() => {
-      if (!this.lifecycle.canEditDocument()) return
+  /** Apply one edit or a batch to the current document. Returns false if no change was applied. */
+  edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): boolean {
+    return this.write('edit', (session) => applyEditorEdits(session, editOrEdits, options))
+  }
 
+  /** Insert literal text at each caret, replacing each selection in one undo step. */
+  insertText(text: string): boolean {
+    return this.write('insertText', (session) =>
+      text ? session.applyText(text) : session.deleteSelection(),
+    )
+  }
+
+  /** Replace the current text in one undo step. Other views of this buffer see the same edit. */
+  replaceText(text: string): boolean {
+    return this.write('replaceText', (session) => {
+      const edit = syncTextEdit(session.getTextSnapshot(), text)
+      if (edit.from === edit.to && !edit.text) return null
+      return session.applyEdits([edit])
+    })
+  }
+
+  private write(
+    operation: EditorWriteOperation,
+    apply: (session: DocumentSession) => DocumentSessionChange | null,
+  ): boolean {
+    if (this.disposed) return false
+    if (!this.lifecycle.canEditDocument()) {
+      const { effective, holds } = this.document.inspectReadOnly()
+      if (effective) this.diagnostics.readOnlyEdit(operation, holds)
+      return false
+    }
+    return this.runInOperation(() => {
       const session = this.lifecycle.ensureInputSession()
-      if (!session) return
-
-      const edits = normalizeEditorEditInput(editOrEdits)
-      const change = session.applyEdits(edits, options)
-      if (change.kind === DocumentSessionChangeKind.none) return
-
-      this.bufferBinding.applySessionChange(change, 'editor.edit', nowMs())
+      if (!session) return false
+      const change = apply(session)
+      if (!change || change.kind === DocumentSessionChangeKind.none) return false
+      this.bufferBinding.applySessionChange(change, 'editor.' + operation, nowMs())
+      return true
     })
   }
 
   clearDocument(): void {
     this.clear()
-    this.operations.notifyChange(null)
   }
 
   /** Every selection as document offsets, primary first. */
   getSelections(): readonly EditorResolvedSelection[] {
-    return this.inputSelection.resolveViewSelections()
+    return this.inputSelection.resolveViewSelections('primary')
   }
 
   getState(): EditorState {
     return this.snapshots.captureState()
+  }
+
+  /** Copy the whole document for save or export. O(document length). */
+  getText(): string {
+    return this.materializeFullText()
+  }
+
+  undo(): boolean {
+    return Boolean(this.session?.canUndo()) && this.dispatchCommand('undo')
+  }
+
+  redo(): boolean {
+    return Boolean(this.session?.canRedo()) && this.dispatchCommand('redo')
   }
 
   /** O(document length) on every call, never cached; save and export are what it is for. */
@@ -1157,6 +1203,7 @@ export class Editor {
     if (this.disposed) return
     this.view.setRowsSuspended(false)
     this.pluginHost.setRowsSuspended(false)
+    this.syncPluginLanguage()
     this.notifyViewContributions('document')
     this.viewportNotifications.notifyContentHeight(this.getContentHeight())
     if (focused) this.focus()
@@ -1173,6 +1220,23 @@ export class Editor {
     })
   }
 
+  /** Set carets or ranges in UTF-16 offsets. The first range is primary and controls scrolling. */
+  setSelections(
+    selections: readonly EditorEditSelection[],
+    options?: { readonly reveal?: boolean },
+  ): void {
+    if (this.disposed || !selections.length) return
+    const ranges = selections.map(({ anchor, head = anchor, affinity }) => ({
+      anchor,
+      head,
+      affinity,
+    }))
+    const reveal = selectionRevealOffset(options, ranges[0]!.head, true)
+    this.runInOperation(() =>
+      this.applyRequestedSelections(ranges, 'editor.setSelections', reveal, 0),
+    )
+  }
+
   jumpTo(anchor: number, head = anchor, cause: JumpCause = 'provider'): void {
     this.setSelection(anchor, head, { jumpCause: cause, reveal: true })
   }
@@ -1183,38 +1247,6 @@ export class Editor {
 
   jumpForward(): boolean {
     return this.navigationHistory.applyJumpHistory('forward')
-  }
-
-  openFind(): boolean {
-    return this.findFeature()?.openFind() ?? false
-  }
-
-  openFindReplace(): boolean {
-    return this.findFeature()?.openFindReplace() ?? false
-  }
-
-  closeFind(): boolean {
-    return this.findFeature()?.closeFind() ?? false
-  }
-
-  findNext(): boolean {
-    return this.findFeature()?.findNext() ?? false
-  }
-
-  findPrevious(): boolean {
-    return this.findFeature()?.findPrevious() ?? false
-  }
-
-  replaceOne(): boolean {
-    return this.findFeature()?.replaceOne() ?? false
-  }
-
-  replaceAll(): boolean {
-    return this.findFeature()?.replaceAll() ?? false
-  }
-
-  selectAllMatches(): boolean {
-    return this.findFeature()?.selectAllMatches() ?? false
   }
 
   /** Returns the carets, and the view, to where they were before the last caret move. */
@@ -1249,21 +1281,9 @@ export class Editor {
     this.applyScrollPosition(scrollPosition)
   }
 
-  setTheme(theme: EditorTheme | null | undefined): void {
-    this.configuration.setTheme(theme)
-  }
-
   onDidCommitTheme(listener: (event: EditorThemeCommitEvent) => void): EditorDisposable {
     if (this.disposed) return disposableOnce(() => undefined)
     return this.themeCommitEvents.subscribe(listener)
-  }
-
-  setHiddenCharacters(mode: HiddenCharactersMode): void {
-    this.configuration.setHiddenCharacters(mode)
-  }
-
-  setSuspiciousCharacters(options: EditorOptions['suspiciousCharacters']): void {
-    this.configuration.setSuspiciousCharacters(options)
   }
 
   setKeymap(keymap: EditorOptions['keymap']): void {
@@ -1283,9 +1303,11 @@ export class Editor {
   private requireReadOnly(): EditorDisposable {
     const previous = this.document.editability
     const hold = this.document.holdReadOnly()
+    this.diagnostics.readOnlyChanged()
     const release = disposableOnce(() => {
       const beforeRelease = this.document.editability
       hold.dispose()
+      this.diagnostics.readOnlyChanged()
       if (beforeRelease !== this.document.editability) this.notifyEditabilityChanged()
     })
     if (previous !== this.document.editability)
@@ -1294,7 +1316,10 @@ export class Editor {
   }
 
   private notifyEditabilityChanged(): void {
-    if (this.disposed) return
+    // Constructor plugins can claim read-only before the input view exists.
+    // initializeDefaultText applies the resulting editability on first mount.
+    if (this.disposed || !this.lifecycle) return
+    this.diagnostics.readOnlyChanged()
     this.lifecycle.syncViewEditability()
     this.operations.notifyChange(null)
     this.log({
@@ -1312,72 +1337,47 @@ export class Editor {
     this.projections.setRowDecorations(decorations)
   }
 
-  setLineHeight(lineHeight: number | undefined): void {
-    this.configuration.setLineHeight(lineHeight)
-  }
-
-  /** Switch all gutter lanes between the viewport edge and the horizontally scrolling text. */
-  setGutterScroll(mode: NonNullable<EditorOptions['gutterScroll']>): void {
-    this.configuration.setGutterScroll(mode)
-  }
-
-  /** Empty pixels before the first gutter lane; row decorations tint them. 0 removes the inset. */
-  setGutterLeadingInset(inset: number): void {
-    this.configuration.setGutterLeadingInset(inset)
-  }
-
-  setRowGap(rowGap: number): void {
-    this.configuration.setRowGap(rowGap)
-  }
-
-  /**
-   * Columns a tab spans, and the fallback the open document's indentation is guessed against, so a
-   * document that gave no sign of its own follows the new width. Undefined is the default, 4.
-   */
-  setTabSize(tabSize: number | undefined): void {
-    this.configuration.setTabSize(tabSize)
-  }
-
-  setDetectIndentation(enabled: boolean): void {
-    this.configuration.setDetectIndentation(enabled)
-  }
-
   setFolding(enabled: boolean): void {
-    this.folds.setFolding(enabled)
-  }
-
-  /** Undefined hands the size back to the stylesheet. */
-  setFontSize(fontSize: number | undefined): void {
-    this.configuration.setFontSize(fontSize)
-  }
-
-  /** A CSS `font-family` list; undefined hands the face back to the stylesheet. */
-  setFontFamily(fontFamily: string | undefined): void {
-    this.configuration.setFontFamily(fontFamily)
-  }
-
-  setHeight(height: EditorHeight, maxHeight?: number): void {
-    this.configuration.setHeight(height, maxHeight)
-  }
-
-  /** @deprecated Use `setHeight`. */
-  setScrollMode(scrollMode: EditorOptions['scrollMode']): void {
-    this.setHeight(editorSizing(undefined, undefined, scrollMode).height)
+    this.foldingEnabled = enabled
+    this.folds?.setFolding(enabled)
   }
 
   setTokenPainting(mode: EditorOptions['tokenPainting']): void {
     this.view.setTokenPainting(mode)
   }
 
-  /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
-  reconfigure(options: EditorConfigurationOptions): void {
+  /** Patch live settings. Supplying plugins replaces the declarative list. */
+  update(patch: EditorPatch): void {
     if (this.disposed) return
-    this.featureReconciler.reconcile(options, (next, reconcileFeatures) => {
+    validateEditorOptions(patch)
+    const apply = (plugins?: readonly EditorPlugin[], install?: () => void) =>
       this.runInOperation(() => {
-        this.optionConfiguration.apply(this, next)
-        this.document.setDefaults(editorDocumentDefaults(next))
-        reconcileFeatures()
-        this.lifecycle.configure({})
+        this.optionConfiguration.patch(this, patch)
+        const changed = this.document.patchDefaults(patch)
+        install?.()
+        if (changed || plugins) this.syncPluginLanguage()
+        if (plugins) this.telemetry.pluginsSet(plugins)
+      })
+    if (!Object.hasOwn(patch, 'plugins')) return this.pluginReconciler.runLifecycle(apply)
+    this.pluginReconciler.reconcile(patch.plugins, apply)
+  }
+
+  /** Set the open document's language, or the default before a load. Null requests plain text. */
+  setLanguage(languageId: EditorSyntaxLanguageId | null | undefined): void {
+    if (!this.session) return this.update({ languageId })
+    this.configureDocument({ languageId })
+  }
+
+  /** @internal */
+  [APPLY_BINDING_OPTIONS](options: EditorConfigurationOptions): void {
+    if (this.disposed) return
+    validateEditorOptions(options)
+    this.pluginReconciler.reconcile(options.plugins, (_, reconcilePlugins) => {
+      this.runInOperation(() => {
+        this.optionConfiguration.apply(this, options)
+        this.document.setDefaults(options)
+        reconcilePlugins()
+        this.syncPluginLanguage()
       })
     })
   }
@@ -1392,18 +1392,44 @@ export class Editor {
     this.lifecycle.runWhenCompositionEnds(run, discard)
   }
 
-  addPlugin(plugin: EditorPlugin): EditorDisposable {
-    return this.pluginHost.addPlugin(plugin)
+  /** Inspect active plugins and setup issues without copying document text. */
+  inspect(): {
+    readonly plugins: readonly string[]
+    readonly diagnostics: readonly EditorDiagnostic[]
+  }
+  /** Compare the configured size to the live CSS size, in pixels. Reads layout on demand. */
+  inspect(setting: 'fontSize'): {
+    readonly requested: number | undefined
+    readonly effective: number | null
+    readonly source: 'constructor' | 'update' | 'stylesheet'
+  }
+  /** Compare the current preference to the effective value while plugins hold a constraint. */
+  inspect(setting: 'readOnly' | 'wordWrap'): {
+    readonly requested: boolean
+    readonly effective: boolean
+    readonly holds: number
+  }
+  inspect(setting?: 'fontSize' | 'readOnly' | 'wordWrap') {
+    if (setting === 'fontSize') return this.configuration.inspectFontSize()
+    if (setting === 'readOnly') return this.document.inspectReadOnly()
+    if (setting === 'wordWrap') return this.configuration.inspectWordWrap()
+    return {
+      plugins: this.pluginHost.getActivePluginNames(),
+      diagnostics: this.diagnostics.inspect(
+        this.pluginReconciler.diagnostics,
+        this.keymap.diagnostics,
+      ),
+    }
   }
 
-  removePlugin(plugin: EditorPlugin): boolean {
-    return this.featureReconciler.removePlugin(plugin)
+  /** Own a plugin or group separately from the declarative plugins list. */
+  add(plugins: PluginInput): PluginRegistration {
+    return this.pluginReconciler.add(plugins, () => this.syncPluginLanguage())
   }
 
-  setPlugins(plugins: readonly EditorPlugin[]): void {
-    if (this.disposed) return
-    this.featureReconciler.setPlugins(plugins)
-    this.telemetry.pluginsSet(plugins)
+  private syncPluginLanguage(): void {
+    this.lifecycle.configure({})
+    this.diagnostics.checkLanguage('plugins')
   }
 
   dispatchCommand(command: EditorAnyCommandId, context: EditorCommandContext = {}): boolean {
@@ -1428,7 +1454,7 @@ export class Editor {
   }
 
   /** The commands this editor's plugins contribute, with their titles. */
-  getContributedCommandDeclarations(): readonly EditorContributedCommandDeclaration[] {
+  getContributedCommandDeclarations(): readonly PluginCommandDeclaration[] {
     return this.pluginHost.getContributedCommands()
   }
 
@@ -1469,17 +1495,22 @@ export class Editor {
   /** Stop following the session and leave its last snapshot inert until load, attach or clear. */
   detachSession(): void {
     this.lifecycle.detachSession()
+    this.diagnostics.checkLanguage()
   }
 
   /** Release the document and return to empty input, respecting any read-only holds. */
   clear(): void {
+    if (this.disposed) return
     this.lifecycle.clear()
+    this.diagnostics.checkLanguage()
+    this.operations.notifyChange(null)
   }
 
   dispose(): void {
     if (this.disposed) return
 
     this.disposed = true
+    this.diagnostics.dispose()
     this.configuration.cancelOverlayReservations()
     if (this.contentView) this.releaseContentView(this.contentView)
     this.transactions.dispose()
@@ -1489,7 +1520,7 @@ export class Editor {
     this.demandPlugins?.dispose()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
-    this.folds.reset()
+    this.folds?.reset()
     this.projections.registry.clear()
     this.inputSelection.dispose()
     this.contributions.dispose()
@@ -1503,7 +1534,7 @@ export class Editor {
     // takes the host with it. The host contains a throwing dispose per plugin; this catches what
     // escapes that — a throwing installation disposable, or a host-owned registration.
     try {
-      this.featureReconciler.dispose()
+      this.pluginReconciler.dispose()
     } finally {
       try {
         this.view.dispose()
@@ -1522,105 +1553,6 @@ export class Editor {
 
   private log(event: EditorLogInput): void {
     this.telemetry.log(event)
-  }
-
-  private createViewContributionContext(
-    container: HTMLElement,
-    owner: () => EditorViewContribution | null,
-  ): EditorInternalViewContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
-    return {
-      unstableEditor: this,
-      requireReadOnly: () => this.requireReadOnly(),
-      suspendWordWrap: () => this.configuration.suspendWordWrap(),
-      getSelections: () => this.inputSelection.resolveViewSelections(),
-      applyEdits: (edits, timingName, selection, options) =>
-        this.inputSelection.applyFindEdits(edits, timingName, selection, options),
-      registerCommand: (command, handler) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.contributions.registerCommandHandler(command, handler),
-        ),
-      refreshInputs: () => this.viewContributions?.refreshInputs(),
-      registerTextGate: (accepts) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerTextGate(accepts),
-        ),
-      setCursorStyle: (style) => this.viewInputs.setCursorStyle(style),
-      container,
-      scrollElement: this.el,
-      contentElement: this.view.contentElement,
-      viewportOverlayElement: this.view.viewportOverlayElement,
-      highlightPrefix: this.highlightPrefix,
-      workScheduler: this.workScheduler,
-      hasDocument: () => this.session !== null,
-      getSnapshot: () => this.snapshots.captureView(),
-      getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
-      getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
-      requestViewUpdate: () => this.requestViewUpdate(owner()),
-      authorEdits: (author) =>
-        this.contributionLifetime.withClaims(claims, () => this.authorEdits(author)),
-      onDidTransaction: (listener) =>
-        this.contributionLifetime.withClaims(claims, () => this.onDidTransaction(listener)),
-      reconcile: (base, batches, options) => this.reconcile(base, batches, options),
-      onDidType: (listener) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.addTypedTextListener(listener),
-        ),
-      registerPressParticipant: (participant) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerPressParticipant(participant, this.inputSelection),
-        ),
-      registerNonCaretRows: (isNonCaret) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerNonCaretRows(isNonCaret),
-        ),
-      registerKeymapNode: (options) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerKeymapNode(options)),
-      registerKeymapContextKey: (key, read) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerKeymapContextKey(key, read),
-        ),
-      getFeature: (key) => this.getFeature(key),
-      getProviders: (token, languageId) =>
-        this.capabilities.languageFeatures.ordered(token, languageId),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
-        ),
-      log: (event) => this.log(event),
-      getRowTopForOffset: (offset) => this.view.topForOffset(offset),
-      revealLine: (row) => {
-        if (this.contentView) return this.contentView.revealLine(row)
-        this.view.scrollToRow(row)
-      },
-      prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
-      announce: (message) => this.announcer.status(message),
-      focusEditor: () => this.focus(),
-      setSelection: (anchor, head, timingName, options) =>
-        this.applyRequestedSelection(anchor, head, timingName, options),
-      setSelections: (selections, timingName, revealOffset) =>
-        this.applyRequestedSelections(selections, timingName, revealOffset),
-      reserveOverlayWidth: (side, width) => this.configuration.reserveOverlayWidth(side, width),
-      getReservedOverlayWidth: (side) => this.view.reservedOverlayWidth(side),
-      onDidChangeReservedOverlayWidth: (listener) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewportNotifications.addReservedWidthListener(listener),
-        ),
-      setScrollPosition: (position) => this.applyScrollPosition(position),
-      getRowPresentation: (displayRow) => this.view.getRowPresentation(displayRow),
-      rowAtPoint: (clientX, clientY) => this.rowAtPoint(clientX, clientY),
-      markerAtPoint: (clientX, clientY) => this.markerAtPoint(clientX, clientY),
-      textOffsetFromPoint: (clientX, clientY) =>
-        this.inputSelection.textOffsetFromPoint(clientX, clientY),
-      getRangeClientRect: (start, end) => this.inputSelection.rangeClientRect(start, end),
-      trackPoint: (anchor) => this.anchors.trackDocumentPoint(anchor),
-      trackRanges: (ranges, bias) => this.anchors.trackDocumentRanges(ranges, bias),
-      setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
-      clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
-      requestSyntaxCaptures: () => this.inline.requestSyntaxCaptures(),
-      getSyntaxCaptures: () => this.inline.getCurrentCaptures(),
-      getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
-    }
   }
 
   private notifyViewContributions(
@@ -1647,13 +1579,9 @@ export class Editor {
     this.viewContributions.requestUpdate(contribution)
   }
 
-  /** A capability a plugin registered on this editor, such as spellcheck. */
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null {
-    return this.capabilities.getFeature(token)
-  }
-
-  private findFeature(): EditorFindFeature | null {
-    return this.getFeature(EDITOR_FIND_FEATURE)
+  /** Look up a plugin's controls for this editor. Returns null while unavailable. */
+  get<T>(token: EditorCapabilityToken<T>): T | null {
+    return this.capabilities.get(token)
   }
 
   rowAtPoint(clientX: number, clientY: number): EditorPointHit | null {
@@ -1697,7 +1625,7 @@ export class Editor {
     revealByDefault = false,
   ): void {
     if (options?.jumpCause) this.navigationHistory.beginJump()
-    this.folds.revealFoldedOffset(head)
+    this.folds?.revealFoldedOffset(head)
     this.inputSelection.applyFindSelection(anchor, head, timingName, {
       affinity: options?.affinity,
       revealBlock: options?.revealBlock,
@@ -1712,8 +1640,8 @@ export class Editor {
     revealOffset?: number,
     lastAddedIndex?: number,
   ): void {
-    const primary = selections[0]
-    if (primary) this.folds.revealFoldedOffset(primary.head)
+    const primary = selections[lastAddedIndex ?? 0]
+    if (primary) this.folds?.revealFoldedOffset(primary.head)
     this.inputSelection.applyFindSelections(selections, timingName, revealOffset, lastAddedIndex)
   }
 }

@@ -23,7 +23,7 @@ import type {
 } from '@singapore-editor/core'
 import { type EditorOperation, isTextSessionChange } from '../operation'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
-import type { SessionChangeOptions } from '../editorUtils'
+import { TextChangeSource, type SessionChangeOptions } from '../editorUtils'
 import type { EditorViewSnapshot } from '../../plugins'
 import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
@@ -207,14 +207,19 @@ export class EditorDocumentBufferBinding {
     this.transactions.deliverBufferChange(event, () => {
       try {
         const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
+        const peer = event.sourceViewId !== session.view.viewId
+        const external =
+          peer ||
+          event.origin === 'remote' ||
+          event.origin === 'external' ||
+          event.origin === 'replay'
         // Clearing or restoring history publishes a checkout without moving any anchors.
         if (
           event.revisionBefore !== event.revisionAfter &&
           event.change.kind !== DocumentSessionChangeKind.synchronize &&
-          event.sourceViewId !== session.view.viewId
-        ) {
+          peer
+        )
           session.view.acceptBufferSelections(markSelectionSetDirty(session.view.getSelections()))
-        }
         this.pendingBufferChangeOptions.delete(event.change.textSnapshot)
         const change = {
           ...event.change,
@@ -226,7 +231,7 @@ export class EditorDocumentBufferBinding {
           change,
           pending?.totalName ?? 'editor.bufferChange',
           pending?.totalStart ?? nowMs(),
-          pending?.options ?? {},
+          publicationOptions(external, pending?.options),
         )
       } finally {
         if (this.bufferPublication === event) this.bufferPublication = null
@@ -269,4 +274,14 @@ export class EditorDocumentBufferBinding {
       options,
     })
   }
+}
+
+// Several editors can attach the same session, including its view ID. A local
+// write either has pending options here or amends its own operation after publish.
+function publicationOptions(
+  external: boolean,
+  pending?: SessionChangeOptions,
+): SessionChangeOptions {
+  if (external) return { ...pending, textSource: TextChangeSource.external }
+  return pending ?? { textSource: TextChangeSource.unclaimed }
 }

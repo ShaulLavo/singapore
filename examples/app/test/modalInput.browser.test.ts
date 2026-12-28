@@ -173,7 +173,7 @@ it('keeps each view of one document in its own mode', async () => {
 
 it('gives typing back when the plugin goes', async () => {
   const { editor, host } = await open('textarea')
-  editor.setPlugins([])
+  editor.update({ plugins: [] })
   editor.focus()
   await frames()
 

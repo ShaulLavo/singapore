@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TouchSelectionController } from '../src/editor/input/touchSelection'
 
-function dispatchTouch(element: HTMLElement, type: string, x = 20, count = 1): Event {
+function dispatchTouch(element: HTMLElement, type: string, x = 20, count = 1, y = 20): Event {
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'timeStamp', { value: Date.now() })
   Object.defineProperty(event, 'touches', {
     value: Array.from({ length: count }, (_, identifier) => ({
       identifier,
       clientX: x,
-      clientY: 20,
+      clientY: y,
     })),
   })
   element.dispatchEvent(event)
@@ -127,6 +127,27 @@ describe('TouchSelectionController hold scheduling', () => {
     fresh.dispose()
     addSpy.mockImplementation(originalAdd)
     addSpy.mockRestore()
+  })
+
+  it('keeps horizontal word drags inside the first row until the finger leaves the view', () => {
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 15, 320, 200))
+    const positionAt = vi.fn(() => ({
+      offset: 8,
+      affinity: 'after' as const,
+      displayRow: 0,
+      rowX: 20,
+    }))
+    controller.dispose()
+    controller = createController({ positionAt })
+    controller.install()
+    dispatchTouch(row, 'touchstart')
+    vi.advanceTimersByTime(550)
+    dispatchTouch(row, 'touchmove', 70)
+    expect(positionAt).toHaveBeenLastCalledWith(70, 15)
+    dispatchTouch(row, 'touchmove', 85, 1, 60)
+    expect(positionAt).toHaveBeenLastCalledWith(85, 48)
+    dispatchTouch(row, 'touchmove', 100, 1, 10)
+    expect(positionAt).toHaveBeenLastCalledWith(100, -2)
   })
 
   it('attaches a non-passive touchmove listener only while selection drag is active and removes it on release', () => {

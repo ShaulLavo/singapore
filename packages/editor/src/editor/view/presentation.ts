@@ -1,10 +1,6 @@
 import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core'
 import type { DocumentPaintCapture } from '../../paint/documentPaint'
-import {
-  appearanceDifference,
-  type EditorPaintCapture,
-  type EditorViewportPaintCapture,
-} from './paintCapture'
+import type { EditorPaintCapture, EditorViewportPaintCapture } from './paintCapture'
 import type { EditorSyntaxPipeline } from '../language/syntaxPipeline'
 import type { SettledHighlightStatus } from '../language/syntaxPublication'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
@@ -27,7 +23,7 @@ type PresentationHooks = {
     EditorSyntaxPipeline,
     'renderDataReady' | 'notifyBaseTextPainted' | 'tokens'
   >
-  readonly capture: () => EditorPaintCapture
+  readonly capture: (support: EditorPaintSnapshotSupport) => EditorPaintCapture
   readonly contributions: () => Pick<
     EditorViewContributionController,
     'notify' | 'finishRestoration'
@@ -121,14 +117,14 @@ export class EditorPresentation {
     }
     this.view.measureInitialViewport()
     const appearance = this.hooks
-      .capture()
+      .capture(support)
       .appearance('allow', paint.format === 6 ? 'document' : 'viewport')
     if (paint.appearance !== appearance) {
       // The appearance strings hold font and theme settings: the log names what differs, and
       // only the performance mark keeps the values.
       this.recordSnapshotAdmission(
         'appearance',
-        { differs: appearanceDifference(paint.appearance, appearance) },
+        { differs: support.appearanceDifference(paint.appearance, appearance) },
         { savedAppearance: paint.appearance, appearance },
       )
       return
@@ -174,12 +170,16 @@ export class EditorPresentation {
       return { status: 'unsupported', reason: 'document-not-ready' } as const
     if (!this.hooks.syntax().renderDataReady || !this.presentationReady)
       return { status: 'unsupported', reason: 'presentation-not-ready' } as const
-    const appearance = this.hooks.capture().appearance('refuse', 'document')
+    const capture = this.hooks.capture(support)
+    const appearance = capture.appearance('refuse', 'document')
     if (appearance === null)
       return { status: 'unsupported', reason: 'appearance-not-ready' } as const
-    return this.hooks
-      .capture()
-      .captureDocument(support, appearance, this.document.textSnapshot, this.document.languageId)
+    return capture.captureDocument(
+      support,
+      appearance,
+      this.document.textSnapshot,
+      this.document.languageId,
+    )
   }
 
   captureViewportSnapshot(): EditorViewportPaintCapture | null {
@@ -193,9 +193,10 @@ export class EditorPresentation {
     )
       return null
     if (!this.hooks.syntax().renderDataReady || !this.presentationReady) return null
-    const appearance = this.hooks.capture().appearance('refuse')
+    const capture = this.hooks.capture(support)
+    const appearance = capture.appearance('refuse')
     if (appearance === null) return null
-    const paint = this.hooks.capture().captureViewport(support, appearance, this.document)
+    const paint = capture.captureViewport(support, appearance, this.document)
     if (!paint) return null
     const buffer = editorBufferSession(this.document.session)?.buffer ?? null
     return {
@@ -301,12 +302,15 @@ export class EditorPresentation {
     const paint = this.view.savedPaint
     if (!paint || this.preparingDocument || this.committingPresentation) return false
     const state = this.view.getState()
+    const support = this.hooks.paintSupport()
     const matches =
+      support !== null &&
       (paint.format === 6 ||
         (Math.abs(state.borderBoxWidth - paint.boxWidth) <= 1 &&
           Math.abs(state.borderBoxHeight - paint.boxHeight) <= 1)) &&
-      this.hooks.capture().appearance('allow', paint.format === 6 ? 'document' : 'viewport') ===
-        paint.appearance
+      this.hooks
+        .capture(support)
+        .appearance('allow', paint.format === 6 ? 'document' : 'viewport') === paint.appearance
     if (matches) return false
     this.withdrawSnapshot()
     return true

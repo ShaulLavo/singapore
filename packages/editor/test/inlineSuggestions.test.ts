@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type DocumentSessionChange, resolveSelection } from '@singapore-editor/core'
 import type { Editor } from '../src/editor/Editor'
@@ -79,9 +80,7 @@ describe('inline suggestions', () => {
   })
   it('draws a suggestion offered where a hidden marker begins', async () => {
     await open('**bold** tail', 0)
-    editor.setInlineReplacementProvider(() => [
-      { id: 'close', startIndex: 6, endIndex: 8, text: '' },
-    ])
+    editor.add(inlineReplacements(() => [{ id: 'close', startIndex: 6, endIndex: 8, text: '' }]))
     await flush()
     expect(editor.setInlineSuggestion({ from: 0, to: 6, text: '**boldSUGGEST' })).toBe(true)
     await flush()

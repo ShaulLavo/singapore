@@ -12,7 +12,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(scriptDir, '..')
 const allowPath = path.join(scriptDir, 'full-text-boundary-allow.json')
 
-const MATERIALIZERS = new Set(['materializeFullText', 'materializePieceTableFullText'])
+const MATERIALIZERS = new Set(['getText', 'materializeFullText', 'materializePieceTableFullText'])
 const READ_RANGE = 'readRange'
 const IGNORED_DIRECTORIES = new Set(['node_modules', 'dist', 'test', 'tests', '__tests__'])
 
@@ -287,12 +287,14 @@ function selfTest() {
       '  readonly length: number',
       '  readRange(start: number, end: number): string',
       '  materializeFullText(): string',
+      '  getText(): string',
       '}',
       'export function materializePieceTableFullText(): string { return "" }',
     ].join('\n'),
     '/virtual/packages/plugin/src/uses.ts': [
       "import { materializePieceTableFullText as flatten, type Snap } from '../../core/src/snapshot'",
       'export function viaAlias() { return flatten() }',
+      'export function viaGetText(source: Snap) { return source.getText() }',
       'export function renamedWrapper(source: Snap) {',
       '  const { materializeFullText: grab } = source',
       '  return grab()',
@@ -337,6 +339,7 @@ function selfTest() {
     'heldLength',
     'renamedWrapper',
     'viaAlias',
+    'viaGetText',
   ]
   const stale = result.stale.map((entry) => entry.function)
 

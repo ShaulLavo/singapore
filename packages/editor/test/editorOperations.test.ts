@@ -428,9 +428,11 @@ describe('editor operations', () => {
       6,
     )
 
+    expect(editor.getBufferSession()?.getSelections().lastAddedIndex).toBe(1)
+    expect(context.getSnapshot().selections).toEqual(editor.getSelections())
     expect(context.getSnapshot().selections).toMatchObject([
-      { anchorOffset: 0, headOffset: 5 },
       { affinity: 'before', anchorOffset: 11, headOffset: 6 },
+      { affinity: 'after', anchorOffset: 0, headOffset: 5 },
     ])
     expect(revealCaret).toHaveBeenLastCalledWith(6, 'before', undefined)
     expect(revealOffset).not.toHaveBeenCalled()
@@ -455,15 +457,17 @@ describe('editor operations', () => {
       3,
     )
 
+    expect(editor.getBufferSession()?.getSelections().lastAddedIndex).toBe(1)
+    expect(context.getSnapshot().selections).toEqual(editor.getSelections())
     expect(context.getSnapshot().selections).toMatchObject([
-      { affinity: 'after', anchorOffset: 0, headOffset: 3 },
       { affinity: 'before', anchorOffset: 6, headOffset: 3 },
+      { affinity: 'after', anchorOffset: 0, headOffset: 3 },
     ])
     expect(revealCaret).toHaveBeenLastCalledWith(3, 'before', undefined)
     expect(revealOffset).not.toHaveBeenCalled()
   })
 
-  it('does not reuse raw-primary affinity after normalization merges its head away', () => {
+  it('reveals the former head by offset after extending the primary range during a merge', () => {
     const capture: ViewContributionContextCapture = { context: null }
     editor = new Editor(container, {
       defaultText: 'alpha bravo charlie',
@@ -482,8 +486,9 @@ describe('editor operations', () => {
       6,
     )
 
+    expect(context.getSnapshot().selections).toEqual(editor.getSelections())
     expect(context.getSnapshot().selections).toMatchObject([
-      { affinity: 'after', anchorOffset: 0, headOffset: 8 },
+      { affinity: 'before', anchorOffset: 0, headOffset: 8 },
     ])
     expect(revealCaret).not.toHaveBeenCalled()
     expect(revealOffset).toHaveBeenLastCalledWith(6, undefined)

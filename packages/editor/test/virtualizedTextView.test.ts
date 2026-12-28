@@ -1056,6 +1056,20 @@ describe('VirtualizedTextView', () => {
     expect(spacer.style.width).toBe('320px')
   })
 
+  it('keeps fractional text advances until the wrapped caret cell is included', () => {
+    view.dispose()
+    view = new VirtualizedTextView(container, {
+      textMetrics: { characterWidth: 7.8125, rowHeight: 20 },
+      wrap: true,
+      overscan: 0,
+    })
+    view.setScrollMetrics(0, 60, 711)
+    view.setText('x'.repeat(90))
+    const spacer = container.querySelector<HTMLElement>('.editor-virtualized-spacer')!
+    expect(view.getState().contentWidth).toBeCloseTo(90 * 7.8125)
+    expect(spacer.style.width).toBe('711px')
+  })
+
   it('uses custom tab size for width, caret, and hidden tab markers', () => {
     view.dispose()
     view = new VirtualizedTextView(container, {

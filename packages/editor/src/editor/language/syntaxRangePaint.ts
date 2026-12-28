@@ -361,7 +361,7 @@ export class SyntaxRangePaint {
       this.publication.initialHighlightStatus !== status ||
       this.publication.pendingReplacement !== null
     const needsCopyOrStatusUpdate =
-      this.publication.copyOwner !== 'external' &&
+      this.publication.copyOwner !== CopyTokenOwner.external &&
       (reconciled.promoted || !copyCurrent || needsStatusCommit)
     if (needsCopyOrStatusUpdate) {
       const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
@@ -387,7 +387,7 @@ export class SyntaxRangePaint {
       }
       return true
     }
-    if (this.publication.copyOwner === 'external' && needsStatusCommit) {
+    if (this.publication.copyOwner === CopyTokenOwner.external && needsStatusCommit) {
       this.highlighter.commit(
         status,
         () => this.publication.publishTokens(),
@@ -464,7 +464,7 @@ export class SyntaxRangePaint {
     )
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
-    if (this.publication.copyOwner === 'external')
+    if (this.publication.copyOwner === CopyTokenOwner.external)
       return this.#admittedWithoutCopyChange(entry, null)
 
     const baseCopyTokens =
@@ -492,7 +492,7 @@ export class SyntaxRangePaint {
     const nextTokens = this.#mergePaint(previousTokens, entry)
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
-    if (this.publication.copyOwner === 'external')
+    if (this.publication.copyOwner === CopyTokenOwner.external)
       return this.#admittedWithoutCopyChange(entry, null)
 
     const baseCopyTokens =
@@ -632,7 +632,7 @@ export class SyntaxRangePaint {
     evictedCopyEligible: boolean,
   ): RangeAdmission {
     let nextCopyContributor = this.rangeCopyOwner?.contributor ?? null
-    if (this.publication.copyOwner === 'external') {
+    if (this.publication.copyOwner === CopyTokenOwner.external) {
       return {
         entry,
         copyStoreChanged: false,
@@ -710,7 +710,7 @@ export class SyntaxRangePaint {
     const needsStatusCommit =
       this.publication.initialHighlightStatus !== status ||
       this.publication.pendingReplacement !== null
-    if (this.publication.copyOwner === 'external') {
+    if (this.publication.copyOwner === CopyTokenOwner.external) {
       // Settling structural highlighting must preserve host-installed copyTokens.
       if (needsStatusCommit) {
         this.highlighter.commit(
@@ -764,7 +764,7 @@ export class SyntaxRangePaint {
     this.#carriedStrips = null
     this.#awaitingProjection = false
     this.rangeCopyOwner = null
-    if (this.publication.copyOwner === 'external') {
+    if (this.publication.copyOwner === CopyTokenOwner.external) {
       this.highlighter.commit(
         status,
         () => {
@@ -788,7 +788,7 @@ export class SyntaxRangePaint {
     configurationGeneration: number,
   ): void {
     const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'
-    if (this.publication.copyOwner !== 'external') {
+    if (this.publication.copyOwner !== CopyTokenOwner.external) {
       const nextCopyTokens = this.#rebuildRangeCopyTokens(entries, this.publication.tokens)
       const primary = reconciled.contributors[0] ?? this.#primaryCopyContributor(entries)
       this.#rangeCopyTokens = nextCopyTokens
@@ -818,7 +818,7 @@ export class SyntaxRangePaint {
     this.#setRangeTokenOwner(freshTokens, entry.snapshot, base.length === 0)
     this.#carriedStrips = null
     this.#awaitingProjection = false
-    if (this.publication.copyOwner === 'external') {
+    if (this.publication.copyOwner === CopyTokenOwner.external) {
       this.rangeCopyOwner = null
       this.highlighter.commit(
         status,
@@ -843,7 +843,7 @@ export class SyntaxRangePaint {
 
   settlePartialTokens(status: SettledHighlightStatus, configurationGeneration: number): void {
     const publish =
-      this.publication.copyOwner === 'external'
+      this.publication.copyOwner === CopyTokenOwner.external
         ? () => this.publication.publishTokens()
         : () => this.applyTokens(this.publication.tokens, true, this.#rangeCopyTokens, 'range')
     this.highlighter.commit(status, publish, configurationGeneration)
@@ -907,7 +907,7 @@ export class SyntaxRangePaint {
     const previousTokens = this.publication.tokens
     this.publication.stageTokens(nextTokens)
     this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
-    if (this.publication.copyOwner !== 'external') {
+    if (this.publication.copyOwner !== CopyTokenOwner.external) {
       const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
       this.#rangeCopyTokens = nextCopyTokens
       this.publication.setCopyOwner('range')
@@ -921,7 +921,7 @@ export class SyntaxRangePaint {
   }
 
   #clearCopyAfterRangeParse(): void {
-    if (this.publication.copyOwner === 'external') return
+    if (this.publication.copyOwner === CopyTokenOwner.external) return
     this.#rangeCopyTokens = EditorTokenStore.empty()
     this.rangeCopyOwner = null
     this.publication.setCopyOwner('none')

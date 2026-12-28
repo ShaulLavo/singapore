@@ -109,16 +109,16 @@ it('applies the editor palette to pending fenced code and replaces the preview o
   const previewCode = vi.fn(() => [{ start: 0, end: 5, style }])
   const highlightCode = vi.fn(() => worker)
   const { editor, host, set, text } = mount({ previewCode, highlightCode })
-  editor.setTheme({ syntax: { keywordDeclaration: '#13579b' } })
+  editor.update({ theme: { syntax: { keywordDeclaration: '#13579b' } } })
   set('```ts\nconst total = 42\n```')
   await expect.poll(() => text('pre code span')).toBe('const')
   expect(previewCode).toHaveBeenCalledWith('const total = 42', 'ts')
   expect(highlightCode).toHaveBeenCalledBefore(previewCode)
   const token = host.querySelector('article pre code span')!
   expect(getComputedStyle(token).color).toBe('rgb(19, 87, 155)')
-  editor.setTheme({ syntax: { keywordDeclaration: '#2468ac' } })
+  editor.update({ theme: { syntax: { keywordDeclaration: '#2468ac' } } })
   await expect.poll(() => getComputedStyle(token).color).toBe('rgb(36, 104, 172)')
-  editor.setTheme(null)
+  editor.update({ theme: null })
   await expect.poll(() => getComputedStyle(token).color).toBe('rgb(0, 0, 255)')
   finish([])
   await expect.poll(() => text('pre code span')).toBeUndefined()
@@ -252,9 +252,9 @@ it('suspends early and late row plugins and leaves native Find unclaimed', async
       }
     },
   })
-  editor.addPlugin(rows('early'))
+  editor.add(rows('early'))
   set('# Title')
-  editor.addPlugin(rows('late'))
+  editor.add(rows('late'))
   expect(active.size).toBe(0)
   const event = new KeyboardEvent('keydown', {
     bubbles: true,
@@ -451,7 +451,7 @@ it('retries a failed read once and accepts new records for the same source', asy
     expect(reads.get(initial)).toBe(2)
     expect(Math.max(...reads.values())).toBe(2)
     expect(editor.getState().editability).toBe('readonly')
-    editor.addPlugin(createHighlightingPlugin())
+    editor.add(createHighlightingPlugin())
     await expect.poll(() => text('p'), { timeout: 5000 }).toBe('**unfinished')
     expect(host.querySelector('.editor-markdown-fallback')).toBeNull()
   } finally {

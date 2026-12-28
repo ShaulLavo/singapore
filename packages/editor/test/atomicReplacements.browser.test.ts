@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, expect, test } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -47,7 +48,7 @@ async function mountChipEditor(rtlMoveVisually: boolean) {
   const editor = new Editor(container, { inputRoute: 'edit-context', rtlMoveVisually })
   editors.push(editor)
   editor.setText(TEXT)
-  editor.setInlineReplacementProvider(mentionSpecs, { trigger: 'edit' })
+  editor.add(inlineReplacements(mentionSpecs, { trigger: 'edit' }))
   const chip = () => container.querySelector<HTMLElement>('[data-editor-inline-widget]')
   await expect.poll(() => chip()?.getBoundingClientRect().width ?? 0).toBeGreaterThan(100)
   editor.focus()

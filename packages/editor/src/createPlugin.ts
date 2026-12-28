@@ -15,13 +15,18 @@ import {
   createError,
 } from '@singapore-editor/core'
 import type { Editor } from './editor/Editor'
+import type { PluginCommand } from './editor/commands'
+import { notifyRegistrationAdded } from './runtime/disposables'
+import { pluginDependencies } from './editor/configuration/pluginRequests'
 
 import type {
+  EditorCapabilityToken,
   EditorCommandHandler,
   EditorCursorStyle,
   EditorInternalPluginContext,
   EditorInternalViewContributionContext,
   EditorPlugin,
+  EditorPluginContext,
   EditorResolvedSelection,
   EditorSelectionRange,
   EditorViewContribution,
@@ -140,7 +145,7 @@ export type EditorViewState<T> = {
  * released with the view or the plugin.
  */
 export type EditorViewScope = {
-  /** The live editor. Unstable: calling setPlugins, dispose or openDocument from a listener is unsupported. */
+  /** The live editor for low-level hooks. Prefer the scoped operations in definePlugin. */
   readonly editor: Editor
   /** The view's DOM, geometry and highlight surface, for what the scope does not wrap. */
   readonly view: EditorViewContributionContext
@@ -153,6 +158,14 @@ export type EditorViewScope = {
   state<T>(initial: T): EditorViewState<T>
   /** Adds a value to a channel in this editor, for as long as the scope lives. */
   provide<T>(channel: EditorChannel<T, unknown>, value: T | EditorInput<T>): void
+  /** Make this view's implementation available through `editor.get(token)` until removal. */
+  provideCapability<T>(token: EditorCapabilityToken<T>, service: NoInfer<T>): EditorDisposable
+  /** Read another plugin's controls in this view. */
+  get<T>(token: EditorCapabilityToken<T>): T | null
+  /** Replace each selection in one undo step, respecting composition and text gates. */
+  insertText(text: string): boolean
+  /** Register a command under this plugin's name with an optional default shortcut. */
+  command(command: PluginCommand): EditorDisposable
   /** Runs a built-in command's handler for this view, or one of the plugin's own commands. */
   handle(
     command: EditorAnyCommandId | EditorContributedCommandDeclaration,
@@ -182,6 +195,8 @@ export type EditorViewScope = {
   textGate(accepts: () => boolean): void
   /** How this view draws its caret, until the scope goes. */
   cursorStyle(style: EditorCursorStyle): void
+  /** Provide display ranges for the lifetime of this view. Invalidate after external changes. */
+  readonly inlineReplacements: EditorPluginContext['registerInlineReplacementProvider']
   onDispose(cleanup: () => void): void
   own(disposable: EditorDisposable): void
 }
@@ -203,25 +218,40 @@ export type EditorPluginDefinition = {
 
 /** The one way to author a plugin; experimental. It lowers onto `EditorPlugin`. */
 export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
+  return createScopedPlugin(definition)
+}
+
+export function createScopedPlugin(
+  definition: EditorPluginDefinition,
+  onUpdateFailure?: (error: unknown) => void,
+): EditorPlugin {
   for (const command of definition.commands ?? []) assertOwnCommand(definition.name, command.id)
-  return {
+  const plugin: EditorPlugin = {
     name: definition.name,
     requiresRows: definition.requiresRows,
     commands: definition.commands,
     activate(context) {
       const internal = context as EditorInternalPluginContext
-      const registrations = (definition.uses ?? []).map((used) => internal.usePlugin(used))
+      const registrations = uses.map((used) => internal.usePlugin(used))
       const view = definition.view
       if (!view) return registrations
       registrations.push(
         context.registerViewContribution({
           createContribution: (viewContext) =>
-            createScopeContribution(viewContext as EditorInternalViewContributionContext, view),
+            createScopeContribution(
+              viewContext as EditorInternalViewContributionContext,
+              view,
+              internal,
+              definition.name,
+              onUpdateFailure,
+            ),
         }),
       )
       return registrations
     },
   }
+  const uses = pluginDependencies(plugin, definition.uses)
+  return plugin
 }
 
 // A contributed id lives under its plugin's name, so two plugins cannot claim one id, and a
@@ -366,14 +396,23 @@ type Watcher = {
 function createScopeContribution(
   context: EditorInternalViewContributionContext,
   setup: (scope: EditorViewScope) => void,
+  plugin: EditorInternalPluginContext,
+  name: string,
+  onUpdateFailure?: (error: unknown) => void,
 ): EditorViewContribution {
   const owned = new EditorDisposableStore()
   const watchers = new Set<Watcher>()
   let settingUp = true
   let styled = false
+  let active = true
+
+  function dispose() {
+    active = false
+    owned.dispose()
+  }
 
   const editor = context.unstableEditor as object
-  const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
+  const notify = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
     const sources = watcher.input.sources?.map((source) => source.read(snapshot, editor)) ?? null
     if (!force && sources && watcher.sources && sameValues(watcher.input, sources, watcher.sources))
       return
@@ -383,6 +422,17 @@ function createScopeContribution(
     if (!force && previous && sameValue(watcher.input, previous.current, next)) return
     watcher.value = { current: next }
     watcher.listener(next, snapshot)
+  }
+
+  const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
+    if (!active || !watchers.has(watcher)) return
+    try {
+      notify(watcher, snapshot, force)
+    } catch (error) {
+      if (settingUp || !onUpdateFailure) throw error
+      // A listener can synchronously replace its own installation.
+      if (active && watchers.has(watcher)) onUpdateFailure(error)
+    }
   }
 
   const ownRegistration = (disposable: EditorDisposable): EditorDisposable => {
@@ -399,6 +449,7 @@ function createScopeContribution(
     view: context,
     read: (input) => input.read(context.getSnapshot(), editor),
     watch: (input, listener) => {
+      if (!active) return { dispose() {} }
       const watcher: Watcher = {
         input: input as EditorInput<unknown>,
         listener: listener as Watcher['listener'],
@@ -407,19 +458,20 @@ function createScopeContribution(
       }
       const local = input.subscribe?.(() => deliver(watcher, context.getSnapshot(), false), editor)
       watchers.add(watcher)
-      if (!settingUp) context.refreshInputs()
-      deliver(watcher, context.getSnapshot(), true)
-      const registration = owned.add({
+      // Own the subscription before the first synchronous delivery can fail.
+      const registration = ownRegistration({
         dispose: () => {
-          local?.dispose()
           watchers.delete(watcher)
-          owned.delete(registration)
+          local?.dispose()
         },
       })
+      if (!settingUp) context.refreshInputs()
+      notifyRegistrationAdded(registration, () => deliver(watcher, context.getSnapshot(), true))
       return registration
     },
     state: (initial) => createState(initial),
     provide: (channel, value) => {
+      if (!active) return
       const input = isInput(value) ? value : null
       const provided = provideToChannel(
         channel,
@@ -429,20 +481,47 @@ function createScopeContribution(
       owned.add(provided)
       if (input) scope.watch(input, (next) => provided.set(next))
     },
+    provideCapability: (token, service) => {
+      if (!active) return { dispose() {} }
+      return ownRegistration(context.registerFeature(token, service))
+    },
+    get: (token) => (active ? context.get(token) : null),
+    insertText: (text) => active && context.insertText(text),
+    command: ({ run, mutates = true, ...declaration }) => {
+      if (!active) return { dispose() {} }
+      assertOwnCommand(name, declaration.id)
+      const pair = new EditorDisposableStore()
+      pair.add(context.registerCommand(declaration.id, (event) => run(event) !== false))
+      notifyRegistrationAdded(pair, () =>
+        pair.add(plugin.declareCommand({ ...declaration, mutates })),
+      )
+      return ownRegistration(pair)
+    },
     handle: (command, run) =>
       ownRegistration(
         context.registerCommand(typeof command === 'string' ? command : command.id, run),
       ),
     getSelections: () => context.getSelections(),
-    applyEdits: (edits, selection, options) =>
-      context.applyEdits(edits, 'editor.plugin.applyEdits', selection, options),
-    authorEdits: (author) => ownRegistration(context.authorEdits(author)),
+    applyEdits: (edits, selection, options) => {
+      if (active) context.applyEdits(edits, 'editor.plugin.applyEdits', selection, options)
+    },
+    authorEdits: (author) => {
+      if (!active) return { dispose() {} }
+      return ownRegistration(context.authorEdits(author))
+    },
     onDidTransaction: (listener) => owned.add(context.onDidTransaction(listener)),
-    reconcile: (base, batches, options) => context.reconcile(base, batches, options),
-    requireReadOnly: () => void owned.add(context.requireReadOnly()),
-    suspendWordWrap: () => ownRegistration(context.suspendWordWrap()),
+    reconcile: (base, batches, options) => {
+      if (active) context.reconcile(base, batches, options)
+    },
+    requireReadOnly: () => {
+      if (active) owned.add(context.requireReadOnly())
+    },
+    suspendWordWrap: () => (active ? ownRegistration(context.suspendWordWrap()) : { dispose() {} }),
     textGate: (accepts) => void owned.add(context.registerTextGate(accepts)),
+    inlineReplacements: (provider, options) =>
+      owned.add(plugin.registerInlineReplacementProvider(provider, options)),
     cursorStyle: (style) => {
+      if (!active) return
       context.setCursorStyle(style)
       if (styled || style === 'line') return
       styled = true
@@ -455,7 +534,7 @@ function createScopeContribution(
   try {
     setup(scope)
   } catch (error) {
-    owned.dispose()
+    dispose()
     throw error
   } finally {
     settingUp = false
@@ -476,7 +555,7 @@ function createScopeContribution(
         deliver(watcher, snapshot, false)
       }
     },
-    dispose: () => owned.dispose(),
+    dispose,
   }
 }
 

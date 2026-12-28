@@ -76,12 +76,12 @@ async function typeClosingBrace(text: string): Promise<Keystroke> {
   const controller = new FormatOnTypeController({
     context: createTestViewContributionContext({
       getSnapshot: () => snapshot,
-      getFeature: (() => ({
+      get: (() => ({
         applyCompletion: (application: unknown) => {
           applied.push(application)
           return true
         },
-      })) as EditorViewContributionContext['getFeature'],
+      })) as EditorViewContributionContext['get'],
     }),
     editFeature: LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE,
   })

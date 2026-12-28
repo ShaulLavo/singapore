@@ -13,7 +13,7 @@ import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
 
 export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
+  return <Editor {...codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
 }
 ```
 
@@ -60,7 +60,7 @@ export function FileEditor({ path, contents }: { path: string; contents: string 
 
 ### Replace the text from outside
 
-To load new contents into the open document, for example after the file changed on disk, call `commands.setText`.
+Use `commands.setText` to open different text with fresh history. To replace text in a shared buffer and keep an undo step, use `commands.replaceText`. To type at the current selections, use `commands.insertText`.
 
 ```tsx
 import { useEditor } from '@singapore-editor/react'
@@ -101,7 +101,7 @@ export function JsonPreview({ value }: { value: unknown }) {
 
 ### Keep the text in React state
 
-`text` with `onTextChange` makes React state the source of the text. Each keystroke copies the whole document into a string and re-renders your component, so use this for small fields. For files, use `defaultText` and read the text when you need it with `controller.materializeFullText()`.
+`text` with `onTextChange` makes React state the source of the text. Each local edit copies the whole document into a string and re-renders your component, so use this for small fields. For files, use `defaultText` and read the text when you need it with `controller.getText()`.
 
 ```tsx
 import { useState } from 'react'
@@ -117,7 +117,15 @@ export function ConfigField() {
 }
 ```
 
-`onTextChange` also works with `defaultText`. It never fires for text the adapter applied from `text` or `defaultText`. If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit, because the next `text` will replace it.
+`onTextChange` also works with `defaultText`. It fires once for a batch whose last text change was local, including undo and redo. Loading through `setText`, applying props, moving a caret and receiving a peer edit stay out of that callback. If a transaction listener synchronously applies a peer edit after your own, use `editor.onDidTransaction` to observe both edits or `onStateChange(state, change)` to follow the final state.
+
+In React and Solid, return local values in order. You can skip intermediate values. Returning a proposed value acknowledges it and earlier edits. Later edits stay in the buffer, even if you render that same value again while waiting for the next reply. Repeating the previous value after a peer edit also preserves the shared text. Once replies have caught up, you can decline a new local edit by repeating the current value.
+
+If typing, undo and redo propose `A`, `B`, then `A`, the first reply of `A` matches the oldest outstanding `A`. Rendering `A` again leaves `B` and the last `A` pending. A later distinct reply can acknowledge both. To replace the text, pass a value outside the pending sequence. To start over with a pending value, change `documentId`.
+
+The binding retains a snapshot per outstanding proposal. If you only save changes to a ref or a server and never return them to the editor, use `defaultText` with `onTextChange`.
+
+If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit. The next **different** `text` value replaces those edits.
 
 ### Read editor state
 
@@ -146,21 +154,20 @@ export function EditorWithStatus() {
 
 ### Run editor actions from your UI
 
-`controller.commands` is safe to call before the editor mounts, and does nothing then.
+`controller.commands` is safe to call before the editor mounts. For a plugin action,
+look up the current editor and ask for that view's controls. The button below does
+nothing until both the editor and Find are available.
 
 ```tsx
 import { useEditor } from '@singapore-editor/react'
-import { createEditorFindPlugin } from '@singapore-editor/find'
-
-// Created once. A new plugin instance on each render would reinstall it every time.
-const plugins = [createEditorFindPlugin()]
+import { find } from '@singapore-editor/find'
 
 export function EditorWithFind() {
-  const controller = useEditor({ document: { documentId: 'a.ts', defaultText: '' }, plugins })
+  const controller = useEditor({ document: { defaultText: 'hello' }, plugins: [find()] })
   const { ref } = controller
   return (
     <>
-      <button onClick={() => controller.commands.openFind()}>Find</button>
+      <button onClick={() => controller.getEditor()?.get(find)?.open()}>Find</button>
       <div ref={ref} style={{ height: '32rem' }} />
     </>
   )
@@ -176,7 +183,7 @@ import { Editor } from '@singapore-editor/singapore/solid'
 import { codeEditor } from '@singapore-editor/singapore/code'
 
 export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
+  return <Editor {...codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
 }
 ```
 

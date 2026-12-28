@@ -80,7 +80,7 @@ describe('decoration tracking', () => {
     editor.clear()
     editor.edit({ from: 0, to: 0, text: 'x' })
     expect(editor.dispatchCommand('undo')).toBe(true)
-    editor.addPlugin(createRegisteringPlugin(captured))
+    editor.add(createRegisteringPlugin(captured))
     expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(1)
     editor.setText('alpha world gamma')
     expect(captured.store!.decorationsInRange('text', 0, 17)).toHaveLength(0)
@@ -96,7 +96,7 @@ describe('decoration tracking', () => {
     const onUpdate = (_: unknown, kind: string) => {
       if (kind === 'document' && editor.getBufferSession()) addFirst()
     }
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerViewContribution({
           createContribution: () => ({ update: onUpdate, dispose() {} }),

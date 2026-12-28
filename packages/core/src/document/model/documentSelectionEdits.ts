@@ -19,6 +19,7 @@ import {
 import {
   createAnchorSelection,
   createSelectionSet,
+  lastAddedSelectionIndex,
   normalizeSelectionSet,
   resolveSelection,
   type AnchorSelection,
@@ -68,15 +69,32 @@ const selectionToEditTarget = (selection: ResolvedSelection): SelectionEditTarge
 const resolvedSelectionsToRanges = (
   snapshot: PieceTableSnapshot,
   set: SelectionSet<PieceTableAnchor>,
-): ResolvedSelection[] => {
+) => {
   const normalized = normalizeSelectionSet(snapshot, set)
-  return normalized.selections.map((selection) => resolveSelection(snapshot, selection))
+  return {
+    selections: normalized.selections.map((selection) => resolveSelection(snapshot, selection)),
+    lastAddedIndex: lastAddedSelectionIndex(normalized),
+  }
 }
+
+// Replacement selections can have offset-based ids. Once the set is in document
+// order, deriving its primary again from those ids would select the last row.
+const mappedSelectionSet = (
+  snapshot: PieceTableSnapshot,
+  selections: readonly AnchorSelection[],
+  lastAddedIndex: number,
+): SelectionSet<PieceTableAnchor> => ({
+  selections,
+  lastAddedIndex,
+  normalized: true,
+  normalizedFor: snapshot,
+})
 
 const collapseSelectionsAfterEdits = (
   snapshot: PieceTableSnapshot,
   targets: readonly SelectionEditTarget[],
   text: string,
+  lastAddedIndex: number,
 ): SelectionSet<PieceTableAnchor> => {
   let delta = 0
   const selections: AnchorSelection[] = []
@@ -95,7 +113,15 @@ const collapseSelectionsAfterEdits = (
     delta += text.length - rangeLength(range)
   }
 
-  return createSelectionSet(selections, true, snapshot)
+  // Adjacent ranges land on the same offset when deleted. Normalize those
+  // carets together before another keystroke can insert twice at the join.
+  if (text || selections.length < 2)
+    return mappedSelectionSet(snapshot, selections, Math.max(0, lastAddedIndex))
+  const set =
+    lastAddedIndex < 0
+      ? createSelectionSet(selections)
+      : { selections, lastAddedIndex, normalized: false }
+  return normalizeSelectionSet(snapshot, set)
 }
 
 export const applyTextToSelections = (
@@ -104,13 +130,14 @@ export const applyTextToSelections = (
   text: string,
   applyEdits: typeof applyBatchToPieceTable = applyBatchToPieceTable,
 ): SelectionEditResult => {
-  const targets = resolvedSelectionsToRanges(snapshot, set).map(selectionToEditTarget)
+  const { selections, lastAddedIndex } = resolvedSelectionsToRanges(snapshot, set)
+  const targets = selections.map(selectionToEditTarget)
   const edits = targets.map((target) => rangeToEdit(target.range, text))
   const nextSnapshot = applyEdits(snapshot, edits)
 
   return {
     snapshot: nextSnapshot,
-    selections: collapseSelectionsAfterEdits(nextSnapshot, targets, text),
+    selections: collapseSelectionsAfterEdits(nextSnapshot, targets, text, lastAddedIndex),
     edits,
   }
 }
@@ -123,7 +150,7 @@ export const indentSelections = (
 ): SelectionEditResult => {
   if (text.length === 0) return emptySelectionEdit(snapshot, set)
 
-  const selections = resolvedSelectionsToRanges(snapshot, set)
+  const { selections, lastAddedIndex } = resolvedSelectionsToRanges(snapshot, set)
   const rows = touchedRowsForSelections(snapshot, selections)
   const edits = rows.map((row) => {
     const start = lineStart(snapshot, row)
@@ -133,10 +160,10 @@ export const indentSelections = (
 
   return {
     snapshot: nextSnapshot,
-    selections: createSelectionSet(
-      selections.map((selection) => indentSelectionAfterEdits(nextSnapshot, selection, edits)),
-      true,
+    selections: mappedSelectionSet(
       nextSnapshot,
+      selections.map((selection) => indentSelectionAfterEdits(nextSnapshot, selection, edits)),
+      lastAddedIndex,
     ),
     edits,
   }
@@ -149,7 +176,7 @@ export const outdentSelections = (
   applyEdits: typeof applyBatchToPieceTable = applyBatchToPieceTable,
 ): SelectionEditResult => {
   const normalizedTabSize = normalizeTabSize(tabSize)
-  const selections = resolvedSelectionsToRanges(snapshot, set)
+  const { selections, lastAddedIndex } = resolvedSelectionsToRanges(snapshot, set)
   const rows = touchedRowsForSelections(snapshot, selections)
   const edits = rows
     .map((row) => outdentEditForRow(snapshot, row, normalizedTabSize))
@@ -159,10 +186,10 @@ export const outdentSelections = (
   const nextSnapshot = applyEdits(snapshot, edits)
   return {
     snapshot: nextSnapshot,
-    selections: createSelectionSet(
-      selections.map((selection) => outdentSelectionAfterEdits(nextSnapshot, selection, edits)),
-      true,
+    selections: mappedSelectionSet(
       nextSnapshot,
+      selections.map((selection) => outdentSelectionAfterEdits(nextSnapshot, selection, edits)),
+      lastAddedIndex,
     ),
     edits,
   }
@@ -174,10 +201,9 @@ export const deleteSelections = (
   applyEdits: typeof applyBatchToPieceTable = applyBatchToPieceTable,
 ): SelectionEditResult => {
   const normalized = normalizeSelectionSet(snapshot, set)
-  const targets = normalized.selections
-    .map((selection) => resolveSelection(snapshot, selection))
-    .filter((selection) => !selection.collapsed)
-    .map(selectionToEditTarget)
+  const ranges = normalized.selections.map((selection) => resolveSelection(snapshot, selection))
+  const selected = ranges.filter((selection) => !selection.collapsed)
+  const targets = selected.map(selectionToEditTarget)
   const edits = targets.map((target) => rangeToEdit(target.range, ''))
   const nextSnapshot = applyEdits(snapshot, edits)
 
@@ -191,7 +217,12 @@ export const deleteSelections = (
 
   return {
     snapshot: nextSnapshot,
-    selections: collapseSelectionsAfterEdits(nextSnapshot, targets, ''),
+    selections: collapseSelectionsAfterEdits(
+      nextSnapshot,
+      targets,
+      '',
+      selected.indexOf(ranges[lastAddedSelectionIndex(normalized)]!),
+    ),
     edits,
   }
 }

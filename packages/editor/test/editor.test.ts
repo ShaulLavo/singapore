@@ -1,3 +1,5 @@
+import { multiCursor } from '../src/multiCursorPlugin'
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   type PortableAbortSignal,
   type DocumentChangesSinceSyncPoint,
@@ -38,7 +40,7 @@ import {
 import { defaultKeyBindings, keyboardEvent } from './factories/keymap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
-import { createEditorFindPlugin } from '../../find/src/index.ts'
+import { createEditorFindPlugin, find } from '../../find/src/index.ts'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/src/index.ts'
 import {
   createEditorLoggingPlugin,
@@ -237,7 +239,7 @@ function createTestLanguagePlugin(): EditorPlugin {
 }
 
 function withTestLanguagePlugins(...plugins: readonly EditorPlugin[]): readonly EditorPlugin[] {
-  return [createTestLanguagePlugin(), createEditorFindPlugin()].concat(plugins)
+  return [createTestLanguagePlugin(), createEditorFindPlugin(), multiCursor()].concat(plugins)
 }
 
 function withTestGutterPlugins(...plugins: readonly EditorPlugin[]): readonly EditorPlugin[] {
@@ -264,7 +266,7 @@ function featureTextRecorder(): { readonly plugin: EditorPlugin; readonly featur
 
 /** Colors `aa`, `bb` and `cc` on the first parse, then never answers again. */
 async function openColoredRowsThatStallAfterFirstParse(editor: Editor): Promise<void> {
-  editor.addPlugin(
+  editor.add(
     createSyntaxPlugin(() =>
       createMockSyntaxRuntime({
         analyze: (read) =>
@@ -750,6 +752,7 @@ const COLLAPSED_BLOCK_NEXT_ROW = COLLAPSED_BLOCK_TEXT.indexOf('z();')
  * `z();` after it are on screen and every offset in between addresses a row that is drawn nowhere.
  */
 async function openCollapsedBlock(editor: Editor): Promise<void> {
+  editor.add(createFoldingPlugin())
   const syntaxPlugin1 = createSyntaxPlugin(() =>
     createMockSyntaxRuntime({
       analyze: async () =>
@@ -768,7 +771,7 @@ async function openCollapsedBlock(editor: Editor): Promise<void> {
         ),
     }),
   )
-  editor.addPlugin(syntaxPlugin1)
+  editor.add(syntaxPlugin1)
   editor.openDocument({
     documentId: 'main.ts',
     languageId: 'typescript',
@@ -1075,7 +1078,7 @@ describe('Editor', () => {
         sessions += 1
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin2)
+      editor.add(syntaxPlugin2)
       editor.dispose()
 
       editor.openDocument({
@@ -1088,17 +1091,19 @@ describe('Editor', () => {
     })
   })
 
-  describe('setTheme', () => {
+  describe('updating the theme', () => {
     it('updates and clears configured editor theme variables', () => {
-      editor.setTheme({
-        backgroundColor: '#ffffff',
-        foregroundColor: '#24292e',
+      editor.update({
+        theme: {
+          backgroundColor: '#ffffff',
+          foregroundColor: '#24292e',
+        },
       })
 
       expect(editorRoot().style.getPropertyValue('--editor-background')).toBe('#ffffff')
       expect(editorRoot().style.getPropertyValue('--editor-foreground')).toBe('#24292e')
 
-      editor.setTheme(null)
+      editor.update({ theme: null })
 
       expect(editorRoot().style.getPropertyValue('--editor-background')).toBe('')
       expect(editorRoot().style.getPropertyValue('--editor-foreground')).toBe('')
@@ -1169,7 +1174,7 @@ describe('Editor', () => {
       })
       editor.dispose()
       editor = createVisibleEditor(container, { plugins: withTestLanguagePlugins(plugin) })
-      editor.addPlugin(createSyntaxPlugin(() => createMockSyntaxRuntime()))
+      editor.add(createSyntaxPlugin(() => createMockSyntaxRuntime()))
       openRetainedDocument('const a = 1;\nconst b = 2;')
       await vi.waitFor(() => expect(editor.getState().initialHighlightStatus).toBe('painted'))
       editor.syncText('const a = 1;!\nconst b = 2;', { languageId: 'typescript' })
@@ -1198,7 +1203,7 @@ describe('Editor', () => {
         theme,
       })
       const syntaxPlugin4 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin4)
+      editor.add(syntaxPlugin4)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -1206,7 +1211,7 @@ describe('Editor', () => {
         text: 'const a = 1;',
       })
       await flushMicrotasks()
-      editor.setTheme(theme)
+      editor.update({ theme })
       await flushMicrotasks()
 
       expect(refresh).toHaveBeenCalledTimes(1)
@@ -1223,7 +1228,7 @@ describe('Editor', () => {
         theme: { backgroundColor: '#ffffff' },
       })
       const syntaxPlugin5 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin5)
+      editor.add(syntaxPlugin5)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -1231,7 +1236,7 @@ describe('Editor', () => {
         text: 'const a = 1;',
       })
       await flushMicrotasks()
-      editor.setTheme({ backgroundColor: '#101010' })
+      editor.update({ theme: { backgroundColor: '#101010' } })
       await flushMicrotasks()
 
       expect(refresh).toHaveBeenCalledTimes(1)
@@ -1240,15 +1245,13 @@ describe('Editor', () => {
     })
   })
 
-  describe('setLineHeight', () => {
+  describe('updating line height', () => {
     it('updates the text view line height', () => {
-      editor.setLineHeight(28)
+      editor.update({ lineHeight: 28 })
 
       expect(editorRoot().style.getPropertyValue('--editor-row-height')).toBe('28px')
     })
 
-    // A host driving rows from props reaches this through the registry the bindings walk, never by
-    // name, so a setter left out of that list only works for a caller holding the editor itself.
     it('is in the registry a host binding drives options through', () => {
       const descriptor = EDITOR_OPTION_DESCRIPTORS.find((entry) => entry.name === 'lineHeight')
       if (!descriptor) throw new Error('lineHeight is not in the option registry')
@@ -1265,16 +1268,14 @@ describe('Editor', () => {
 
   describe('font options', () => {
     it('writes the size and face as the variables the stylesheet reads, and clears them', () => {
-      editor.setFontSize(15)
-      editor.setFontFamily('  Fira Code, monospace ')
+      editor.update({ fontSize: 15, fontFamily: '  Fira Code, monospace ' })
 
       expect(editorRoot().style.getPropertyValue('--editor-font-size')).toBe('15px')
       expect(editorRoot().style.getPropertyValue('--editor-font-family')).toBe(
         'Fira Code, monospace',
       )
 
-      editor.setFontSize(undefined)
-      editor.setFontFamily(undefined)
+      editor.update({ fontSize: undefined, fontFamily: undefined })
 
       expect(editorRoot().style.getPropertyValue('--editor-font-size')).toBe('')
       expect(editorRoot().style.getPropertyValue('--editor-font-family')).toBe('')
@@ -1292,22 +1293,40 @@ describe('Editor', () => {
     })
   })
 
-  describe('setHiddenCharacters', () => {
+  describe('updating hidden characters', () => {
     it('updates hidden character rendering for mounted rows', () => {
       editor.setText('a b\tc')
 
       expect(hiddenCharacterKinds()).toEqual([])
 
-      editor.setHiddenCharacters('show')
+      editor.update({ hiddenCharacters: 'show' })
 
       expect(hiddenCharacterKinds()).toEqual(['space', 'tab'])
 
-      editor.setHiddenCharacters('hidden')
+      editor.update({ hiddenCharacters: 'hidden' })
 
       expect(hiddenCharacterKinds()).toEqual([])
       expect(editorRoot().textContent).toBe('a b\tc')
     })
   })
+
+  it.each([
+    ['ABC', 'x', 'AXBC', 'AXyBC'],
+    ['abc', 'x', 'AXBC', 'AXyBC'],
+    ['ABC', 'ß', 'ASSBC', 'ASSyBC'],
+  ])(
+    'keeps the caret with transformed input in %s after %s',
+    (initial, typed, echoed, expected) => {
+      editor.setText(initial)
+      editor.setSelection(1)
+      editor.getInputElement().dispatchEvent(createInsertEvent(typed))
+      expect(editor.getText().toUpperCase()).toBe(echoed)
+      editor.syncText(echoed)
+      expect(editor.getSelections()[0]?.headOffset).toBe(expected.indexOf('y'))
+      editor.getInputElement().dispatchEvent(createInsertEvent('y'))
+      expect(editor.getText()).toBe(expected)
+    },
+  )
 
   describe('setSelection', () => {
     it('reveals the selection by default', () => {
@@ -1674,7 +1693,7 @@ describe('Editor', () => {
   describe('merge conflicts', () => {
     it('resolves an adjacent conflict at its opening marker', () => {
       const conflict = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n'
-      editor.addPlugin(createMergeConflictPlugin())
+      editor.add(createMergeConflictPlugin())
       editor.setText(conflict + conflict)
       editor.setSelection(conflict.length)
 
@@ -1683,8 +1702,8 @@ describe('Editor', () => {
     })
 
     const mergeConflicts = () => {
-      editor.addPlugin(createMergeConflictPlugin())
-      return editor.getFeature(EDITOR_MERGE_CONFLICT_FEATURE)!
+      editor.add(createMergeConflictPlugin())
+      return editor.get(EDITOR_MERGE_CONFLICT_FEATURE)!
     }
 
     it('reports conflict marker regions in the current document', () => {
@@ -2319,7 +2338,7 @@ describe('Editor', () => {
       expect(rowsContainingText('draft')).toHaveLength(0)
       expect(rowsContainingText('updated')).toHaveLength(1)
 
-      editor.setPlugins([])
+      editor.update({ plugins: [] })
 
       expect(invalidationDisposed).toBe(true)
       expect(rowsContainingText('updated')).toHaveLength(0)
@@ -2945,23 +2964,30 @@ describe('Editor', () => {
       expect(editor.materializeFullText()).toBe('Microsoft')
     })
 
-    it('carries a deduced replacement to every caret, each on the text the last one left', () => {
-      const session = createDocumentSession('ab ab')
-      session.setSelections([
-        { anchor: 2, head: 2 },
-        { anchor: 5, head: 5 },
-      ])
-      editor.attachSession(session)
-      editor.focus()
-
-      typeIntoHiddenInput('xyz ab', 3)
-
-      expect(session.materializeFullText()).toBe('xyz xyz')
-      expect(resolvedSelectionRanges(session)).toEqual([
-        { anchor: 3, head: 3, start: 3, end: 3 },
-        { anchor: 7, head: 7, start: 7, end: 7 },
-      ])
-    })
+    it.each([
+      { active: 2, other: 5, corrected: 'xyz ab', caret: 3, primary: 3 },
+      { active: 5, other: 2, corrected: 'ab xyz', caret: 6, primary: 7 },
+    ])(
+      'carries a deduced replacement from the active caret at $active to every caret',
+      ({ active, other, corrected, caret, primary }) => {
+        const session = createDocumentSession('ab ab')
+        editor.attachSession(session)
+        editor.setSelections([{ anchor: active }, { anchor: other }])
+        editor.focus()
+        expect(hiddenInputWindow()).toEqual({
+          value: 'ab ab',
+          selectionStart: active,
+          selectionEnd: active,
+        })
+        typeIntoHiddenInput(corrected, caret)
+        expect(session.materializeFullText()).toBe('xyz xyz')
+        expect(editor.getSelections()[0]?.headOffset).toBe(primary)
+        expect(resolvedSelectionRanges(session)).toEqual([
+          { anchor: 3, head: 3, start: 3, end: 3 },
+          { anchor: 7, head: 7, start: 7, end: 7 },
+        ])
+      },
+    )
 
     // Two carets standing closer together than the word an autocorrection rewrote: replayed as they
     // are, the two replacements describe some of the same characters, and a batch holding those is
@@ -2969,12 +2995,10 @@ describe('Editor', () => {
     // caret takes what the first left, so nothing is deleted twice and both still get the text.
     it('applies a deduced replacement reaching back past the caret in front of it', () => {
       const session = createDocumentSession('teh cat')
-      session.setSelections([
-        { anchor: 3, head: 3 },
-        { anchor: 4, head: 4 },
-      ])
       editor.attachSession(session)
+      editor.setSelections([{ anchor: 3 }, { anchor: 4 }])
       editor.focus()
+      expect(hiddenInputWindow().selectionStart).toBe(3)
 
       typeIntoHiddenInput('the cat', 3)
 
@@ -2983,6 +3007,46 @@ describe('Editor', () => {
         { anchor: 3, head: 3, start: 3, end: 3 },
         { anchor: 5, head: 5, start: 5, end: 5 },
       ])
+    })
+
+    it.each([
+      { inputType: 'deleteSoftLineBackward', before: [2, 1, 5], expected: 'c\nef', heads: [0, 2] },
+      { inputType: 'deleteHardLineForward', before: [2, 1, 5], expected: 'a\nd', heads: [1, 3] },
+      { inputType: 'deleteHardLineBackward', before: [4, 1, 2], expected: 'c\ndef', heads: [2, 0] },
+    ])(
+      'keeps the primary caret through grouped $inputType',
+      ({ inputType, before, expected, heads }) => {
+        const session = createDocumentSession('abc\nde')
+        editor.attachSession(session)
+        editor.focus()
+        // During a deferred textarea refresh, the editor handles native deletion itself.
+        editorInput().dispatchEvent(createInsertEvent('f'))
+        session.setSelections([
+          { anchor: before[1]! },
+          { anchor: before[2]! },
+          { anchor: before[0]! },
+        ])
+        const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
+        editorInput().dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(editor.getText()).toBe(expected)
+        expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual(heads)
+        expect(editor.undo()).toBe(true)
+        expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual(before)
+      },
+    )
+
+    it.each([
+      ['editor.action.insertLineBefore', 9],
+      ['editor.action.insertLineAfter', 13],
+      ['editor.action.deleteLines', 4],
+      ['deleteWordLeft', 6],
+    ] as const)('keeps the primary group through %s', (command, primary) => {
+      editor.setText('abc\nmid\ndef\ngap\nend')
+      editor.setSelections([10, 1, 2, 9, 17].map((anchor) => ({ anchor })))
+      expect(editor.dispatchCommand(command)).toBe(true)
+      expect(editor.getSelections()).toHaveLength(3)
+      expect(editor.getSelections()[0]?.headOffset).toBe(primary)
     })
 
     it('deletes the selection a browser took away with no beforeinput to say so', () => {
@@ -4492,7 +4556,7 @@ describe('Editor', () => {
         end: 3,
       })
 
-      expect(editor.findNext()).toBe(true)
+      expect(editor.get(find)?.next()).toBe(true)
       selection = resolveSelection(session.getSnapshot(), session.getSelections().selections[0]!)
       expect({
         start: selection.startOffset,
@@ -4535,7 +4599,7 @@ describe('Editor', () => {
       const session = createDocumentSession('foo foo foo')
       editor.attachSession(session)
 
-      editor.openFindReplace()
+      editor.get(find)?.openReplace()
       const inputs = container.querySelectorAll('.editor-find-input')
       const findInput = inputs[0] as HTMLInputElement
       const replaceInput = inputs[1] as HTMLInputElement
@@ -4544,10 +4608,10 @@ describe('Editor', () => {
       replaceInput.value = 'bar'
       replaceInput.dispatchEvent(new Event('input', { bubbles: true }))
 
-      expect(editor.replaceOne()).toBe(true)
+      expect(editor.get(find)?.replaceOne()).toBe(true)
       expect(editor.materializeFullText()).toBe('bar foo foo')
 
-      expect(editor.replaceAll()).toBe(true)
+      expect(editor.get(find)?.replaceAll()).toBe(true)
       expect(editor.materializeFullText()).toBe('bar bar bar')
 
       editor.dispatchCommand('undo')
@@ -4558,7 +4622,7 @@ describe('Editor', () => {
       const session = createDocumentSession('foo')
       editor.attachSession(session)
 
-      expect(editor.openFind()).toBe(true)
+      expect(editor.get(find)?.open()).toBe(true)
       const replaceRow = container.querySelector('.editor-find-replace-row') as HTMLDivElement
       const toggle = container.querySelector('.editor-find-replace-toggle') as HTMLButtonElement
       const matchCase = container.querySelector('button[title="Match Case (Off)"]')
@@ -4580,12 +4644,12 @@ describe('Editor', () => {
       session.setSelection(12, 26)
       editor.attachSession(session)
 
-      editor.openFind()
+      editor.get(find)?.open()
       expect(editor.dispatchCommand('toggleFindInSelection')).toBe(true)
       const findInput = container.querySelector('.editor-find-input') as HTMLInputElement
       findInput.value = 'foo'
       findInput.dispatchEvent(new Event('input', { bubbles: true }))
-      expect(editor.selectAllMatches()).toBe(true)
+      expect(editor.get(find)?.selectAllMatches()).toBe(true)
 
       const ranges = session.getSelections().selections.map((selection) => {
         const resolved = resolveSelection(session.getSnapshot(), selection)
@@ -6055,7 +6119,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin6)
+      editor.add(syntaxPlugin6)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6094,7 +6158,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin7)
+      editor.add(syntaxPlugin7)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6124,7 +6188,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin8)
+      editor.add(syntaxPlugin8)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6171,7 +6235,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin9)
+      editor.add(syntaxPlugin9)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6214,7 +6278,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin10)
+      editor.add(syntaxPlugin10)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6239,7 +6303,7 @@ describe('Editor', () => {
           { start: range.startIndex, end: range.startIndex + 5, style: { color: '#00ff00' } },
         ]),
       )
-      editor.addPlugin(createSyntaxPlugin(() => createMockSyntaxRuntime({ queryRange })))
+      editor.add(createSyntaxPlugin(() => createMockSyntaxRuntime({ queryRange })))
       editor.setText('const line = 1;\n'.repeat(100_000), { languageId: 'typescript' })
       await flushSyntaxUntilSettled(() => queryRange.mock.calls.length)
       const syntax = syntaxControllerFrom(editor)
@@ -6272,7 +6336,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin11)
+      editor.add(syntaxPlugin11)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6317,7 +6381,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin12)
+      editor.add(syntaxPlugin12)
       editor.dispose()
       editor = createVisibleEditor(container, {
         plugins: [syntaxPlugin12].concat(withTestLanguagePlugins(plugin)),
@@ -6362,7 +6426,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin13)
+      editor.add(syntaxPlugin13)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6388,7 +6452,7 @@ describe('Editor', () => {
       const asked: EditorSyntaxRange[] = []
       const signals: (PortableAbortSignal | undefined)[] = []
       const previousAborted: boolean[] = []
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin(() =>
           createMockSyntaxRuntime({
             analyze: async () => createSyntaxResult([]),
@@ -6451,7 +6515,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin14)
+      editor.add(syntaxPlugin14)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6492,7 +6556,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin15)
+      editor.add(syntaxPlugin15)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6533,7 +6597,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin16)
+      editor.add(syntaxPlugin16)
       const text = Array.from(
         { length: 60000 },
         (_, index) => `const line${index} = ${index};`,
@@ -6582,7 +6646,10 @@ describe('Editor', () => {
       }
       editor.dispose()
       editor = createVisibleEditor(container, {
-        plugins: withTestLanguagePlugins(createViewContributionPlugin(events)),
+        plugins: withTestLanguagePlugins(
+          createFoldingPlugin(),
+          createViewContributionPlugin(events),
+        ),
       })
       const syntaxPlugin17 = createSyntaxPlugin(() =>
         createMockSyntaxRuntime({
@@ -6595,7 +6662,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin17)
+      editor.add(syntaxPlugin17)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6653,7 +6720,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin18)
+      editor.add(syntaxPlugin18)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6731,7 +6798,8 @@ describe('Editor', () => {
       await prepared.fallbackReady
       const attach = () => {
         editor.dispose()
-        editor = createVisibleEditor(container, { plugins: [plugin] })
+        // Publishing the header's fold marker changes the viewport and queues optional warming.
+        editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
         editor.attachSession(createEditorBufferSession(buffer), {
           analysis,
           preparedDocument: prepared,
@@ -6823,7 +6891,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin19)
+      editor.add(syntaxPlugin19)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6886,7 +6954,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin20)
+      editor.add(syntaxPlugin20)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6924,7 +6992,7 @@ describe('Editor', () => {
     it('applies static syncText through exact canonical syntax reads', async () => {
       const reads: DocumentRead[] = []
       const deltas: { readonly edits: readonly TextEdit[] | null }[] = []
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin((context) => {
           let analysed = context.initialRead
           return createMockSyntaxRuntime({
@@ -6962,7 +7030,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin22)
+      editor.add(syntaxPlugin22)
 
       editor.openDocument({ documentId: 'main.ts', text: 'const a = 1;' })
       await flushMicrotasks()
@@ -6992,7 +7060,7 @@ describe('Editor', () => {
             createSyntaxResult([{ start: 0, end: 5, style: { color: '#ff0000' } }]),
         })
       })
-      editor.addPlugin(syntaxPlugin23)
+      editor.add(syntaxPlugin23)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7021,7 +7089,7 @@ describe('Editor', () => {
         theme: { syntax: { keyword: '#cf222e' } },
       })
       const syntaxPlugin24 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin24)
+      editor.add(syntaxPlugin24)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7059,7 +7127,7 @@ describe('Editor', () => {
         },
       })
       const syntaxPlugin25 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin25)
+      editor.add(syntaxPlugin25)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7187,7 +7255,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin26)
+      editor.add(syntaxPlugin26)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7226,7 +7294,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin27)
+      editor.add(syntaxPlugin27)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7286,7 +7354,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin28)
+      editor.add(syntaxPlugin28)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7335,7 +7403,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin29)
+      editor.add(syntaxPlugin29)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7394,7 +7462,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin30)
+      editor.add(syntaxPlugin30)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7446,7 +7514,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin31)
+      editor.add(syntaxPlugin31)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7575,7 +7643,7 @@ describe('Editor', () => {
         end: 12,
       })
 
-      expect(editor.findNext()).toBe(true)
+      expect(editor.get(find)?.next()).toBe(true)
 
       const secondMatch = resolveSelection(
         session.getSnapshot(),
@@ -7605,7 +7673,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin32)
+      editor.add(syntaxPlugin32)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7650,7 +7718,7 @@ describe('Editor', () => {
           },
         })
       })
-      editor.addPlugin(syntaxPlugin33)
+      editor.add(syntaxPlugin33)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7680,7 +7748,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin34)
+      editor.add(syntaxPlugin34)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7766,7 +7834,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin37)
+      editor.add(syntaxPlugin37)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7835,7 +7903,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin38)
+      editor.add(syntaxPlugin38)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7897,7 +7965,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin39)
+      editor.add(syntaxPlugin39)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7935,7 +8003,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin40)
+      editor.add(syntaxPlugin40)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7965,7 +8033,7 @@ describe('Editor', () => {
               : (() => editResults.shift()!.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin41)
+      editor.add(syntaxPlugin41)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -8012,7 +8080,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin42)
+      editor.add(syntaxPlugin42)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8065,7 +8133,7 @@ describe('Editor', () => {
           analyze: () => Promise.resolve(createSyntaxResult([])),
         }),
       )
-      editor.addPlugin(syntaxPlugin43)
+      editor.add(syntaxPlugin43)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -8109,7 +8177,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin44)
+      editor.add(syntaxPlugin44)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8154,7 +8222,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin45)
+      editor.add(syntaxPlugin45)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8188,7 +8256,7 @@ describe('Editor', () => {
           analyze: async () => createSyntaxResult([]),
         }),
       )
-      editor.addPlugin(syntaxPlugin46)
+      editor.add(syntaxPlugin46)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -8207,7 +8275,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin47)
+      editor.add(syntaxPlugin47)
 
       editor.openDocument({ documentId: 'README', text: 'hello' })
       await flushMicrotasks()
@@ -8247,7 +8315,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin48)
+      editor.add(syntaxPlugin48)
       editor.dispose()
       editor = createVisibleEditor(container, {
         plugins: [syntaxPlugin48].concat([

@@ -33,7 +33,7 @@ import {
 import { type ProjectedDocument, type ParsedDocument, nextSnapshotUse } from './parsedDocument'
 import { ensureRuntime, type Runtime, loadMarkdown } from './workerLanguageRuntime'
 import { parseTreeSlices, rootLayerForTree } from './workerTreeParsing'
-import { Parser, Query, type Node } from 'web-tree-sitter'
+import { Edit, Parser, Query, type Node } from 'web-tree-sitter'
 import { parseProjectedTree } from './projection'
 import {
   type ParseParsedDocumentOptions,
@@ -193,6 +193,7 @@ const projectedDocument = async (
       source.read.text,
       request.inputEdits,
       {
+        Edit,
         ranges: request.ranges,
         cancelled: () => isCancelled(context),
         bounded: !expanded && base.layers.every((layer) => layer.kind === 'root'),

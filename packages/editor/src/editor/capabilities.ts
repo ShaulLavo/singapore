@@ -6,12 +6,12 @@ import {
   EDITOR_SNIPPET_TOKENS_FEATURE,
 } from './language/snippetTokensFeature'
 import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
-import {
-  EditorLanguageFeatureRegistry,
-  type EditorPluginHost,
-  type EditorCapabilityToken,
-  type EditorLanguageFeatureSelector,
-  type EditorLanguageFeatureToken,
+import { EditorLanguageFeatureRegistry } from './language/featureRegistry'
+import type {
+  EditorPluginHost,
+  EditorCapabilityToken,
+  EditorLanguageFeatureSelector,
+  EditorLanguageFeatureToken,
 } from '../plugins'
 
 export class EditorCapabilities {
@@ -66,7 +66,7 @@ export class EditorCapabilities {
   }
 
   /** A capability a plugin registered on this editor, such as spellcheck; null while none has. */
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null {
+  get<T>(token: EditorCapabilityToken<T>): T | null {
     if (this.editorFeatures.has(token)) {
       return (this.editorFeatures.get(token) as T | undefined) ?? null
     }

@@ -76,7 +76,7 @@ export class EditorViewportSyntax {
     private readonly presentation: EditorPresentation,
     private readonly getInstallation: () => EditorSyntaxInstallation,
     private readonly telemetry: EditorLifecycleLogger,
-    private readonly viewportChanged: () => void,
+    private readonly viewportChanged: (width: number, height: number) => void,
   ) {}
 
   private lastSyntaxScrollTop: number | null = null
@@ -126,7 +126,7 @@ export class EditorViewportSyntax {
       this.adoptTokens(this.getInstallation().baseTokens)
     this.refreshLimitedRows()
     if (!prepared) this.publishSyntaxDisplayDemand()
-    const { scrollTop, scrollRow, viewportHeight } = this.view.getState()
+    const { scrollTop, scrollRow, viewportWidth, viewportHeight } = this.view.getState()
     if (viewportHeight > 0) this.hasShownViewport = true
     this.updateSyntaxScrollTracking(scrollTop)
     const visibleRange = this.visibleSyntaxRange()
@@ -151,7 +151,7 @@ export class EditorViewportSyntax {
         delayMs: BACKGROUND_SYNTAX_WARM_DELAY_MS,
       },
     )
-    this.viewportChanged()
+    this.viewportChanged(viewportWidth, viewportHeight)
     this.telemetry.log({
       action: 'editor.viewport.changed',
       level: 'debug',

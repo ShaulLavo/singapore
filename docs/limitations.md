@@ -22,18 +22,18 @@ Each entry names its source and whether the limit is expected to change.
 
 ## Text measurement and scrolling
 
-### Base editor
+### Fixed-row benchmark
 
-The [base editor](base-editor.md) renders fixed-height unwrapped lines. It uses
+The [benchmark control](../packages/editor/bench/fixedRows/README.md) renders fixed-height unwrapped lines. It uses
 the shared vertical virtualizer with 32 extra rows on either side of the visible
 window. Each mounted line occupies a full DOM text node. A single very wide line
 can therefore reach the browser's text layout or horizontal scroll limits. The
-full editor provides horizontal chunking, wrapping and inline projections.
-Mount the base editor in the document's light DOM. It reads selection and
+production editor provides horizontal chunking, wrapping and inline projections.
+Mount the benchmark in the document's light DOM. It reads selection and
 hit-testing positions from the owner document. Selection across a shadow
 root is unsupported.
 
-The base accepts one row mapping plugin at a time. Its folding plugin owns that
+The control accepts one row mapping plugin at a time. Its folding plugin owns that
 mapping while installed. The browser's native find and print see only mounted
 rows. Use the text snapshot for whole-document operations.
 
@@ -51,11 +51,13 @@ Dragging text within the view moves one selection at a time. A change to
 the buffer during the drag cancels the drop. Copy and paste support multiple
 selections.
 
+### Viewport highlighting
+
 The optional [syntax colors plugin](base-editor.md#add-syntax-colors) requires
 CSS Custom Highlights. With a snippet service, each contiguous group of mounted
 lines has its own parser context. A fold can split a multiline string or comment.
-Use a source backed by a document tree or the full editor for context outside
-the mounted text.
+Use a source backed by a document tree or install a language grammar for context
+outside the mounted text.
 
 ### Line index cache
 
@@ -128,6 +130,10 @@ dense index. Neither operation limits which lines the editor can reach.
 - What you see. This is an advisory heap-operation boundary. It does not refuse loading or editing, and it does not prevent callers from requesting a full string. Such a request can still exhaust memory or reach the JavaScript engine's string limit. Range reads and chunk iteration remain the intended paths for large documents.
 - Why. One UTF-16 string at the boundary has roughly 512 MiB of character storage before copies and other allocations. Routine editing should leave the piece table in chunks.
 - Outlook. Explicit extraction and the `check:full-text` gate are described in the [full-text boundary report](https://github.com/ShaulLavo/singapore/blob/main/docs/performance/e033-full-text-boundary.md). They do not establish a universal editable-file size guarantee. No change is planned for this advisory value.
+
+### Controlled text in React and Solid
+
+The [framework bindings](../packages/editor/src/editor/documentOptionSync.ts) keep one snapshot per local value awaiting a reply. Snapshots share immutable buffer storage. There is no fixed queue limit, so memory can grow if a controlled parent never returns values. A reply releases the oldest matching proposal and its predecessors. A new parent value outside the pending sequence, a document switch or disposal clears the queue. For autosave without replies, use `defaultText` with `onTextChange`.
 
 ### Fregat's large-file feature cutoffs
 

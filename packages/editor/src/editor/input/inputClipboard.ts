@@ -25,7 +25,11 @@ import type { EditorCommandContext } from '../commands'
 import type { InputEditing } from './inputEditing'
 import { type BrowserInput, canTypeText, traceInput } from './browserInput'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
-import { resolvedSelections, primarySelectionHeadOffset } from './inputSelectionReads'
+import {
+  mappedEditSelections,
+  resolvedSelections,
+  primarySelectionHeadOffset,
+} from './inputSelectionReads'
 import { ClipboardCommand } from './inputCommands'
 
 const CANCELLED_TRANSFER = Symbol('paste target changed')
@@ -478,7 +482,10 @@ export class InputClipboard {
       resolvedSelections(this.session),
       { languageId: this.options.getLanguageId(), tabSize: this.options.tabSize },
     )
-    return session.applyEdits(action.edits, { selections: action.selections })
+    return session.applyEdits(action.edits, {
+      selections:
+        action.selections && mappedEditSelections(session, action.selections, action.edits),
+    })
   }
 
   #applyPaste(

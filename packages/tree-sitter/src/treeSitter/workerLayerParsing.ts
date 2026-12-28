@@ -13,7 +13,13 @@ import type {
   TreeSitterDegradedState,
   TreeSitterSyntaxRange,
 } from './types'
-import type { Range as TreeSitterRange, Tree, Node, Query } from 'web-tree-sitter'
+import {
+  Edit,
+  type Range as TreeSitterRange,
+  type Tree,
+  type Node,
+  type Query,
+} from 'web-tree-sitter'
 import type { TreeSitterLanguageScope } from './registry'
 import {
   type CancellationContext,
@@ -420,7 +426,7 @@ const appendReusableLayer = (
   }
 
   const keepsShape = keepsLayerShape(layer.ranges, inputEdits)
-  const tree = editReusableTree(layer.tree, inputEdits)
+  const tree = editReusableTree(layer.tree, inputEdits, Edit)
   const injectedMarkdown =
     keepsShape && layer.injectedMarkdown
       ? retainInjectedMarkdown(layer.injectedMarkdown)

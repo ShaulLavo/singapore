@@ -11,7 +11,7 @@ type PressRecorderOptions = {
   readonly claimed?: boolean
 }
 
-type PressRegistration = ReturnType<Editor['addPlugin']>
+type PressRegistration = ReturnType<Editor['add']>
 
 declare global {
   interface Window {
@@ -93,7 +93,7 @@ function registerPressRecorder(
     return context.registerViewContribution({ createContribution })
   }
 
-  return editor.addPlugin({ activate })
+  return editor.add({ activate })
 }
 
 async function disposePressRecorder(registration: JSHandle<PressRegistration>): Promise<void> {

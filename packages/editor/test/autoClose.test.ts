@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -38,6 +39,7 @@ describe('auto-closing pairs', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     editor = new Editor(container, {
+      plugins: [multiCursor()],
       onChange: (_state, change) => {
         lastChange = change
       },

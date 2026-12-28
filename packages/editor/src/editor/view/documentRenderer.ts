@@ -8,6 +8,8 @@ import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../synta
 import { createTextEditBatch, type TextEditBatch } from '../../syntax/textEditBatch'
 import {
   measureEditorPerformance,
+  createError,
+  type EditorBufferSession,
   recordEditorPerformanceDiagnostic,
   documentSessionChangeTextSnapshot,
   type DocumentSessionChange,
@@ -28,16 +30,52 @@ export class EditorDocumentRenderer {
     private readonly document: EditorDocumentController,
     private readonly view: VirtualizedTextView,
     private readonly bufferBinding: EditorDocumentBufferBinding,
-    private readonly folds: EditorFolds,
+    private readonly getFolds: () => EditorFolds | null,
     private readonly projections: EditorDisplayProjections,
     private readonly syntaxInstallation: EditorSyntaxInstallation,
     private readonly telemetry: EditorLifecycleLogger,
     private readonly contentChanged: () => void,
+    private readonly runInOperation: (run: () => void) => void,
   ) {}
 
+  editBufferSession(
+    session: EditorBufferSession,
+    operation: string,
+    edits: readonly TextEdit[],
+    tokens: EditorTokenStore | null,
+  ): void {
+    // The same gate edit() applies, so a read-only or still-provisional view cannot write the buffer.
+    if (this.view.isProvisional || !this.document.canEditDocument()) {
+      throw createError({
+        code: 'EDITOR_NOT_EDITABLE',
+        status: 409,
+        message: `${operation} cannot edit the buffer through an editor that is not editable`,
+        why: 'The editor is read-only, or is still showing saved paint in place of its document.',
+        fix: 'Make the editor editable, or wait until it has finished opening the document.',
+        internal: {
+          operation,
+          provisional: this.view.isProvisional,
+          editability: this.document.editability,
+          documentMode: this.document.documentMode,
+        },
+      })
+    }
+    // Tokens are adopted inside the edit's operation: its listeners run when it ends, and one of
+    // them may open another document that these tokens do not describe.
+    this.runInOperation(() => {
+      const change = session.applyEdits(edits)
+      if (change.kind !== DocumentSessionChangeKind.none)
+        this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
+      if (tokens) this.adoptTokens(tokens)
+    })
+  }
+
   renderContent(text: string | TextSnapshot, tokens?: EditorTokenStore): void {
-    const savedFolds = editorBufferSession(this.document.session)?.view.getFoldState()
-    this.folds.resetFallback()
+    const folds = this.getFolds()
+    const savedFolds = folds
+      ? editorBufferSession(this.document.session)?.view.getFoldState()
+      : undefined
+    folds?.resetFallback()
     const textSnapshot = typeof text === 'string' ? createStringTextSnapshot(text) : text
     this.document.setRenderedTextSnapshot(textSnapshot)
     this.bufferBinding.recordDetachedTextChange(null)
@@ -49,9 +87,9 @@ export class EditorDocumentRenderer {
       this.projections.syncInjectedTextRows()
       this.adoptTokens(tokens ?? EditorTokenStore.empty(), tokens !== undefined)
     })
-    this.folds.dropManualFolds()
-    this.folds.clearSyntaxFolds()
-    this.folds.restoreViewFolds(savedFolds)
+    folds?.dropManualFolds()
+    folds?.clearSyntaxFolds()
+    folds?.restoreViewFolds(savedFolds)
     this.projections.applyRangeDecorations()
     this.contentChanged()
     this.telemetry.contentSet()
@@ -69,7 +107,7 @@ export class EditorDocumentRenderer {
       this.bufferBinding.recordDetachedTextChange([edit])
       this.projections.retagDisplayProjectionSources()
       measureEditorPerformance('editor.view.applyEdit', () =>
-        this.view.applyEdit(edit, nextTextSnapshot, () => this.folds.updateFallback(batch)),
+        this.view.applyEdit(edit, nextTextSnapshot, () => this.getFolds()?.updateFallback(batch)),
       )
       this.projections.syncInjectedTextRows()
       measureEditorPerformance(
@@ -90,7 +128,10 @@ export class EditorDocumentRenderer {
     textSnapshot: TextSnapshot,
     prepared: EditorPreparedDocumentPayload,
   ): void {
-    const savedFolds = editorBufferSession(this.document.session)?.view.getFoldState()
+    const folds = this.getFolds()
+    const savedFolds = folds
+      ? editorBufferSession(this.document.session)?.view.getFoldState()
+      : undefined
     this.view.measureInitialViewport()
     this.document.setRenderedTextSnapshot(textSnapshot)
     this.bufferBinding.recordDetachedTextChange(null)
@@ -98,9 +139,9 @@ export class EditorDocumentRenderer {
     this.view.setText(textSnapshot, prepared.lineStarts, tokens)
     this.projections.retagDisplayProjectionSources()
     this.projections.syncInjectedTextRows()
-    this.folds.dropManualFolds()
-    this.folds.installPreparedFallbackFolds(prepared.fallbackFoldIndex)
-    this.folds.restoreViewFolds(savedFolds)
+    folds?.dropManualFolds()
+    folds?.installPreparedFallbackFolds(prepared.fallbackFoldIndex)
+    folds?.restoreViewFolds(savedFolds)
     this.projections.applyRangeDecorations()
     this.telemetry.contentSet()
   }
@@ -143,7 +184,8 @@ export class EditorDocumentRenderer {
 
     if (edit && change.edits.length === 1) {
       const previousTextSnapshot = this.document.textSnapshot
-      const foldProjection = this.folds.projectSyntaxEdit(edit, previousTextSnapshot)
+      const folds = this.getFolds()
+      const foldProjection = folds?.projectSyntaxEdit(edit, previousTextSnapshot) ?? null
       const projectedTokens = measureEditorPerformance(
         'editor.projectTokens',
         () =>
@@ -155,9 +197,9 @@ export class EditorDocumentRenderer {
         previousTextSnapshot,
         this.view.getLineStartsView(),
       )
-      this.folds.adoptEditProjection(edit, previousTextSnapshot, foldProjection)
+      folds?.adoptEditProjection(edit, previousTextSnapshot, foldProjection)
       this.renderEdit(edit, projectedTokens, documentSessionChangeTextSnapshot(change), false)
-      this.folds.scheduleFallbackFoldProjection()
+      folds?.scheduleFallbackFoldProjection()
       if (rowDecorationsProjected)
         this.view.setRowDecorations(this.projections.rowDecorations.compose())
       return
@@ -174,7 +216,8 @@ export class EditorDocumentRenderer {
   }
 
   private renderSessionBatch(batch: TextEditBatch): void {
-    const folds = this.folds.projectBatch(batch)
+    const folds = this.getFolds()
+    const projectedFolds = folds?.projectBatch(batch)
     const tokens = measureEditorPerformance('editor.projectTokens', () =>
       projectTokensThroughEdits(this.syntaxInstallation.baseTokens, batch),
     )
@@ -184,7 +227,7 @@ export class EditorDocumentRenderer {
       this.projections.retagDisplayProjectionSources()
       measureEditorPerformance('editor.view.applyEditBatch', () => this.view.applyEditBatch(batch))
       this.projections.syncInjectedTextRows()
-      this.folds.adoptBatch(batch, folds)
+      if (projectedFolds) folds?.adoptBatch(batch, projectedFolds)
       if (this.projections.rowDecorations.projectBatch(batch)) {
         this.view.setRowDecorations(this.projections.rowDecorations.compose())
       }

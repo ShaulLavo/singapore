@@ -7,13 +7,12 @@ import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { createLexicalPlugin } from '@singapore-editor/lexical'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
-import {
-  TSX_TREE_SITTER_LANGUAGE as tsx,
-} from '@singapore-editor/tree-sitter-languages/tsx'
+import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 
-const codeKit = codeEditor({ languages: [tsx], wordWrap: true })
+const base = codeEditor()
 const preview = createLexicalPlugin({ mode: 'preview' })
-const notesKit = markdownEditor({ mode: 'reveal', authoring: true })
+const code = { ...base, wordWrap: true, plugins: [base.plugins, preview, tsx()] }
+const notes = markdownEditor({ mode: 'reveal' })
 
 export function Workspace({ text }: { text: string }) {
   const [mode, setMode] = useState<'code' | 'notes'>('code')
@@ -25,8 +24,7 @@ export function Workspace({ text }: { text: string }) {
         Switch to {next}
       </button>
       <Editor
-        kit={mode === 'code' ? codeKit : notesKit}
-        plugins={mode === 'code' ? [preview] : []}
+        {...(mode === 'code' ? code : notes)}
         documentId={mode === 'code' ? 'App.tsx' : 'Notes.md'}
         languageId={mode === 'code' ? 'tsx' : 'markdown'}
         defaultValue={text}
@@ -107,15 +105,15 @@ export const KIT_SNIPPETS: readonly KitSnippet[] = [
     code: `import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { createLexicalPlugin } from '@singapore-editor/lexical'
-import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
+import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 
-const kit = codeEditor({ languages: [TSX_TREE_SITTER_LANGUAGE] })
-const plugins = [createLexicalPlugin({ mode: 'preview' })]
+const code = codeEditor()
+const plugins = [code.plugins, createLexicalPlugin({ mode: 'preview' }), tsx()]
 
 export function CodePanel({ text }: { text: string }) {
   return (
     <Editor
-      kit={kit}
+      {...code}
       plugins={plugins}
       documentId="App.tsx"
       languageId="tsx"
@@ -133,13 +131,14 @@ export function CodePanel({ text }: { text: string }) {
     code: `import { Editor } from '@singapore-editor/singapore'
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { createLexicalPlugin } from '@singapore-editor/lexical'
-import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
+const code = codeEditor()
 const editor = new Editor(host, {
-  kit: codeEditor({ languages: [TYPESCRIPT_TREE_SITTER_LANGUAGE] }),
-  plugins: [createLexicalPlugin({ mode: 'preview' })],
+  ...code,
+  plugins: [code.plugins, createLexicalPlugin({ mode: 'preview' }), typescript()],
 })
-editor.setText('const version = 1\\n', { languageId: 'typescript' })`,
+editor.setText('const version = 1\\n')`,
   },
   {
     id: 'markdown',
@@ -149,9 +148,7 @@ editor.setText('const version = 1\\n', { languageId: 'typescript' })`,
     code: `import { Editor } from '@singapore-editor/singapore'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
 
-const editor = new Editor(host, {
-  kit: markdownEditor({ mode: 'reveal', authoring: true }),
-})
+const editor = new Editor(host, markdownEditor({ mode: 'reveal' }))
 editor.setText('# Notes\\n\\nSome **bold** text.')`,
   },
   {
@@ -162,13 +159,11 @@ editor.setText('# Notes\\n\\nSome **bold** text.')`,
     code: `import { Editor } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
 
-const editor = new Editor(host, {
-  kit: composer({
-    placeholder: 'Write a message',
-    maxHeight: 240,
-    onSubmit: () => send(editor.materializeFullText()),
-  }),
-})`,
+const editor = new Editor(host, composer({
+  placeholder: 'Write a message',
+  maxHeight: 240,
+  onSubmit: text => send(text),
+}))`,
   },
   {
     id: 'diff',
@@ -178,12 +173,9 @@ const editor = new Editor(host, {
     code: `import { Editor } from '@singapore-editor/singapore'
 import { diff } from '@singapore-editor/singapore/diff'
 
-const editor = new Editor(host, {
-  kit: diff({
-    mode: 'split',
-    source: { kind: 'snapshot', original, modified, languageId: 'typescript' },
-  }),
-})`,
+const editor = new Editor(host, diff({
+  mode: 'split', original, modified, languageId: 'typescript',
+}))`,
   },
   {
     id: 'solid',
@@ -196,7 +188,7 @@ import { markdownEditor } from '@singapore-editor/singapore/markdown'
 export function NoteEditor(props: { text: string }) {
   return (
     <Editor
-      kit={markdownEditor({ mode: 'reveal' })}
+      {...markdownEditor({ mode: 'reveal' })}
       documentId="note.md"
       languageId="markdown"
       defaultValue={props.text}

@@ -113,10 +113,10 @@ test.each([
     editor.setSelection(secondRowOffset)
     expectBand(container, wrapped)
 
-    editor.setWordWrap(false)
+    editor.update({ wordWrap: false })
     await expect.poll(() => rows(container).length).toBe(2)
     expectBand(container, rows(container).slice(0, 1))
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     await expect.poll(() => rows(container).length).toBe(wrapped.length + 1)
     expectBand(container, rows(container).slice(0, -1))
   },

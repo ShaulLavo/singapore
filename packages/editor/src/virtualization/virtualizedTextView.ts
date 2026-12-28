@@ -690,6 +690,11 @@ export class VirtualizedTextView {
     return this.remeasureMetrics()
   }
 
+  /** The displayed width can differ from the detected indentation step. */
+  public get tabSize(): number {
+    return this.view.viewport.tabSize
+  }
+
   public setTabSize(tabSize: number | undefined): boolean {
     const view = this.view
     const next = normalizeTabSize(tabSize)
@@ -987,9 +992,19 @@ export class VirtualizedTextView {
     return this.view.viewport.wrapEnabled
   }
 
-  public setWrapEnabled(enabled: boolean): void {
+  public setWrapEnabled(
+    enabled: boolean,
+    wrapBreak?: VirtualizedTextViewOptions['wrapBreak'],
+  ): void {
     const view = this.view
-    if (!setWrapEnabledLayout(view, enabled, horizontalViewportColumns(view, undefined, enabled)))
+    if (
+      !setWrapEnabledLayout(
+        view,
+        enabled,
+        horizontalViewportColumns(view, undefined, enabled),
+        wrapBreak,
+      )
+    )
       return
 
     resetContentWidthScan(view)

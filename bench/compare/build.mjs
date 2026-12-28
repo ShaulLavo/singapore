@@ -47,8 +47,8 @@ function minimalEntry(editor, variant) {
   if (variant === 'base' || variant === 'setup') {
     const setup = variant === 'setup'
     if (editor === 'singapore')
-      return `import { Editor${setup ? ', basicSetup' : ''} } from '@singapore-editor/dom/base';
-        new Editor(document.body${setup ? ', { plugins: basicSetup }' : ''});`
+      return `import { FixedRowEditor${setup ? ', basicSetup' : ''} } from ${JSON.stringify(resolve(root, '../../packages/editor/bench/fixedRows/index.ts'))};
+        new FixedRowEditor(document.body${setup ? ', { plugins: basicSetup }' : ''});`
     return `import { EditorView } from '@codemirror/view';
       import { EditorState } from '@codemirror/state';
       ${setup ? "import { basicSetup } from 'codemirror';" : ''}

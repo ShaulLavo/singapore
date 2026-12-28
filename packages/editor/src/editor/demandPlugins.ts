@@ -1,10 +1,7 @@
 import type { EditorDisposable } from '@singapore-editor/core'
 
-import type {
-  EditorDemandPluginLoader,
-  EditorLanguageFeatureRegistry,
-  EditorPluginHost,
-} from '../plugins'
+import type { EditorLanguageFeatureRegistry } from './language/featureRegistry'
+import type { EditorDemandPluginLoader, EditorPlugin } from '../plugins'
 
 type EditorPluginFactory = Awaited<ReturnType<EditorDemandPluginLoader>>
 
@@ -25,7 +22,7 @@ export class EditorDemandPlugins implements EditorDisposable {
 
   public constructor(
     private readonly registry: EditorLanguageFeatureRegistry,
-    private readonly host: Pick<EditorPluginHost, 'addPlugin'>,
+    private readonly install: (plugin: EditorPlugin) => EditorDisposable,
     private readonly onError: (id: string, error: unknown) => void,
   ) {
     this.subscription = registry.subscribeToDemand((id) => this.reconcile(id))
@@ -69,7 +66,7 @@ export class EditorDemandPlugins implements EditorDisposable {
       this.transition(id, () => {
         const plugin = result.createPlugin()
         if (this.installations.get(id) !== entry) return
-        const registration = this.host.addPlugin(plugin)
+        const registration = this.install(plugin)
         if (this.installations.get(id) !== entry) return registration.dispose()
         entry.registration = registration
       })

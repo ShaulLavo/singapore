@@ -11,7 +11,11 @@ import {
   nextWordPartOffset,
   previousWordPartOffset,
 } from '@singapore-editor/core'
-import { textSnapshotRangeContent, type ResolvedSelection } from '@singapore-editor/core/internals'
+import {
+  lastAddedSelectionIndex,
+  textSnapshotRangeContent,
+  type ResolvedSelection,
+} from '@singapore-editor/core/internals'
 
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {
@@ -29,6 +33,7 @@ export type SelectionRangeStoreOptions = {
     selections: readonly EditorSelectionRange[],
     timingName: string,
     revealOffset?: number,
+    primaryIndex?: number,
   ): void
 }
 
@@ -98,9 +103,9 @@ export class SelectionRangeStore {
     if (!session) return false
 
     const snapshot = session.getSnapshot()
-    const resolved = session
-      .getSelections()
-      .selections.map((selection) => resolveSelection(snapshot, selection))
+    const current = session.getSelections()
+    const primary = lastAddedSelectionIndex(current)
+    const resolved = current.selections.map((selection) => resolveSelection(snapshot, selection))
     if (resolved.length === 0) return false
 
     const ladders = this.#laddersFor(session, snapshot, resolved, direction)
@@ -115,7 +120,8 @@ export class SelectionRangeStore {
     this.options.setSelections(
       selections,
       direction === 'expand' ? 'editor.expandSelection' : 'editor.shrinkSelection',
-      selections[0]?.head,
+      selections[primary]?.head,
+      primary,
     )
     return true
   }

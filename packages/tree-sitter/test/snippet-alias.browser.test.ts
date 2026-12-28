@@ -21,7 +21,7 @@ it('tokenizes a snippet named by a language alias', async () => {
     editor.dispose()
     host.remove()
   })
-  const feature = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)!
+  const feature = editor.get(EDITOR_SNIPPET_TOKENS_FEATURE)!
   const text = 'const twice = (n: number): number => n * 2'
 
   const byAlias = await feature.tokenize(text, 'ts')

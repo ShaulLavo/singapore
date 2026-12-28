@@ -8,12 +8,14 @@ import {
   type EditorAutoClosingPair,
   type SelectionAffinity,
   type TextEdit,
+  type TextOffsetRange,
   wordSeparatorsForLanguage,
   DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import {
   characterDeleteStart,
   forwardDeleteRange,
+  lastAddedSelectionIndex,
   selectionOffsetsWithAffinity,
   selectionRangeWithAffinity,
   nowMs,
@@ -45,7 +47,12 @@ import {
   type EditorEditActionOptions,
   type EditorEditActionResult,
 } from '../editing/editActions'
-import { indentTimingName, type SessionChangeOptions } from '../editorUtils'
+import {
+  indentTimingName,
+  selectionsWithLastAddedAtEnd,
+  type SessionChangeOptions,
+} from '../editorUtils'
+import { collapseSelectionsAfterRanges, mergeOffsetRanges } from '../editing/deletionRanges'
 import type { DeducedInputEdit } from '../input'
 import { eventStartMs, mergeChangeTimings } from '../timing'
 import type { EditorCommandContext } from '../commands'
@@ -82,6 +89,7 @@ import {
   singleSelection,
   primaryResolvedSelection,
   primarySelectionHeadOffset,
+  mappedEditSelections,
 } from './inputSelectionReads'
 
 type InputEditingOptions = Pick<
@@ -607,11 +615,11 @@ export class InputEditing {
     if (!opening) return null
 
     const snapshot = session.getSnapshot()
-    const selections = session
-      .getSelections()
-      .selections.map((selection) => resolveSelection(snapshot, selection))
+    const current = session.getSelections()
+    const selections = current.selections.map((selection) => resolveSelection(snapshot, selection))
+    const primary = selections[lastAddedSelectionIndex(current)]
+    if (!primary) return null
     selections.sort((left, right) => left.startOffset - right.startOffset)
-    if (selections.length === 0) return null
 
     const wraps = selections.every((selection) => {
       if (selection.collapsed) return false
@@ -623,10 +631,11 @@ export class InputEditing {
     })
     if (!wraps) return null
 
+    const surrounded = selections.map((selection, index) =>
+      surroundedSelection(selection, opening, index),
+    )
     const change = session.applyEdits(this.#surroundEdits(selections, opening), {
-      selections: selections.map((selection, index) =>
-        surroundedSelection(selection, opening, index),
-      ),
+      selections: selectionsWithLastAddedAtEnd(surrounded, selections.indexOf(primary)),
     })
     // The closers here are deliberate, not speculative auto-inserts: nothing to type over.
     this.#autoClose.clear()
@@ -836,46 +845,31 @@ export class InputEditing {
     if (!session || !this.options.canEditDocument()) return false
     const selectionChange = this.selection.selectionChangeBeforeEdit()
     const snapshot = session.getSnapshot()
-    const rawRanges: { from: number; to: number }[] = []
+    const rawRanges: TextOffsetRange[] = []
     for (const selection of session.getSelections().selections) {
       const resolved = resolveSelection(snapshot, selection)
-      if (resolved.startOffset !== resolved.endOffset) {
-        rawRanges.push({ from: resolved.startOffset, to: resolved.endOffset })
+      if (!resolved.collapsed) {
+        rawRanges.push({ start: resolved.startOffset, end: resolved.endOffset })
         continue
       }
       const line = readLineAt(session, resolved.headOffset)
       if (!line) continue
-      const from = direction === 'backward' ? line.start : resolved.headOffset
-      const to = direction === 'backward' ? resolved.headOffset : line.start + line.text.length
-      if (from < to) rawRanges.push({ from, to })
+      rawRanges.push({
+        start: direction === 'backward' ? line.start : resolved.headOffset,
+        end: direction === 'backward' ? resolved.headOffset : line.start + line.text.length,
+      })
     }
-    if (rawRanges.length === 0) {
-      if (selectionChange) {
-        this.applyChange(selectionChange, 'input.nativeSelection', start)
-      }
+    // A caret already at the boundary still needs a position after the other deletions.
+    const ranges = mergeOffsetRanges(rawRanges)
+    const groups = ranges.map(({ start: from, end: to }) => ({ from, to, text: '' }))
+    const edits = groups.filter(({ from, to }) => from < to)
+    if (edits.length === 0) {
+      if (selectionChange) this.applyChange(selectionChange, 'input.nativeSelection', start)
       return true
     }
-    rawRanges.sort((left, right) => left.from - right.from || left.to - right.to)
-    const edits: TextEdit[] = []
-    for (const range of rawRanges) {
-      const previous = edits.at(-1)
-      if (previous && range.from <= previous.to) {
-        edits[edits.length - 1] = {
-          from: previous.from,
-          to: Math.max(previous.to, range.to),
-          text: '',
-        }
-      } else {
-        edits.push({ from: range.from, to: range.to, text: '' })
-      }
-    }
-    let removed = 0
-    const nextSelections = edits.map((edit) => {
-      const caret = edit.from - removed
-      removed += edit.to - edit.from
-      return { anchor: caret, affinity: 'after' as const, head: caret }
+    const change = session.applyEdits(edits, {
+      selections: mappedEditSelections(session, collapseSelectionsAfterRanges(ranges), groups),
     })
-    const change = session.applyEdits(edits, { selections: nextSelections })
     this.applyChange(
       mergeChangeTimings(change, selectionChange),
       direction === 'backward' ? 'input.deleteLineBackward' : 'input.deleteLineForward',
@@ -916,7 +910,10 @@ export class InputEditing {
         : undefined,
     )
     if (!action) return null
-    return session.applyEdits(action.edits, { selections: action.selections })
+    return session.applyEdits(action.edits, {
+      selections:
+        action.selections && mappedEditSelections(session, action.selections, action.edits),
+    })
   }
 
   applyIndentCommand(direction: 'indent' | 'outdent', context: EditorCommandContext): boolean {
@@ -976,10 +973,18 @@ export class InputEditing {
       atomicRanges: this.options.view.atomicRanges(),
     })
     const change = session.applyEdits(action.edits, {
-      selections: action.selections,
+      selections:
+        action.selections &&
+        mappedEditSelections(
+          session,
+          action.selections,
+          action.edits,
+          command === 'editor.action.insertLineAfter' ? 'end' : 'start',
+        ),
     })
     this.applyChange(mergeChangeTimings(change, selectionChange), action.timingName, start, {
-      revealOffset: action.revealOffset,
+      revealOffset:
+        action.revealOffset === undefined ? undefined : primarySelectionHeadOffset(change),
     })
     return true
   }
@@ -1066,7 +1071,9 @@ export class InputEditing {
       replacedThrough = to
     }
 
-    return session.applyEdits(edits, { selections })
+    return session.applyEdits(edits, {
+      selections: mappedEditSelections(session, selections, edits),
+    })
   }
 
   #applyIndentToSession(): DocumentSessionChange {

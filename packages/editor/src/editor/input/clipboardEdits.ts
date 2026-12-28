@@ -13,6 +13,7 @@ import {
 import type { ClipboardMetadata } from '../editing/clipboardMetadata'
 import { createNavigationLineReader, type NavigationLine } from '../navigationTargets'
 import type { RichTextCopyFragment } from '../editing/richText'
+import { mappedEditSelections } from './inputSelectionReads'
 
 /** What a copy or a cut hands to the clipboard: the text, plus how it was assembled. */
 export type ClipboardPayload = {
@@ -180,7 +181,9 @@ function applyPasteEdits(
   selections: readonly DocumentSessionSelectionRange[],
 ): DocumentSessionChange {
   session.breakTypingRun()
-  const change = session.applyEdits(edits, { selections })
+  const change = session.applyEdits(edits, {
+    selections: mappedEditSelections(session, selections, edits),
+  })
   session.breakTypingRun()
   return change
 }

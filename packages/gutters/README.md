@@ -30,6 +30,8 @@ editor.setText('const value = 1\n')
 
 - `createLineGutterPlugin()` adds line numbers.
 - `createFoldGutterPlugin()` adds fold controls.
+- The checkout also exports `lineNumbers()` and `folding()`. Use these in composable lists to share a gutter across owners.
+- `folding()` enables syntax, manual and indentation folds. Use `folding({ gutter: false })` for commands without the gutter. Removing the last folding plugin shows all rows and preserves the view's saved collapses.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/gutters/overview/)
 
@@ -40,7 +42,7 @@ Gutters stay at the viewport's left edge by default. Set the editor's `gutterScr
 This is useful for code blocks in documentation and other reading views.
 
 Pass `gutterScroll: 'content'` alongside the editor's `plugins` option. Call
-`editor.setGutterScroll('fixed')` to switch an open editor back to fixed gutters.
+`editor.update({ gutterScroll: 'fixed' })` to switch an open editor back to fixed gutters.
 
 The option applies to every gutter lane, including `gutterLeadingInset`. Vertical scrolling keeps
 lanes aligned with their rows. Word wrap keeps its usual text width and continuation-row labels.

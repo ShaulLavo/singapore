@@ -3,14 +3,11 @@ import { runInNewContext } from 'node:vm'
 import { batch, createRoot, createSignal } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { render } from 'solid-js/web'
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
+import { appendOutsideBinding, externalChanges } from '../../editor/test/factories/externalText'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
-import {
-  defineEditorFeature,
-  type Editor,
-  type EditorFeature,
-  type EditorPlugin,
-} from '@singapore-editor/dom'
+import { definePlugin, type Editor, type EditorPlugin } from '@singapore-editor/dom'
 import {
   createEditor,
   type SolidEditorController,
@@ -50,11 +47,28 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   Reflect.deleteProperty(globalThis, 'Highlight')
   Reflect.deleteProperty(globalThis, '__EDITOR_PERFORMANCE_DIAGNOSTICS__')
 })
 
 describe('createEditor', () => {
+  it('publishes fresh snapshots after the app replaces its plugin list', async () => {
+    const mounted = mountInRoot({ document: { defaultText: 'abc' } })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.update({ plugins: [] })
+      editor.setSelection(1)
+      editor.insertText('!')
+      await flushEffects()
+      const snapshot = mounted.controller.snapshot()
+      expect(viewText(mounted.controller)).toBe('a!bc')
+      expect(snapshot?.selections[0]?.headOffset).toBe(2)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('accepts a ref callback and waits until its host is attached', () => {
     const container = document.createElement('div')
     document.body.append(container)
@@ -128,6 +142,40 @@ describe('createEditor', () => {
     expect(mounted.controller.state()).toBeNull()
     expect(mounted.controller.snapshot()).toBeNull()
     expect(mounted.controller.materializeFullText()).toBe('')
+  })
+
+  it('uses the same text and history commands as the browser editor', () => {
+    const mounted = mountInRoot({ document: { defaultText: 'alpha' } })
+    const { commands } = mounted.controller
+    commands.setSelection(1, 4)
+    expect(commands.insertText('!')).toBe(true)
+    expect(commands.replaceText('draft')).toBe(true)
+    expect(commands.undo()).toBe(true)
+    expect(mounted.controller.getText()).toBe('a!a')
+    expect(commands.redo()).toBe(true)
+    expect(mounted.controller.getText()).toBe('draft')
+    mounted.dispose()
+    expect(commands.insertText('stale')).toBe(false)
+    expect(commands.undo()).toBe(false)
+  })
+
+  it('keeps loads and caret movement out of the text callback', () => {
+    const texts: string[] = []
+    const lengths: number[] = []
+    const mounted = mountInRoot({
+      document: { defaultText: 'alpha' },
+      onTextChange: (next) => texts.push(next),
+      onStateChange: (state) => lengths.push(state.length),
+    })
+    const { commands } = mounted.controller
+    commands.setText('new')
+    commands.setSelection(1, 2)
+    expect(texts).toEqual([])
+    expect(lengths.at(-1)).toBe(3)
+    commands.insertText('ii')
+    commands.undo()
+    expect(texts).toEqual(['niiw', 'new'])
+    mounted.dispose()
   })
 
   it('syncs state and last change after editor commands', () => {
@@ -239,6 +287,119 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
+  it.each(externalChanges)(
+    'preserves edits from %s when the controlled document recomputes',
+    async (source) => {
+      const [document, setDocument] = createSignal({ documentId: 'a.ts', text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        const sync = vi.spyOn(editor, 'syncText')
+        appendOutsideBinding(editor, source)
+        expect(editor.getText()).toBe('one shared')
+        setDocument({ ...document() })
+        await flushEffects()
+        expect(editor.getText()).toBe('one shared')
+        expect(sync).not.toHaveBeenCalled()
+        expect(onTextChange).not.toHaveBeenCalled()
+        setDocument({ ...document(), text: 'parent' })
+        await flushEffects()
+        expect(editor.getText()).toBe('parent')
+        expect(onTextChange).not.toHaveBeenCalled()
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it.each([true, false])(
+    'keeps peer edits through delayed replies (echo before next edit: %s)',
+    async (early) => {
+      const [document, setDocument] = createSignal({ text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        editor.insertText('!')
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+        appendOutsideBinding(editor, 'peer')
+        if (early) setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one! shared')
+        editor.setSelection(4)
+        editor.insertText('?')
+        expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
+        setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!? shared')
+        editor.insertText('#')
+        expect(onTextChange).toHaveBeenLastCalledWith('one!?# shared')
+        setDocument({ text: 'one!? shared' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!?# shared')
+        setDocument({ text: 'one!?# shared' })
+        await flushEffects()
+        editor.insertText('x')
+        setDocument({ text: 'one!?# shared' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!?# shared')
+        setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('keeps peer text when insert, undo and redo send identical proposals', async () => {
+    const [document, setDocument] = createSignal({ text: 'one' })
+    const onTextChange = vi.fn()
+    const mounted = mountInRoot({ document, onTextChange })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.insertText('!')
+      editor.undo()
+      editor.redo()
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+      appendOutsideBinding(editor, 'peer')
+      setDocument({ text: 'one!' })
+      await flushEffects()
+      setDocument({ text: 'one' })
+      await flushEffects()
+      expect(editor.getText()).toBe('one! shared')
+      setDocument({ text: 'one!' })
+      await flushEffects()
+      expect(editor.getText()).toBe('one! shared')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('lets a parent decline a new edit only after the outstanding replies catch up', async () => {
+    const [document, setDocument] = createSignal({ text: 'one' })
+    const mounted = mountInRoot({ document, onTextChange: vi.fn() })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.insertText('a')
+      editor.insertText('b')
+      setDocument({ text: 'onea' })
+      await flushEffects()
+      setDocument({ ...document() })
+      await flushEffects()
+      expect(editor.getText()).toBe('oneab')
+      setDocument({ text: 'oneab' })
+      await flushEffects()
+      editor.insertText('c')
+      setDocument({ ...document() })
+      await flushEffects()
+      expect(editor.getText()).toBe('oneab')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('applies controlled text as an edit and reports only user edits', async () => {
     const onTextChange = vi.fn()
     let setText!: (text: string) => void
@@ -266,23 +427,42 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
-  it('applies equal-text language and feature updates without reopening', async () => {
-    const create = (mode: 'unified' | 'split'): EditorPlugin => ({
-      name: 'diff',
-      activate: () => {
-        activate(mode)
-      },
-      dispose,
+  it('keeps adjacent keys in order through a parent transformation', async () => {
+    const [value, setValue] = createSignal('ABC')
+    const mounted = mountInRoot({
+      document: () => ({ text: value() }),
+      onTextChange: (text) => setValue(text.toUpperCase()),
     })
+    try {
+      mounted.controller.commands.setSelection(1)
+      mounted.controller.commands.insertText('x')
+      await flushEffects()
+      expect(value()).toBe('AXBC')
+      mounted.controller.commands.insertText('y')
+      await flushEffects()
+      expect(value()).toBe('AXYBC')
+      expect(mounted.controller.materializeFullText()).toBe('AXYBC')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies equal-text language and plugin updates without reopening', async () => {
     const activate = vi.fn()
     const dispose = vi.fn()
-    const update = vi.fn(() => true)
-    const diff = (mode: 'unified' | 'split') =>
-      defineEditorFeature({ name: 'diff', options: mode, create, reconfigure: update })
+    const update = vi.fn()
+    const diff = definePlugin<{ mode: 'unified' | 'split' }>({
+      name: 'diff',
+      setup(scope, options) {
+        activate()
+        options.watch('mode', update)
+        scope.onDispose(dispose)
+      },
+    })
     const [document, setDocument] = createSignal<SolidEditorDocument>({ text: 'alpha' })
-    const [features, setFeatures] = createSignal<readonly EditorFeature[]>([diff('unified')])
+    const [plugins, setPlugins] = createSignal<readonly EditorPlugin[]>([diff({ mode: 'unified' })])
     const onTextChange = vi.fn()
-    const mounted = mountInRoot({ document, features, onTextChange })
+    const mounted = mountInRoot({ document, plugins, onTextChange })
 
     try {
       const editor = mounted.controller.editor()!
@@ -291,20 +471,20 @@ describe('createEditor', () => {
       editor.setSelection(2, 4, { reveal: false })
       const selection = editor.getSelections()
       setDocument({ text: 'alpha!', languageId: 'markdown' })
-      setFeatures([diff('split')])
+      setPlugins([diff({ mode: 'split' })])
       await flushEffects()
 
       expect(editor.getBufferSession()).toBe(session)
       expect(editor.getSelections()).toEqual(selection)
       expect(editor.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
       expect(activate).toHaveBeenCalledTimes(1)
-      expect(update).toHaveBeenCalledWith(expect.anything(), 'split', 'unified')
+      expect(update.mock.calls).toEqual([['unified'], ['split']])
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 
       editor.edit({ from: 6, to: 6, text: '?' })
       setDocument({ text: 'alpha!', languageId: 'typescript' })
-      setFeatures([])
+      setPlugins([])
       await flushEffects()
 
       expect(editor.getBufferSession()).toBe(session)
@@ -388,16 +568,22 @@ describe('createEditor', () => {
     }
   })
 
-  it('warns once when controlled text is edited without onTextChange', () => {
+  it('warns once when controlled text is edited without onTextChange', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const mounted = mountInRoot(() =>
-      createEditor({ document: { documentId: 'a.ts', text: 'alpha' } }),
-    )
+    const [document, setDocument] = createSignal({ documentId: 'a.ts', text: 'alpha' })
+    const mounted = mountInRoot({ document })
 
     mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
     mounted.controller.commands.edit({ from: 6, to: 6, text: '?' })
 
+    setDocument({ ...document() })
+    await flushEffects()
+    expect(mounted.controller.materializeFullText()).toBe('alpha!?')
+    setDocument({ ...document(), text: 'new' })
+    await flushEffects()
+    expect(mounted.controller.materializeFullText()).toBe('new')
     expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('next different `text` value')
     mounted.dispose()
   })
 
@@ -663,6 +849,36 @@ describe('createEditor', () => {
     }
   })
 
+  it.each([false, true])(
+    'consumes the deferred document after a peer edit during composition (repeat signal: %s)',
+    async (repeat) => {
+      const [document, setDocument] = createSignal({ text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, inputRoute: 'textarea', onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDocument({ text: 'two' })
+        appendOutsideBinding(editor, 'peer')
+        if (repeat) setDocument({ text: 'two' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one shared')
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
+        await flushEffects()
+        expect(editor.getText()).toBe('two')
+        editor.setSelection(3)
+        input.dispatchEvent(insertTextEvent('!'))
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('two!')
+        setDocument({ text: 'two' })
+        await flushEffects()
+        expect(editor.getText()).toBe('two')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
   it('applies a pending range after composition accepts longer controlled text', async () => {
     const [text, setText] = createSignal('a')
     const [selection, setSelection] = createSignal({ anchor: 0, head: 0 })
@@ -909,7 +1125,7 @@ describe('createEditor', () => {
     })
     const instance = mounted.controller.editor()
     expect(instance).not.toBeNull()
-    const setHiddenSpy = vi.spyOn(instance as Editor, 'setHiddenCharacters')
+    const hidden = vi.spyOn(descriptorFor('hiddenCharacters'), 'applyTo')
 
     setTheme({ backgroundColor: '#222222' })
     setHiddenCharacters('show')
@@ -921,7 +1137,7 @@ describe('createEditor', () => {
     expect(editorElement(mounted.host)?.style.getPropertyValue('--editor-background')).toBe(
       '#222222',
     )
-    expect(setHiddenSpy).toHaveBeenCalledWith('show')
+    expect(hidden).toHaveBeenCalledWith(instance, 'show')
     expect(mounted.controller.snapshot()?.selections[0]).toMatchObject({
       affinity: 'before',
       anchorOffset: 1,
@@ -940,7 +1156,7 @@ describe('createEditor', () => {
     })
 
     expect(controller.commands.dispatchCommand('selectAll')).toBe(false)
-    expect(controller.commands.openFind()).toBe(false)
+    expect(controller.commands.dispatchCommand('find')).toBe(false)
     expect(() => controller.commands.focus()).not.toThrow()
   })
 })

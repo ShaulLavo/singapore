@@ -243,10 +243,12 @@ for (const engine of ['chromium', 'webkit'] as const) {
           await page.goto(`${preview.base}/docs/start-here/quick-start/`)
           expect(await page.locator('#doc h1, #doc h2, #doc h3').allTextContents()).toEqual([
             'Quick start',
-            '1. Build the workspace',
+            '1. Install the browser package',
             '2. Give the editor a container',
             '3. Mount it',
             'Choose individual editing features',
+            'Add TypeScript highlighting',
+            'Change the setup in the checkout',
             'Open a named document',
             'If it doesn’t work',
             'The editor has no visible rows',
@@ -434,7 +436,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await page.goto(`${preview.base}/docs/start-here/quick-start/`)
             expect(await page.getByRole('heading', { level: 1 }).innerText()).toBe('Quick start')
             expect(await page.locator('[data-example]').first().innerText()).toMatch(
-              /bun install\s+--frozen-lockfile/,
+              /npm install\s+@singapore-editor\/singapore/,
             )
             expect((await geometry(page)).document).toBeLessThanOrEqual(width)
             expect(await page.getByRole('button', { name: /Edit/ }).count()).toBe(0)

@@ -138,7 +138,7 @@ test('mounted views repaint on a theme signal and release the subscription when 
   active = { tokenColors: [{ scope: 'entity.name.function', settings: { foreground: '#aaccee' } }] }
   for (const notify of listeners) notify()
   expect(styleAt(view.snapshot().tokens, 3)?.color).toBe('#aaccee')
-  view.editor.removePlugin(plugin)
+  view.editor.update({ plugins: [] })
   expect(listeners.size).toBe(0)
 })
 

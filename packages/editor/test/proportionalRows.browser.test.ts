@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -7,6 +8,9 @@ import { loadFreeSans } from './fixtures/freefont/load'
 import { measureRowContentWidth } from '../src/virtualization/virtualizedTextViewGeometry'
 
 describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
+  // Keep the comparison in a sans face when the system lacks Noto Sans.
+  const family = `"${FACE}", sans-serif`
+
   beforeAll(async () => {
     if (FACE === 'Geometry FreeSans') await loadFreeSans()
   })
@@ -29,12 +33,12 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
   })
 
   async function mount(text = `${LONG}\nshort`) {
-    await document.fonts.load(`13px "${FACE}"`)
+    await document.fonts.load(`13px ${family}`)
     const container = document.createElement('div')
     container.style.cssText = 'display:flex;flex-direction:column;width:500px;height:200px'
     document.body.append(container)
     containers.push(container)
-    const editor = new Editor(container, { fontFamily: `"${FACE}"`, wordWrap: false })
+    const editor = new Editor(container, { fontFamily: family, wordWrap: false })
     editors.push(editor)
     editor.setText(text)
     const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
@@ -45,7 +49,7 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
     return { container, editor, scroller }
   }
 
-  function textWidth(text: string, fontFamily = `"${FACE}"`, chunkSize = text.length): number {
+  function textWidth(text: string, fontFamily = family, chunkSize = text.length): number {
     const probe = document.createElement('span')
     probe.style.cssText = `font:13px ${fontFamily};white-space:pre;position:absolute`
     for (let start = 0; start < text.length; start += chunkSize) {
@@ -119,22 +123,24 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
     async (widgetWidth) => {
       const text = 'i'.repeat(20_000)
       const { container, editor, scroller } = await mount(text)
-      editor.setInlineReplacementProvider(
-        () => [
-          {
-            id: 'hint',
-            startIndex: 10,
-            endIndex: 10,
-            insertion: true,
-            text: 'hint',
-            reveal: 'never',
-            render: (host) => {
-              host.style.width = `${widgetWidth}px`
-              host.textContent = 'hint'
+      editor.add(
+        inlineReplacements(
+          () => [
+            {
+              id: 'hint',
+              startIndex: 10,
+              endIndex: 10,
+              insertion: true,
+              text: 'hint',
+              reveal: 'never',
+              render: (host) => {
+                host.style.width = `${widgetWidth}px`
+                host.textContent = 'hint'
+              },
             },
-          },
-        ],
-        { trigger: 'edit' },
+          ],
+          { trigger: 'edit' },
+        ),
       )
       await expect
         .poll(
@@ -167,12 +173,12 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
   )
 
   test.each([
-    ['monospace', `"${FACE}"`],
-    [`"${FACE}"`, 'monospace'],
+    ['monospace', family],
+    [family, 'monospace'],
   ])('recomputes the unwrapped extent from %s to %s', async (initialFace, nextFace) => {
     const widest = 'i'.repeat(20_000)
     const text = `${widest}\nshort`
-    await document.fonts.load(`13px "${FACE}"`)
+    await document.fonts.load(`13px ${family}`)
     const container = document.createElement('div')
     container.style.cssText = 'width:500px;height:200px'
     document.body.append(container)

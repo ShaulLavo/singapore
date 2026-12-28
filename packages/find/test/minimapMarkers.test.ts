@@ -128,16 +128,16 @@ function rows(decoration: EditorMinimapDecoration): readonly number[] {
 }
 
 function openFind(providers: ReturnType<typeof createEditorFindContributionProviders>): void {
-  const features: { openFind(): boolean }[] = []
+  const features: { open(): boolean }[] = []
   providers.capability.createContribution(
     createTestCapabilityContributionContext({
       registerFeature: (_token, feature) => {
-        features.push(feature as { openFind(): boolean })
+        features.push(feature as { open(): boolean })
         return { dispose: vi.fn() }
       },
     }),
   )
-  features[0]?.openFind()
+  features[0]?.open()
 }
 
 function typeSearch(context: EditorViewContributionContext, value: string): void {
@@ -205,7 +205,7 @@ function viewContext(
     registerKeymapNode: keymap.registerKeymapNode,
     highlightPrefix: 'editor-find-test',
     getSnapshot: () => viewSnapshot,
-    getFeature: <T>(token: unknown) => (token === EDITOR_MINIMAP_FEATURE ? (minimap as T) : null),
+    get: <T>(token: unknown) => (token === EDITOR_MINIMAP_FEATURE ? (minimap as T) : null),
     setRangeHighlight: vi.fn(),
   })
 }

@@ -249,10 +249,9 @@ it. A key repeated within one map falls back to the id.
 
 ### Triggers
 
-`registerInlineReplacementProvider(provider, { trigger })` takes `'syntax'` (the default: rerun when
-captures land, and captures stay on while it is registered) or `'edit'` (rerun inside every
-operation that edits text or moves a selection, with no capture demand). The context carries the
-resolved selections, so an edit-triggered provider can leave the token being typed as text.
+`inlineReplacements(provider, { trigger })` takes `'syntax'` or `'edit'`. The default syntax trigger
+requests captures and runs when they arrive. The edit trigger runs as text changes. The context
+includes the current selections so a provider can leave the token being typed as text.
 
 Captures describe the text of the last parse, so a syntax-triggered provider never reruns on an edit:
 the map it made is carried to the current text by its anchors and merged with what the
@@ -280,7 +279,7 @@ external edit cannot bury the fact that a replacement was dropped.
 
 ### Wiring
 
-`Editor.setInlineMap` / `VirtualizedTextView.setInlineMap` install the map. The view keeps the map it
+The editor combines plugin contributions and calls `VirtualizedTextView.setInlineMap`. The view keeps the map it
 was given and derives what it renders by revealing whatever the current selections touch, so the
 caret restores markdown source as it moves and re-hides it on the way out.
 
@@ -309,10 +308,10 @@ plugin context and compose — every registered provider contributes, and the in
 overlaps outermost-first. Editor rebuilds the map whenever fresh captures settle, so a provider never
 schedules anything itself.
 
-`registerInlineReplacementProvider` is optional on `EditorPluginContext` so that adding it did not
-break hand-written contexts. The plugin host always provides it; a plugin that finds it missing is
-running on a host too old for the contribution and should say so rather than silently registering
-nothing.
+Use [`inlineReplacements`](../../packages/singapore/README.md#display-inline-replacements) in a plugin
+list. Inside `definePlugin`, call `scope.inlineReplacements(provider, options)`. Its registration can
+invalidate the provider's cached ranges or dispose it early. The view owns cleanup. Both routes
+contribute through `EditorPluginContext.registerInlineReplacementProvider`.
 
 `@singapore-editor/markdown` is the first consumer. It derives replacements from the existing markdown
 highlight queries, which name things generically (`punctuation.delimiter` covers both emphasis fences

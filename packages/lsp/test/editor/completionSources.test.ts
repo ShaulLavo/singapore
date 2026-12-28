@@ -209,8 +209,8 @@ async function connectedEditor(options: {
       contentElement: element,
       highlightPrefix: 'editor-test',
       getSnapshot: () => snapshot,
-      getFeature: ((token: unknown) =>
-        features.get(token) ?? null) as EditorViewContributionContext['getFeature'],
+      get: ((token: unknown) =>
+        features.get(token) ?? null) as EditorViewContributionContext['get'],
       getProviders: channel.getProviders,
       registerProvider: channel.registerProvider,
       textOffsetFromPoint: vi.fn(() => 0),

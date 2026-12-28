@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createDocumentSession } from '@singapore-editor/core'
-import { syncTextEdit } from '../src/editor/editing/textEdits'
+import { repeatedCaretEdits, syncTextEdit } from '../src/editor/editing/textEdits'
 
 /** A source split into many pieces, so the comparison crosses piece and window boundaries. */
 function fragmented(text: string) {
@@ -42,5 +42,21 @@ describe('syncTextEdit over a read source', () => {
     expect(syncTextEdit(source, 'aaaaaa')).toEqual({ from: 4, to: 4, text: 'aa' })
     expect(syncTextEdit(source, 'aa')).toEqual({ from: 2, to: 4, text: '' })
     expect(syncTextEdit(fragmented(''), 'new')).toEqual({ from: 0, to: 0, text: 'new' })
+  })
+
+  it('checks repeated transformations and intervening text in bounded windows', () => {
+    const block = base.trimEnd()
+    const source = fragmented(block + base + block)
+    const readRange = vi.spyOn(source, 'readRange')
+    const upper = block.toUpperCase()
+    const edit = syncTextEdit(source, upper + base + upper)
+    const ends = [{ headOffset: block.length }, { headOffset: source.length }]
+    expect(repeatedCaretEdits(source, edit, ends)).toEqual([
+      { from: 0, to: block.length, text: upper },
+      { from: block.length + base.length, to: source.length, text: upper },
+    ])
+    expect(Math.max(...readRange.mock.calls.map(([from, to]) => to - from))).toBeLessThanOrEqual(
+      16_384,
+    )
   })
 })

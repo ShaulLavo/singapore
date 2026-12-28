@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import type { EditorPluginContext } from '../src/plugins'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -38,6 +39,21 @@ describe('shared EditorWorkScheduler per Editor', () => {
     vi.useRealTimers()
   })
 
+  it('does not queue a language check ahead of document work for an unrelated plugin', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const events: EditorWorkEvent[] = []
+    const workScheduler = new EditorWorkScheduler({ onEvent: (event) => events.push(event) })
+    const editor = mountEditor({ workScheduler, languageId: 'typescript', onDiagnostic() {} })
+    editor.setText('source')
+    await vi.runAllTimersAsync()
+    expect(editor.inspect().diagnostics).toMatchObject([{ code: 'MISSING_LANGUAGE_PROVIDER' }])
+    events.length = 0
+    const plugin = editor.add(createFoldingPlugin())
+    plugin.dispose()
+    expect(events.some(({ key }) => key.endsWith('editor.diagnostics.language'))).toBe(false)
+    workScheduler.dispose()
+  })
+
   it('routes syntax, secondary work, document analysis, and input tasks through one shared scheduler', async () => {
     const events: EditorWorkEvent[] = []
     const workScheduler = new EditorWorkScheduler({
@@ -57,8 +73,8 @@ describe('shared EditorWorkScheduler per Editor', () => {
 
     const editor = mountEditor({
       workScheduler,
-      folding: true,
       plugins: [
+        createFoldingPlugin(),
         {
           activate: (context) =>
             context.registerSyntaxProvider(
@@ -124,8 +140,8 @@ describe('shared EditorWorkScheduler per Editor', () => {
     }
 
     const editor = mountEditor({
-      folding: true,
       plugins: [
+        createFoldingPlugin(),
         {
           activate: (context) =>
             context.registerSyntaxProvider(

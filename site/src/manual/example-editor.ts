@@ -58,7 +58,7 @@ export function mountExample(
   })
   element.setAttribute('aria-label', options.label)
   element.querySelector('textarea')?.setAttribute('aria-label', options.label)
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'example',
     text: options.text,
@@ -70,8 +70,8 @@ export function mountExample(
     // Activation focuses the input; only a deliberate caret or keyboard action changes the ink.
     interaction.abort()
     element.dataset.exampleInteracted = ''
-    editor.addPlugin(createBracketMatchPlugin())
-    editor.addPlugin(createOccurrenceHighlightPlugin())
+    editor.add(createBracketMatchPlugin())
+    editor.add(createOccurrenceHighlightPlugin())
   }
   element.addEventListener('pointerdown', interact, { capture: true, signal: interaction.signal })
   element.addEventListener('keydown', interact, { capture: true, signal: interaction.signal })
@@ -92,7 +92,7 @@ export function mountExample(
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     },
     refreshTheme() {
-      editor.setTheme(paletteTheme(host, 'code-bg'))
+      editor.update({ theme: paletteTheme(host, 'code-bg') })
     },
     dispose() {
       if (disposed) return

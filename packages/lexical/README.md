@@ -61,10 +61,10 @@ import { highlight, python } from '@singapore-editor/lexical/languages'
 const tokens = highlight('print(42)', python)
 ```
 
-The [base editor](../../docs/base-editor.md#add-syntax-colors) accepts a single selected language through its own syntax plugin.
+Pass one scanner to the [viewport highlighting plugin](../../docs/base-editor.md#add-syntax-colors) to use the same asynchronous interface as a custom source.
 
 ```ts
-import { Editor, syntaxHighlighting } from '@singapore-editor/dom/base'
+import { Editor, syntaxHighlighting } from '@singapore-editor/dom'
 import { lexicalSource, zig } from '@singapore-editor/lexical/languages'
 
 const editor = new Editor(document.getElementById('editor')!, {
@@ -73,7 +73,7 @@ const editor = new Editor(document.getElementById('editor')!, {
 editor.setText('const size: usize = 42;')
 ```
 
-The base plugin paints through its asynchronous source API. Use the full DOM editor for synchronous first paint, worker handoff and rich copy.
+Both plugins use the same editor. Choose `createLexicalPlugin` for synchronous first paint, worker handoff and rich copy.
 
 ## VS Code themes
 
@@ -105,7 +105,7 @@ For a preview, use `createLexicalPlugin({ mode: 'preview', theme })` and give th
 
 The selected-language APIs accept the same `theme` option. For a single language, use `highlight(text, rust, theme)` or `lexicalSource(rust, theme)`.
 
-For live changes use `createVscodeLexicalTheme({ current, subscribe })`. Return the same definition object from `current()` until it changes, or `undefined` for the editor palette. The full editor plugin calls `subscribe(repaint)` when mounted and calls its returned cleanup function when removed. Notify listeners after replacing the definition. Snippets and the base editor read `current()` on their next scan.
+For live changes use `createVscodeLexicalTheme({ current, subscribe })`. Return the same definition object from `current()` until it changes, or `undefined` for the editor palette. The synchronous plugin calls `subscribe(repaint)` when mounted and calls its returned cleanup function on removal. Notify listeners after replacing the definition. Snippets and `lexicalSource` read `current()` on their next scan.
 
 ## API
 

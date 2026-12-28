@@ -6,6 +6,7 @@ import type {
 } from '@singapore-editor/core'
 
 import {
+  acquireFoldMarkers,
   type VirtualizedFoldMarker,
   type EditorContributionChange,
   type EditorPlugin,
@@ -84,10 +85,12 @@ export function createStickyScrollPlugin(options: StickyScrollPluginOptions = {}
     name: 'sticky-scroll',
     requiresRows: true,
     activate(context) {
-      return context.registerViewContribution({
+      const markers = resolved.enabled ? acquireFoldMarkers(context) : null
+      const view = context.registerViewContribution({
         createContribution: (contributionContext) =>
           createStickyScrollContribution(contributionContext, resolved),
       })
+      return markers ? [markers, view] : view
     },
   }
 }

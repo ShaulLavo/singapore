@@ -36,7 +36,7 @@ export class WorkspaceProjects {
     }
     this.#libraries = libraryLoader(readLibraries)
     for (const document of documents.values())
-      this.host.setOpen(document.fileName, document.text, document.uri)
+      this.host.setOpen(document.fileName, document.text, document.uri, document.languageId)
     this.#layout = this.#readLayout()
   }
 
@@ -87,7 +87,7 @@ export class WorkspaceProjects {
   }
 
   open(document: WorkerDocument) {
-    this.host.setOpen(document.fileName, document.text, document.uri)
+    this.host.setOpen(document.fileName, document.text, document.uri, document.languageId)
     if (!this.#layout.owners.has(this.host.canonical(document.fileName))) this.refreshRoots()
   }
 

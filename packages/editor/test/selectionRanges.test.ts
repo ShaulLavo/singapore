@@ -59,7 +59,7 @@ describe('smart select', () => {
   })
 
   it('climbs the nesting a grammar contributes', () => {
-    editor.setPlugins([grammarSelectionRangePlugin()])
+    editor.update({ plugins: [grammarSelectionRangePlugin()] })
     const session = attach(NESTED, NESTED.indexOf('value') + 2, 'typescript')
     editor.setSyntaxFolds(NESTED_FOLDS)
 

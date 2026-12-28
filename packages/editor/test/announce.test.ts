@@ -1,3 +1,5 @@
+import { multiCursor } from '../src/multiCursorPlugin'
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -140,7 +142,7 @@ describe('what the editor announces', () => {
     resetEditorInstanceCount()
     container = document.createElement('div')
     document.body.appendChild(container)
-    editor = new Editor(container)
+    editor = new Editor(container, { plugins: [multiCursor()] })
   })
 
   afterEach(() => {
@@ -230,6 +232,7 @@ describe('what the editor announces', () => {
   // Rows leaving the document is the one editor action with no caret movement to hear, so a reader
   // who cannot see them go has nothing else telling them the file just got shorter.
   it('says how much of the document a fold took away', () => {
+    editor.add(createFoldingPlugin())
     open('function f() {\n  one\n  two\n}\ntail\n', 0)
 
     expect(editor.dispatchCommand('editor.foldAll')).toBe(true)

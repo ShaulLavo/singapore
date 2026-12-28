@@ -77,7 +77,7 @@ export type TypeScriptLspPluginOptions = CompilerSettings & {
   readonly workspace?: TypeScriptLspWorkspace
   readonly connectionProvider?: LspConnectionProvider
   readonly documentSync?: LanguageServerDocumentSyncOptions
-  /** Protocol URI for this view. Defaults to the editor's documentUri metadata. */
+  /** Fallback protocol URI for text without documentUri metadata. */
   readonly uri?: lsp.DocumentUri
   readonly rootUri?: lsp.DocumentUri | null
   /** Logical filesystem names mapped to their canonical source identity. */

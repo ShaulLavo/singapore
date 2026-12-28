@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { Editor } from '@singapore-editor/dom'
+import { createFoldingPlugin, Editor } from '@singapore-editor/dom'
 import {
   toEditorTokenStore,
   type EditorSyntaxRange,
@@ -337,7 +337,10 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
   host.style.cssText = 'width:800px;height:400px'
   globalThis.document.body.append(host)
   const editor = new Editor(host, {
-    plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
+    plugins: [
+      createFoldingPlugin(),
+      createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS),
+    ],
   })
   try {
     editor.setText('function answer() {\n  return 42;\n}\n' + ' '.repeat(70_000), {
@@ -348,7 +351,7 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
     await expect
       .poll(() => editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind)
       .toBe('full')
-    await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
+    await expect.poll(() => editor['folds']!.syntaxFoldProjection().length).toBeGreaterThan(0)
     expect(editor['syntax'].tokens.length).toBeGreaterThan(0)
   } finally {
     editor.dispose()

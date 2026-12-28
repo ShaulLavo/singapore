@@ -1,6 +1,21 @@
 import ts from 'typescript-api'
+import { protocolLanguageId } from '../paths'
 
 const ROOT = '/'
+
+type OpenFile = { path: string; text: string; kind: ts.ScriptKind }
+
+function scriptKind(fileName: string, languageId = ''): ts.ScriptKind {
+  const language = protocolLanguageId(languageId)
+  if (language === 'typescriptreact') return ts.ScriptKind.TSX
+  if (language === 'javascriptreact') return ts.ScriptKind.JSX
+  // Clients can use a family ID for both extensions. Keep JSX on their .tsx and .jsx files.
+  if (language === 'typescript')
+    return /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  if (language === 'javascript')
+    return /\.jsx$/i.test(fileName) ? ts.ScriptKind.JSX : ts.ScriptKind.JS
+  return ts.ScriptKind.Unknown
+}
 
 /** What request handlers read: the language service and the program's view of one file. */
 export type ProjectService = {
@@ -26,8 +41,8 @@ export class ProjectHost {
   readonly #registry = ts.createDocumentRegistry(true, ROOT)
   readonly #services = new Set<ts.LanguageService>()
   readonly #logicalFiles = new Map<string, Map<string, string>>()
-  readonly #openOwners = new Map<string, Map<string, { path: string; text: string }>>()
-  readonly #open = new Map<string, string>()
+  readonly #openOwners = new Map<string, Map<string, OpenFile>>()
+  readonly #open = new Map<string, OpenFile>()
   readonly #versions = new Map<string, number>()
   readonly #directories = new Set<string>([ROOT])
   #projectVersion = 0
@@ -104,18 +119,24 @@ export class ProjectHost {
     this.#changed(canonical)
   }
 
-  public setOpen(fileName: string, text: string, owner = fileName): void {
+  public setOpen(fileName: string, text: string, owner = fileName, language?: string): void {
     const canonical = this.#owner(fileName)
     if (!this.#exists(fileName, canonical)) this.#clearResolutions()
-    const owners =
-      this.#openOwners.get(canonical) ?? new Map<string, { path: string; text: string }>()
+    const owners = this.#openOwners.get(canonical) ?? new Map<string, OpenFile>()
+    const file = { path: fileName, text, kind: scriptKind(fileName, language) }
     const previous = owners.get(owner)
+    if (
+      previous?.path === fileName &&
+      previous.text === text &&
+      previous.kind === file.kind &&
+      this.#open.get(canonical) === previous
+    )
+      return
     owners.delete(owner)
-    owners.set(owner, { path: fileName, text })
+    owners.set(owner, file)
     this.#openOwners.set(canonical, owners)
     this.#addDirectories(fileName)
-    if (previous?.text === text && this.#open.get(canonical) === text) return
-    this.#open.set(canonical, text)
+    this.#open.set(canonical, file)
     this.#changed(canonical)
   }
 
@@ -124,7 +145,7 @@ export class ProjectHost {
     const owners = this.#openOwners.get(canonical)
     if (!owners?.delete(owner)) return
     const remaining = [...owners.values()].at(-1)
-    if (remaining) this.#open.set(canonical, remaining.text)
+    if (remaining) this.#open.set(canonical, remaining)
     else {
       this.#openOwners.delete(canonical)
       this.#open.delete(canonical)
@@ -154,14 +175,18 @@ export class ProjectHost {
     const owner = this.#owner(fileName)
     if (!this.#exists(fileName, owner)) return undefined
     const path = owner === fileName ? fileName : this.canonical(fileName)
-    if (path === owner) return this.#open.get(owner) ?? this.#logicalFiles.get(owner)?.get(owner)
+    return this.#overlay(owner, path)?.text ?? this.#logicalFiles.get(owner)?.get(path)
+  }
 
-    // Each surviving supplier and its mirrors keep their own bytes until the target returns.
-    let text = this.#logicalFiles.get(owner)?.get(path)
+  // Text and script kind come from the same open file. Without the source,
+  // each supplied alias and its mirrors have their own active overlay.
+  #overlay(owner: string, path: string): OpenFile | undefined {
+    if (path === owner) return this.#open.get(owner)
+    let file: OpenFile | undefined
     for (const overlay of this.#openOwners.get(owner)?.values() ?? []) {
-      if ((this.mirrors[overlay.path] ?? overlay.path) === path) text = overlay.text
+      if ((this.mirrors[overlay.path] ?? overlay.path) === path) file = overlay
     }
-    return text
+    return file
   }
 
   #exists(fileName: string, owner = this.#owner(fileName)): boolean {
@@ -194,6 +219,9 @@ export class ProjectHost {
       getCompilationSettings: () => options,
       getProjectVersion: () => String(this.#projectVersion),
       getScriptFileNames: roots,
+      getScriptKind: (fileName) =>
+        this.#overlay(this.#owner(fileName), this.canonical(fileName))?.kind ??
+        ts.ScriptKind.Unknown,
       getScriptVersion: (fileName) => String(this.#versions.get(this.#owner(fileName)) ?? 0),
       getScriptSnapshot: (fileName) => {
         const text = read(fileName)

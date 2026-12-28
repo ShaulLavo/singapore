@@ -41,8 +41,6 @@ export type {
   SemanticTokenRangeRequest,
   SemanticTokenSpan,
 } from '@singapore-editor/core'
-export { EDITOR_FIND_FEATURE, EDITOR_FIND_FEATURE_ID } from '../editor/findFeature'
-export type { EditorFindFeature } from '../editor/findFeature'
 export {
   EDITOR_SNIPPET_TOKENS_FEATURE,
   EDITOR_SNIPPET_TOKENS_FEATURE_ID,

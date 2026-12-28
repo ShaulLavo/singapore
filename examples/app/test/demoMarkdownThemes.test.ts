@@ -296,7 +296,7 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
 
     for (const preset of DEMO_THEMES) {
       highlightingTheme.setThemeId(preset.id)
-      editor.setTheme(buildSyncedEditorTheme(preset))
+      editor.update({ theme: buildSyncedEditorTheme(preset) })
 
       const expectedHeading = normalizeCssColor(expectedColorForScope(preset, 'markup.heading'))
       const expectedBold = normalizeCssColor(expectedColorForScope(preset, 'markup.bold'))

@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/dom'
+import { Editor, createFoldingPlugin } from '@singapore-editor/dom'
 
 import { generateFixture } from '../../../examples/stress/src/fixtures.ts'
 import { inspectProjections, installProjections } from './editBatchProjections.mjs'
@@ -37,7 +37,11 @@ async function prepare(fixture, operation, instrumented, decorated) {
   host.id = 'editor'
   host.style.cssText = 'position:relative;width:800px;height:800px;display:flex;overflow:hidden'
   document.body.append(host)
-  editor = new Editor(host, { wordWrap: false, textMetrics: { rowHeight: 20, characterWidth: 8 } })
+  editor = new Editor(host, {
+    plugins: decorated ? [createFoldingPlugin()] : [],
+    wordWrap: false,
+    textMetrics: { rowHeight: 20, characterWidth: 8 },
+  })
   editor.openDocument({ documentId: 'e032.txt', text: source })
   await new Promise(requestAnimationFrame)
   await new Promise(requestAnimationFrame)

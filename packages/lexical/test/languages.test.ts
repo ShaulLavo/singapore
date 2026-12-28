@@ -146,7 +146,7 @@ test.each(multiline)('%s resumes a block beginning with %s', (language, opening,
   }
 })
 
-test('the base source honors cancellation, clipping, and the editor palette', async () => {
+test('the lexical source honors cancellation, clipping, and the editor palette', async () => {
   const source = lexicalSource(rust)()
   const snapshot = createEditorTextBuffer('fn first() {}\nfn second() {}').getTextSnapshot()
   const abort = new AbortController()

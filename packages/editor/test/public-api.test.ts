@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import * as core from '@singapore-editor/core'
 import * as graphemes from '@singapore-editor/core/internals/graphemes'
 import * as dom from '@singapore-editor/dom'
-import * as base from '@singapore-editor/dom/base'
 import * as internals from '@singapore-editor/core/internals'
 import * as domInternals from '@singapore-editor/dom/internals'
 import coreManifest from '../../core/package.json'
@@ -51,15 +50,12 @@ import {
   derive,
   selectionInput,
   type EditorViewScope,
-  EDITOR_FIND_FEATURE,
-  EDITOR_FIND_FEATURE_ID,
   type EditorDecoration,
   EditorDecorationStore,
   type EditorDecorationRange,
   type EditorDecorationSpec,
   type EditorDecorationSurface,
   type EditorEditContributionContext,
-  type EditorFindFeature,
   type EditorLanguageFeatureSelector,
   type EditorLanguageFeatureToken,
   EDITOR_MINIMAP_FEATURE,
@@ -130,22 +126,18 @@ describe('public API facade', () => {
     expect(graphemes.segmentGraphemes).toBe(core.segmentGraphemes)
     expect(Object.keys(domManifest.exports).toSorted()).toEqual([
       '.',
-      './base',
       './internals',
       './logging/evlog',
     ])
-    expect(Object.keys(base).toSorted()).toEqual([
-      'Editor',
-      'basicSetup',
-      'defaultShortcuts',
-      'folding',
-      'lineNumbers',
-      'multiCursor',
-      'shortcuts',
-      'syntaxHighlighting',
-    ])
+    expect(dom).not.toHaveProperty('FixedRowEditor')
+    expect(dom.syntaxHighlighting).toBeTypeOf('function')
     // First-party seams only; nothing here is re-exported from the public root.
-    expect(Object.keys(domInternals).toSorted()).toEqual(['alignSequences'])
+    expect(Object.keys(domInternals).toSorted()).toEqual([
+      'APPLY_BINDING_OPTIONS',
+      'alignSequences',
+      'createEditorBindingCommands',
+      'createPluginFactory',
+    ])
     expect('private' in domManifest).toBe(false)
     expect(domManifest.publishConfig).toEqual({
       access: 'public',
@@ -156,6 +148,11 @@ describe('public API facade', () => {
     expect(core).not.toHaveProperty('prepareDocumentTransaction')
     expect(dom).not.toHaveProperty('createEditorTextBuffer')
     expect(dom).not.toHaveProperty('alignSequences')
+    expect(dom).not.toHaveProperty('createPluginFactory')
+    expect(dom).not.toHaveProperty('createEditorBindingCommands')
+    expect(dom).not.toHaveProperty('APPLY_BINDING_OPTIONS')
+    expect(dom).not.toHaveProperty('defineEditorFeature')
+    expect(dom.definePlugin).toBeTypeOf('function')
     expect(internals).not.toHaveProperty('createEditorSyntaxController')
     expect(internals).not.toHaveProperty('commitPreparedDocumentTransaction')
     expect(internals.rotateDocumentSyncSegment).toBeTypeOf('function')
@@ -166,9 +163,13 @@ describe('public API facade', () => {
   it('declares exactly the locked dom/internals names, types included', () => {
     const source = readFileSync(`${import.meta.dirname}/../src/internals.ts`, 'utf8')
     expect(reExportedNames(source).toSorted()).toEqual([
+      'APPLY_BINDING_OPTIONS',
       'AlignedRegion',
+      'EditorBindingCommands',
       'EditorBindingComponentDocumentProps',
       'alignSequences',
+      'createEditorBindingCommands',
+      'createPluginFactory',
     ])
   })
 
@@ -572,20 +573,6 @@ describe('public API facade', () => {
       { start: 0, end: 3, startBias: 'right', endBias: 'left' },
       [{ from: 0, to: 0, text: 'x' }],
     )
-    const findFeature = {
-      openFind: () => false,
-      toggleFind: () => false,
-      openFindReplace: () => false,
-      closeFind: () => false,
-      findNext: () => false,
-      findPrevious: () => false,
-      replaceOne: () => false,
-      replaceAll: () => false,
-      selectAllMatches: () => false,
-    } satisfies EditorFindFeature
-
-    expect(EDITOR_FIND_FEATURE_ID).toBe('editor.find')
-    expect(EDITOR_FIND_FEATURE.id).toBe('editor.find')
     expect(EDITOR_MINIMAP_FEATURE_ID).toBe('editor.minimap')
     expect(EDITOR_MINIMAP_FEATURE.id).toBe('editor.minimap')
     expect(EDITOR_PASTE_HANDLER_ID).toBe('editor.pasteHandler')
@@ -600,7 +587,8 @@ describe('public API facade', () => {
     const stored: readonly EditorDecoration[] = decorations.decorationsInRange(surface, 0, 3)
     expect(stored.map((decoration) => decoration.owner)).toEqual(['test.decoration'])
     expect(shifted?.start).toBe(1)
-    expect(findFeature.openFind()).toBe(false)
+    expect('openFind' in Editor.prototype).toBe(false)
+    expect('get' in Editor.prototype).toBe(true)
     expect(token.id).toBe('test.capability')
     expect(applyEditorTheme).toBeTypeOf('function')
     expect(core.importVscodeTheme).toBeTypeOf('function')

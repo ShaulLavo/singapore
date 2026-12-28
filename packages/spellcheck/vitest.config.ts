@@ -49,7 +49,7 @@ const proofPaste: BrowserCommand<[text: string]> = async ({ page, iframe }, text
   await iframe
     .locator('body')
     .evaluate(async (_, value) => navigator.clipboard.writeText(value), text)
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
 }
 
 const browser = (instances: { browser: 'chromium' | 'firefox' | 'webkit'; name?: string }[]) => ({

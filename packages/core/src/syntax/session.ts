@@ -246,6 +246,8 @@ export type EditorSyntaxRuntime = Omit<
 
 export type EditorSyntaxProvider = {
   readonly operation: EditorStructuralOperation
+  /** Answer from registered languages alone. Omit this when support can only be known after loading. */
+  supportsLanguage?(languageId: EditorSyntaxLanguageId, filename?: string): boolean
   /** Optional preparation before an owned text buffer is built. Never gates opening or publishes results. */
   prepareLanguage?(languageId: EditorSyntaxLanguageId, filename?: string): Promise<void>
   /** Signals that borrowers should acquire the provider's current operation. */

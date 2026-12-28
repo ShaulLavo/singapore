@@ -38,6 +38,23 @@ No account, provider or external network service participates in a run.
 
 ## Options
 
+### Browser API bundle sizes
+
+Build the workspace packages and run the size comparison from the repository root.
+
+```sh
+bun run build --filter='./packages/*'
+node bench/compare/editor-api.mjs > editor-api-sizes.json
+```
+
+The comparison bundles the public imports in the [setup list](editor-api.mjs)
+independently. It uses the built workspace packages for production entries and
+imports the historical fixed-row control from its benchmark directory. It reports
+raw, gzip and Brotli bytes for every emitted asset, including lazy workers and
+grammars. Each asset is compressed separately. The module list uses Vite's
+`renderedLength` to show what stayed in each build. These lengths precede final
+compression and cannot be added to estimate download size.
+
 ### Modular editor and presets
 
 The modular build produces four entries for Singapore and CodeMirror 6.
@@ -56,9 +73,10 @@ node summarize.mjs ./results/varied/experiment.json
 node summarize.mjs ./results/mixed/experiment.json
 ```
 
-- `--base` compares `Editor` from `@singapore-editor/dom/base` with
-  `EditorView` and `EditorState`. Both can load plugins. Neither receives any.
-- `--setup` enables each library's `basicSetup`. Singapore adds line numbers,
+- `--base` compares the [fixed-row control](../../packages/editor/bench/fixedRows/README.md)
+  with `EditorView` and `EditorState`. Both can load plugins. Neither receives any.
+  The control reproduces the historical comparison. The default build measures the production editor.
+- `--setup` enables the two benchmark presets. The fixed-row control adds line numbers,
   folding, multiple cursors and shortcuts. CodeMirror also includes search,
   bracket matching, completion and other extensions. The runner checks for line
   numbers on both editors when the preset is selected, and their absence otherwise.

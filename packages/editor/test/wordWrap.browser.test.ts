@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, expect, test } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -67,21 +68,23 @@ test('keeps a chip on one row', async () => {
   const { container, editor } = await mountWrapped(text)
   const start = text.indexOf('@')
   const end = text.indexOf(' here')
-  editor.setInlineReplacementProvider(
-    () => [
-      {
-        id: 'chip',
-        startIndex: start,
-        endIndex: end,
-        text: '[file-with-a-long-name.ts]',
-        atomic: true,
-        reveal: 'never',
-        render: (element) => {
-          element.textContent = 'file-with-a-long-name.ts'
+  editor.add(
+    inlineReplacements(
+      () => [
+        {
+          id: 'chip',
+          startIndex: start,
+          endIndex: end,
+          text: '[file-with-a-long-name.ts]',
+          atomic: true,
+          reveal: 'never',
+          render: (element) => {
+            element.textContent = 'file-with-a-long-name.ts'
+          },
         },
-      },
-    ],
-    { trigger: 'edit' },
+      ],
+      { trigger: 'edit' },
+    ),
   )
 
   await expect.poll(() => container.querySelectorAll('[data-editor-inline-widget]').length).toBe(1)

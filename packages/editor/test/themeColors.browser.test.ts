@@ -28,7 +28,7 @@ it('inherits diff color overrides into row elements and switches selection color
     const active = document.activeElement
     if (active instanceof HTMLElement) active.blur()
     expect(getComputedStyle(selection).backgroundColor).toBe('rgb(35, 69, 103)')
-    editor.setTheme({ colors: { 'diff.added.bg': '#fedcba' } })
+    editor.update({ theme: { colors: { 'diff.added.bg': '#fedcba' } } })
     expect(getComputedStyle(row).backgroundColor).toBe('rgb(254, 220, 186)')
   } finally {
     editor.dispose()
@@ -91,9 +91,9 @@ it('uses readable light defaults and changes palette on the same editor', () => 
     expect(getComputedStyle(probe).color).toBe('rgb(22, 101, 52)')
     probe.dataset.diffTone = 'deleted'
     expect(getComputedStyle(probe).color).toBe('rgb(153, 27, 27)')
-    editor.setTheme({ type: 'dark', backgroundColor: '#1e1e1e' })
+    editor.update({ theme: { type: 'dark', backgroundColor: '#1e1e1e' } })
     expect(getComputedStyle(probe).color).toBe('rgb(255, 103, 98)')
-    editor.setTheme({ type: 'light', colors: { 'diff.deleted': '#123456' } })
+    editor.update({ theme: { type: 'light', colors: { 'diff.deleted': '#123456' } } })
     expect(getComputedStyle(probe).color).toBe('rgb(18, 52, 86)')
   } finally {
     editor.dispose()
@@ -104,10 +104,12 @@ it('uses readable light defaults and changes palette on the same editor', () => 
 it('paints diff base colors through public EditorTheme fields and updates them in place', () => {
   const { host, editor, probe } = themeProbe('light')
   try {
-    editor.setTheme({
-      backgroundColor: '#f1f2f3',
-      foregroundColor: '#123456',
-      gutterBackgroundColor: '#d1d2d3',
+    editor.update({
+      theme: {
+        backgroundColor: '#f1f2f3',
+        foregroundColor: '#123456',
+        gutterBackgroundColor: '#d1d2d3',
+      },
     })
     const view = host.querySelector<HTMLElement>('.editor-virtualized')
     const gutter = host.querySelector<HTMLElement>('.editor-virtualized-gutter')
@@ -115,10 +117,12 @@ it('paints diff base colors through public EditorTheme fields and updates them i
     expect(getComputedStyle(view).backgroundColor).toBe('rgb(241, 242, 243)')
     expect(getComputedStyle(probe).color).toBe('rgb(18, 52, 86)')
     expect(getComputedStyle(gutter).backgroundColor).toBe('rgb(209, 210, 211)')
-    editor.setTheme({
-      backgroundColor: '#212223',
-      foregroundColor: '#abcdef',
-      gutterBackgroundColor: '#313233',
+    editor.update({
+      theme: {
+        backgroundColor: '#212223',
+        foregroundColor: '#abcdef',
+        gutterBackgroundColor: '#313233',
+      },
     })
     expect(getComputedStyle(view).backgroundColor).toBe('rgb(33, 34, 35)')
     expect(getComputedStyle(probe).color).toBe('rgb(171, 205, 239)')

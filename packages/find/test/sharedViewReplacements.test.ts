@@ -6,7 +6,7 @@ import {
   type EditorCommandId,
 } from '@singapore-editor/core'
 import { Editor, type EditorOptions, setHighlightRegistry } from '@singapore-editor/dom'
-import { createEditorFindPlugin } from '../src/plugin'
+import { find } from '../src/plugin'
 
 const editors: Editor[] = []
 const containers = new WeakMap<Editor, HTMLElement>()
@@ -66,19 +66,20 @@ test.each([
     let reentered = false
     const handled: boolean[] = []
     const second = mount({
-      plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+      plugins: [find({ seedSearchStringFromSelection: 'never' })],
       onChange: (_state, change) => {
         if (change?.kind !== 'edit' || reentered) return
         reentered = true
         second.edit({ from: 0, to: 0, text: 'PREFIX' })
-        handled.push(command === 'replaceAll' ? second.replaceAll() : second.replaceOne())
+        const controls = second.get(find)!
+        handled.push(command === 'replaceAll' ? controls.replaceAll() : controls.replaceOne())
       },
     })
     first.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'first')))
     second.attachSession(
       createEditorBufferSession(buffer, createEditorViewSession(buffer, 'second')),
     )
-    second.openFindReplace()
+    second.get(find)?.openReplace()
     setInput(second, 'Find', 'foo')
     setInput(second, 'Replace', 'bar')
     if (inSelection) second.dispatchCommand('toggleFindInSelection')
@@ -103,19 +104,19 @@ test('queued replacement painting preserves a later explicit selection', () => {
   let reentered = false
   const replacementCursors: number[] = []
   const second = mount({
-    plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
     onChange: (_state, change) => {
       if (change?.kind !== 'edit' || reentered) return
       reentered = true
       second.edit({ from: 0, to: 0, text: 'PREFIX' })
-      second.replaceOne()
+      second.get(find)?.replaceOne()
       replacementCursors.push(second.getState().cursor.column)
       second.setSelection(0)
     },
   })
   first.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'first')))
   second.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'second')))
-  second.openFindReplace()
+  second.get(find)?.openReplace()
   setInput(second, 'Find', 'foo')
   setInput(second, 'Replace', 'bar')
 
@@ -133,7 +134,7 @@ test.each(['findNext', 'findPrevious', 'selectAllMatches'] satisfies EditorComma
     const first = mount()
     let reentered = false
     const second = mount({
-      plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+      plugins: [find({ seedSearchStringFromSelection: 'never' })],
       onChange: (_state, change) => {
         if (change?.kind !== 'edit' || reentered) return
         reentered = true
@@ -153,7 +154,7 @@ test.each(['findNext', 'findPrevious', 'selectAllMatches'] satisfies EditorComma
     second.attachSession(
       createEditorBufferSession(buffer, createEditorViewSession(buffer, 'second')),
     )
-    second.openFind()
+    second.get(find)?.open()
     setInput(second, 'Find', 'foo')
 
     first.edit({ from: 8, to: 9, text: 'A' })
@@ -169,18 +170,18 @@ test('a scope created after a queued edit contains the current selection', () =>
   const first = mount()
   let reentered = false
   const second = mount({
-    plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
     onChange: (_state, change) => {
       if (change?.kind !== 'edit' || reentered) return
       reentered = true
       second.edit({ from: 0, to: 0, text: 'fooXXX' })
       second.dispatchCommand('toggleFindInSelection')
-      second.replaceAll()
+      second.get(find)?.replaceAll()
     },
   })
   first.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'first')))
   second.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'second')))
-  second.openFindReplace()
+  second.get(find)?.openReplace()
   setInput(second, 'Find', 'foo')
   setInput(second, 'Replace', 'bar')
 
@@ -195,7 +196,7 @@ test('opening find seeds and scopes the committed selection after a queued edit'
   let reentered = false
   const second = mount({
     plugins: [
-      createEditorFindPlugin({
+      find({
         seedSearchStringFromSelection: 'selection',
         autoFindInSelection: 'always',
       }),
@@ -204,9 +205,9 @@ test('opening find seeds and scopes the committed selection after a queued edit'
       if (change?.kind !== 'edit' || reentered) return
       reentered = true
       second.edit({ from: 0, to: 0, text: 'BARXXX' })
-      second.openFindReplace()
+      second.get(find)?.openReplace()
       setInput(second, 'Replace', 'bar')
-      second.replaceAll()
+      second.get(find)?.replaceAll()
     },
   })
   first.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, 'first')))
@@ -223,18 +224,18 @@ test('a selection listener edit carries the current match onto the committed tex
   let reentered = false
   const editor = mount({
     defaultText: 'foo foo abc',
-    plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
     onChange: (_state, change) => {
       if (!armed || change?.kind !== 'selection' || reentered) return
       reentered = true
       editor.edit({ from: 0, to: 0, text: 'PREFIX' })
     },
   })
-  editor.openFind()
+  editor.get(find)?.open()
   setInput(editor, 'Find', 'foo')
   armed = true
 
-  editor.findNext()
+  editor.get(find)?.next()
 
   const currentMatches = [...highlights].flatMap(([name, ranges]) =>
     name.endsWith('-find-current') ? Array.from(ranges, (range) => range.toString()) : [],

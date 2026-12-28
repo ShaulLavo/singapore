@@ -451,9 +451,11 @@ export function setWrapEnabledLayout(
   view: VirtualizedTextViewInternal,
   enabled: boolean,
   viewportColumns: number | null,
+  wrapBreak = view.viewport.wrapBreak,
 ): boolean {
-  if (view.viewport.wrapEnabled === enabled) return false
+  if (view.viewport.wrapEnabled === enabled && view.viewport.wrapBreak === wrapBreak) return false
 
+  view.viewport.wrapBreak = wrapBreak
   view.viewport.wrapEnabled = enabled
   view.rows.model.wrapColumn = null
   refreshDisplayProjection(view, viewportColumns)

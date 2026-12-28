@@ -1,9 +1,42 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
+import { definePlugin } from '../src/definePlugin'
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
+import { detectPlatform } from '@shaulavo/hotkeys'
 import { Editor } from '../src/editor/Editor'
 import type { EditorKeymapOptions } from '../src/keymap/presets'
 import { createEditorFindPlugin } from '../../find/src/plugin'
 import '../src/style.css'
+const nativeModifier = detectPlatform() === 'mac' ? 'Meta' : 'Control'
+
+test('a plugin chord uses the platform modifier and releases both strokes', async () => {
+  const editor = create({ packs: [] }, false, false, 'textarea')
+  const stamp = definePlugin({
+    name: 'notes.stamp',
+    setup(scope) {
+      scope.command({
+        id: 'notes.stamp.insert',
+        title: 'Insert stamp',
+        shortcut: 'Mod+K Mod+Y',
+        run: () => scope.insertText('!'),
+      })
+    },
+  })
+  const installed = editor.add(stamp())
+  const chord = async () => {
+    await commands.proofKeyPress(`${nativeModifier}+k`)
+    await commands.proofKeyPress(`${nativeModifier}+y`)
+  }
+  await chord()
+  expect(editor.getText()).toBe('!alpha beta')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('alpha beta')
+  editor.setText('fresh')
+  installed.dispose()
+  await chord()
+  expect(editor.getText()).toBe('fresh')
+})
+
 declare module 'vitest/browser' {
   interface BrowserCommands {
     proofKeyPress: (key: string) => Promise<void>
@@ -172,7 +205,7 @@ test('Tab moves real focus and read-only navigation survives', async () => {
   next.textContent = 'Next'
   elements.push(next)
   document.body.append(next)
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   await press('Tab')
   expect(document.activeElement).toBe(next)
   const reader = create(undefined, true)
@@ -181,22 +214,23 @@ test('Tab moves real focus and read-only navigation survives', async () => {
   expect(reader.materializeFullText()).toBe('alpha beta')
   expect(reader.getKeymapContext().writable).toBe(false)
 })
-test('default fold chord hides real document rows', async () => {
+test('the fold chord hides rows when folding is installed', async () => {
   const editor = create()
+  editor.add(createFoldingPlugin())
   editor.setText('first\nsecond\nthird\nfourth')
   editor.setSelection(0, 18)
   expect(editor.dispatchCommand('editor.createFoldingRangeFromSelection')).toBe(true)
   editor.unfoldAll()
   const before = editor.getInputElement().parentElement?.textContent
-  await press('Control+k')
-  await press('Control+0')
+  await press(`${nativeModifier}+k`)
+  await press(`${nativeModifier}+0`)
   const after = editor.getInputElement().parentElement?.textContent
   expect(after).not.toBe(before)
   expect(after).not.toContain('second')
 })
 test('local find input handles trusted editing and Escape before idle editor shortcuts', async () => {
   const editor = create(undefined, false, true)
-  await press('Control+f')
+  await press(`${nativeModifier}+f`)
   expect(editor.getKeymapContext().findVisible).toBe(true)
   const input = document.activeElement
   expect(input).toBeInstanceOf(HTMLInputElement)
@@ -211,9 +245,9 @@ test('local find input handles trusted editing and Escape before idle editor sho
 test('minimal base preserves trusted native cut and paste', async () => {
   const editor = create({ packs: [] })
   editor.setSelection(0, 5)
-  await press('Control+x')
+  await press(`${nativeModifier}+x`)
   await expect.poll(() => editor.materializeFullText()).toBe(' beta')
-  await press('Control+v')
+  await press(`${nativeModifier}+v`)
   await expect.poll(() => editor.materializeFullText()).toBe('alpha beta')
 })
 

@@ -688,6 +688,22 @@ describe('DocumentSession', () => {
 
     expect(resolvedAffinity(session)).toBe('before')
   })
+
+  it('keeps the active replacement caret across typing, indent and outdent', () => {
+    const session = createDocumentSession('x\ny')
+    session.applyEdits([{ from: 0, to: 1, text: 'X' }], {
+      selections: [{ anchor: 3 }, { anchor: 1 }],
+    })
+    const active = resolvedSelectionState(session).lastAddedId
+    expect(session.getSelections().lastAddedIndex).toBe(0)
+    session.applyText('!')
+    expect(resolvedSelectionState(session).lastAddedId).toBe(active)
+    session.indentSelection('  ')
+    expect(resolvedSelectionState(session).lastAddedId).toBe(active)
+    session.outdentSelection(2)
+    expect(resolvedSelectionState(session).lastAddedId).toBe(active)
+    expect(session.materializeFullText()).toBe('X!\ny!')
+  })
 })
 
 describe('document sync segment rotation and round-trip status', () => {

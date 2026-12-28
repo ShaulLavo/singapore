@@ -2,17 +2,20 @@ import { mountEditor } from './framework.mjs'
 
 const host = document.querySelector('main')
 const scenario = new URL(location.href).searchParams.get('scenario')
-const { update, dispose } = scenario === 'base' ? {} : mountEditor(host)
+const { update, dispose } = scenario === 'basicSetup' ? {} : mountEditor(host)
 
 Object.assign(window, { umbrellaFixture: { dispose } })
 
 switch (scenario) {
-  case 'base':
-    await mountBase()
+  case 'basicSetup':
+    await mountBasicSetup()
     break
   case 'code':
   case 'grammar':
     await mountCode()
+    break
+  case 'typescript':
+    await mountTypeScript()
     break
   case 'markdown':
     await mountMarkdown()
@@ -31,33 +34,72 @@ switch (scenario) {
     throw new Error(`Unknown scenario ${scenario}`)
 }
 
-async function mountBase() {
-  const { Editor, basicSetup } = await import('@singapore-editor/singapore/base')
+async function mountBasicSetup() {
+  const { Editor, basicSetup } = await import('@singapore-editor/singapore')
   const editor = new Editor(host)
   editor.setText('head\n  nested\ntail')
-  editor.setPlugins(basicSetup)
+  editor.update({ plugins: basicSetup })
+  editor.setSelection(4)
+  editor.focus()
   window.umbrellaFixture.dispose = () => editor.dispose()
 }
 
 async function mountCode() {
   const { codeEditor } = await import('@singapore-editor/singapore/code')
-  const options = {}
+  const code = codeEditor()
+  const plugins = [code.plugins]
   if (scenario === 'grammar') {
-    const { JAVASCRIPT_TREE_SITTER_LANGUAGE } =
-      await import('@singapore-editor/tree-sitter-languages/javascript')
-    options.languages = [JAVASCRIPT_TREE_SITTER_LANGUAGE]
+    const { javaScript } = await import('@singapore-editor/tree-sitter-languages/javascript')
+    plugins.push(javaScript())
   }
   update({
-    kit: codeEditor(options),
-    languageId: 'javascript',
+    ...code,
+    plugins,
     defaultValue: 'const answer = "yes";\n',
   })
+}
+
+async function mountTypeScript() {
+  const { codeEditor } = await import('@singapore-editor/singapore/code')
+  const { typescript } = await import('@singapore-editor/tree-sitter-languages/typescript')
+  const { minimap } = await import('@singapore-editor/minimap')
+  const { typescriptLsp } = await import('@singapore-editor/typescript-lsp')
+  const code = codeEditor()
+  const state = { connections: 0, codes: [], errors: [] }
+  const language = typescript()
+  const service = typescriptLsp({
+    uri: 'file:///src/main.ts',
+    onConnectionCreated() {
+      state.connections++
+    },
+    onDiagnostics(summary) {
+      state.codes = summary.diagnostics.map((diagnostic) => Number(diagnostic.code))
+      state.freshness = summary.freshness
+    },
+    onError: (error) => state.errors.push(String(error)),
+  })
+  const render = (value, overview) =>
+    update({
+      ...code,
+      value,
+      onChange: (next) => render(next, overview),
+      onDiagnostic: (report) => state.errors.push(report.code),
+      onStateChange: (snapshot) => {
+        state.language = snapshot.languageId
+        state.syntax = snapshot.syntaxStatus
+      },
+      theme: { type: 'dark' },
+      plugins: [code.plugins, language, overview && minimap(), service],
+    })
+  window.umbrellaFixture.typescript = state
+  window.umbrellaFixture.correct = () => render('const answer: number = 42', false)
+  render('const answer: number = "42"', true)
 }
 
 async function mountMarkdown() {
   const { markdownEditor } = await import('@singapore-editor/singapore/markdown')
   const base = { defaultValue: '# Hello Singapore\n\n[Visit](https://example.com)' }
-  window.umbrellaFixture.setMode = (mode) => update({ ...base, kit: markdownEditor({ mode }) })
+  window.umbrellaFixture.setMode = (mode) => update({ ...base, ...markdownEditor({ mode }) })
   window.umbrellaFixture.setMode('preview')
 }
 
@@ -67,10 +109,9 @@ async function mountComposer() {
   const submissions = []
   window.umbrellaFixture.submissions = submissions
   update({
-    defaultValue: '',
-    kit: composer({
+    ...composer({
       placeholder: 'Write a reply',
-      onSubmit: (intent) => submissions.push(intent),
+      onSubmit: (text, { intent }) => submissions.push({ text, intent }),
     }),
   })
 }
@@ -81,7 +122,7 @@ async function mountReadOnlyDiff() {
     scenario === 'patch'
       ? await patchSource()
       : { kind: 'snapshot', original: 'before\n', modified: 'after\n' }
-  update({ kit: diff({ source }), defaultValue: '' })
+  update({ ...diff({ source }), defaultValue: '' })
 }
 
 async function patchSource() {
@@ -98,11 +139,14 @@ async function patchSource() {
 
 async function mountLiveDiff() {
   const { codeEditor } = await import('@singapore-editor/singapore/code')
+  const { diffPlugin } = await import('@singapore-editor/singapore/diff')
   const source = { kind: 'live', original: 'before\n' }
+  const code = codeEditor()
   window.umbrellaFixture.setMode = (mode) =>
     update({
       defaultValue: 'after\n',
-      kit: codeEditor({ diff: mode ? { source, mode } : false }),
+      ...code,
+      plugins: [code.plugins, mode && diffPlugin({ source, mode })],
     })
   window.umbrellaFixture.setMode('unified')
 }

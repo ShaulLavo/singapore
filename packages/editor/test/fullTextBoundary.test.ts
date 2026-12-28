@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -242,6 +243,7 @@ function mount(buffer: EditorTextBuffer, viewId: string) {
   const editor = createVisibleEditor(container, {
     tabSize: 2,
     plugins: [
+      multiCursor(),
       markdownCaptures(),
       observedMarkdown(),
       createScopeLinesPlugin(),
