@@ -20,6 +20,7 @@ import {
   isRequestMessage,
   isResponseMessage,
   LspRequestCancelledError,
+  LspRequestTimeoutError,
   responseResult,
   type LspRequestId,
 } from './protocol'
@@ -39,6 +40,9 @@ import type {
   LspUnhandledNotificationHandler,
 } from './types'
 import { LspWorkspace } from './workspace'
+
+const CANCEL_REQUEST = '$/cancelRequest'
+const SHUTDOWN = 'shutdown'
 
 export type LspClientState = 'disconnected' | 'initializing' | 'ready' | 'failed'
 
@@ -64,7 +68,6 @@ type Connection = {
 }
 
 type PendingRequest = {
-  readonly id: LspRequestId
   readonly method: string
   readonly timeout: ReturnType<typeof setTimeout>
   readonly resolve: (result: unknown) => void
@@ -72,14 +75,10 @@ type PendingRequest = {
   readonly abortCleanup?: () => void
 }
 
-/**
- * Per-request overrides. Both matter to a caller the default was not written for: `timeoutMs`
- * because a cold server on a large project will blow past the 3s default on its first answer, and
- * `signal` because aborting sends `$/cancelRequest` on the wire — a server that honours it abandons
- * real work, which is not the same thing as suppressing a response that was already computed.
- */
 export type RequestOptions = {
+  /** Override the client's response deadline. Expiry rejects with LspRequestTimeoutError. */
   readonly timeoutMs?: number
+  /** Aborting rejects with LspRequestCancelledError. Both paths ask the server to stop work. */
   readonly signal?: PortableAbortSignal
 }
 
@@ -96,6 +95,7 @@ export class LspClient {
   private nextRequestId = 1
   private initializePromise: Promise<void> | null = null
   private connectionEpoch = 0
+  private shutdownSent = false
   private syncMode: LspDocumentSyncMode = 'none'
   private syncOpenClose = false
   private syncSave: LspDocumentSaveSync = { enabled: false, includeText: false }
@@ -143,6 +143,7 @@ export class LspClient {
     this.transport = null
     this.state = 'disconnected'
     this.initializePromise = null
+    this.shutdownSent = false
     this.initializeResult = null
     this.serverCapabilities = null
     this.syncMode = 'none'
@@ -156,7 +157,7 @@ export class LspClient {
   public async shutdown(): Promise<void> {
     if (!this.transport) return
 
-    await this.request('shutdown')
+    await this.request(SHUTDOWN)
     this.sendNotification('exit')
     this.disconnect()
   }
@@ -192,10 +193,7 @@ export class LspClient {
     return {
       id,
       response,
-      cancel: () => {
-        cancellation.abort(new LspRequestCancelledError())
-        this.abortRequest(id)
-      },
+      cancel: () => cancellation.abort(new LspRequestCancelledError()),
     }
   }
 
@@ -455,7 +453,8 @@ export class LspClient {
         options,
       )
       this.pendingRequests.set(id, pending)
-      this.sendMessage(transport, message, pending)
+      if (method === SHUTDOWN) this.shutdownSent = true
+      this.sendMessage(transport, message, id)
     })
   }
 
@@ -474,7 +473,7 @@ export class LspClient {
   ): PendingRequest {
     // @justification Bounds unanswered server requests. Completing or dropping a request clears its deadline.
     const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)
-    const pending: PendingRequest = { id, method, timeout, resolve, reject }
+    const pending: PendingRequest = { method, timeout, resolve, reject }
     if (!options.signal) return pending
 
     const abort = () => this.abortRequest(id)
@@ -482,14 +481,14 @@ export class LspClient {
     return { ...pending, abortCleanup: () => options.signal?.removeEventListener('abort', abort) }
   }
 
-  private sendMessage(transport: LspTransport, message: string, pending: PendingRequest): void {
+  private sendMessage(transport: LspTransport, message: string, id: LspRequestId): void {
     const connection = { transport, epoch: this.connectionEpoch }
     try {
       transport.send(message)
     } catch (error) {
-      this.deletePendingRequest(pending.id)
+      const failed = this.takePendingRequest(id)
       this.handleTransportSendError(connection)
-      pending.reject(error)
+      failed?.reject(error)
     }
   }
 
@@ -499,14 +498,18 @@ export class LspClient {
     connection: Connection = { transport: this.requireTransport(), epoch: this.connectionEpoch },
   ): void {
     try {
-      if (!this.isCurrentConnection(connection)) throw new LspRequestCancelledError()
-      const message = JSON.stringify(createNotificationMessage(method, params))
-      if (!this.isCurrentConnection(connection)) throw new LspRequestCancelledError()
-      connection.transport.send(message)
+      this.writeNotification(method, params, connection)
     } catch (error) {
       this.handleTransportSendError(connection)
       throw error
     }
+  }
+
+  private writeNotification(method: string, params: unknown, connection: Connection): void {
+    if (!this.isCurrentConnection(connection)) throw new LspRequestCancelledError()
+    const message = JSON.stringify(createNotificationMessage(method, params))
+    if (!this.isCurrentConnection(connection)) throw new LspRequestCancelledError()
+    connection.transport.send(message)
   }
 
   private notifyReady(method: string, params: unknown, connection: Connection): Promise<void> {
@@ -515,15 +518,6 @@ export class LspClient {
       return Promise.resolve()
     } catch (error) {
       return Promise.reject(error)
-    }
-  }
-
-  private trySendNotification(method: string, params?: unknown): boolean {
-    try {
-      this.sendNotification(method, params)
-      return true
-    } catch {
-      return false
     }
   }
 
@@ -545,10 +539,9 @@ export class LspClient {
   private handleResponse(message: lsp.ResponseMessage): void {
     if (message.id === null) return
 
-    const pending = this.pendingRequests.get(message.id)
+    const pending = this.takePendingRequest(message.id)
     if (!pending) return
 
-    this.deletePendingRequest(message.id)
     try {
       pending.resolve(responseResult(message))
     } catch (error) {
@@ -616,39 +609,47 @@ export class LspClient {
   }
 
   private timeoutRequest(id: LspRequestId): void {
-    const pending = this.pendingRequests.get(id)
+    const pending = this.takePendingRequest(id)
     if (!pending) return
 
-    this.deletePendingRequest(id)
-    pending.reject(new Error(`LSP request timed out: ${pending.method}`))
+    pending.reject(new LspRequestTimeoutError(pending.method))
+    this.sendCancellation(id)
   }
 
   private abortRequest(id: LspRequestId): void {
-    const pending = this.pendingRequests.get(id)
+    const pending = this.takePendingRequest(id)
     if (!pending) return
 
-    this.trySendNotification('$/cancelRequest', { id })
-    this.deletePendingRequest(id)
     pending.reject(new LspRequestCancelledError())
+    this.sendCancellation(id)
   }
 
-  private deletePendingRequest(id: LspRequestId): void {
-    const pending = this.pendingRequests.get(id)
-    if (!pending) return
+  // Only after local settlement. A transport may deliver a reply inside send().
+  private sendCancellation(id: LspRequestId): void {
+    const transport = this.transport
+    if (!transport || !this.initialized) return
 
+    const connection = { transport, epoch: this.connectionEpoch }
+    try {
+      if (transport.isClosed?.() || this.shutdownSent) return
+      this.writeNotification(CANCEL_REQUEST, { id }, connection)
+    } catch {
+      // Cancellation is advisory. A failed notification must leave other requests alone.
+    }
+  }
+
+  private takePendingRequest(id: LspRequestId): PendingRequest | undefined {
+    const pending = this.pendingRequests.get(id)
+    if (!pending) return undefined
+
+    this.pendingRequests.delete(id)
     clearTimeout(pending.timeout)
     pending.abortCleanup?.()
-    this.pendingRequests.delete(id)
+    return pending
   }
 
   private rejectPendingRequests(error: Error): void {
-    for (const pending of this.pendingRequests.values()) {
-      clearTimeout(pending.timeout)
-      pending.abortCleanup?.()
-      pending.reject(error)
-    }
-
-    this.pendingRequests.clear()
+    for (const id of this.pendingRequests.keys()) this.takePendingRequest(id)?.reject(error)
   }
 
   private isCurrentConnection(connection: Connection): boolean {

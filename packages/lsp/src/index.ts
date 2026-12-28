@@ -36,6 +36,7 @@ export {
 export {
   LSP_SERVER_EXITED,
   LspRequestCancelledError,
+  LspRequestTimeoutError,
   LspResponseError,
   LspServerExitedError,
   METHOD_NOT_FOUND,
