@@ -65,31 +65,64 @@ test('a text listener receives one complete string for a batch and transactions 
   expect(texts).toEqual(['ab', 'different'])
 })
 
-test('only the writing view emits local text and peer changes still update state', () => {
-  const left: string[] = []
-  const right: string[] = []
-  const lengths: number[] = []
-  const buffer = createEditorTextBuffer('a')
+test.each(['same session', 'separate sessions'])(
+  'only the writer emits local text with %s',
+  (sharing) => {
+    const left: string[] = []
+    const right: string[] = []
+    const lengths: number[] = []
+    const buffer = createEditorTextBuffer('a')
+    const peerHost = host.cloneNode() as HTMLElement
+    host.after(peerHost)
+    editor = new Editor(host, { onTextChange: (text) => left.push(text) })
+    const peer = new Editor(peerHost, {
+      onTextChange: (text) => right.push(text),
+      onStateChange: (state) => lengths.push(state.length),
+    })
+    try {
+      const session = createEditorBufferSession(buffer)
+      editor.attachSession(session)
+      peer.attachSession(sharing === 'same session' ? session : createEditorBufferSession(buffer))
+      editor.edit({ from: 1, to: 1, text: 'b' })
+      expect(lengths.at(-1)).toBe(2)
+      expect(peer.undo()).toBe(true)
+      editor.syncText('external')
+      expect(editor.getText()).toBe('external')
+      expect(lengths.at(-1)).toBe(8)
+      expect(left).toEqual(['ab'])
+      expect(right).toEqual(['a'])
+      peer.replaceText('new')
+      expect(editor.getText()).toBe('new')
+      expect(left).toEqual(['ab'])
+      expect(right).toEqual(['a', 'new'])
+    } finally {
+      peer.dispose()
+      peerHost.remove()
+    }
+  },
+)
+
+test('a shared-session change remains local to the originating editor during nested publication', () => {
+  const session = createEditorBufferSession(createEditorTextBuffer('a'))
   const peerHost = host.cloneNode() as HTMLElement
   host.after(peerHost)
+  const left: string[] = []
+  const right: string[] = []
   editor = new Editor(host, { onTextChange: (text) => left.push(text) })
-  const peer = new Editor(peerHost, {
-    onTextChange: (text) => right.push(text),
-    onStateChange: (state) => lengths.push(state.length),
-  })
+  const other = new Editor(peerHost, { onTextChange: (text) => right.push(text) })
   try {
-    editor.attachSession(createEditorBufferSession(buffer))
-    peer.attachSession(createEditorBufferSession(buffer))
-    editor.edit({ from: 1, to: 1, text: 'b' })
-    expect(lengths.at(-1)).toBe(2)
-    expect(peer.undo()).toBe(true)
-    editor.syncText('external')
-    expect(editor.getText()).toBe('external')
-    expect(lengths.at(-1)).toBe(8)
-    expect(left).toEqual(['ab'])
-    expect(right).toEqual(['a'])
+    editor.attachSession(session)
+    other.attachSession(session)
+    editor.onDidTransaction(() => {
+      if (editor.getText() === 'b') other.replaceText('c')
+    })
+    editor.replaceText('b')
+    // The peer change is last in the first editor's coalesced batch.
+    expect(left).toEqual([])
+    expect(right).toEqual(['c'])
+    expect(editor.getText()).toBe('c')
   } finally {
-    peer.dispose()
+    other.dispose()
     peerHost.remove()
   }
 })

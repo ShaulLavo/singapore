@@ -2,7 +2,7 @@ import { Editor, lineNumbers, type EditorPlugin } from '@singapore-editor/singap
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { find } from '@singapore-editor/find'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 let host: HTMLElement
 let editor: Editor
@@ -15,6 +15,7 @@ beforeEach(() => {
 
 afterEach(() => {
   editor?.dispose()
+  vi.unstubAllGlobals()
   host.remove()
 })
 
@@ -229,6 +230,34 @@ test('disposing the editor releases a shared group only once and closes its hand
   group.replace(plugin)
   group.dispose()
   expect(active).toBe(0)
+})
+
+test('equivalent configured grammar requests keep the active parser through rerenders', async () => {
+  const NativeWorker = Worker
+  const workers: Worker[] = []
+  vi.stubGlobal(
+    'Worker',
+    class extends NativeWorker {
+      constructor(...args: ConstructorParameters<typeof Worker>) {
+        super(...args)
+        workers.push(this)
+      }
+    },
+  )
+  const grammar = () => typescript({ name: 'example.typescript' })
+  editor = new Editor(host, { defaultText: 'const x = 1', plugins: [grammar()] })
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+  const initial = workers.length
+  expect(initial).toBeGreaterThan(0)
+  editor.update({ plugins: [grammar()] })
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+  expect(workers).toHaveLength(initial)
+  const owner = editor.add(grammar())
+  expect(editor.inspect().plugins.filter((name) => name === 'example.typescript')).toHaveLength(1)
+  editor.update({ plugins: [] })
+  expect(workers).toHaveLength(initial)
+  owner.dispose()
+  expect(editor.getState().languageId).toBeNull()
 })
 
 test('default text starts syntax without a subsequent edit and keeps it on rerender', async () => {

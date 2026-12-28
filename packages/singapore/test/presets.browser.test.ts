@@ -10,7 +10,7 @@ import {
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
 import { composer } from '@singapore-editor/singapore/composer'
-import { diff } from '@singapore-editor/singapore/diff'
+import { diff, diffPlugin } from '@singapore-editor/singapore/diff'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
 let host: HTMLDivElement
@@ -104,6 +104,24 @@ test('switching composer callbacks updates one mounted view and submits the new 
   expect(input.getAttribute('autocorrect')).toBe('off')
   expect(editor.getText()).toBe('a\nb')
   expect(editor.isWordWrapEnabled()).toBe(false)
+})
+
+test('snapshot diff owns read-only before the preference is released and live diff permits edits', () => {
+  const editable: string[] = []
+  editor = new Editor(host, {
+    readOnly: true,
+    defaultText: 'draft',
+    onStateChange(state) {
+      if (state.editability === 'editable') editable.push(editor.getText())
+    },
+  })
+  editor.update({ readOnly: false, plugins: diff({ original: 'a', modified: 'b' }).plugins })
+  expect(editable).toEqual([])
+  expect(editor.insertText('!')).toBe(false)
+  editor.update({ plugins: [diffPlugin({ source: { kind: 'live', original: 'a' } })] })
+  expect(editor.inspect('readOnly').holds).toBe(0)
+  editor.setText('live draft')
+  expect(editor.insertText('!')).toBe(true)
 })
 
 test('the explicit diff source and the two-string form both mount the same patch', async () => {

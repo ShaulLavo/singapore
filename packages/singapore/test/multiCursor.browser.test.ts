@@ -44,6 +44,21 @@ test('interactive multiple cursors attach and detach without replacing the docum
   expect(editor.getSelections()).toHaveLength(2)
 })
 
+test('column selection reads the current tab width', () => {
+  editor = new Editor(host, {
+    defaultText: '\tx\nabcdef',
+    detectIndentation: false,
+    tabSize: 4,
+    plugins: [multiCursor()],
+  })
+  for (const tabSize of [2, 4, 3]) {
+    editor.update({ tabSize })
+    editor.setSelection(1)
+    expect(editor.dispatchCommand('cursorColumnSelectDown')).toBe(true)
+    expect(editor.getSelections().map((s) => s.headOffset)).toEqual([1, 3 + tabSize])
+  }
+})
+
 test('a basic setup is an ordinary plugin array reused by the code preset', () => {
   editor = new Editor(host, { plugins: basicSetup })
   editor.setText('word\n  word\nend')

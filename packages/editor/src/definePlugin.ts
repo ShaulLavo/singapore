@@ -1,5 +1,5 @@
 import type { EditorDisposable } from '@singapore-editor/core'
-import { createPlugin, type EditorViewScope } from './createPlugin'
+import { createScopedPlugin, type EditorViewScope } from './createPlugin'
 import { createPluginFactory, type PluginFactory } from './editor/configuration/pluginRequests'
 import type { EditorPlugin } from './plugins'
 
@@ -80,20 +80,24 @@ export function definePlugin<Options extends object = Record<never, never>>(
         keys.every((key) => Object.hasOwn(right, key) && equalField(equals, key, left, right))
       )
     },
-    create(initial, onSetupFailure) {
+    create(initial, onFailure) {
       const options = new LiveOptions(initial)
-      const plugin = createPlugin({
-        name,
-        requiresRows,
-        view: (scope) => mount(scope, options, setup, onSetupFailure),
-      })
+      const plugin = createScopedPlugin(
+        {
+          name,
+          requiresRows,
+          view: (scope) => mount(scope, options, setup, onFailure),
+        },
+        (error) => onFailure('update', error),
+      )
       instances.set(plugin, options)
       return plugin
     },
-    reconfigure(plugin, next, previous) {
+    restart: (next, previous) =>
+      restartOn?.some((key) => !equalField(equals, key, next, previous)) ?? false,
+    reconfigure(plugin, next) {
       const options = instances.get(plugin)
-      if (!options || restartOn?.some((key) => !equalField(equals, key, next, previous)))
-        return false
+      if (!options) return false
       options.update(next, equals)
       return true
     },

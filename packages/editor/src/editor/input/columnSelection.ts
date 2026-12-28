@@ -17,7 +17,7 @@ import {
 import { lastAddedSelectionIndex } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../style-utils'
-import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 import type { EditorCommandId } from '../commands'
 import { createNavigationLineReader } from '../navigationTargets'
 
@@ -30,6 +30,7 @@ type ColumnSelectionRectangle = {
   // The text the columns were measured against. Any edit leaves them describing characters that
   // have since moved, so identity here is what expires the rectangle.
   readonly snapshot: PieceTableSnapshot
+  readonly tabSize: number
   readonly fromRow: number
   readonly fromColumn: number
   readonly toRow: number
@@ -56,8 +57,7 @@ export class ColumnSelection {
   #run: ColumnSelectionRun | null = null
 
   constructor(
-    private readonly tabSize: number,
-    private readonly view: Pick<VirtualizedTextView, 'pageRowDelta'>,
+    private readonly options: Pick<InputSelectionControllerOptions, 'tabSize' | 'view'>,
   ) {}
 
   reset(): void {
@@ -102,7 +102,7 @@ export class ColumnSelection {
       return { ...rectangle, toColumn: Math.min(rectangle.toColumn + 1, limit) }
     }
 
-    const rows = columnSelectionRowDelta(command, this.view.pageRowDelta())
+    const rows = columnSelectionRowDelta(command, this.options.view.pageRowDelta())
     const snapshot = session.getSnapshot()
     const lastRow = offsetToPoint(snapshot, snapshot.length).row
     return { ...rectangle, toRow: clamp(rectangle.toRow + rows, 0, lastRow) }
@@ -137,7 +137,7 @@ export class ColumnSelection {
   } {
     const snapshot = session.getSnapshot()
     const readLine = createNavigationLineReader(snapshot, session.getTextSnapshot())
-    const tabSize = this.tabSize
+    const tabSize = rectangle.tabSize
     const step = rectangle.toRow < rectangle.fromRow ? -1 : 1
     const rows = Math.abs(rectangle.toRow - rectangle.fromRow) + 1
     const ranges: DocumentSessionSelectionRange[] = []
@@ -189,7 +189,11 @@ export class ColumnSelection {
   #columnSelectionRectangle(session: DocumentSession): ColumnSelectionRectangle | null {
     const snapshot = session.getSnapshot()
     const run = this.#run
-    if (run?.rectangle.snapshot === snapshot && run.selections === session.getSelections()) {
+    if (
+      run?.rectangle.snapshot === snapshot &&
+      run.rectangle.tabSize === this.options.tabSize &&
+      run.selections === session.getSelections()
+    ) {
       return run.rectangle
     }
 
@@ -204,6 +208,7 @@ export class ColumnSelection {
     const to = this.#columnSelectionCorner(session, resolved.headOffset)
     return {
       snapshot,
+      tabSize: this.options.tabSize,
       fromRow: from.row,
       fromColumn: from.column,
       toRow: to.row,
@@ -220,7 +225,7 @@ export class ColumnSelection {
     const line = createNavigationLineReader(snapshot, session.getTextSnapshot())(offset)
     return {
       row: point.row,
-      column: bufferColumnToVisualColumn(line.text, point.column, this.tabSize),
+      column: bufferColumnToVisualColumn(line.text, point.column, this.options.tabSize),
     }
   }
 }

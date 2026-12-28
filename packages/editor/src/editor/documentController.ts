@@ -145,10 +145,6 @@ export class EditorDocumentController {
     return this.#currentDocumentMode
   }
 
-  get requestedMode(): EditorDocumentMode | undefined {
-    return this.#configuration.documentMode
-  }
-
   get editability(): EditorEditability {
     return this.#readOnlyClaims > 0 ? 'readonly' : this.#requestedEditability
   }

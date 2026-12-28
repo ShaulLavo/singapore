@@ -23,7 +23,7 @@ import type {
 } from '@singapore-editor/core'
 import { type EditorOperation, isTextSessionChange } from '../operation'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
-import type { SessionChangeOptions } from '../editorUtils'
+import { TextChangeSource, type SessionChangeOptions } from '../editorUtils'
 import type { EditorViewSnapshot } from '../../plugins'
 import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
@@ -231,7 +231,7 @@ export class EditorDocumentBufferBinding {
           change,
           pending?.totalName ?? 'editor.bufferChange',
           pending?.totalStart ?? nowMs(),
-          external ? { ...pending?.options, external: true } : (pending?.options ?? {}),
+          publicationOptions(external, pending?.options),
         )
       } finally {
         if (this.bufferPublication === event) this.bufferPublication = null
@@ -274,4 +274,14 @@ export class EditorDocumentBufferBinding {
       options,
     })
   }
+}
+
+// Several editors can attach the same session, including its view ID. A local
+// write either has pending options here or amends its own operation after publish.
+function publicationOptions(
+  external: boolean,
+  pending?: SessionChangeOptions,
+): SessionChangeOptions {
+  if (external) return { ...pending, textSource: TextChangeSource.external }
+  return pending ?? { textSource: TextChangeSource.unclaimed }
 }

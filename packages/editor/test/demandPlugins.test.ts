@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { createPlugin } from '../src/createPlugin'
+import { definePlugin } from '../src/definePlugin'
 import type { Editor } from '../src/editor/Editor'
 import {
   createEditorLanguageFeatureToken,
@@ -42,6 +43,31 @@ test('the command comes and goes with the last provider in its own editor', () =
   expect(editor.dispatchCommand(command)).toBe(true)
   namedOnly.dispose()
   expect(editor.dispatchCommand(command)).toBe(false)
+})
+
+test.each(['direct', 'dependency'])('demand shares and protects a %s read-only request', (path) => {
+  const writes: boolean[] = []
+  const lock = definePlugin({
+    name: 'test.automatic',
+    requiresReadOnly: true,
+    setup(scope) {
+      writes.push(scope.insertText('!'))
+    },
+  })
+  const factory = () =>
+    path === 'direct' ? lock() : createPlugin({ name: 'test.consumer', uses: [lock()] })
+  const demand = createEditorLanguageFeatureToken<object>(id, () => factory)
+  const editor = mount()
+  const source = editor.add(participant(demand))
+  expect(writes).toEqual([false])
+  expect(editor.getText()).toBe('alpha')
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  const direct = editor.add(lock())
+  source.dispose()
+  expect(writes).toEqual([false])
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  direct.dispose()
+  expect(editor.inspect('readOnly').holds).toBe(0)
 })
 
 test('synchronous demand during construction mounts one view contribution', () => {

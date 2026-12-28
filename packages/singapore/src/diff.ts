@@ -13,6 +13,7 @@ export type { DiffOptions, DiffSnapshotOptions, DiffSource } from '@singapore-ed
 
 export const diffPlugin = createPluginFactory<DiffOptions>({
   name: DIFF_PLUGIN_NAME,
+  requiresReadOnly: ({ source }) => source.kind !== 'live',
   create: createDiffPlugin,
   reconfigure: updateDiffPlugin,
 })

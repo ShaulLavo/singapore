@@ -112,6 +112,39 @@ test('a failed options watcher only removes its own plugin until its options cha
   expect(editor.getText()).toBe('hello')
 })
 
+test('a throwing text watcher retires its plugin and a changed request recovers', () => {
+  const control = createEditorCapabilityToken<string>('example.watch')
+  const events: string[] = []
+  const watch = definePlugin<{ label: string }>({
+    name: control.id,
+    setup(scope, options) {
+      const name = options.get('label')
+      scope.provideCapability(control, name)
+      scope.onDispose(() => events.push('stop ' + name))
+      scope.watch(textInput, (text) => {
+        if (name === 'old' && text.length > 2) throw new Error('listener failed')
+      })
+    },
+  })
+  const reports: EditorDiagnostic[] = []
+  editor = new Editor(host, {
+    defaultText: 'a',
+    plugins: [watch({ label: 'old' }), find()],
+    onDiagnostic: (issue) => reports.push(issue),
+  })
+  expect(editor.get(control)).toBe('old')
+  editor.replaceText('changed')
+  expect(editor.get(control)).toBeNull()
+  expect(editor.inspect().plugins).not.toContain(control.id)
+  expect(reports).toMatchObject([{ code: 'PLUGIN_FAILED', plugin: control.id, phase: 'update' }])
+  editor.update({ plugins: [watch({ label: 'old' }), find()] })
+  expect(events).toEqual(['stop old'])
+  expect(editor.get(find)).not.toBeNull()
+  editor.update({ plugins: [watch({ label: 'new' }), find()] })
+  expect(editor.get(control)).toBe('new')
+  expect(editor.inspect().diagnostics).toEqual([])
+})
+
 test('a requested read-only projection protects the source through failure and conflict', () => {
   const reports: EditorDiagnostic[] = []
   const writes: boolean[] = []

@@ -119,20 +119,13 @@ export class EditorPluginReconciler {
   private applyPlugins(explicit: readonly EditorPlugin[], requests: PluginRequests): void {
     const { selected: next, diagnostics, order } = requests.resolve()
     this.skipFailedRequests(next)
-    // A retained plugin's options watcher may claim a capability released in this pass.
-    const continuing = new Set(requests.plain)
-    for (const [name, entry] of this.active) {
-      if (next.get(name)?.definition === entry.descriptor.definition) continuing.add(entry.plugin)
-    }
-    this.releaseExcept(continuing)
-    const retained = this.reconfigure(next)
+    const { retained, updates } = this.planUpdates(next)
     this.explicit = explicit
     this.active = retained
-    if (retained.size !== next.size) {
-      const keep = new Set(requests.plain)
-      for (const entry of retained.values()) keep.add(entry.plugin)
-      this.releaseExcept(keep)
-    }
+    // Retained watchers can claim capabilities released by removals and restarts.
+    this.releaseExcept(requests.plain)
+    this.runUpdates(updates)
+    if (updates.size) this.releaseExcept(requests.plain)
     for (const [name, descriptor] of next) {
       if (retained.has(name) || this.failures.has(name)) continue
       this.create(descriptor)
@@ -143,7 +136,9 @@ export class EditorPluginReconciler {
     this.reportIssues(diagnostics)
   }
 
-  private releaseExcept(keep: ReadonlySet<EditorPlugin>): void {
+  private releaseExcept(plain: ReadonlySet<EditorPlugin>): void {
+    const keep = new Set(plain)
+    for (const entry of this.active.values()) keep.add(entry.plugin)
     const kept = this.installed.filter((plugin) => keep.has(plugin))
     if (kept.length === this.installed.length) return
     this.installed = kept
@@ -158,30 +153,47 @@ export class EditorPluginReconciler {
     }
   }
 
-  private reconfigure(next: ReadonlyMap<string, PluginRequest>) {
+  private planUpdates(next: ReadonlyMap<string, PluginRequest>) {
     const retained = new Map<string, ActivePlugin>()
+    const updates = new Map<PluginRequest, () => boolean>()
     for (const [name, descriptor] of next) {
       const prior = this.active.get(name)
       if (!prior) continue
       try {
-        if (
-          descriptor !== prior.descriptor &&
-          !descriptor.reconfigure(prior.plugin, prior.descriptor)
-        )
-          continue
+        const plan =
+          descriptor === prior.descriptor
+            ? 'reuse'
+            : descriptor.planUpdate(prior.plugin, prior.descriptor)
+        if (plan === 'restart') continue
+        if (typeof plan === 'function') updates.set(descriptor, plan)
         retained.set(name, { descriptor, plugin: prior.plugin })
       } catch (error) {
         this.fail(descriptor, 'update')
         this.hooks.logFailure(name, 'update', error)
       }
     }
-    return retained
+    return { retained, updates }
+  }
+
+  private runUpdates(updates: ReadonlyMap<PluginRequest, () => boolean>): void {
+    for (const [descriptor, update] of updates) {
+      if (this.disposed) return
+      try {
+        if (update()) continue
+      } catch (error) {
+        this.fail(descriptor, 'update')
+        this.hooks.logFailure(descriptor.name, 'update', error)
+      }
+      this.active.delete(descriptor.name)
+    }
   }
 
   private create(descriptor: PluginRequest) {
     const name = descriptor.name
     try {
-      const plugin = descriptor.create(() => this.setupFailed(name))
+      const plugin = descriptor.create((phase = 'setup', error) =>
+        this.installationFailed(name, phase, error),
+      )
       this.active.set(name, { descriptor, plugin })
     } catch (error) {
       this.fail(descriptor, 'create')
@@ -189,10 +201,11 @@ export class EditorPluginReconciler {
     }
   }
 
-  private setupFailed(name: string) {
+  private installationFailed(name: string, phase: 'setup' | 'update', error: unknown) {
     const entry = this.active.get(name)
     if (!entry || this.disposed) return
-    this.fail(entry.descriptor, 'setup')
+    this.fail(entry.descriptor, phase)
+    if (phase === 'update') this.hooks.logFailure(name, phase, error)
     // Let the host finish rolling back registrations before removing the plugin.
     this.refresh()
   }

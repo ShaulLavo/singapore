@@ -4,6 +4,11 @@ import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
 import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
+export const TextChangeSource = {
+  external: 'external',
+  unclaimed: 'unclaimed',
+} as const
+
 export type SessionChangeOptions = {
   readonly syncDomSelection?: boolean
   readonly revealOffset?: number
@@ -12,8 +17,8 @@ export type SessionChangeOptions = {
   readonly revealBlock?: EditorSetSelectionOptions['revealBlock']
   /** The change is keyboard text input, which contributions keep instant. */
   readonly typing?: boolean
-  /** A host sync or a change authored outside this view must not echo through onTextChange. */
-  readonly external?: boolean
+  /** Only the initiating editor can claim a buffer publication for its text callback. */
+  readonly textSource?: (typeof TextChangeSource)[keyof typeof TextChangeSource]
 }
 
 export function viewContributionKindForChange(

@@ -4,9 +4,12 @@ import {
   type TreeSitterLanguagePluginOptions,
 } from '@singapore-editor/tree-sitter'
 import type { EditorPlugin } from '@singapore-editor/dom'
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 
-// Share inert definitions across renders. Each activation gets its provider from the view.
-const defaults = new WeakMap<TreeSitterLanguageContribution, EditorPlugin>()
+type LanguageFactory = (options?: TreeSitterLanguagePluginOptions) => EditorPlugin
+
+// Share the definition, never the provider or a cache of caller-owned options.
+const factories = new WeakMap<TreeSitterLanguageContribution, LanguageFactory>()
 
 export function createLanguagePlugin(
   root: TreeSitterLanguageContribution,
@@ -14,15 +17,18 @@ export function createLanguagePlugin(
   name: string,
   options?: TreeSitterLanguagePluginOptions,
 ): EditorPlugin {
-  const shared = options === undefined && defaults.get(root)
-  if (shared) return shared
-  const plugin = {
-    ...createTreeSitterLanguagePlugin([root].concat(dependencies), {
-      ...options,
-      name: options?.name ?? name,
-    }),
+  const shared = factories.get(root)
+  if (shared) return shared(options)
+  const languages = [root].concat(dependencies)
+  const describe = (input: TreeSitterLanguagePluginOptions) => ({
+    ...createTreeSitterLanguagePlugin(languages, { ...input, name: input.name ?? name }),
     primaryLanguage: root,
-  }
-  if (!options) defaults.set(root, plugin)
-  return plugin
+  })
+  const factory = createPluginFactory<TreeSitterLanguagePluginOptions>({
+    name,
+    request: describe,
+    create: describe,
+  })
+  factories.set(root, factory)
+  return factory(options)
 }

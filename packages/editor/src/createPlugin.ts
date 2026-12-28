@@ -218,6 +218,13 @@ export type EditorPluginDefinition = {
 
 /** The one way to author a plugin; experimental. It lowers onto `EditorPlugin`. */
 export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
+  return createScopedPlugin(definition)
+}
+
+export function createScopedPlugin(
+  definition: EditorPluginDefinition,
+  onUpdateFailure?: (error: unknown) => void,
+): EditorPlugin {
   for (const command of definition.commands ?? []) assertOwnCommand(definition.name, command.id)
   const plugin: EditorPlugin = {
     name: definition.name,
@@ -236,6 +243,7 @@ export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
               view,
               internal,
               definition.name,
+              onUpdateFailure,
             ),
         }),
       )
@@ -390,6 +398,7 @@ function createScopeContribution(
   setup: (scope: EditorViewScope) => void,
   plugin: EditorInternalPluginContext,
   name: string,
+  onUpdateFailure?: (error: unknown) => void,
 ): EditorViewContribution {
   const owned = new EditorDisposableStore()
   const watchers = new Set<Watcher>()
@@ -403,7 +412,7 @@ function createScopeContribution(
   }
 
   const editor = context.unstableEditor as object
-  const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
+  const notify = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
     const sources = watcher.input.sources?.map((source) => source.read(snapshot, editor)) ?? null
     if (!force && sources && watcher.sources && sameValues(watcher.input, sources, watcher.sources))
       return
@@ -413,6 +422,16 @@ function createScopeContribution(
     if (!force && previous && sameValue(watcher.input, previous.current, next)) return
     watcher.value = { current: next }
     watcher.listener(next, snapshot)
+  }
+
+  const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
+    if (!active) return
+    try {
+      notify(watcher, snapshot, force)
+    } catch (error) {
+      if (settingUp || !onUpdateFailure) throw error
+      onUpdateFailure(error)
+    }
   }
 
   const ownRegistration = (disposable: EditorDisposable): EditorDisposable => {

@@ -11,7 +11,11 @@ import {
   DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 
-import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
+import {
+  TextChangeSource,
+  viewContributionKindForChange,
+  type SessionChangeOptions,
+} from './editorUtils'
 import { appendTiming } from './timing'
 import type { EditorChangeHandler, EditorState } from './types'
 import { EditorViewContributionUpdateKind } from '../viewContributionUpdateKind'
@@ -85,7 +89,10 @@ export class EditorOperation {
       change: withDocumentSessionChangeTimings(pending.change, timings),
       totalName,
       totalStart,
-      options: pending.options.external ? { ...options, external: true } : options,
+      options:
+        pending.options.textSource === TextChangeSource.external
+          ? { ...options, textSource: TextChangeSource.external }
+          : options,
     }
     return true
   }

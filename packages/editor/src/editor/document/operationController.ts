@@ -284,7 +284,7 @@ export class EditorOperationController {
     const notify = this.options.onTextChange
     if (!notify) return
     const last = flush.changes.findLast(({ change }) => change.edits.length > 0)
-    if (!last || last.options.external) return
+    if (!last || last.options.textSource) return
     const { kind, textSnapshot } = last.change
     if (
       kind !== DocumentSessionChangeKind.edit &&

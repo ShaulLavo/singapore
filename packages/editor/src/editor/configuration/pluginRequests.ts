@@ -5,11 +5,17 @@ export type PluginFactory<Options extends object> = (
   ...args: Record<never, never> extends Options ? [options?: Options] : [options: Options]
 ) => EditorPlugin
 
+type PluginFailure = (phase?: 'setup' | 'update', error?: unknown) => void
+type PluginUpdate = 'reuse' | 'restart' | (() => boolean)
+
 type Factory<Options extends object> = {
   readonly name: string
   readonly requiresReadOnly?: boolean | ((options: Readonly<Options>) => boolean)
-  readonly create: (options: Options, onSetupFailure: () => void) => EditorPlugin
+  readonly create: (options: Options, onFailure: PluginFailure) => EditorPlugin
+  /** A directly activatable request for callers outside the editor's plugin host. */
+  readonly request?: (options: Options) => EditorPlugin
   readonly equals?: (left: Options, right: Options) => boolean
+  readonly restart?: (next: Options, previous: Options) => boolean
   readonly reconfigure?: (plugin: EditorPlugin, next: Options, previous: Options) => boolean
 }
 
@@ -18,8 +24,8 @@ export type PluginRequest = {
   readonly options: object
   readonly requiresReadOnly: boolean
   readonly name: string
-  create(onSetupFailure: () => void): EditorPlugin
-  reconfigure(plugin: EditorPlugin, previous: PluginRequest): boolean
+  create(onFailure: PluginFailure): EditorPlugin
+  planUpdate(plugin: EditorPlugin, previous: PluginRequest): PluginUpdate
   readonly configured: boolean
   matches(other: PluginRequest): boolean
 }
@@ -53,8 +59,8 @@ export function createPluginFactory<Options extends object>(
   const { name, equals = shallowEqual, reconfigure, requiresReadOnly } = definition
   return (...[input]) => {
     const options = input ?? ({} as Options)
-    const create = (onSetupFailure: () => void) => definition.create(options, onSetupFailure)
-    const plugin: EditorPlugin = {
+    const create = (onFailure: PluginFailure) => definition.create(options, onFailure)
+    const plugin: EditorPlugin = definition.request?.(options) ?? {
       name,
       // A dependency installed through the low-level context has just one owner here.
       activate(context) {
@@ -69,10 +75,12 @@ export function createPluginFactory<Options extends object>(
           ? requiresReadOnly(options)
           : requiresReadOnly === true,
       create,
-      reconfigure(plugin, previous) {
-        if (previous.definition !== definition) return false
+      planUpdate(plugin, previous) {
+        if (previous.definition !== definition) return 'restart'
         const old = previous.options as Options
-        return equals(options, old) || (reconfigure?.(plugin, options, old) ?? false)
+        if (equals(options, old)) return 'reuse'
+        if (!reconfigure || definition.restart?.(options, old)) return 'restart'
+        return () => reconfigure(plugin, options, old)
       },
       options,
       configured: Object.keys(options).length > 0,

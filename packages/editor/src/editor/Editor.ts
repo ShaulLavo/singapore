@@ -89,6 +89,7 @@ import { EditorLifecycleLogger } from './lifecycleLogger'
 import { EditorContributionLifetime } from './contributionLifetime'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
+import { TextChangeSource } from './editorUtils'
 import type {
   EditorDocumentConfiguration,
   EditorEditInput,
@@ -688,7 +689,7 @@ export class Editor {
     if (this.disposed) return
     this.demandPlugins = new EditorDemandPlugins(
       this.capabilities.languageFeatures,
-      this.pluginHost,
+      (plugin) => this.add(plugin),
       (id, error) => this.telemetry.pluginFailure('editor.plugin.install_failed', id, error, 0),
     )
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
@@ -951,11 +952,7 @@ export class Editor {
         const transactionBefore = this.transactions.captureReplacement()
         const currentScrollPosition = this.getScrollPosition()
         const documentVersion = this.lifecycle.resetOwnedDocument(
-          {
-            ...options,
-            text,
-            documentMode: options.documentMode ?? this.document.requestedMode,
-          },
+          { ...options, text },
           {
             documentId: null,
             persistentIdentity: false,
@@ -1015,7 +1012,7 @@ export class Editor {
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
-      external: true,
+      textSource: TextChangeSource.external,
     })
     if (this.disposed || session !== this.session) return
     // Refresh the caret without changing the page selection. A transformed

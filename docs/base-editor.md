@@ -168,7 +168,8 @@ calls `source.dispose?.()` on removal. Provide `onError` to handle rejected requ
 ## Edit and save
 
 Use `insertText` to type at each selection, `edit` for a range or batch, and
-`replaceText` for an undoable replacement. `setText` opens unrelated text.
+`replaceText` for an undoable replacement. `setText` opens unrelated text and
+uses the editor's default document mode unless the new text specifies its own.
 `syncText` applies a host value to an existing buffer without adding undo history.
 
 For small drafts, `onTextChange(text)` sends a string once per local edit batch.
@@ -191,7 +192,10 @@ left.replaceText('shared draft')
 ```
 
 Both views see the text and have separate selections. A read-only view still sees
-edits from its peer. Dispose each editor when its host goes away.
+edits from its peer. Only the editor initiating a local edit emits `onTextChange`,
+even when both editors attach the same session object. A host `syncText` update
+reaches both views without triggering either text callback. Dispose each editor
+when its host goes away.
 
 ## Migrating the experimental base entry
 

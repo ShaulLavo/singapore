@@ -120,29 +120,57 @@ it('shares a read-only dependency with direct and indirect owners until the fina
   expect(editor.insertText('!')).toBe(true)
 })
 
-it('releases an outgoing capability before the next owner updates in place', () => {
-  const token = createEditorCapabilityToken<string>('test.owner')
-  const first = definePlugin({
-    name: 'test.first',
-    setup(scope) {
-      scope.provideCapability(token, 'first')
-    },
-  })
-  let installs = 0
-  const next = definePlugin<{ enabled: boolean }>({
-    name: 'test.next',
-    setup(scope, options) {
-      installs++
-      options.watch('enabled', (enabled) => enabled && scope.provideCapability(token, 'next'))
-    },
-  })
-  editor = new Editor(host, { plugins: [first(), next({ enabled: false })] })
-  expect(editor.get(token)).toBe('first')
-  editor.update({ plugins: [next({ enabled: true })] })
-  expect(editor.get(token)).toBe('next')
-  expect(editor.inspect().diagnostics).toEqual([])
-  expect(installs).toBe(1)
-})
+it.each(['remove', 'dispose'])(
+  'cleans up consumers before their factory dependencies on %s',
+  (how) => {
+    const events: string[] = []
+    const provider = definePlugin({
+      name: 'test.service',
+      setup() {
+        return () => events.push('provider')
+      },
+    })
+    const consumer = createPlugin({
+      name: 'test.user',
+      uses: [provider()],
+      view: (scope) => scope.onDispose(() => events.push('consumer')),
+    })
+    editor = new Editor(host, { plugins: [consumer] })
+    if (how === 'dispose') editor.dispose()
+    else editor.update({ plugins: [] })
+    expect(events).toEqual(['consumer', 'provider'])
+  },
+)
+
+it.each(['remove', 'restart'])(
+  'releases an outgoing capability before a retained watcher on %s',
+  (how) => {
+    const token = createEditorCapabilityToken<string>('test.owner')
+    const first = definePlugin<{ enabled: boolean }>({
+      name: 'test.first',
+      restartOn: ['enabled'],
+      setup(scope, options) {
+        if (options.get('enabled')) scope.provideCapability(token, 'first')
+      },
+    })
+    let installs = 0
+    const next = definePlugin<{ enabled: boolean }>({
+      name: 'test.next',
+      setup(scope, options) {
+        installs++
+        options.watch('enabled', (enabled) => enabled && scope.provideCapability(token, 'next'))
+      },
+    })
+    editor = new Editor(host, { plugins: [first({ enabled: true }), next({ enabled: false })] })
+    expect(editor.get(token)).toBe('first')
+    editor.update({
+      plugins: [next({ enabled: true }), how === 'restart' && first({ enabled: false })],
+    })
+    expect(editor.get(token)).toBe('next')
+    expect(editor.inspect().diagnostics).toEqual([])
+    expect(installs).toBe(1)
+  },
+)
 
 it('keeps successful siblings active when a factory fails and retries a changed request', () => {
   let attempts = 0
@@ -307,6 +335,19 @@ it('releases a plugin that removes itself from its initial view', () => {
   editor = new Editor(host, { plugins: [plugin], defaultText: 'initial' })
   expect(events).toEqual(['mount', 'release'])
   expect(editor.getState().languageId).toBe('markdown')
+})
+
+it('uses the editor mode default for new text after a per-document override', () => {
+  editor = new Editor(host, { documentMode: 'static' })
+  editor.setText('editable', { documentMode: 'session' })
+  expect(editor.insertText('!')).toBe(true)
+  editor.setText('preview')
+  expect(editor.getState().documentMode).toBe('static')
+  expect(editor.insertText('!')).toBe(false)
+  editor.update({ documentMode: 'session' })
+  editor.setText('new')
+  expect(editor.getState().documentMode).toBe('session')
+  expect(editor.insertText('!')).toBe(true)
 })
 
 it('opens the first edit with the current language default', () => {

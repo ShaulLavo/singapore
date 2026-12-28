@@ -887,12 +887,11 @@ export class EditorPluginHost implements EditorDisposable {
   public setPlugins(plugins: readonly EditorPlugin[]): void {
     const nextPlugins = new Set(plugins)
 
-    for (const plugin of this.managedPlugins) {
-      if (nextPlugins.has(plugin)) continue
-
-      this.managedPlugins.delete(plugin)
-      this.updatePlugin(plugin)
-      this.disposePluginIfUnowned(plugin)
+    // Dependencies activate before their consumers and must outlive consumer cleanup.
+    const previous = Array.from(this.managedPlugins)
+    for (let i = previous.length - 1; i >= 0; i--) {
+      const plugin = previous[i]!
+      if (!nextPlugins.has(plugin)) this.removeManagedPlugin(plugin)
     }
 
     for (const plugin of nextPlugins) {

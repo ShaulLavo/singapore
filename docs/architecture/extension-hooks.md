@@ -30,7 +30,14 @@ Two views of one document share an `EditorTextBuffer` (text and undo) through se
 `createEditorViewSession` sessions, so selections stay per view. There
 is no document-scoped contribution.
 
-Rules the code already implies:
+Plugins loaded on demand share ownership with direct requests and dependencies.
+The editor acquires declared read-only holds before setup, releases outgoing
+capabilities before retained option watchers run, and removes consumers before
+their dependencies. If a `definePlugin` input watcher fails after setup, the editor
+releases its installation and reports `PLUGIN_FAILED` for the update. Change the
+options or remove and add the request to retry.
+
+The following rules apply to registrations in each view.
 
 - `activate` runs once per editor for the same plugin object. State belongs in `activate` or in a
   contribution, never in the factory closure (`createBracketMatchPlugin` and
