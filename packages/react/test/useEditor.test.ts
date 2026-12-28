@@ -34,6 +34,10 @@ import {
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
+import {
+  selectionCallback,
+  selectionCallbacks,
+} from '../../editor/test/factories/controlledSelection'
 
 class MockHighlight extends Set<Range> {}
 
@@ -481,6 +485,47 @@ describe('useEditor', () => {
       }
     },
   )
+
+  it.each(selectionCallbacks)('respects the caret after %s', (action, expected) => {
+    const callback = selectionCallback(action)
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onChange: callback.onChange,
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      callback.attach(editor)
+      mounted.render({ ...options, document: { text: 'a' } })
+      mounted.render({ ...options, document: { text: 'abcde' } })
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe(expected)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['load', 'view move'])('respects an intervening %s before a parent update', (action) => {
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      mounted.render({ ...options, document: { text: 'a' } })
+      if (action === 'load') editor.setText('abcde')
+      if (action === 'view move') editor.getBufferSession()!.setSelection(0)
+      mounted.render({ ...options, document: { text: 'abcde' } })
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe(action === 'load' ? 'abcdex' : 'xabcde')
+    } finally {
+      mounted.dispose()
+    }
+  })
 
   it('respects a caret move made after the parent queued a different selection', async () => {
     const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })

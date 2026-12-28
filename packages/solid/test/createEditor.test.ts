@@ -18,6 +18,10 @@ import {
   type SolidEditorSelection,
 } from '../src'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
+import {
+  selectionCallback,
+  selectionCallbacks,
+} from '../../editor/test/factories/controlledSelection'
 
 class MockHighlight extends Set<Range> {}
 
@@ -730,6 +734,30 @@ describe('createEditor', () => {
       }
     },
   )
+
+  it.each(selectionCallbacks)('respects the caret after %s', async (action, expected) => {
+    const callback = selectionCallback(action)
+    const [text, setText] = createSignal('alpha')
+    const mounted = mountInRoot({
+      document: () => ({ text: text() }),
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onChange: callback.onChange,
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      callback.attach(editor)
+      setText('a')
+      await flushEffects()
+      setText('abcde')
+      await flushEffects()
+      await typeKeys(editor.getInputElement(), 'x')
+      expect(editor.materializeFullText()).toBe(expected)
+    } finally {
+      mounted.dispose()
+    }
+  })
 
   it('respects a caret move made after the parent queued a different selection', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })

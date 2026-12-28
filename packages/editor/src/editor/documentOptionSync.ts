@@ -106,6 +106,23 @@ export type EditorBindingComponentDocumentProps<TextChange> =
 const NO_DOCUMENT = Symbol('no-document')
 type DocumentKey = string | typeof NO_DOCUMENT
 type DeferredControls = Map<EditorOptionDescriptor, (editor: Editor) => void>
+type DocumentWrite = {
+  readonly snapshot?: DocumentSessionChange['snapshot']
+  readonly selections?: DocumentSessionChange['selections']
+}
+
+// A pass can include a second edit or an explicit caret move from a transaction
+// listener. Only the host's own text edit may leave its pending range intact.
+function isHostEdit(write: DocumentWrite, change: DocumentSessionChange): boolean {
+  const { transaction } = change
+  return (
+    change.kind === DocumentSessionChangeKind.edit &&
+    transaction !== null &&
+    transaction.snapshotBefore === write.snapshot &&
+    transaction.selectionBefore === write.selections &&
+    transaction.selectionAfter === change.selections
+  )
+}
 
 export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOptionSync>
 
@@ -118,11 +135,12 @@ export function createEditorDocumentOptionSync() {
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
-  let applying = false
+  let applying: DocumentWrite | null = null
+  let selectionId: number | undefined
 
-  function applyDocumentText(run: () => void): void {
+  function applyDocumentText(run: () => void, session?: EditorBufferSession | null): void {
     const previous = applying
-    applying = true
+    applying = { snapshot: session?.getSnapshot(), selections: session?.getSelections() }
     try {
       run()
     } finally {
@@ -136,7 +154,27 @@ export function createEditorDocumentOptionSync() {
 
   function resetControls() {
     deferred = null
+    selectionId = undefined
     controls.reset()
+  }
+
+  // A direct session move or a load can replace the view's selection without
+  // sending a selection event. Never replay an inherited range into that view.
+  function checkSelection(session: EditorBufferSession | null) {
+    if (selectionId === undefined) return
+    if (session && identity(session.getSelections()) === selectionId) return
+    selectionId = undefined
+    controls.consumeSelection(true)
+  }
+
+  function prepareControl(descriptor: EditorOptionDescriptor, input: unknown) {
+    const apply = controls.prepare(descriptor, input)
+    if (descriptor.name !== 'selection') return apply
+    return (editor: Editor) => {
+      apply(editor)
+      const session = editor.getBufferSession()
+      selectionId = input && session ? identity(session.getSelections()) : undefined
+    }
   }
 
   function replayControls(editor: Editor, queued: DeferredControls, current: () => boolean) {
@@ -163,18 +201,24 @@ export function createEditorDocumentOptionSync() {
       deferred = null
       // A callback can replace the document without changing the binding's key.
       const session = editor.getBufferSession()
+      checkSelection(session)
       const current = () => requested === generation && session === editor.getBufferSession()
-      applyDocumentText(() => {
-        if (pendingText === undefined || (pendingText === knownText && hasKnownSource(editor)))
-          return editor.configureDocument(configuration)
-
-        knownText = pendingText
-        const previous = editor.getTextSnapshot()
-        editor.syncText(pendingText, configuration)
-        if (!current()) return
-        knownSource = editor.getTextSnapshot()
-        if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
-      })
+      const needsText =
+        pendingText !== undefined && (pendingText !== knownText || !hasKnownSource(editor))
+      applyDocumentText(
+        () => {
+          if (!needsText) return editor.configureDocument(configuration)
+          knownText = pendingText
+          const previous = editor.getTextSnapshot()
+          editor.syncText(pendingText, configuration)
+          if (!current()) return
+          knownSource = editor.getTextSnapshot()
+          if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
+        },
+        needsText ? session : null,
+      )
+      if (requested !== generation) return
+      if (!current()) return controls.consumeSelection(false)
       if (queued) replayControls(editor, queued, current)
     }
     editor.runWhenCompositionEnds(apply, discard)
@@ -188,20 +232,26 @@ export function createEditorDocumentOptionSync() {
       if (!change) return
       // A change listener can move the caret even while the host is supplying text.
       if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
-      if (!applying && change.edits.length) controls.consumeSelection(deferred !== null)
+      if (!change.edits.length) return
+      if (applying && isHostEdit(applying, change)) {
+        if (selectionId !== undefined) selectionId = identity(change.selections)
+        return
+      }
+      controls.consumeSelection(deferred !== null)
     },
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) {
-        deferred.set(descriptor, controls.prepare(descriptor, input))
+        deferred.set(descriptor, prepareControl(descriptor, input))
         return
       }
       // A saved preview and the zero-offset draft cannot resolve a pending file's range.
       if (descriptor.name === 'selection') {
         if (pending) return
         if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
+        checkSelection(editor.getBufferSession())
       }
-      controls.apply(editor, descriptor, input)
+      prepareControl(descriptor, input)(editor)
     },
     knownText: () => knownText,
     hasKnownSource,
@@ -209,7 +259,7 @@ export function createEditorDocumentOptionSync() {
       knownText = text
       knownSource = source
     },
-    applyingDocumentText: () => applying,
+    applyingDocumentText: () => applying !== null,
     clear: () => {
       resetControls()
       pending = false
