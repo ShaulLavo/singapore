@@ -117,7 +117,9 @@ export function ConfigField() {
 }
 ```
 
-`onTextChange` also works with `defaultText`. It fires once for a local edit batch, including undo and redo. Loading through `setText`, applying props, moving a caret and receiving a peer edit stay out of that callback. Use `onStateChange(state, change)` to follow the broader editor state. If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit because the next `text` will replace it.
+`onTextChange` also works with `defaultText`. It fires once for a local edit batch, including undo and redo. Loading through `setText`, applying props, moving a caret and receiving a peer edit stay out of that callback. Use `onStateChange(state, change)` to follow the broader editor state.
+
+In React and Solid, repeating the previous value or echoing a local edit that predates a peer edit preserves the shared text. To decline a later local edit, send the shared value you want to keep. If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit. The next **different** `text` value replaces those edits.
 
 ### Read editor state
 

@@ -38,7 +38,7 @@ test('an unchanged controlled render cannot publish a reversal to another peer',
     defaultText: 'one',
   })
   try {
-    const render = () => sync.sync(local, { documentId: 'draft', text: 'one' })
+    const render = (value = 'one') => sync.sync(local, { documentId: 'draft', text: value })
     render()
     local.add(createCollaborationPlugin({ host }))
     other.add(createCollaborationPlugin({ host: remote }))
@@ -53,6 +53,16 @@ test('an unchanged controlled render cannot publish a reversal to another peer',
     expect(local.getText()).toBe('one shared!')
     await expect.poll(() => other.getText()).toBe('one shared!')
     expect(localChanges).toEqual(['one shared!'])
+    other.setSelection(other.getTextSnapshot().length)
+    other.insertText(' again')
+    await expect.poll(() => local.getText()).toBe('one shared! again')
+    render('one shared!')
+    local.setSelection(11)
+    local.insertText('?')
+    render('one shared!')
+    expect(local.getText()).toBe('one shared!? again')
+    await expect.poll(() => other.getText()).toBe('one shared!? again')
+    expect(localChanges).toEqual(['one shared!', 'one shared!? again'])
   } finally {
     local.dispose()
     other.dispose()

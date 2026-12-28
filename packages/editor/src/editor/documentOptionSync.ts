@@ -139,6 +139,7 @@ export function createEditorDocumentOptionSync() {
   let knownSource: TextSnapshot | null = null
   let appliedText: string | undefined
   let unreportedEdits = 0
+  let editsInProposal = 0
   let applying: DocumentWrite | null = null
   let caret: { readonly session: number; selections: number } | undefined
   let queuedSnapshot: number | undefined
@@ -168,6 +169,7 @@ export function createEditorDocumentOptionSync() {
       // The local text callback accounts for this edit only. An earlier peer
       // edit is still absent from the last applied parent value.
       if (unreportedEdits > 0) unreportedEdits--
+      editsInProposal = unreportedEdits
       knownText = text
       knownSource = view.getTextSnapshot()
       read()?.(text)
@@ -201,6 +203,7 @@ export function createEditorDocumentOptionSync() {
   function resetControls() {
     appliedText = undefined
     unreportedEdits = 0
+    editsInProposal = 0
     deferred = null
     caret = undefined
     queuedSnapshot = undefined
@@ -256,13 +259,21 @@ export function createEditorDocumentOptionSync() {
     controls.consumeInheritedSelection()
   }
 
+  // A number means this input is already consumed. An echo acknowledges only
+  // the peer edits in the proposal. Repeating the previous prop acknowledges none.
+  function acknowledgedEdits(editor: Editor, text: string | undefined): number | undefined {
+    if (text === undefined || !hasKnownSource(editor)) return
+    if (text === knownText) return editsInProposal
+    if (text === appliedText && unreportedEdits > 0) return 0
+  }
+
   function syncDocumentValue(
     editor: Editor,
     text: string | undefined,
     configuration: EditorDocumentConfiguration,
     current: () => boolean,
   ) {
-    if (text === undefined || (text === knownText && hasKnownSource(editor))) {
+    if (text === undefined) {
       applyDocumentText(() => editor.configureDocument(configuration))
       return
     }
@@ -289,10 +300,7 @@ export function createEditorDocumentOptionSync() {
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
-    // A peer may edit between a local proposal and its echo. Neither the
-    // previous prop nor the echo is a new write against that shared revision.
-    const consumed = text === knownText || (text === appliedText && unreportedEdits > 0)
-    const pendingText = consumed && hasKnownSource(editor) ? undefined : text
+    const acknowledged = acknowledgedEdits(editor, text)
     const requested = generation
     let settled = false
     const discard = () => {
@@ -308,12 +316,19 @@ export function createEditorDocumentOptionSync() {
       const session = editor.getBufferSession()
       checkSelection(session)
       const current = () => requested === generation && session === editor.getBufferSession()
+      // Preserve an earlier echo across composition. A pending write can also
+      // become an echo when the IME commits the same text.
+      const coveredEdits = acknowledged ?? acknowledgedEdits(editor, text)
+      const pendingText = coveredEdits === undefined ? text : undefined
       syncDocumentValue(editor, pendingText, configuration, current)
       if (requested !== generation) return
       if (!current()) return controls.consumeSelection()
-      // A deferred value becomes authoritative only when this request runs.
-      // A superseded request must leave the previous value and its peer edits intact.
-      if (text !== appliedText || pendingText !== undefined) unreportedEdits = 0
+      // A delayed echo cannot acknowledge peer edits it never contained.
+      const caughtUp = text !== appliedText && coveredEdits === unreportedEdits
+      if (text === undefined || pendingText !== undefined || caughtUp) {
+        unreportedEdits = 0
+        editsInProposal = 0
+      }
       appliedText = text
       if (queued) replayControls(editor, queued, current)
     }

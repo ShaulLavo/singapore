@@ -1275,6 +1275,19 @@ describe('useEditor', () => {
       expect(editor.getText()).toBe('one! shared')
       mounted.render(options('one!'))
       expect(editor.getText()).toBe('one! shared')
+      act(() => {
+        editor.setSelection(4)
+        editor.insertText('?')
+      })
+      expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one!? shared')
+      mounted.render(options('one!? shared'))
+      act(() => {
+        editor.insertText('x')
+      })
+      mounted.render(options('one!? shared'))
+      expect(editor.getText()).toBe('one!? shared')
       mounted.render(options('parent'))
       expect(editor.getText()).toBe('parent')
     } finally {
@@ -1292,6 +1305,62 @@ describe('useEditor', () => {
       mounted.render({ ...options, document: { ...options.document }, fontSize: 22 })
       expect(editor.getText()).toBe('one shared')
       expect(options.onTextChange).not.toHaveBeenCalled()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('a queued echo acknowledges only the peer edits included before composition', async () => {
+    const onTextChange = vi.fn()
+    const options = (text: string) => ({
+      document: { text },
+      inputRoute: 'textarea' as const,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => {
+        editor.insertText('!')
+        editor.setSelection(1)
+      })
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render(options('one!'))
+      act(() => appendOutsideBinding(editor, 'peer'))
+      await endComposition(input, '語')
+      expect(onTextChange).toHaveBeenLastCalledWith('o語ne! shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('o語ne! shared')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('retains a peer change when a queued value matches the composition commit', async () => {
+    let editor!: Editor
+    const onTextChange = (text: string) => {
+      if (text === 'one!') appendOutsideBinding(editor, 'peer')
+    }
+    const options = (text: string) => ({
+      document: { text },
+      inputRoute: 'textarea' as const,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render(options('one!'))
+      await endComposition(input, '!')
+      expect(editor.getText()).toBe('one! shared')
+      act(() => {
+        editor.setSelection(4)
+        editor.insertText('?')
+      })
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one!? shared')
     } finally {
       mounted.dispose()
     }
