@@ -481,16 +481,22 @@ describe('createEditor', () => {
     }
   })
 
-  it('warns once when controlled text is edited without onTextChange', () => {
+  it('warns once when controlled text is edited without onTextChange', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const mounted = mountInRoot(() =>
-      createEditor({ document: { documentId: 'a.ts', text: 'alpha' } }),
-    )
+    const [document, setDocument] = createSignal({ documentId: 'a.ts', text: 'alpha' })
+    const mounted = mountInRoot({ document })
 
     mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
     mounted.controller.commands.edit({ from: 6, to: 6, text: '?' })
 
+    setDocument({ ...document() })
+    await flushEffects()
+    expect(mounted.controller.materializeFullText()).toBe('alpha!?')
+    setDocument({ ...document(), text: 'new' })
+    await flushEffects()
+    expect(mounted.controller.materializeFullText()).toBe('new')
     expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('next different `text` value')
     mounted.dispose()
   })
 
@@ -755,6 +761,36 @@ describe('createEditor', () => {
       mounted.dispose()
     }
   })
+
+  it.each([false, true])(
+    'consumes the deferred document after a peer edit during composition (repeat signal: %s)',
+    async (repeat) => {
+      const [document, setDocument] = createSignal({ text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, inputRoute: 'textarea', onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDocument({ text: 'two' })
+        appendOutsideBinding(editor, 'peer')
+        if (repeat) setDocument({ text: 'two' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one shared')
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
+        await flushEffects()
+        expect(editor.getText()).toBe('two')
+        editor.setSelection(3)
+        input.dispatchEvent(insertTextEvent('!'))
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('two!')
+        setDocument({ text: 'two' })
+        await flushEffects()
+        expect(editor.getText()).toBe('two')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('applies a pending range after composition accepts longer controlled text', async () => {
     const [text, setText] = createSignal('a')

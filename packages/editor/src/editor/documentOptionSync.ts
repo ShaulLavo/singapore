@@ -137,7 +137,7 @@ export function createEditorDocumentOptionSync() {
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
-  let renderedText: string | undefined
+  let appliedText: string | undefined
   let unreportedEdits = 0
   let applying: DocumentWrite | null = null
   let caret: { readonly session: number; selections: number } | undefined
@@ -166,7 +166,7 @@ export function createEditorDocumentOptionSync() {
       const view = editor()
       if (!view || applying) return
       // The local text callback accounts for this edit only. An earlier peer
-      // edit is still absent from the parent's last rendered value.
+      // edit is still absent from the last applied parent value.
       if (unreportedEdits > 0) unreportedEdits--
       knownText = text
       knownSource = view.getTextSnapshot()
@@ -184,12 +184,12 @@ export function createEditorDocumentOptionSync() {
         if (applying) return
         // Every edit reaches the state listener first. Only local edits then
         // reach receive(). A reconciliation can also replace just the snapshot.
-        if (renderedText !== undefined) {
+        if (appliedText !== undefined) {
           if (change.edits.length && knownSource !== change.textSnapshot) unreportedEdits++
           knownSource = change.textSnapshot
         }
         if (!change.edits.length || read()) return
-        if (renderedText === undefined) {
+        if (appliedText === undefined) {
           knownText = null
           knownSource = null
         }
@@ -199,7 +199,7 @@ export function createEditorDocumentOptionSync() {
   }
 
   function resetControls() {
-    renderedText = undefined
+    appliedText = undefined
     unreportedEdits = 0
     deferred = null
     caret = undefined
@@ -289,11 +289,9 @@ export function createEditorDocumentOptionSync() {
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
-    if (text !== renderedText) unreportedEdits = 0
-    renderedText = text
     // A peer may edit between a local proposal and its echo. Neither the
     // previous prop nor the echo is a new write against that shared revision.
-    const consumed = text === knownText || unreportedEdits > 0
+    const consumed = text === knownText || (text === appliedText && unreportedEdits > 0)
     const pendingText = consumed && hasKnownSource(editor) ? undefined : text
     const requested = generation
     let settled = false
@@ -313,6 +311,10 @@ export function createEditorDocumentOptionSync() {
       syncDocumentValue(editor, pendingText, configuration, current)
       if (requested !== generation) return
       if (!current()) return controls.consumeSelection()
+      // A deferred value becomes authoritative only when this request runs.
+      // A superseded request must leave the previous value and its peer edits intact.
+      if (text !== appliedText || pendingText !== undefined) unreportedEdits = 0
+      appliedText = text
       if (queued) replayControls(editor, queued, current)
     }
     editor.runWhenCompositionEnds(apply, discard)
@@ -371,7 +373,7 @@ export function createEditorDocumentOptionSync() {
       if (nextKey !== key) {
         // An unchanged range or scroll position still belongs to the new document.
         resetControls()
-        renderedText = document?.text
+        appliedText = document?.text
         key = nextKey
         generation += 1
         knownText = null

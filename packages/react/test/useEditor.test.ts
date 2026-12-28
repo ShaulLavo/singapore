@@ -411,6 +411,40 @@ describe('useEditor', () => {
     }
   })
 
+  it.each([false, true])(
+    'applies queued text after a peer edit during composition (repeat render: %s)',
+    async (repeat) => {
+      const onTextChange = vi.fn()
+      const options = (text: string, fontSize = 14) => ({
+        document: { text },
+        inputRoute: 'textarea' as const,
+        fontSize,
+        onTextChange,
+      })
+      const mounted = mountReactEditor(options('one'))
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        startComposition(input)
+        mounted.render(options('two'))
+        act(() => appendOutsideBinding(editor, 'peer'))
+        if (repeat) mounted.render(options('two', 18))
+        expect(editor.getText()).toBe('one shared')
+        await endComposition(input, '')
+        expect(editor.getText()).toBe('two')
+        act(() => {
+          editor.setSelection(3)
+          input.dispatchEvent(insertTextEvent('!'))
+        })
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('two!')
+        mounted.render(options('two', 20))
+        expect(editor.getText()).toBe('two')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
   it('applies the latest pending range after composition accepts longer controlled text', async () => {
     const mounted = mountReactEditor({ document: { text: 'a' }, inputRoute: 'textarea' })
     try {
@@ -1444,8 +1478,13 @@ describe('useEditor', () => {
       mounted.controller.commands.edit({ from: 6, to: 6, text: '?' })
     })
 
+    mounted.render({ document: { documentId: 'a.ts', text: 'alpha' } })
+    expect(mounted.controller.materializeFullText()).toBe('alpha!?')
+    mounted.render({ document: { documentId: 'a.ts', text: 'new' } })
+    expect(mounted.controller.materializeFullText()).toBe('new')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('onTextChange')
+    expect(warn.mock.calls[0]?.[0]).toContain('next different `text` value')
 
     mounted.dispose()
   })

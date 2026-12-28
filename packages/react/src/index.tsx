@@ -494,8 +494,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     this.warnedUnheardTextEdit = true
     console.warn(
       '[singapore-editor/react] The editor was edited while `document.text` controls it and no ' +
-        '`onTextChange` is set. The next `text` will replace those edits. Pass `onTextChange`, ' +
-        "use `defaultText`, or set `editability: 'readonly'`.",
+        '`onTextChange` is set. The next different `text` value will replace those edits. Pass `onTextChange`, ' +
+        'use `defaultText`, or set `readOnly: true`.',
     )
   }
 

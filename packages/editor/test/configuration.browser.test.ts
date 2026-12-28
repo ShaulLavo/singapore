@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
+import { createEditorBufferSession } from '@singapore-editor/core'
 import {
   Editor,
   createEditorCapabilityToken,
@@ -604,6 +605,41 @@ it('ignores a late read-only request from a removed plugin during composition', 
   await expect.poll(() => editor?.getText()).toBe('draft語')
   expect(editor.inspect('readOnly').holds).toBe(0)
 })
+
+it.each([
+  { latest: 'two', expected: 'two' },
+  { latest: 'one', expected: 'one shared' },
+  { latest: 'third', expected: 'third' },
+])(
+  'applies only the final parent request "$latest" after a peer edits during composition',
+  async ({ latest, expected }) => {
+    const binding = createEditorDocumentOptionSync()
+    const proposals: string[] = []
+    const text = binding.bindTextChanges(
+      () => editor ?? null,
+      () => (value) => proposals.push(value),
+      () => {},
+    )
+    editor = new Editor(host, {
+      inputRoute: 'textarea',
+      get onTextChange() {
+        return text.listener
+      },
+      onStateChange: (_state, change) => text.observeChange(change),
+    })
+    binding.sync(editor, { text: 'one' })
+    editor.setSelection(1)
+    editor.focus()
+    await commands.proofImeComposition('語')
+    binding.sync(editor, { text: 'two' })
+    createEditorBufferSession(editor.getBufferSession()!.buffer).applyText(' shared')
+    binding.sync(editor, { text: latest })
+    expect(editor.getText()).toBe('one shared')
+    await commands.proofImeComposition('')
+    await expect.poll(() => editor?.getText()).toBe(expected)
+    expect(proposals).toEqual([])
+  },
+)
 
 it('publishes the real IME commit before applying the latest external text', async () => {
   const documentSync = createEditorDocumentOptionSync()

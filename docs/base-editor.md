@@ -205,10 +205,14 @@ even when both editors attach the same session object. A host `syncText` update
 reaches both views without triggering either text callback. Dispose each editor
 when its host goes away.
 
-In React and Solid, a peer edit can arrive before the parent echoes your last
-local edit. Rendering the previous value or that pending echo preserves the
-peer's text. A new value from the parent still updates the document. Use
-`onStateChange` to follow edits from every view.
+In React and Solid, rendering an unchanged value after a peer edit preserves
+the shared text. This also keeps later local edits until the parent sends a
+different value. To decline a local edit, send the shared text you want to keep.
+Use `onStateChange` to follow edits from every view.
+
+If a peer edits before the parent echoes a local change, that pending echo
+also preserves the peer's text. During IME composition, a new parent value
+waits until composition ends. Repeating it while waiting keeps the update queued.
 
 ## Migrating the experimental base entry
 
