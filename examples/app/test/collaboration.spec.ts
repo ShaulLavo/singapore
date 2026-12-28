@@ -17,9 +17,16 @@ function collaborationResources() {
 test('participants, hosts and the final peer can leave the example', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 1200, height: 800 })
   await page.goto('/collaboration.html')
   await page.locator('#start').click()
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
+  const handle = page.getByRole('separator', { name: 'Resize collaboration panes' })
+  const first = page.locator('.peer').first()
+  const width = () => first.evaluate((el) => el.clientWidth)
+  const before = await width()
+  await handle.press('ArrowRight')
+  await expect.poll(width).toBeGreaterThan(before)
   const participant = page
     .locator('.peer')
     .filter({ has: page.locator('span', { hasText: 'Participant' }) })

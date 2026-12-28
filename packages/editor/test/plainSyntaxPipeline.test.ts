@@ -107,6 +107,34 @@ test('an editor given only text runs without the syntax controller', async () =>
   ])
 })
 
+test('focus and extension setup leave providers idle until the first committed edit', async () => {
+  const { mount, highlighterPlugin, STRING } = await loadPackage()
+  const contexts: EditorViewContributionContext[] = []
+  const paints: EditorInitialPaintEvent[] = []
+  const editor = mount({ languageId: 'typescript', onInitialPaint: (event) => paints.push(event) })
+  editor.focus()
+  editor.setSelection(0)
+  editor.edit([])
+  editor.dispatchCommand('undo')
+  editor.addPlugin(viewContextPlugin(contexts))
+  editor.addPlugin(highlighterPlugin(1))
+  await vi.advanceTimersByTimeAsync(200)
+  const view = contexts[0]!
+  expect(view.hasDocument()).toBe(false)
+  expect(view.getDocumentContributions()).toBeNull()
+  expect(paints).toEqual([])
+
+  editor.edit({ from: 0, to: 0, text: 'x' })
+  await vi.advanceTimersByTimeAsync(200)
+  expect(view.hasDocument()).toBe(true)
+  expect(view.getDocumentContributions()).not.toBeNull()
+  expect(view.getSnapshot().tokens.toTokens()).toEqual([{ start: 0, end: 1, style: STRING }])
+  expect(paintPhases(paints)).toEqual([
+    ['text', undefined],
+    ['highlight-settled', 'painted'],
+  ])
+})
+
 test('tokens a host sets on a plain editor paint and follow edits', async () => {
   const { mount, pipeline, STRING } = await loadPackage()
   const editor = mount()

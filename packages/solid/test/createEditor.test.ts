@@ -1,6 +1,7 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
-import { createRoot, createSignal } from 'solid-js'
+import { batch, createRoot, createSignal } from 'solid-js'
+import { createStore } from 'solid-js/store'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
@@ -16,6 +17,15 @@ import {
   type SolidEditorDocument,
   type SolidEditorSelection,
 } from '../src'
+import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
+import {
+  beforeCompositionEnds,
+  cancelledLoadCases,
+  queuedSelectionCases,
+  queuedUpdate,
+  selectionCallback,
+  selectionCallbacks,
+} from '../../editor/test/factories/controlledSelection'
 
 class MockHighlight extends Set<Range> {}
 
@@ -391,6 +401,484 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
+  it('tracks nested selection and scroll fields without replacing the option objects', async () => {
+    const [selection, setSelection] = createStore({ anchor: 1, head: 2 })
+    const [scrollPosition, setScroll] = createStore({ top: 1, left: 0 })
+    const mounted = mountInRoot({ document: { defaultText: 'alpha' }, selection, scrollPosition })
+    try {
+      const editor = mounted.controller.editor()!
+      const scroll = vi.spyOn(editor, 'setScrollPosition')
+      setSelection('head', 4)
+      setScroll('top', 6)
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 4 }])
+      expect(scroll).toHaveBeenCalledWith({ top: 6, left: 0 })
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('keeps a nested selection getter reactive across pending text', async () => {
+    const [head, setHead] = createSignal(2)
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const selection = {
+      anchor: 1,
+      get head() {
+        return head()
+      },
+    }
+    const mounted = mountInRoot({ document: doc, selection })
+    try {
+      setDoc({ defaultText: 'alpha' })
+      await flushEffects()
+      setHead(4)
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 4 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(cancelledLoadCases)(
+    'handles %s offsets after a load cancels deferred controls',
+    async (action, next, expected) => {
+      const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+      const [selection, setSelection] = createSignal<SolidEditorSelection | null>({
+        anchor: 1,
+        head: 2,
+      })
+      const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+        setSelection({ anchor: 2, head: 4 })
+        await flushEffects()
+        mounted.controller.commands.setText('bravo')
+        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
+        await flushEffects()
+        if (action === 'released and reissued') setSelection(null)
+        setSelection(next)
+        await flushEffects()
+        expect(editor.materializeFullText()).toBe('bravo')
+        expect(editor.getSelections()).toMatchObject([expected])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('leaves a synchronous replacement at its caret when the range prop is unchanged', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onChange(state) {
+        if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+      },
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('bravox')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['typed', 'moved'])('keeps a %s caret when the parent appends text', async (action) => {
+    const [doc, setDoc] = createSignal({ text: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      if (action === 'typed') input.dispatchEvent(insertTextEvent('x'))
+      else editor.setSelection(4)
+      setDoc({ text: action === 'typed' ? 'axpha!' : 'alpha!' })
+      await flushEffects()
+      input.dispatchEvent(insertTextEvent('y'))
+      expect(editor.materializeFullText()).toBe(action === 'typed' ? 'axypha!' : 'alphya!')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['language', 'text'])(
+    'prefers a newer selection and keeps queued scroll after a %s change',
+    async (change) => {
+      const textChanged = change === 'text'
+      const [doc, setDoc] = createSignal<SolidEditorDocument>(
+        textChanged ? { text: 'alpha' } : { defaultText: 'alpha' },
+      )
+      const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+      const [scrollPosition, setScroll] = createSignal({ top: 1, left: 0 })
+      let reacted = false
+      const mounted = mountInRoot({
+        document: doc,
+        selection,
+        scrollPosition,
+        inputRoute: 'textarea',
+        onTextChange: vi.fn(),
+        onChange(state) {
+          if (reacted || (textChanged ? state.length !== 6 : state.languageId !== 'plaintext'))
+            return
+          reacted = true
+          setSelection({ anchor: 3, head: 4 })
+        },
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        const scroll = vi.spyOn(editor, 'setScrollPosition')
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDoc(textChanged ? { text: 'alpha!' } : { defaultText: 'alpha', languageId: 'plaintext' })
+        setSelection({ anchor: 1, head: 2 })
+        setScroll({ top: 6, left: 0 })
+        await flushEffects()
+        expect(reacted).toBe(false)
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
+        await flushEffects()
+        expect(reacted).toBe(true)
+        expect(scroll).toHaveBeenCalledWith({ top: 6, left: 0 })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
+        input.dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxa!' : 'alpxa')
+        if (textChanged) setDoc({ text: 'alpxa!' })
+        await flushEffects()
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxya!' : 'alpxya')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('drops deferred controls if the language change callback replaces the document', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+    const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+    const mounted = mountInRoot({
+      document: doc,
+      selection,
+      inputRoute: 'textarea',
+      onChange(state) {
+        if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+      },
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+      setSelection({ anchor: 1, head: 2 })
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('alpha')
+      input.dispatchEvent(createCompositionEvent('compositionend', ''))
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('bravo')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('does not evaluate the document before the view mounts', () => {
+    const read = vi.fn(() => ({ defaultText: 'initialized' }))
+    createRoot((dispose) => {
+      createEditor({ document: read })
+      expect(read).not.toHaveBeenCalled()
+      dispose()
+    })
+    expect(read).not.toHaveBeenCalled()
+    const mounted = mountInRoot(() => {
+      const controller = createEditor({ document: () => doc() })
+      const [doc] = createSignal({ defaultText: 'initialized' })
+      return controller
+    })
+    expect(mounted.controller.materializeFullText()).toBe('initialized')
+    mounted.dispose()
+  })
+
+  it.each(['settings first', 'document first'])(
+    'applies read-only configuration before exposing a new document (%s)',
+    async (order) => {
+      const [doc, setDoc] = createSignal({ documentId: 'first', defaultText: 'open' })
+      const [mode, setMode] = createSignal<'readonly' | 'editable'>('editable')
+      let target: Editor | null = null
+      const seen: string[] = []
+      const mounted = mountInRoot({
+        document: doc,
+        editability: mode,
+        onChange(state) {
+          if (state.documentId !== 'second' || seen.length) return
+          seen.push(state.editability)
+          target?.edit({ from: 0, to: 0, text: '!' })
+        },
+      })
+      target = mounted.controller.editor()
+      batch(() => {
+        if (order === 'settings first') setMode('readonly')
+        setDoc({ documentId: 'second', defaultText: 'protected' })
+        if (order === 'document first') setMode('readonly')
+      })
+      await flushEffects()
+      expect(seen).toEqual(['readonly'])
+      expect(mounted.controller.materializeFullText()).toBe('protected')
+      mounted.dispose()
+    },
+  )
+
+  it('defers the latest controlled selection until each pending document arrives', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const [selection, setSelection] = createSignal({ anchor: 1, head: 3 })
+    const mounted = mountInRoot(() => createEditor({ document: doc, selection }))
+    const editor = mounted.controller.editor()!
+    try {
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+      setSelection({ anchor: 4, head: 2 })
+      setDoc({ documentId: 'a', defaultText: 'first' })
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 2 }])
+      setDoc(null)
+      await flushEffects()
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+      setDoc({ documentId: 'b', defaultText: 'second' })
+      await flushEffects()
+      expect(mounted.controller.editor()).toBe(editor)
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 2 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies a pending range after composition accepts longer controlled text', async () => {
+    const [text, setText] = createSignal('a')
+    const [selection, setSelection] = createSignal({ anchor: 0, head: 0 })
+    const expand = () => {
+      setSelection({ anchor: 1, head: 3 })
+      setText('alpha')
+    }
+    const mounted = mountInRoot({
+      document: () => ({ text: text() }),
+      selection,
+      inputRoute: 'textarea',
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      batch(expand)
+      expect(editor.materializeFullText()).toBe('a')
+      input.dispatchEvent(createCompositionEvent('compositionend', '語'))
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('alpha')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['clear', 'append'])(
+    'keeps an old range from replacing newly typed text after a parent %s',
+    async (action) => {
+      const [text, setText] = createSignal(action === 'clear' ? 'alpha' : 'abcd')
+      const [selection, setSelection] = createSignal({
+        anchor: 1,
+        head: action === 'clear' ? 3 : 4,
+      })
+      const mounted = mountInRoot({
+        document: () => ({ text: text() }),
+        selection,
+        inputRoute: 'textarea',
+        onTextChange: (next) => setText(next === 'ax' ? 'ax!' : next),
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        if (action === 'clear') setText('')
+        await flushEffects()
+        await typeKeys(input, action === 'clear' ? 'abcd' : 'xyz')
+        expect(editor.materializeFullText()).toBe(action === 'clear' ? 'abcd' : 'axyz!')
+        setSelection({ anchor: 0, head: 1 })
+        await flushEffects()
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('does not restore an inherited range after a render during composition', async () => {
+    const [doc, setDoc] = createSignal({ text: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      setDoc({ text: '' })
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      setDoc({ text: '' })
+      input.dispatchEvent(createCompositionEvent('compositionend', '日本語'))
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('日本語')
+      setDoc({ text: '日本語' })
+      await typeKeys(input, 'x')
+      expect(editor.materializeFullText()).toBe('日本語x')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['before', 'during', 'after'])(
+    'honors a caret move %s controlled text contracts',
+    async (when) => {
+      let target: Editor | undefined
+      const [text, setText] = createSignal('alpha')
+      const mounted = mountInRoot({
+        document: () => ({ text: text() }),
+        inputRoute: 'textarea',
+        selection: { anchor: 1, head: 3 },
+        onTextChange: vi.fn(),
+        onChange(state: { length: number }) {
+          if (!target || state.length !== 1) return
+          const editor = target
+          target = undefined
+          moveToStart(editor)
+        },
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        if (when === 'before') editor.setSelection(0)
+        if (when === 'during') target = editor
+        setText('a')
+        await flushEffects()
+        if (when === 'after') moveToStart(editor)
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+        setText('abcde')
+        await flushEffects()
+        await typeKeys(editor.getInputElement(), 'x')
+        expect(editor.materializeFullText()).toBe('xabcde')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it.each(selectionCallbacks)('respects the caret after %s', async (action, expected) => {
+    const callback = selectionCallback(action)
+    const [text, setText] = createSignal('alpha')
+    const mounted = mountInRoot({
+      document: () => ({ text: text() }),
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onChange: callback.onChange,
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      callback.attach(editor)
+      setText('a')
+      await flushEffects()
+      setText('abcde')
+      await flushEffects()
+      await typeKeys(editor.getInputElement(), 'x')
+      expect(editor.materializeFullText()).toBe(expected)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(queuedSelectionCases)(
+    'resolves a queued selection after %s',
+    async (action, expected) => {
+      const update = queuedUpdate(action)
+      const [doc, setDoc] = createSignal<SolidEditorDocument>(update.initial)
+      const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+      const mounted = mountInRoot({
+        document: doc,
+        selection,
+        inputRoute: 'textarea',
+        onChange: update.onChange,
+        onTextChange: vi.fn(),
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDoc(update.next)
+        setSelection({ anchor: 1, head: 3 })
+        update.arm(editor)
+        const text = beforeCompositionEnds(editor, action)
+        input.dispatchEvent(createCompositionEvent('compositionend', text))
+        await flushEffects()
+        await typeKeys(input, 'xy')
+        expect(editor.materializeFullText()).toBe(expected)
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('waits for the controlled text to contain the requested range', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
+    const mounted = mountInRoot(() =>
+      createEditor({ document: doc, selection: { anchor: 1, head: 3 } }),
+    )
+    try {
+      setDoc({ documentId: 'a', text: '' })
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      setDoc({ documentId: 'a', text: 'alpha' })
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('resolves the new selection against a document supplied later in the same batch', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument | null>({
+      documentId: 'a',
+      defaultText: 'a',
+    })
+    const [selection, setSelection] = createSignal({ anchor: 0, head: 1 })
+    const mounted = mountInRoot(() => createEditor({ document: doc, selection }))
+    const openSecond = () => {
+      setSelection({ anchor: 2, head: 4 })
+      setDoc({ documentId: 'b', defaultText: 'second' })
+    }
+    try {
+      await flushEffects()
+      batch(openSecond)
+      await flushEffects()
+      expect(mounted.controller.editor()!.getSelections()).toMatchObject([
+        { anchorOffset: 2, headOffset: 4 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('applies targeted reactive options without recreating the editor', async () => {
     let setTheme!: (theme: { readonly backgroundColor: string }) => void
     let setHiddenCharacters!: (mode: 'hidden' | 'show') => void
@@ -520,4 +1008,16 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 function viewText(controller: SolidEditorController): string | undefined {
   const source = controller.snapshot()?.textSnapshot
   return source?.readRange(0, source.length)
+}
+
+function moveToStart(editor: Editor): void {
+  editor.setSelection(1)
+  editor.setSelection(0)
+}
+
+async function typeKeys(input: HTMLElement, keys: string): Promise<void> {
+  for (const key of keys) {
+    input.dispatchEvent(insertTextEvent(key))
+    await flushEffects()
+  }
 }

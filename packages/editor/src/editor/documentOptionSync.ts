@@ -1,12 +1,16 @@
 import {
   createEditorBufferSession,
+  DocumentSessionChangeKind,
   type DocumentSession,
+  type DocumentSessionChange,
   type EditorBufferSession,
   type EditorTextBuffer,
   type EditorViewSession,
   type TextSnapshot,
 } from '@singapore-editor/core'
 import type { Editor } from './Editor'
+import { selectionBeforeComposition } from './input/compositionTarget'
+import { createEditorOptionTracker, type EditorOptionDescriptor } from './optionDescriptors'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
@@ -102,20 +106,43 @@ export type EditorBindingComponentDocumentProps<TextChange> =
 
 const NO_DOCUMENT = Symbol('no-document')
 type DocumentKey = string | typeof NO_DOCUMENT
+type DeferredControls = Map<EditorOptionDescriptor, (editor: Editor) => void>
+type DocumentWrite = {
+  readonly snapshot?: DocumentSessionChange['snapshot']
+  readonly selections?: DocumentSessionChange['selections']
+}
+
+// A pass can include a second edit or an explicit caret move from a transaction
+// listener. Only the host's own text edit may leave its pending range intact.
+function isHostEdit(write: DocumentWrite, change: DocumentSessionChange): boolean {
+  const { transaction } = change
+  return (
+    change.kind === DocumentSessionChangeKind.edit &&
+    transaction !== null &&
+    transaction.snapshotBefore === write.snapshot &&
+    transaction.selectionBefore === write.selections &&
+    transaction.selectionAfter === change.selections
+  )
+}
 
 export type EditorDocumentOptionSync = ReturnType<typeof createEditorDocumentOptionSync>
 
 /** Shared document reconciliation for framework bindings. */
 export function createEditorDocumentOptionSync() {
+  const controls = createEditorOptionTracker()
+  let deferred: DeferredControls | null = null
   let key: DocumentKey = NO_DOCUMENT
+  let pending = false
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
-  let applying = false
+  let applying: DocumentWrite | null = null
+  let caret: { readonly session: number; selections: number } | undefined
+  let queuedSnapshot: number | undefined
 
-  function applyDocumentText(run: () => void): void {
+  function applyDocumentText(run: () => void, session?: EditorBufferSession | null): void {
     const previous = applying
-    applying = true
+    applying = { snapshot: session?.getSnapshot(), selections: session?.getSelections() }
     try {
       run()
     } finally {
@@ -127,38 +154,164 @@ export function createEditorDocumentOptionSync() {
     return knownSource === editor.getTextSnapshot()
   }
 
+  function resetControls() {
+    deferred = null
+    caret = undefined
+    queuedSnapshot = undefined
+    controls.reset()
+  }
+
+  // A synchronous echo can replace the queue before we see a caret move.
+  // Compare the actual session and its selections independently of that queue.
+  function checkSelection(session: EditorBufferSession | null) {
+    if (!caret) return
+    const sameSession = session && identity(session) === caret.session
+    if (sameSession && identity(session.getSelections()) === caret.selections) return
+    caret = undefined
+    // A subscription can rebuild the same range after a replacement. Consume
+    // the old value before prepare compares it with the incoming selection.
+    controls.consumeSelection()
+  }
+
+  function rememberSelection(session: EditorBufferSession | null, input: unknown) {
+    caret =
+      input && session
+        ? { session: identity(session), selections: identity(session.getSelections()) }
+        : undefined
+  }
+
+  function prepareControl(descriptor: EditorOptionDescriptor, input: unknown, queuedFrom?: Editor) {
+    if (descriptor.name !== 'selection') return controls.prepare(descriptor, input)
+    // An identical prop still describes the original request. A reactive view
+    // can ask for a new one as soon as it measures the committed text.
+    const apply = controls.prepare(descriptor, input, () => {
+      queuedSnapshot = queuedFrom && identity(queuedFrom.getTextSnapshot())
+      if (queuedFrom) rememberSelection(queuedFrom.getBufferSession(), input)
+    })
+    return (editor: Editor) => {
+      apply(editor)
+      rememberSelection(editor.getBufferSession(), input)
+    }
+  }
+
+  function noteEdit(change: DocumentSessionChange) {
+    // A request based on this snapshot is already newer than the edit, even
+    // if the edit notification arrived after a layout or snapshot observer.
+    if (deferred && queuedSnapshot === identity(change.textSnapshot)) return
+    if (applying && isHostEdit(applying, change)) {
+      if (caret) caret.selections = identity(change.selections)
+      return
+    }
+    // Only this composition's own commit can carry a new range across the edit.
+    const before = deferred && selectionBeforeComposition(change)
+    if (!before || !caret || identity(before) !== caret.selections)
+      return controls.consumeSelection()
+    caret.selections = identity(change.selections)
+    controls.consumeInheritedSelection()
+  }
+
+  function syncDocumentValue(
+    editor: Editor,
+    text: string | undefined,
+    configuration: EditorDocumentConfiguration,
+    current: () => boolean,
+  ) {
+    if (text === undefined || (text === knownText && hasKnownSource(editor))) {
+      applyDocumentText(() => editor.configureDocument(configuration))
+      return
+    }
+    const write = () => {
+      knownText = text
+      const previous = editor.getTextSnapshot()
+      editor.syncText(text, configuration)
+      if (!current()) return
+      knownSource = editor.getTextSnapshot()
+      if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
+    }
+    applyDocumentText(write, editor.getBufferSession())
+  }
+
+  function replayControls(editor: Editor, queued: DeferredControls, current: () => boolean) {
+    for (const [descriptor, apply] of queued) {
+      if (!current()) return
+      // Sync callbacks can move the session's caret without a view notification.
+      if (descriptor.name === 'selection') checkSelection(editor.getBufferSession())
+      apply(editor)
+    }
+  }
+
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
     const pendingText = text === knownText && hasKnownSource(editor) ? undefined : text
-    editor.runWhenCompositionEnds(() => {
-      applyDocumentText(() => {
-        if (pendingText === undefined || (pendingText === knownText && hasKnownSource(editor)))
-          return editor.configureDocument(configuration)
-
-        knownText = pendingText
-        editor.syncText(pendingText, configuration)
-        knownSource = editor.getTextSnapshot()
-      })
-    })
+    const requested = generation
+    let settled = false
+    const discard = () => {
+      settled = true
+      deferred = null
+    }
+    const apply = () => {
+      settled = true
+      if (requested !== generation) return
+      const queued = deferred
+      deferred = null
+      // A callback can replace the document without changing the binding's key.
+      const session = editor.getBufferSession()
+      checkSelection(session)
+      const current = () => requested === generation && session === editor.getBufferSession()
+      syncDocumentValue(editor, pendingText, configuration, current)
+      if (requested !== generation) return
+      if (!current()) return controls.consumeSelection()
+      if (queued) replayControls(editor, queued, current)
+    }
+    editor.runWhenCompositionEnds(apply, discard)
+    // Composition postpones the text. Coalesce its controls too, in descriptor order.
+    if (!settled) deferred ??= new Map()
   }
 
   return {
     generation: () => generation,
+    noteChange(change: DocumentSessionChange | null) {
+      if (!change) return
+      // A change listener can move the caret even while the host is supplying text.
+      if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
+      if (change.edits.length) noteEdit(change)
+    },
+    applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
+      if (!editor) return
+      if (deferred) {
+        deferred.set(descriptor, prepareControl(descriptor, input, editor))
+        return
+      }
+      // A pending file gets its own controls when it opens. A draft already
+      // owns the zero caret and must not replay its range over the first edit.
+      if (descriptor.name === 'selection') {
+        if (pending) return
+        const state = key === NO_DOCUMENT ? editor.getPresentationState() : 'live'
+        if (state === 'provisional') return
+        if (state === 'empty') return controls.recordDraftSelection(input)
+        checkSelection(editor.getBufferSession())
+      }
+      prepareControl(descriptor, input)(editor)
+    },
     knownText: () => knownText,
     hasKnownSource,
     setKnownText: (text: string | null, source: TextSnapshot | null = null) => {
       knownText = text
       knownSource = source
     },
-    applyingDocumentText: () => applying,
+    applyingDocumentText: () => applying !== null,
     clear: () => {
+      resetControls()
+      pending = false
       key = NO_DOCUMENT
       generation += 1
       knownText = null
       knownSource = null
     },
     openImperatively: (document: EditorOpenDocumentOptions) => {
+      resetControls()
+      pending = false
       key = documentKey(document)
       generation += 1
       knownText = document.text
@@ -167,8 +320,11 @@ export function createEditorDocumentOptionSync() {
     sync(editor: Editor | null, document: EditorBindingDocument | null | undefined) {
       if (!editor) return
 
+      pending = document === null
       const nextKey = documentKey(document)
       if (nextKey !== key) {
+        // An unchanged range or scroll position still belongs to the new document.
+        resetControls()
         key = nextKey
         generation += 1
         knownText = null

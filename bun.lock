@@ -27,7 +27,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@base-ui/react": "1.9.0",
-        "@shaulavo/workbench": "0.1.26",
+        "@shaulavo/workbench": "0.1.33",
         "@singapore-editor/collab": "workspace:*",
         "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
@@ -650,6 +650,7 @@
     "site": {
       "name": "singapore-editor-site",
       "dependencies": {
+        "@shaulavo/workbench": "0.1.33",
         "@singapore-editor/collab": "workspace:*",
         "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
@@ -1227,7 +1228,7 @@
 
     "@shaulavo/web-tree-sitter-x": ["@shaulavo/web-tree-sitter-x@0.28.6", "", {}, "sha512-0s+HxMSIeF6t6eofPdF77FqFZTHEMubf9imykyyOveXCBJ3flDjkCcRoprTgQypzj0vqyiuMwE1t+QZxFA4E/Q=="],
 
-    "@shaulavo/workbench": ["@shaulavo/workbench@0.1.26", "", { "dependencies": { "@shaulavo/hotkeys": "0.1.0" }, "peerDependencies": { "@base-ui/react": "1.9.0", "@dnd-kit/core": "6.3.1", "@dnd-kit/sortable": "10.0.0", "@dnd-kit/utilities": "3.2.2", "@singapore-editor/core": "0.2.17", "@singapore-editor/diff": "0.2.17", "@singapore-editor/dom": "0.2.17", "@singapore-editor/find": "0.2.17", "@singapore-editor/gutters": "0.2.17", "@singapore-editor/highlighting": "0.2.21", "@singapore-editor/lsp": "0.2.15", "@singapore-editor/markdown": "0.2.17", "@singapore-editor/plugin-ui": "0.2.17", "@singapore-editor/react": "0.2.17", "ghostty-webgpu": "0.3.37", "react": "^19.2.0", "react-dom": "^19.2.0" }, "optionalPeers": ["@base-ui/react", "@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities", "@singapore-editor/core", "@singapore-editor/diff", "@singapore-editor/dom", "@singapore-editor/find", "@singapore-editor/gutters", "@singapore-editor/highlighting", "@singapore-editor/lsp", "@singapore-editor/markdown", "@singapore-editor/plugin-ui", "@singapore-editor/react", "ghostty-webgpu", "react", "react-dom"] }, "sha512-a6Ew2T4Mgqqf/6Se4+0Nqmecaw+6oUI04v1/hve0SSt3ve/TIQPcWAgR+JzcoIseiabUP0c3McMcosU1SBbMWA=="],
+    "@shaulavo/workbench": ["@shaulavo/workbench@0.1.33", "", { "dependencies": { "@shaulavo/hotkeys": "0.1.0" }, "peerDependencies": { "@base-ui/react": "1.9.0", "@dnd-kit/core": "6.3.1", "@dnd-kit/sortable": "10.0.0", "@dnd-kit/utilities": "3.2.2", "@singapore-editor/core": "0.2.17", "@singapore-editor/diff": "0.2.17", "@singapore-editor/dom": "0.2.17", "@singapore-editor/find": "0.2.17", "@singapore-editor/gutters": "0.2.17", "@singapore-editor/highlighting": "0.2.21", "@singapore-editor/lsp": "0.2.15", "@singapore-editor/markdown": "0.2.17", "@singapore-editor/react": "0.2.17", "ghostty-webgpu": "0.3.38", "react": "^19.2.0", "react-dom": "^19.2.0" }, "optionalPeers": ["@base-ui/react", "@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities", "@singapore-editor/core", "@singapore-editor/diff", "@singapore-editor/dom", "@singapore-editor/find", "@singapore-editor/gutters", "@singapore-editor/highlighting", "@singapore-editor/lsp", "@singapore-editor/markdown", "@singapore-editor/react", "ghostty-webgpu", "react", "react-dom"] }, "sha512-PTc+Tzu2ZLsKzxEA8TJxy4tzo0HWy5Hw9bQiEkyQBB/fQZUZNTmDevQeEjqG9N4d6jKtINLTfNdDnFoFHzW0Bw=="],
 
     "@shikijs/core": ["@shikijs/core@4.5.0", "", { "dependencies": { "@shikijs/primitive": "4.5.0", "@shikijs/types": "4.5.0", "@shikijs/vscode-textmate": "^10.0.2", "@types/hast": "^3.0.5", "hast-util-to-html": "^9.0.5" } }, "sha512-6CIgwq+bt2JZ3OSjb/nBkkwEf/CfpHcbam+Mg5Pllco7HAGRQ2/EFhZrrJtbyNTgKwknfVS+llsXGygiDGwJWw=="],
 

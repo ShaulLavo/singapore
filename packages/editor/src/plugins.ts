@@ -492,7 +492,7 @@ export type EditorEditContributionContext = EditorDocumentContributionContext &
     > | null
     getSelections(): readonly EditorResolvedSelection[]
     focusEditor(): void
-    /** False when the editor refused the edits: read-only, provisional, or no document. */
+    /** A fresh view accepts edits. Read-only, provisional and detached views return false. */
     applyEdits(
       edits: readonly TextEdit[],
       timingName: string,
@@ -716,7 +716,7 @@ export type EditorInternalViewContributionContext = EditorViewContributionContex
   requireReadOnly(): EditorDisposable
   suspendWordWrap(): EditorDisposable
   getSelections(): readonly EditorResolvedSelection[]
-  /** False when the editor refused the edits: read-only, provisional, or no document. */
+  /** A fresh view accepts edits. Read-only, provisional and detached views return false. */
   applyEdits(
     edits: readonly TextEdit[],
     timingName: string,

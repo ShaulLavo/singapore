@@ -243,6 +243,9 @@ describe('controlled options', () => {
 
     expect(mounted.controller.editor()).not.toBe(first)
     expect(selectionSpy.mock.calls).toContainEqual(selection.applied)
+    expect(mounted.controller.editor()?.getSelections()).toMatchObject([
+      { anchorOffset: 2, headOffset: 5 },
+    ])
     expect(scrollSpy.mock.calls).toContainEqual(scrollPosition.applied)
 
     mounted.dispose()

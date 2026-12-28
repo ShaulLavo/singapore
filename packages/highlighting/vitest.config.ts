@@ -8,47 +8,47 @@ import { workspaceRoot } from '../../scripts/workspace-root.ts'
 // Outages live in the dev server, shared by every test file: a Playwright route resolves before
 // the test frame's loader intercepts with it, so a request sent right after blocking could load.
 const blocked = new Set<string>()
-const held = new Map<string, { gate: Promise<void>; release: () => void }>()
-const heldGate = (url: string) => {
-  for (const [pattern, { gate }] of held) if (url.includes(pattern)) return gate
-  return undefined
-}
+const held = new Map<string, { gate: Promise<void>; release: () => void; requested: boolean }>()
 
 const grammarOutages: Plugin = {
   name: 'highlighting-test:grammar-outages',
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
-      const url = request.url ?? ''
-      if ([...blocked].some((pattern) => url.includes(pattern))) {
+      // The catalog imports every language's descriptor. Only its lazy asset module may fail.
+      const language = /\/([^/?]+)\.assets\.generated\.js$/.exec(
+        request.url?.split('?', 1)[0] ?? '',
+      )?.[1]
+      if (!language) return next()
+      if (blocked.has(language)) {
         response.statusCode = 503
         response.end()
         return
       }
-      const gate = heldGate(url)
-      if (!gate) return next()
-      void gate.then(() => next())
+      const pending = held.get(language)
+      if (!pending) return next()
+      pending.requested = true
+      void pending.gate.then(() => next())
     })
   },
 }
 
-// Fails a third-party grammar chunk the way an outage would, so tests reach real acquisition errors.
-const blockRequests: BrowserCommand<[pattern: string]> = (_context, pattern) => {
-  blocked.add(pattern)
+const blockRequests: BrowserCommand<[language: string]> = (_context, language) => {
+  blocked.add(language)
 }
-const unblockRequests: BrowserCommand<[pattern: string]> = (_context, pattern) => {
-  blocked.delete(pattern)
+const unblockRequests: BrowserCommand<[language: string]> = (_context, language) => {
+  blocked.delete(language)
 }
-// Holds a grammar chunk until the test releases it, so work can be caught mid-acquisition.
-const holdRequests: BrowserCommand<[pattern: string]> = (_context, pattern) => {
-  let release = () => {}
-  const gate = new Promise<void>((resolve) => (release = resolve))
-  held.set(pattern, { gate, release })
+const holdRequests: BrowserCommand<[language: string]> = (_context, language) => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  held.set(language, { gate: promise, release: resolve, requested: false })
 }
-const releaseRequests: BrowserCommand<[pattern: string]> = (_context, pattern) => {
-  held.get(pattern)?.release()
-  held.delete(pattern)
+const requestHeld: BrowserCommand<[language: string]> = (_context, language) =>
+  held.get(language)?.requested ?? false
+const releaseRequests: BrowserCommand<[language: string]> = (_context, language) => {
+  held.get(language)?.release()
+  held.delete(language)
 }
-const commands = { blockRequests, unblockRequests, holdRequests, releaseRequests }
+const commands = { blockRequests, unblockRequests, holdRequests, requestHeld, releaseRequests }
 
 export default defineConfig({
   server: { fs: { allow: [workspaceRoot] } },

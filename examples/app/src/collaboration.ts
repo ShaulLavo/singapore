@@ -1,4 +1,5 @@
 import './collaboration.css'
+import { createSplitPane } from '@shaulavo/workbench/split'
 import { Editor } from '@singapore-editor/dom'
 import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
@@ -82,6 +83,7 @@ function connectTransports(
 }
 
 async function mountPeer(
+  panel: HTMLElement,
   name: string,
   room: string,
   secret: string,
@@ -136,7 +138,6 @@ async function mountPeer(
   if (signalingClient) cleanups.push(() => signalingClient.close())
   try {
     const roomCrypto = await RoomCrypto.create(room, peer, secret)
-    const panel = document.createElement('article')
     panel.className = 'peer'
     const header = document.createElement('div')
     header.className = 'peer-header'
@@ -150,8 +151,6 @@ async function mountPeer(
     element.setAttribute('aria-label', `${name} editor`)
     header.append(label, state, leave)
     panel.append(header, element)
-    peers.append(panel)
-    cleanups.push(() => panel.remove())
     const syntax = createTreeSitterReviewSyntax({
       languageId: 'typescript',
       languages: [
@@ -273,7 +272,24 @@ async function begin(): Promise<void> {
   invitation.value = location.href
   status.textContent = connectingStatus
   try {
+    const first = document.createElement('article')
+    const second = document.createElement('article')
+    const narrow = matchMedia('(max-width: 800px)')
+    const split = createSplitPane({
+      first,
+      second,
+      label: 'Resize collaboration panes',
+      axis: narrow.matches ? 'vertical' : 'horizontal',
+    })
+    const orient = () => split.setAxis(narrow.matches ? 'vertical' : 'horizontal')
+    narrow.addEventListener('change', orient)
+    peers.append(split)
+    mounted.push(async () => {
+      narrow.removeEventListener('change', orient)
+      split.remove()
+    })
     await mountPeer(
+      first,
       'Peer one',
       identity.room,
       identity.secret,
@@ -283,6 +299,7 @@ async function begin(): Promise<void> {
       policy.value as RTCIceTransportPolicy,
     )
     await mountPeer(
+      second,
       'Peer two',
       identity.room,
       identity.secret,
@@ -294,7 +311,6 @@ async function begin(): Promise<void> {
     refreshStatus()
   } catch (error) {
     await close()
-    peers.replaceChildren()
     throw error
   }
 }

@@ -88,7 +88,6 @@ type InputEditingOptions = Pick<
   InputSelectionControllerOptions,
   | 'getSession'
   | 'applySessionChange'
-  | 'onDidType'
   | 'canEditDocument'
   | 'getLanguageId'
   | 'getSyntaxInjections'
@@ -120,8 +119,11 @@ export class InputEditing {
     },
   ) {}
 
-  markKeyboardEdit(): void {
-    this.#pendingKeyboardEdit = true
+  resetDocument(): void {
+    this.snippet.clear()
+    this.#autoClose.clear()
+    this.#ghostText.clear()
+    this.#linkedEditing.clear()
   }
 
   private get session(): DocumentSession | null {
@@ -151,13 +153,7 @@ export class InputEditing {
    * Wrapping takes every selection at once; auto-closing takes a single collapsed caret, and several
    * carets fall through to plain insertion.
    */
-  /** Set by {@link applyTypedText}, delivered by {@link applyChange} once the edit has landed. */
-  #pendingTypedText: string | null = null
-  /** Set by the keyboard text paths, delivered by {@link applyChange} as the change's `typing`. */
-  #pendingKeyboardEdit = false
-
   applyTypedText(session: DocumentSession, text: string): DocumentSessionChange {
-    this.#pendingTypedText = text
     // The keydown fallback turns Enter into '\n', so it arrives here rather than as a
     // beforeinput line break; both routes must indent identically.
     if (text === '\n') return this.applyLineBreak(session, text)
@@ -825,11 +821,12 @@ export class InputEditing {
           this.#mirrorBackspaceDelete(session) ??
           session.backspace(this.options.tabSize))
         : (this.#mirrorForwardDelete(session) ?? session.deleteForward()))
-    this.#pendingKeyboardEdit = atCarets
-    this.applyChange(
+    this.applyKeyboardChange(
+      session,
       mergeChangeTimings(change, selectionChange),
       direction === 'backward' ? 'input.backspace' : 'input.delete',
       start,
+      atCarets,
     )
     return true
   }
@@ -987,6 +984,19 @@ export class InputEditing {
     return true
   }
 
+  /** Tag this edit directly. Its publication can run other input operations before it returns. */
+  applyKeyboardChange(
+    session: DocumentSession,
+    change: DocumentSessionChange,
+    totalName: string,
+    totalStart: number,
+    typing = true,
+  ): void {
+    if (session !== this.session) return
+    const revealOffset = change.edits.length > 0 ? primarySelectionHeadOffset(change) : undefined
+    this.applyChange(change, totalName, totalStart, { typing, revealOffset })
+  }
+
   /**
    * The one way out of here for a change, so that the snippet being filled in is carried onto every
    * document this controller produces.
@@ -1016,19 +1026,7 @@ export class InputEditing {
         ? { revealOffset: primarySelectionHeadOffset(change) }
         : options
     const sessionOptions = selectionRevealOptions(change, revealOptions)
-    const typing = this.#pendingKeyboardEdit
-    this.#pendingKeyboardEdit = false
-    this.options.applySessionChange(
-      change,
-      totalName,
-      totalStart,
-      typing ? { ...sessionOptions, typing } : sessionOptions,
-    )
-
-    // After the edit, so a listener that asks for the document sees the typed character in it.
-    const typed = this.#pendingTypedText
-    this.#pendingTypedText = null
-    if (typed !== null) this.options.onDidType(typed)
+    this.options.applySessionChange(change, totalName, totalStart, sessionOptions)
   }
 
   replaceAroundSelections(

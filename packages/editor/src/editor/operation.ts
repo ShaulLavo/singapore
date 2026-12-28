@@ -18,6 +18,7 @@ import { EditorViewContributionUpdateKind } from '../viewContributionUpdateKind'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
+  readonly opensDocument: boolean
   readonly totalName: string
   readonly totalStart: number
   readonly options: SessionChangeOptions
@@ -47,16 +48,22 @@ export class EditorOperation {
   private readonly changes: EditorOperationChange[] = []
   readonly #changeIndexes = new Map<TextSnapshot, number>()
 
+  discardViewChanges(): void {
+    this.changes.length = 0
+    this.#changeIndexes.clear()
+  }
+
   record(
     change: DocumentSessionChange,
     totalName: string,
     totalStart: number,
     options: SessionChangeOptions,
+    opensDocument = false,
   ): void {
     if (isTextSessionChange(change)) {
       this.#changeIndexes.set(change.textSnapshot, this.changes.length)
     }
-    this.changes.push({ change, totalName, totalStart, options })
+    this.changes.push({ change, totalName, totalStart, options, opensDocument })
   }
 
   amend(
@@ -74,6 +81,7 @@ export class EditorOperation {
       pending.change.timings.filter((timing) => !change.timings.includes(timing)),
     )
     this.changes[index] = {
+      opensDocument: pending.opensDocument,
       change: withDocumentSessionChangeTimings(pending.change, timings),
       totalName,
       totalStart,

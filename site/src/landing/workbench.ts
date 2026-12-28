@@ -1,3 +1,4 @@
+import { createSplitPaneLayout } from '@shaulavo/workbench/split'
 import type { EditorTheme } from '@singapore-editor/core'
 import {
   Editor,
@@ -6,6 +7,7 @@ import {
 } from '@singapore-editor/dom'
 import {
   createDiffPlugin,
+  type DiffPaneElements,
   type DiffPlugin,
   type DiffProjection,
   type DiffViewMode,
@@ -49,6 +51,7 @@ type WorkbenchState = {
   mode: WorkbenchMode
   readonly highlighting: HighlightingService
   markdownMode: MarkdownMode
+  readonly diffLayout: ReturnType<typeof createSplitPaneLayout>
   diffMode: DiffViewMode
   panes: Partial<Record<WorkbenchMode, MountedPane>>
   submitted: string[]
@@ -94,6 +97,7 @@ function initWorkbench(): void {
     mode: 'code',
     highlighting: createHighlightingService({ preloadLanguages: () => [] }),
     markdownMode: 'reveal',
+    diffLayout: createSplitPaneLayout({ label: 'Resize diff panes' }),
     diffMode: window.innerWidth >= 760 ? 'split' : 'unified',
     panes: {},
     submitted: [],
@@ -283,6 +287,9 @@ function diffPluginOptions(state: WorkbenchState, theme: EditorTheme, pane: HTML
       path: 'pieceTable.ts',
     },
     splitLayout: {
+      renderPanes({ original, modified }: DiffPaneElements) {
+        return state.diffLayout(original, modified)
+      },
       paneOptions: {
         original: {
           theme,
