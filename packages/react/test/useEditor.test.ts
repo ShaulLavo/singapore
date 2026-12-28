@@ -1331,6 +1331,29 @@ describe('useEditor', () => {
     }
   })
 
+  it('can reset to a still pending value by changing the document id', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string, documentId = 'draft') => ({
+      document: { text, documentId },
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.undo())
+      act(() => void editor.redo())
+      mounted.render(options('one!'))
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one!')
+      mounted.render(options('one', 'reset'))
+      expect(editor.getText()).toBe('one')
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('clears skipped replies when a parent accepts a later distinct value', () => {
     const options = (text: string) => ({ document: { text }, onTextChange: vi.fn() })
     const mounted = mountReactEditor(options('one'))
@@ -1341,6 +1364,8 @@ describe('useEditor', () => {
       act(() => void editor.redo())
       mounted.render(options('one!'))
       act(() => void editor.insertText('?'))
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one!?')
       mounted.render(options('one!?'))
       expect(editor.getText()).toBe('one!?')
       mounted.render(options('one'))

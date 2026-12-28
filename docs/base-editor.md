@@ -206,15 +206,18 @@ reaches both views without triggering either text callback. Dispose each editor
 when its host goes away.
 
 In React and Solid, rendering an unchanged value after a peer edit preserves
-the shared text. This also keeps later local edits until the parent sends a
-different value. To decline a local edit, send the shared text you want to keep.
-Use `onStateChange` to follow edits from every view.
+the shared text. Use `onStateChange` to follow edits from every view.
 
-If the parent falls several edits behind, the binding remembers the pending
-values for this document. Returning one acknowledges it and earlier values,
-while preserving later edits. A new parent value replaces the text and clears
-the pending values. During IME composition, a new parent value waits until
-composition ends. Repeating it while waiting keeps the update queued.
+Return local values in order. Each reply acknowledges the oldest matching
+value and all earlier edits. If later edits were already waiting, repeating
+that reply preserves both those edits and anything typed since. Once replies
+have caught up, repeating the current value can decline a new local edit.
+
+For example, typing, undo and redo can propose `A`, `B`, then `A`. If the parent
+replies only with `A`, returning `B` still counts as a delayed reply. To reset
+to `B`, change `documentId` with the value. A new value outside the pending
+sequence replaces the text and clears pending replies. During IME composition,
+the replacement waits until composition ends. Repeating it keeps it queued.
 
 ## Migrating the experimental base entry
 
