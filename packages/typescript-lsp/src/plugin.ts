@@ -60,8 +60,8 @@ export type TypeScriptLspResolvedOptions = {
 export function createTypeScriptLspPlugin(
   options: TypeScriptLspPluginOptions = {},
 ): TypeScriptLspPlugin {
-  const resolved = resolveOptions(options)
   const workspaceFiles = options.workspace ?? new TypeScriptLspWorkspace()
+  const resolved = resolveOptions(options, workspaceFiles)
   const plugin = createLanguageServerAdapterPlugin({
     name: 'editor.typescript-lsp',
     uri: resolved.uri,
@@ -129,6 +129,8 @@ function registerTypeScriptConnection(
   options: TypeScriptLspResolvedOptions,
 ): EditorDisposable {
   const registration = workspaceFiles.registerClient(context.client, options.onError)
+  // An idle pooled client is already initialized. Seed before its first reopened document pull.
+  workspaceFiles.syncClient(context.client)
   const hostRegistration = options.onConnectionCreated?.(context) ?? null
 
   return {
@@ -189,13 +191,16 @@ function libraryNames(params: unknown): readonly string[] {
   return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : []
 }
 
-function resolveOptions(options: TypeScriptLspPluginOptions): TypeScriptLspResolvedOptions {
+function resolveOptions(
+  options: TypeScriptLspPluginOptions,
+  workspace: TypeScriptLspWorkspace,
+): TypeScriptLspResolvedOptions {
   return {
     uri: options.uri,
     documentSync: options.documentSync,
     connectionProvider: options.connectionProvider,
     rootUri: options.rootUri ?? 'file:///',
-    canonicalPaths: options.canonicalPaths,
+    canonicalPaths: workspace.bindCanonicalPaths(options.canonicalPaths),
     compilerOptions: options.compilerOptions,
     diagnosticDelayMs: options.diagnosticDelayMs ?? DEFAULT_DIAGNOSTIC_DELAY_MS,
     libraryFiles: options.libraryFiles,

@@ -8,7 +8,7 @@ import {
   isTypeScriptLspSourceFileName,
   sourcePathToFileName,
 } from '../paths'
-import type { TypeScriptLspLibrarySource, TypeScriptLspSourceFile } from '../types'
+import type { TypeScriptLspLibrarySource } from '../types'
 import { codeActions, resolveCodeAction } from './codeActions'
 import {
   completion,
@@ -43,6 +43,14 @@ import {
   references,
   typeDefinition,
 } from './navigation'
+import {
+  filesFromParams,
+  pathsFromParams,
+  canonicalPathsFrom,
+  workspaceFileName,
+  workspaceFilesFrom,
+  workspaceUpdates,
+} from './workspaceMessages'
 import { isProjectShapeFile } from './project'
 import type { ProjectService, WorkspaceProgram } from './projectHost'
 import { WorkspaceProjects } from './projects'
@@ -451,28 +459,25 @@ export function createTypeScriptLanguageSession(
   }
 
   function handleSetWorkspaceFiles(params: unknown): void {
-    workspaceFiles = new Map(
-      filesFromParams(params).map((file) => [sourcePathToFileName(file.path), file.text]),
-    )
+    workspaceFiles = workspaceFilesFrom(filesFromParams(params))
     invalidateService()
     workspaceChanged()
   }
 
   function handleUpsertFiles(params: unknown): void {
-    const fileNames: string[] = []
-    let added = false
-    for (const file of filesFromParams(params)) {
-      const fileName = sourcePathToFileName(file.path)
-      added ||= !workspaceFiles.has(fileName)
-      workspaceFiles.set(fileName, file.text)
-      fileNames.push(fileName)
-    }
-    applyWorkspaceChange(fileNames, added)
+    const updates = workspaceUpdates(
+      filesFromParams(params),
+      workspaceFiles,
+      (path) => canonicalPaths[path],
+    )
+    const previousSize = workspaceFiles.size
+    for (const [fileName, text] of updates) workspaceFiles.set(fileName, text)
+    applyWorkspaceChange(Array.from(updates.keys()), workspaceFiles.size !== previousSize)
   }
 
   function handleDeleteFiles(params: unknown): void {
     const fileNames = pathsFromParams(params)
-      .map(sourcePathToFileName)
+      .map(workspaceFileName)
       .filter((fileName) => workspaceFiles.has(fileName))
     for (const fileName of fileNames) workspaceFiles.delete(fileName)
     applyWorkspaceChange(fileNames, true)
@@ -889,38 +894,13 @@ function applyContentChange(text: string, change: lsp.TextDocumentContentChangeE
   return `${text.slice(0, start)}${change.text}${text.slice(end)}`
 }
 
-function filesFromParams(params: unknown): readonly TypeScriptLspSourceFile[] {
-  if (!isRecord(params)) return []
-  if (!Array.isArray(params.files)) return []
-  return params.files.flatMap(parseSourceFile)
-}
-
-function pathsFromParams(params: unknown): readonly string[] {
-  if (!isRecord(params)) return []
-  if (!Array.isArray(params.paths)) return []
-  return params.paths.filter((path): path is string => typeof path === 'string')
-}
-
-function parseSourceFile(value: unknown): readonly TypeScriptLspSourceFile[] {
-  if (!isRecord(value)) return []
-  if (typeof value.path !== 'string') return []
-  if (typeof value.text !== 'string') return []
-  return [{ path: value.path, text: value.text }]
-}
-
 function readInitializationOptions(params: unknown): InitializationOptions {
   if (!isRecord(params)) return {}
   const options = params.initializationOptions
   if (!isRecord(options)) return {}
 
   return {
-    canonicalPaths: isRecord(options.canonicalPaths)
-      ? Object.fromEntries(
-          Object.entries(options.canonicalPaths).filter(
-            (entry): entry is [string, string] => typeof entry[1] === 'string',
-          ),
-        )
-      : undefined,
+    canonicalPaths: canonicalPathsFrom(options.canonicalPaths),
     compilerOptions: isRecord(options.compilerOptions)
       ? (options.compilerOptions as ts.CompilerOptions)
       : undefined,
