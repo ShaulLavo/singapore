@@ -137,7 +137,7 @@ export function createEditorDocumentOptionSync() {
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
   let applying: DocumentWrite | null = null
-  let selectionId: number | undefined
+  let caret: { readonly session: number; selections: number } | undefined
   let queuedSnapshot: number | undefined
 
   function applyDocumentText(run: () => void, session?: EditorBufferSession | null): void {
@@ -156,24 +156,28 @@ export function createEditorDocumentOptionSync() {
 
   function resetControls() {
     deferred = null
-    selectionId = undefined
+    caret = undefined
     queuedSnapshot = undefined
     controls.reset()
   }
 
-  // A direct session move or a load can replace the view's selection without
-  // sending a selection event. Never replay an inherited range into that view.
-  function checkSelection(session: EditorBufferSession | null, queue: DeferredControls | null) {
-    if (selectionId === undefined) return
-    if (session && identity(session.getSelections()) === selectionId) return
-    selectionId = undefined
-    if (queue) return controls.consumeSelection()
-    // A load cancels the pending write. A fresh request can still be sent again.
+  // A synchronous echo can replace the queue before we see a caret move.
+  // Compare the actual session and its selections independently of that queue.
+  function checkSelection(session: EditorBufferSession | null) {
+    if (!caret) return
+    const sameSession = session && identity(session) === caret.session
+    if (sameSession && identity(session.getSelections()) === caret.selections) return
+    caret = undefined
+    if (sameSession) return controls.consumeSelection()
+    // A new document can still receive a fresh request from a cancelled write.
     controls.consumeInheritedSelection()
   }
 
   function rememberSelection(session: EditorBufferSession | null, input: unknown) {
-    selectionId = input && session ? identity(session.getSelections()) : undefined
+    caret =
+      input && session
+        ? { session: identity(session), selections: identity(session.getSelections()) }
+        : undefined
   }
 
   function prepareControl(descriptor: EditorOptionDescriptor, input: unknown, queuedFrom?: Editor) {
@@ -195,13 +199,14 @@ export function createEditorDocumentOptionSync() {
     // if the edit notification arrived after a layout or snapshot observer.
     if (deferred && queuedSnapshot === identity(change.textSnapshot)) return
     if (applying && isHostEdit(applying, change)) {
-      if (selectionId !== undefined) selectionId = identity(change.selections)
+      if (caret) caret.selections = identity(change.selections)
       return
     }
     // Only this composition's own commit can carry a new range across the edit.
     const before = deferred && selectionBeforeComposition(change)
-    if (!before || identity(before) !== selectionId) return controls.consumeSelection()
-    selectionId = identity(change.selections)
+    if (!before || !caret || identity(before) !== caret.selections)
+      return controls.consumeSelection()
+    caret.selections = identity(change.selections)
     controls.consumeInheritedSelection()
   }
 
@@ -230,7 +235,7 @@ export function createEditorDocumentOptionSync() {
     for (const [descriptor, apply] of queued) {
       if (!current()) return
       // Sync callbacks can move the session's caret without a view notification.
-      if (descriptor.name === 'selection') checkSelection(editor.getBufferSession(), queued)
+      if (descriptor.name === 'selection') checkSelection(editor.getBufferSession())
       apply(editor)
     }
   }
@@ -252,7 +257,7 @@ export function createEditorDocumentOptionSync() {
       deferred = null
       // A callback can replace the document without changing the binding's key.
       const session = editor.getBufferSession()
-      checkSelection(session, queued)
+      checkSelection(session)
       const current = () => requested === generation && session === editor.getBufferSession()
       syncDocumentValue(editor, pendingText, configuration, current)
       if (requested !== generation) return
@@ -285,7 +290,7 @@ export function createEditorDocumentOptionSync() {
         const state = key === NO_DOCUMENT ? editor.getPresentationState() : 'live'
         if (state === 'provisional') return
         if (state === 'empty') return controls.recordDraftSelection(input)
-        checkSelection(editor.getBufferSession(), null)
+        checkSelection(editor.getBufferSession())
       }
       prepareControl(descriptor, input)(editor)
     },

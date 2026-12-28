@@ -25,6 +25,45 @@ afterEach(() => {
 })
 
 describe('Solid Editor', () => {
+  it.each(['unchanged', 'editor', 'session'] as const)(
+    'preserves the %s caret during a synchronous composition echo',
+    async (move) => {
+      const [file, setFile] = createSignal({ text: '', languageId: '' })
+      let controller!: ReturnType<typeof createEditor>
+      function echo(text: string) {
+        const editor = controller.editor()!
+        if (text === '日本語' && move === 'editor') editor.setSelection(0)
+        if (text === '日本語' && move === 'session') editor.getBufferSession()!.setSelection(0)
+        setFile({ text, languageId: 'plaintext' })
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          document: file,
+          height: 'content',
+          inputRoute: 'textarea',
+          selection: () =>
+            controller.textSnapshot()?.length === 3 ? { anchor: 0, head: 2 } : undefined,
+          onTextChange: echo,
+        })
+        controller.ref(host)
+        return host
+      })
+      const editor = controller.editor()!
+      const input = editor.getInputElement()
+      input.focus()
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      setFile({ text: '', languageId: 'plaintext' })
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+      await expect.poll(() => editor.getState().languageId).toBe('plaintext')
+      expect(editor.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: move === 'unchanged' ? 2 : 0 },
+      ])
+      await userEvent.keyboard('xy')
+      expect(mounted.text()).toBe(move === 'unchanged' ? 'xy語' : 'xy日本語')
+    },
+  )
+
   it.each(['fresh', 'already queued', 'superseded'] as const)(
     'resolves %s selections derived from a committed composition',
     async (when) => {
