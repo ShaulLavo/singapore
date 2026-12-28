@@ -68,6 +68,32 @@ describe('LspWorkspace snapshot attachments', () => {
     ).toThrow(/exact shared source point/)
   })
 
+  it('requires a current peer of the captured source in every runtime session', () => {
+    const { workspace } = trackedWorkspace()
+    const { document } = workspace.openDocumentSnapshot(
+      openOptions(snapshot('one'), { sourceSegment: {} }),
+    )
+    const register = (runtimeSessionId: string, source: LspDocument, isCurrent: () => boolean) =>
+      workspace.registerDocumentSource({
+        uri: URI,
+        runtimeSessionId,
+        prepare: () => ({ document: source, isCurrent }),
+      })
+    let first = true
+    let second = true
+    register('shared', document, () => first)
+    register('shared', { ...document }, () => second)
+    register('shared', { ...document, sourceSegment: {} }, () => true)
+    register('other', document, () => true)
+    const prepared = workspace.prepareDocumentRequest(URI)
+    if (prepared.kind !== 'ready') expect.unreachable('Expected a ready source')
+
+    first = false
+    expect(prepared.read.isCurrent()).toBe(true)
+    second = false
+    expect(prepared.read.isCurrent()).toBe(false)
+  })
+
   it('advances one didChange version by the supplied positive logical revision count', () => {
     const { calls, workspace } = trackedWorkspace()
     const sourceSegment = {}
