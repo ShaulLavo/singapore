@@ -416,7 +416,7 @@ export function createTypeScriptLanguageSession(
     const textDocument = textDocumentItemFromParams(params)
     if (!textDocument) return
 
-    const fileName = canonicalName(documentUriToFileName(textDocument.uri))
+    const fileName = documentUriToFileName(textDocument.uri)
     if (!fileName) return
     if (!isTypeScriptLspSourceFileName(fileName)) return
 
@@ -545,14 +545,13 @@ export function createTypeScriptLanguageSession(
   }
 
   async function publishDiagnosticsForUri(uri: lsp.DocumentUri): Promise<void> {
-    const scheduledDocument = documents.get(uri)
-    if (!scheduledDocument) return
-
     try {
+      const scheduledDocument = openDocumentForUri(uri)
+      if (!scheduledDocument) return
       const state = workspaceProjects()
       const [project] = await state.forFile(scheduledDocument.fileName)
       if (state !== projects || !project) return
-      const currentDocument = documents.get(uri)
+      const currentDocument = openDocumentForUri(uri)
       if (!isCurrentDocument(scheduledDocument, currentDocument)) return
 
       const diagnostics = collectDiagnostics(project, currentDocument.fileName)
@@ -672,7 +671,7 @@ export function createTypeScriptLanguageSession(
       documentChanges: clientCapabilities.workspace?.workspaceEdit?.documentChanges === true,
       linesOf: (fileName) => linesOf(project, fileName),
       uriOf,
-      fileNameOf: (uri) => documents.get(uri)?.fileName ?? documentUriToFileName(uri),
+      fileNameOf: (uri) => canonicalName(documentUriToFileName(uri)),
       versionOf: (uri) => documents.get(uri)?.version ?? null,
       cancelled: () => isCancelled(id),
     }
@@ -727,14 +726,22 @@ export function createTypeScriptLanguageSession(
     return documentForFileName(workspaceName)?.uri ?? fileNameToDocumentUri(workspaceName)
   }
 
+  // Keep the URI's path on the overlay. Its compiler name can change while it stays open.
+  function openDocumentForUri(uri: lsp.DocumentUri): WorkerDocument | undefined {
+    const document = documents.get(uri)
+    if (!document) return
+    const fileName = workspaceProjects().host.canonical(document.fileName)
+    return document.fileName === fileName ? document : { ...document, fileName }
+  }
+
   function documentForUri(uri: lsp.DocumentUri): WorkerDocument | null {
-    const openDocument = documents.get(uri)
+    const openDocument = openDocumentForUri(uri)
     if (openDocument) return openDocument
 
-    const fileName = canonicalName(documentUriToFileName(uri))
-    if (!fileName) return null
-
-    const text = workspaceFiles.get(fileName)
+    const path = documentUriToFileName(uri)
+    if (!path || !workspaceFiles.has(path)) return null
+    const fileName = workspaceProjects().host.canonical(path)
+    const text = documentForFileName(fileName)?.text ?? workspaceFiles.get(fileName)
     if (text === undefined) return null
 
     return { uri, fileName, languageId: 'typescript', version: 0, text }
@@ -742,12 +749,13 @@ export function createTypeScriptLanguageSession(
 
   function canonicalName(fileName: string | null): string | null {
     if (fileName === null) return null
-    return projects?.host.canonical(fileName) ?? canonicalPaths[fileName] ?? fileName
+    return workspaceProjects().host.canonical(fileName)
   }
 
   function documentForFileName(fileName: string): WorkerDocument | null {
+    const { host } = workspaceProjects()
     for (const document of documents.values()) {
-      if (document.fileName === fileName) return document
+      if (host.canonical(document.fileName) === fileName) return document
     }
     return null
   }
@@ -875,6 +883,7 @@ function isCurrentDocument(
   if (!current) return false
   return (
     current.uri === scheduled.uri &&
+    current.fileName === scheduled.fileName &&
     current.version === scheduled.version &&
     current.text === scheduled.text
   )

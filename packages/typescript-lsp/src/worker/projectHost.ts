@@ -25,7 +25,6 @@ export type WorkspaceProgram = ProjectService & {
 export class ProjectHost {
   readonly #registry = ts.createDocumentRegistry(true, ROOT)
   readonly #services = new Set<ts.LanguageService>()
-  readonly #files: Map<string, string>
   readonly #logicalFiles = new Map<string, Map<string, string>>()
   readonly #openOwners = new Map<string, Map<string, { path: string; text: string }>>()
   readonly #open = new Map<string, string>()
@@ -36,14 +35,13 @@ export class ProjectHost {
   public constructor(
     files: ReadonlyMap<string, string>,
     private readonly canonicalPaths: Readonly<Record<string, string>> = {},
+    private readonly mirrors: Readonly<Record<string, string>> = {},
   ) {
-    this.#files = new Map()
     for (const [fileName, text] of files) {
-      const canonical = this.canonical(fileName)
+      const canonical = this.#owner(fileName)
       const logical = this.#logicalFiles.get(canonical) ?? new Map<string, string>()
       logical.set(fileName, text)
       this.#logicalFiles.set(canonical, logical)
-      this.#files.set(canonical, files.get(canonical) ?? text)
     }
     for (const fileName of files.keys()) this.#addDirectories(fileName)
   }
@@ -62,9 +60,12 @@ export class ProjectHost {
       languageService,
       sourcePaths: (name) => {
         const canonical = this.canonical(name)
-        const names = this.#logicalFiles.get(canonical)
+        const names = this.#logicalFiles.get(this.#owner(name))
         if (!names) return [canonical]
-        const paths = Array.from(names.keys())
+        const paths: string[] = []
+        for (const path of names.keys()) {
+          if (this.canonical(path) === canonical) paths.push(path)
+        }
         if (!names.has(canonical)) paths.push(canonical)
         return paths
       },
@@ -82,50 +83,44 @@ export class ProjectHost {
   }
 
   public setFile(fileName: string, text: string): void {
-    const canonical = this.canonical(fileName)
+    const canonical = this.#owner(fileName)
     const logical = this.#logicalFiles.get(canonical) ?? new Map<string, string>()
-    const added = !logical.has(fileName)
+    const previous = logical.get(fileName)
+    if (previous === text) return
     logical.set(fileName, text)
     this.#logicalFiles.set(canonical, logical)
     this.#addDirectories(fileName)
-    if (added) this.#clearResolutions()
-    // A generated package name keeps its fallback, but cannot replace a supplied source.
-    const current = logical.get(canonical) ?? text
-    if (!added && this.#files.get(canonical) === current) return
-    this.#files.set(canonical, current)
+    if (previous === undefined) this.#clearResolutions()
     this.#changed(canonical)
   }
 
   public deleteFile(fileName: string): void {
-    const canonical = this.canonical(fileName)
+    const canonical = this.#owner(fileName)
     const logical = this.#logicalFiles.get(canonical)
     if (!logical?.delete(fileName)) return
     // Cached imports must stop resolving a removed logical path, even when its source survives.
     this.#clearResolutions()
-    const remaining = logical.get(canonical) ?? [...logical.values()].at(-1)
-    if (remaining === undefined) {
-      this.#logicalFiles.delete(canonical)
-      this.#files.delete(canonical)
-    } else this.#files.set(canonical, remaining)
+    if (!logical.size) this.#logicalFiles.delete(canonical)
     this.#changed(canonical)
   }
 
   public setOpen(fileName: string, text: string, owner = fileName): void {
-    const canonical = this.canonical(fileName)
-    if (!this.#exists(fileName)) this.#clearResolutions()
+    const canonical = this.#owner(fileName)
+    if (!this.#exists(fileName, canonical)) this.#clearResolutions()
     const owners =
       this.#openOwners.get(canonical) ?? new Map<string, { path: string; text: string }>()
+    const previous = owners.get(owner)
     owners.delete(owner)
     owners.set(owner, { path: fileName, text })
     this.#openOwners.set(canonical, owners)
     this.#addDirectories(fileName)
-    if (this.#open.get(canonical) === text) return
+    if (previous?.text === text && this.#open.get(canonical) === text) return
     this.#open.set(canonical, text)
     this.#changed(canonical)
   }
 
   public closeOpen(fileName: string, owner = fileName): void {
-    const canonical = this.canonical(fileName)
+    const canonical = this.#owner(fileName)
     const owners = this.#openOwners.get(canonical)
     if (!owners?.delete(owner)) return
     const remaining = [...owners.values()].at(-1)
@@ -134,7 +129,7 @@ export class ProjectHost {
       this.#openOwners.delete(canonical)
       this.#open.delete(canonical)
     }
-    if (!this.#exists(fileName)) this.#clearResolutions()
+    if (!this.#exists(fileName, canonical)) this.#clearResolutions()
     this.#changed(canonical)
   }
 
@@ -143,23 +138,38 @@ export class ProjectHost {
     this.#projectVersion += 1
   }
 
+  // File versions stay with the group even while its canonical path is absent.
+  #owner(fileName: string): string {
+    const path = this.mirrors[fileName] ?? fileName
+    return this.canonicalPaths[path] ?? path
+  }
+
   public canonical(fileName: string): string {
-    return this.canonicalPaths[fileName] ?? fileName
+    const path = this.mirrors[fileName] ?? fileName
+    const target = this.canonicalPaths[path]
+    return target && this.#exists(target) ? target : path
   }
 
   #text(fileName: string): string | undefined {
-    if (!this.#exists(fileName)) return undefined
-    const canonical = this.canonical(fileName)
-    return this.#open.get(canonical) ?? this.#files.get(canonical)
+    const owner = this.#owner(fileName)
+    if (!this.#exists(fileName, owner)) return undefined
+    const path = owner === fileName ? fileName : this.canonical(fileName)
+    if (path === owner) return this.#open.get(owner) ?? this.#logicalFiles.get(owner)?.get(owner)
+
+    // Each surviving supplier and its mirrors keep their own bytes until the target returns.
+    let text = this.#logicalFiles.get(owner)?.get(path)
+    for (const overlay of this.#openOwners.get(owner)?.values() ?? []) {
+      if ((this.mirrors[overlay.path] ?? overlay.path) === path) text = overlay.text
+    }
+    return text
   }
 
-  // A surviving alias keeps the shared text, but a deleted canonical name must stop resolving.
-  #exists(fileName: string): boolean {
-    const canonical = this.canonical(fileName)
-    if (fileName === canonical && this.#openOwners.has(canonical)) return true
-    if (this.#logicalFiles.get(canonical)?.has(fileName)) return true
-    const owners = this.#openOwners.get(canonical)?.values() ?? []
-    return [...owners].some((owner) => owner.path === fileName)
+  #exists(fileName: string, owner = this.#owner(fileName)): boolean {
+    if (this.#logicalFiles.get(owner)?.has(fileName)) return true
+    for (const overlay of this.#openOwners.get(owner)?.values() ?? []) {
+      if (overlay.path === fileName) return true
+    }
+    return false
   }
 
   #addDirectories(fileName: string): void {
@@ -184,7 +194,7 @@ export class ProjectHost {
       getCompilationSettings: () => options,
       getProjectVersion: () => String(this.#projectVersion),
       getScriptFileNames: roots,
-      getScriptVersion: (fileName) => String(this.#versions.get(this.canonical(fileName)) ?? 0),
+      getScriptVersion: (fileName) => String(this.#versions.get(this.#owner(fileName)) ?? 0),
       getScriptSnapshot: (fileName) => {
         const text = read(fileName)
         return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text)
@@ -215,12 +225,15 @@ export class ProjectHost {
 
   #readDirectory(directory: string, extensions: readonly string[] | undefined): string[] {
     const prefix = directory === ROOT ? ROOT : `${directory}/`
-    return Array.from(this.#files.keys()).filter(
-      (fileName) =>
-        fileName.startsWith(prefix) &&
-        this.#exists(fileName) &&
-        (!extensions || extensions.some((extension) => fileName.endsWith(extension))),
-    )
+    const files: string[] = []
+    for (const names of this.#logicalFiles.values()) {
+      for (const name of names.keys()) {
+        if (!name.startsWith(prefix) || this.canonical(name) !== name) continue
+        if (!extensions || extensions.some((extension) => name.endsWith(extension)))
+          files.push(name)
+      }
+    }
+    return files
   }
 }
 
