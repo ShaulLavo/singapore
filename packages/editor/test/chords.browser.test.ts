@@ -1,10 +1,13 @@
 import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
+import { detectPlatform } from '@shaulavo/hotkeys'
 import { Editor } from '../src/editor/Editor'
 import type { EditorKeymapOptions } from '../src/keymap/presets'
 import { createEditorFindPlugin } from '../../find/src/plugin'
 import '../src/style.css'
+const nativeModifier = detectPlatform() === 'mac' ? 'Meta' : 'Control'
+
 declare module 'vitest/browser' {
   interface BrowserCommands {
     proofKeyPress: (key: string) => Promise<void>
@@ -190,15 +193,15 @@ test('the fold chord hides rows when folding is installed', async () => {
   expect(editor.dispatchCommand('editor.createFoldingRangeFromSelection')).toBe(true)
   editor.unfoldAll()
   const before = editor.getInputElement().parentElement?.textContent
-  await press('Control+k')
-  await press('Control+0')
+  await press(`${nativeModifier}+k`)
+  await press(`${nativeModifier}+0`)
   const after = editor.getInputElement().parentElement?.textContent
   expect(after).not.toBe(before)
   expect(after).not.toContain('second')
 })
 test('local find input handles trusted editing and Escape before idle editor shortcuts', async () => {
   const editor = create(undefined, false, true)
-  await press('Control+f')
+  await press(`${nativeModifier}+f`)
   expect(editor.getKeymapContext().findVisible).toBe(true)
   const input = document.activeElement
   expect(input).toBeInstanceOf(HTMLInputElement)
@@ -213,9 +216,9 @@ test('local find input handles trusted editing and Escape before idle editor sho
 test('minimal base preserves trusted native cut and paste', async () => {
   const editor = create({ packs: [] })
   editor.setSelection(0, 5)
-  await press('Control+x')
+  await press(`${nativeModifier}+x`)
   await expect.poll(() => editor.materializeFullText()).toBe(' beta')
-  await press('Control+v')
+  await press(`${nativeModifier}+v`)
   await expect.poll(() => editor.materializeFullText()).toBe('alpha beta')
 })
 

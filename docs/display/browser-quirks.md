@@ -10,6 +10,49 @@ minimal repro, and the upstream bug. Keep entries dated with the engine versions
 they were verified against, so they can be re-tested and removed when upstream
 fixes ship.
 
+## First-row touch drag and fractional wrap widths on macOS
+
+With mobile Chromium on macOS, the centre of a 20 px glyph in the first row
+can be 11.5 px from the viewport top. The 12 px touch selection offset then
+put the hit half a pixel above the viewport. Every horizontal drag resolved
+to the line start. The [touch controller](../../packages/editor/src/editor/input/touchSelection.ts)
+now limits this offset while the finger is inside the viewport. Moving the
+finger beyond the edge still selects toward the beginning of the document.
+To reproduce, hold the second word on the first row, then drag to the first
+and third words without lifting.
+
+In mobile WebKit 27.2, a wrapped 752 px editor with a 40 px gutter measured
+704.4 px of text. Rounding the text to 705 px before adding the 7.8125 px
+caret cell gave a 753 px scroll width. The [width calculation](../../packages/editor/src/virtualization/textView/rows/viewportRows.ts)
+retains fractional widths for wrapped text. The [wrap test](../../packages/editor/test/wrapExtent.browser.test.ts)
+covers identifiers and combining characters. Both cases were measured on
+28 December 2026. They were editor calculations, so no upstream issue was filed.
+
+## Proportional font fallback in geometry tests
+
+On macOS without Noto Sans, Chromium laid out the [long-line test](../../packages/editor/test/proportionalRows.browser.test.ts)
+in the default serif font. For the repeated 512-character sample, DOM layout
+measured 3,751.14 px and canvas measured 3,765.53 px. The difference accumulated
+over the 20,000-character line. The test now supplies `sans-serif` as the fallback
+for both measurements. It still uses Noto Sans when available, alongside the
+bundled FreeSans fixture. This changes no application font choice. Geometry
+on [long proportional lines](../limitations.md) remains approximate.
+
+## The horizontal scrollbar can cover the last row during a hit test
+
+Verified on macOS with Playwright 1.64.1 and WebKit 27.2 on 28 December 2026.
+Scroll a 360 × 220 px editor with 20 px rows to the bottom of a two-million-line
+file, then scroll horizontally by 180 px. The last row fills y = 200–220.
+At y = 210, `document.elementFromPoint` can return the scroll container while
+the native overlay scrollbar is present. At y = 202 it returns the text row.
+This happened with both fixed and scrolling gutters. The editor's own row lookup
+identified the final row at both positions.
+
+The [gutter test](../../packages/editor/test/gutterScroll.browser.test.ts)
+samples the exposed top of that row and still checks browser hit testing, the
+buffer position and the resulting caret. Production layout is unchanged.
+No upstream issue was filed.
+
 Related inline workarounds already documented at their call sites:
 
 - `packages/editor/src/style.css` — `will-change: transform` on virtualized rows

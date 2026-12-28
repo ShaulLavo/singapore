@@ -35,7 +35,7 @@ async function typeTwoBranches(page: Page): Promise<void> {
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
   await page.keyboard.press('End')
   await page.keyboard.type('A')
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.keyboard.type('B')
   await expect(page.locator('.editor-virtualized')).toContainText('abcB')
 }

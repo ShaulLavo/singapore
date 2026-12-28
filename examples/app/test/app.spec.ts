@@ -344,7 +344,9 @@ test('fixes, formats, renames across files and outlines with no language server'
   await expect
     .poll(
       async () => {
-        await page.keyboard.press('Alt+Shift+Period')
+        await page.keyboard.press(
+          process.platform === 'darwin' ? 'Meta+Alt+Period' : 'Alt+Shift+Period',
+        )
         return editor.textContent()
       },
       { intervals: [300] },

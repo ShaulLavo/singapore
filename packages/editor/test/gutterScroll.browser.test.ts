@@ -98,7 +98,8 @@ describe('horizontal gutter scrolling', () => {
         initial - (gutterScroll === 'content' ? 180 : 0),
       )
       const x = Math.max(viewport.left, gutter.getBoundingClientRect().right) + 8
-      const y = box.top + 10
+      // The last row extends under the horizontal overlay scrollbar in macOS WebKit.
+      const y = box.top + 2
       const painted = document.elementFromPoint(x, y)
       expect(painted === row || row.contains(painted)).toBe(true)
       const hit = editor.rowAtPoint(x, y)

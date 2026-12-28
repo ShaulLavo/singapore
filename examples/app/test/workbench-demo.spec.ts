@@ -327,7 +327,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(diffTextbox).not.toHaveValue(/DISCARD_ONE/)
     await expect(diffTextbox).not.toHaveValue(/DISCARD_TWO/)
     await page.locator('.editor-diff-row-addition').first().click()
-    await page.keyboard.press('Control+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await expect(diffTextbox).not.toHaveValue(/DISCARD_ONE/)
     await expect(diffTextbox).not.toHaveValue(/DISCARD_TWO/)
 
@@ -343,7 +343,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     const right = page.getByTestId('demo-markdown-preview')
     await expect(right.locator('article h1')).toContainText('Singapore Editor')
     await source.locator('.editor-virtualized').click()
-    await page.keyboard.press('Control+Home')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home')
     await page.keyboard.press('Home')
     await page.keyboard.insertText('New preview paragraph\n\n')
     await expect(right.locator('article')).toContainText('New preview paragraph')
