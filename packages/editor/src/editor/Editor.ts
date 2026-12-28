@@ -1056,22 +1056,39 @@ export class Editor {
     else this.runInPresentationUpdate(sync)
   }
 
-  private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
-    if (!this.session) return
+  // An echo that rewrites the last keystroke removes the character the
+  // caret was anchored to. Keep the next keystroke after the transformed text.
+  private replacementCaret(edit: TextEdit): EditorEditSelection | undefined {
+    if (edit.from === edit.to || !edit.text) return
+    const selections = this.getSelections()
+    if (selections.length !== 1) return
+    const caret = selections[0]!
+    if (caret.anchorOffset !== caret.headOffset) return
+    const offset = caret.headOffset
+    if (offset <= edit.from || offset > edit.to) return
+    const end = edit.from + edit.text.length
+    if (offset !== edit.to && end !== edit.to) return
+    return { anchor: offset === edit.to ? end : offset, affinity: caret.affinity }
+  }
 
-    const edit = syncTextEdit(this.session.getTextSnapshot(), text)
+  private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
+    const session = this.session
+    if (!session) return
+
+    const edit = syncTextEdit(session.getTextSnapshot(), text)
     if (edit.from === edit.to && edit.text.length === 0) return
 
     const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
-    const change = this.session.applyEdits([edit], {
-      history: 'skip',
-    })
+    const selection = this.replacementCaret(edit)
+    const change = session.applyEdits([edit], { history: 'skip', selection })
     if (change.kind === DocumentSessionChangeKind.none) return
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
       external: true,
     })
+    if (this.disposed || session !== this.session) return
+    if (selection) this.inputSelection.adoptSessionSelection()
     this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
   }

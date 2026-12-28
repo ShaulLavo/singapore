@@ -769,6 +769,13 @@ file opens. If text is waiting for IME confirmation, apply the latest controls a
 that text. A Solid component can render on the server without reading a browser-only
 document getter.
 
+When a parent transforms an edit, a single caret at the end of the replaced text
+follows the replacement. For example, a parent uppercasing `ß` produces `SS`. The
+next key belongs after both characters. The [React](../../packages/react/test/editor.browser.test.tsx)
+and [Solid](../../packages/solid/test/editor.browser.test.ts) browser tests check the
+text shown by the editor and the values delivered to the parent. Two views keep
+independent selections and [share undo history](../../packages/editor/test/batchSyncText.test.ts).
+
 ## Writing a plugin
 
 First try a function that returns existing plugins. If the behavior needs its own

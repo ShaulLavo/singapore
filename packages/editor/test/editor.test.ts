@@ -1300,6 +1300,24 @@ describe('Editor', () => {
     })
   })
 
+  it.each([
+    ['ABC', 'x', 'AXBC', 'AXyBC'],
+    ['abc', 'x', 'AXBC', 'AXyBC'],
+    ['ABC', 'ß', 'ASSBC', 'ASSyBC'],
+  ])(
+    'keeps the caret with transformed input in %s after %s',
+    (initial, typed, echoed, expected) => {
+      editor.setText(initial)
+      editor.setSelection(1)
+      editor.getInputElement().dispatchEvent(createInsertEvent(typed))
+      expect(editor.getText().toUpperCase()).toBe(echoed)
+      editor.syncText(echoed)
+      expect(editor.getSelections()[0]?.headOffset).toBe(expected.indexOf('y'))
+      editor.getInputElement().dispatchEvent(createInsertEvent('y'))
+      expect(editor.getText()).toBe(expected)
+    },
+  )
+
   describe('setSelection', () => {
     it('reveals the selection by default', () => {
       const root = editorRoot()

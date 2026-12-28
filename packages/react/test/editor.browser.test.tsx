@@ -57,6 +57,21 @@ describe('React Editor', () => {
     expect(mounted.editor()).toBe(editor)
   })
 
+  it('types the next key after the text transformed by the parent', async () => {
+    const changes: string[] = []
+    function onChange(next: string): void {
+      changes.push(next)
+      mounted.render({ value: next.toUpperCase(), onChange })
+    }
+    const mounted = mount({ value: 'ABC', onChange })
+    await expect.poll(mounted.text).toBe('ABC')
+    await typeAtEnd(mounted.editor(), '{Home}{ArrowRight}ß')
+    await expect.poll(mounted.text).toBe('ASSBC')
+    await userEvent.keyboard('y')
+    await expect.poll(mounted.text).toBe('ASSYBC')
+    expect(changes).toEqual(['AßBC', 'ASSyBC'])
+  })
+
   it('edits and switches live sessions with storeSync disabled', async () => {
     const first = createDocumentSession('alpha')
     const second = createDocumentSession('beta')

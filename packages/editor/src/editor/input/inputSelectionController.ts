@@ -197,6 +197,11 @@ export class InputSelectionController {
     this.#browser.syncDomSelection(options)
   }
 
+  adoptSessionSelection(): void {
+    this.#browser.syncSessionSelectionHighlight()
+    this.#browser.markSessionSelectionForNextInput()
+  }
+
   acceptReconcile(): void {
     this.#browser.acceptReconcile()
   }
@@ -241,8 +246,7 @@ export class InputSelectionController {
         goal: kept.goal,
       },
     ])
-    this.#browser.syncSessionSelectionHighlight()
-    this.#browser.markSessionSelectionForNextInput()
+    this.adoptSessionSelection()
     this.#editing.applyChange(change, 'input.clearSecondarySelections', start, {
       revealOffset: kept.headOffset,
       syncDomSelection: false,
@@ -324,8 +328,7 @@ export class InputSelectionController {
     const change = session.setSelection(caret ?? anchorOffset, caret ?? headOffset, {
       affinity,
     })
-    this.#browser.syncSessionSelectionHighlight()
-    this.#browser.markSessionSelectionForNextInput()
+    this.adoptSessionSelection()
     this.#editing.applyChange(change, timingName, start, {
       revealBlock: options.revealBlock,
       revealOffset: options.revealOffset,
@@ -346,8 +349,7 @@ export class InputSelectionController {
     const start = nowMs()
     const orderedSelections = selectionsWithLastAddedAtEnd(selections, lastAddedIndex)
     const change = session.setSelections(orderedSelections)
-    this.#browser.syncSessionSelectionHighlight()
-    this.#browser.markSessionSelectionForNextInput()
+    this.adoptSessionSelection()
     this.#editing.applyChange(change, timingName, start, {
       revealAffinity: survivingPrimarySelectionAffinity(change, selections[0], revealOffset),
       revealOffset,
@@ -377,8 +379,7 @@ export class InputSelectionController {
           : { ...options, selection }
       }
       const change = session.applyEdits(edits, editOptions)
-      this.#browser.syncSessionSelectionHighlight()
-      this.#browser.markSessionSelectionForNextInput()
+      this.adoptSessionSelection()
       this.#editing.applyChange(change, timingName, start, {
         revealOffset: primarySelectionHeadOffset(change),
         syncDomSelection: false,

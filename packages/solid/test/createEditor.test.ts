@@ -287,6 +287,25 @@ describe('createEditor', () => {
     mounted.dispose()
   })
 
+  it('keeps adjacent keys in order through a parent transformation', async () => {
+    const [value, setValue] = createSignal('ABC')
+    const mounted = mountInRoot({
+      document: () => ({ text: value() }),
+      onTextChange: (text) => setValue(text.toUpperCase()),
+    })
+    try {
+      mounted.controller.commands.setSelection(1)
+      for (const key of ['x', 'y']) {
+        mounted.controller.commands.insertText(key)
+        await flushEffects()
+      }
+      expect(value()).toBe('AXYBC')
+      expect(mounted.controller.materializeFullText()).toBe('AXYBC')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('applies equal-text language and plugin updates without reopening', async () => {
     const activate = vi.fn()
     const dispose = vi.fn()

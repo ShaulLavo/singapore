@@ -9,6 +9,25 @@ import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 const { editors } = setupEditorTestEnvironment({ fakeTimers: true })
 
+test('a parent transformation keeps the local caret and the other view’s selection', () => {
+  const buffer = createEditorTextBuffer('AßBC')
+  const first = createVisibleEditor(document.body.appendChild(document.createElement('div')))
+  const second = createVisibleEditor(document.body.appendChild(document.createElement('div')))
+  editors.push(first, second)
+  first.attachSession(createEditorBufferSession(buffer))
+  second.attachSession(createEditorBufferSession(buffer))
+  first.setSelection(2)
+  second.setSelection(4, 3)
+  first.syncText('ASSBC')
+  expect(first.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 3 }])
+  expect(second.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 4 }])
+  expect(first.getState().canUndo).toBe(false)
+  first.insertText('y')
+  expect(second.getText()).toBe('ASSyBC')
+  expect(first.undo()).toBe(true)
+  expect(second.getText()).toBe('ASSBC')
+})
+
 test.each([
   { text: 'XAbc!', revision: 3 },
   { text: 'Abc', revision: 3 },

@@ -77,6 +77,26 @@ describe('Solid Editor', () => {
     expect(mounted.editor()).toBe(editor)
   })
 
+  it('types the next key after the text transformed by the parent', async () => {
+    const [value, setValue] = createSignal('ABC')
+    const changes: string[] = []
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      onChange(next) {
+        changes.push(next)
+        setValue(next.toUpperCase())
+      },
+    })
+    await expect.poll(mounted.text).toBe('ABC')
+    await typeAtEnd(mounted.editor(), '{Home}{ArrowRight}ß')
+    await expect.poll(mounted.text).toBe('ASSBC')
+    await userEvent.keyboard('y')
+    await expect.poll(mounted.text).toBe('ASSYBC')
+    expect(changes).toEqual(['AßBC', 'ASSyBC'])
+  })
+
   it('dispatches edits to the current controlled callback', async () => {
     const [value, setValue] = createSignal('alpha')
     const first = vi.fn((text: string) => setValue(text))

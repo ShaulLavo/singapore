@@ -872,6 +872,13 @@ describe('useEditor', () => {
       })
 
       expect(controller.materializeFullText()).toBe('ALPHA!')
+      act(() => controller.commands.setSelection(1))
+      for (const key of ['x', 'y']) {
+        act(() => {
+          controller.commands.insertText(key)
+        })
+      }
+      expect(controller.materializeFullText()).toBe('AXYLPHA!')
     } finally {
       act(() => root.unmount())
       host.remove()
