@@ -623,7 +623,7 @@ export class Editor {
         setSelection: (anchor, head, timingName, options) =>
           this.applyRequestedSelection(anchor, head, timingName, options),
         setSelections: (selections, timingName, revealOffset) =>
-          this.applyRequestedSelections(selections, timingName, revealOffset),
+          this.applyRequestedSelections(selections, timingName, revealOffset, 0),
       },
     )
     this.contributions.installDocumentProviders(this.pluginHost)
@@ -889,14 +889,14 @@ export class Editor {
       {
         preparingDocument: () => this.presentation.preparing,
         syntax: () => this.syntax,
-        selections: () => this.inputSelection.resolveViewSelections(),
+        selections: () => this.inputSelection.resolveViewSelections('primary'),
         tabSize: () => this.configuration.effectiveTabSize,
         isDisposed: () => this.disposed,
         loggingEnabled: () => this.pluginHost.hasLoggers(),
         layoutChanged: () => this.notifyViewContributions('layout', null),
         projectionSource: () => this.projections.currentDisplayProjectionSource(),
         setSelections: (selections, timingName, revealOffset) =>
-          this.applyRequestedSelections(selections, timingName, revealOffset),
+          this.applyRequestedSelections(selections, timingName, revealOffset, 0),
         runInOperation: (run) => this.runInOperation(run),
       },
     )

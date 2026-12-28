@@ -327,6 +327,7 @@ export type EditorViewContributionContext = {
     timingName: string,
     options?: EditorSetSelectionOptions,
   ): void
+  /** Supply the primary range first, as in Editor.setSelections. */
   setSelections(
     selections: readonly EditorSelectionRange[],
     timingName: string,

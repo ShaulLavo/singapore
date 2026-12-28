@@ -2964,23 +2964,30 @@ describe('Editor', () => {
       expect(editor.materializeFullText()).toBe('Microsoft')
     })
 
-    it('carries a deduced replacement to every caret, each on the text the last one left', () => {
-      const session = createDocumentSession('ab ab')
-      session.setSelections([
-        { anchor: 2, head: 2 },
-        { anchor: 5, head: 5 },
-      ])
-      editor.attachSession(session)
-      editor.focus()
-
-      typeIntoHiddenInput('xyz ab', 3)
-
-      expect(session.materializeFullText()).toBe('xyz xyz')
-      expect(resolvedSelectionRanges(session)).toEqual([
-        { anchor: 3, head: 3, start: 3, end: 3 },
-        { anchor: 7, head: 7, start: 7, end: 7 },
-      ])
-    })
+    it.each([
+      { active: 2, other: 5, corrected: 'xyz ab', caret: 3, primary: 3 },
+      { active: 5, other: 2, corrected: 'ab xyz', caret: 6, primary: 7 },
+    ])(
+      'carries a deduced replacement from the active caret at $active to every caret',
+      ({ active, other, corrected, caret, primary }) => {
+        const session = createDocumentSession('ab ab')
+        editor.attachSession(session)
+        editor.setSelections([{ anchor: active }, { anchor: other }])
+        editor.focus()
+        expect(hiddenInputWindow()).toEqual({
+          value: 'ab ab',
+          selectionStart: active,
+          selectionEnd: active,
+        })
+        typeIntoHiddenInput(corrected, caret)
+        expect(session.materializeFullText()).toBe('xyz xyz')
+        expect(editor.getSelections()[0]?.headOffset).toBe(primary)
+        expect(resolvedSelectionRanges(session)).toEqual([
+          { anchor: 3, head: 3, start: 3, end: 3 },
+          { anchor: 7, head: 7, start: 7, end: 7 },
+        ])
+      },
+    )
 
     // Two carets standing closer together than the word an autocorrection rewrote: replayed as they
     // are, the two replacements describe some of the same characters, and a batch holding those is
@@ -2988,12 +2995,10 @@ describe('Editor', () => {
     // caret takes what the first left, so nothing is deleted twice and both still get the text.
     it('applies a deduced replacement reaching back past the caret in front of it', () => {
       const session = createDocumentSession('teh cat')
-      session.setSelections([
-        { anchor: 3, head: 3 },
-        { anchor: 4, head: 4 },
-      ])
       editor.attachSession(session)
+      editor.setSelections([{ anchor: 3 }, { anchor: 4 }])
       editor.focus()
+      expect(hiddenInputWindow().selectionStart).toBe(3)
 
       typeIntoHiddenInput('the cat', 3)
 

@@ -8,7 +8,7 @@ import {
 import { offsetToPoint } from '@singapore-editor/textbuffer'
 import { eventStartMs } from '../timing'
 import type { EditorCommandContext } from '../commands'
-import { capitalize } from '../editorUtils'
+import { capitalize, selectionsWithLastAddedAtEnd } from '../editorUtils'
 import { verticalMoveGoal } from '../navigationTargets'
 import type { BrowserInput } from './browserInput'
 import { ColumnSelection } from './columnSelection'
@@ -44,15 +44,21 @@ export class MultiCursorController {
 
     const resolved = resolvedSelections(this.session)
     const rowDelta = direction === 'above' ? -1 : 1
-    const inserted = resolved
+    const primary = lastAddedSelectionIndex(session.getSelections())
+    const candidates = selectionsWithLastAddedAtEnd(resolved, primary)
       .map((selection) => this.#cursorSelectionByDisplayRows(selection, rowDelta))
       .filter(
         (selection) =>
           selection.anchor !== selection.sourceHead ||
           selection.affinity !== selection.sourceAffinity,
       )
-    const firstInserted = inserted[0]
-    if (!firstInserted) return false
+    if (!candidates.length) return false
+    const before = new Set(resolved.map(selectionKey))
+    const inserted = candidates.filter(
+      ({ anchor, affinity }) => !before.has(`${anchor}:${anchor}:${affinity}`),
+    )
+    const target = inserted.at(-1)
+    if (!target) return true
 
     const selections = resolved
       .map((selection) => ({
@@ -73,7 +79,7 @@ export class MultiCursorController {
     const change = session.setSelections(selections)
     this.browser.syncSessionSelectionHighlight()
     this.browser.markSessionSelectionForNextInput()
-    this.options.view.revealCaret(firstInserted.anchor, firstInserted.affinity)
+    this.options.view.revealCaret(target.anchor, target.affinity)
     this.editing.applyChange(change, `input.insertCursor${capitalize(direction)}`, start, {
       syncDomSelection: false,
     })
@@ -81,7 +87,6 @@ export class MultiCursorController {
     // way the occurrence keys are: a cursor a neighbour already reaches is merged away on the way
     // in, so the request overcounts — and a press whose every cursor was absorbed changed nothing
     // at all, which is a sentence the reader should not hear.
-    const before = new Set(resolved.map(selectionKey))
     const settled = resolvedSelections(this.session)
     const added = settled.filter((selection) => !before.has(selectionKey(selection)))
     const landed = added[0]

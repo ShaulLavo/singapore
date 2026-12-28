@@ -1,4 +1,5 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { find } from '@singapore-editor/find'
 import {
   definePlugin,
   Editor,
@@ -38,6 +39,23 @@ test('insertText edits a fresh editor and replaces a selection in a single undo 
   expect(editor.getText()).toBe('Abc')
 })
 
+test('deleting adjacent ranges leaves one caret for the next keystroke', () => {
+  editor = new Editor(host, { defaultText: 'abcd' })
+  editor.setSelections([
+    { anchor: 0, head: 2 },
+    { anchor: 2, head: 4 },
+  ])
+  expect(editor.insertText('')).toBe(true)
+  expect(editor.getSelections()).toHaveLength(1)
+  editor.insertText('x')
+  expect(editor.getText()).toBe('x')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getSelections()).toHaveLength(1)
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('abcd')
+  expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 0, headOffset: 2 })
+})
+
 test('insertion at multiple selections produces one undo step', () => {
   editor = new Editor(host, { plugins: [multiCursor()] })
   editor.setText('abc abc')
@@ -49,6 +67,20 @@ test('insertion at multiple selections produces one undo step', () => {
   expect(editor.undo()).toBe(true)
   expect(editor.getText()).toBe('abc abc')
   expect(editor.undo()).toBe(false)
+})
+
+test('a merged primary caret stays active alongside a separate deletion', () => {
+  editor = new Editor(host, { defaultText: 'abcd_xy' })
+  editor.setSelections([
+    { anchor: 2, head: 4 },
+    { anchor: 0, head: 2 },
+    { anchor: 6, head: 7 },
+  ])
+  editor.insertText('')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([0, 2])
+  editor.insertText('!')
+  expect(editor.getText()).toBe('!_x!')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([1, 4])
 })
 
 test.each([true, false])(
@@ -146,6 +178,64 @@ test('a controlled transformation keeps typing forward at each caret', async () 
   await userEvent.keyboard('ab')
   expect(editor.getText()).toBe('ABXYAB')
   expect(editor.getSelections().map((selection) => selection.headOffset)).toEqual([2, 6])
+})
+
+test('a controlled transformation can leave the end of each insertion unchanged', () => {
+  editor = new Editor(host, {
+    defaultText: 'XY',
+    onTextChange: (text) => editor.syncText(text.toUpperCase()),
+  })
+  editor.setSelections([{ anchor: 0 }, { anchor: 2 }])
+  editor.insertText('ß!')
+  expect(editor.getText()).toBe('SS!XYSS!')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([3, 8])
+  editor.insertText('z')
+  expect(editor.getText()).toBe('SS!ZXYSS!Z')
+})
+
+test('selecting all Find matches keeps the current match primary', () => {
+  editor = new Editor(host, { defaultText: 'one one one', plugins: [find(), multiCursor()] })
+  editor.setSelection(4, 7)
+  const search = editor.get(find)!
+  search.open()
+  expect(search.selectAllMatches()).toBe(true)
+  expect(editor.getSelections()).toHaveLength(3)
+  expect(editor.dispatchCommand('clearSecondarySelections')).toBe(true)
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 7 }])
+})
+
+test('surrounding several ranges keeps the original primary range', async () => {
+  editor = new Editor(host, {
+    defaultText: 'a b c',
+    surroundingPairs: [{ open: '(', close: ')' }],
+  })
+  editor.focus()
+  editor.setSelections([
+    { anchor: 2, head: 3 },
+    { anchor: 0, head: 1 },
+    { anchor: 4, head: 5 },
+  ])
+  await userEvent.keyboard('(')
+  expect(editor.getText()).toBe('(a) (b) (c)')
+  expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 5, headOffset: 6 })
+})
+
+test('adding a cursor above twice follows the new cursor', () => {
+  editor = new Editor(host, { defaultText: 'aa\nbb\ncc', plugins: [multiCursor()] })
+  editor.setSelection(7)
+  for (const headOffset of [4, 1]) {
+    expect(editor.dispatchCommand('editor.action.insertCursorAbove')).toBe(true)
+    expect(editor.getSelections()[0]?.headOffset).toBe(headOffset)
+  }
+  expect(editor.getSelections()).toHaveLength(3)
+})
+
+test('reversing cursor direction chooses a newly added row over an existing cursor', () => {
+  editor = new Editor(host, { defaultText: 'aa\nbb\ncc', plugins: [multiCursor()] })
+  editor.setSelection(4)
+  editor.dispatchCommand('editor.action.insertCursorAbove')
+  editor.dispatchCommand('editor.action.insertCursorBelow')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([7, 1, 4])
 })
 
 test('smart selection follows the active caret through expansion and shrink', () => {

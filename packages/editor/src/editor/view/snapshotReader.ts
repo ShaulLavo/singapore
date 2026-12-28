@@ -156,7 +156,7 @@ export class EditorSnapshotReader {
         tokens: this.syntaxInstallation.pipeline.tokens,
         viewportHighlightMode: this.syntaxInstallation.viewportHighlightMode,
         brackets: this.syntaxInstallation.pipeline.brackets,
-        selections: this.inputSelection.resolveViewSelections(),
+        selections: this.inputSelection.resolveViewSelections('primary'),
         metrics: viewState.metrics,
         lineCount: viewState.lineCount,
         contentWidth: viewState.contentWidth,

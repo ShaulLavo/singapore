@@ -406,7 +406,7 @@ export class InputSelectionController {
       let editOptions = options
       if (selection !== undefined) {
         editOptions = isSelectionList(selection)
-          ? { ...options, selections: selection }
+          ? { ...options, selections: selectionsWithLastAddedAtEnd(selection, 0) }
           : { ...options, selection }
       }
       const change = session.applyEdits(edits, editOptions)

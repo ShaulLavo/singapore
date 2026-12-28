@@ -14,6 +14,7 @@ import {
 import {
   characterDeleteStart,
   forwardDeleteRange,
+  lastAddedSelectionIndex,
   selectionOffsetsWithAffinity,
   selectionRangeWithAffinity,
   nowMs,
@@ -45,7 +46,11 @@ import {
   type EditorEditActionOptions,
   type EditorEditActionResult,
 } from '../editing/editActions'
-import { indentTimingName, type SessionChangeOptions } from '../editorUtils'
+import {
+  indentTimingName,
+  selectionsWithLastAddedAtEnd,
+  type SessionChangeOptions,
+} from '../editorUtils'
 import type { DeducedInputEdit } from '../input'
 import { eventStartMs, mergeChangeTimings } from '../timing'
 import type { EditorCommandContext } from '../commands'
@@ -82,6 +87,7 @@ import {
   singleSelection,
   primaryResolvedSelection,
   primarySelectionHeadOffset,
+  mappedEditSelections,
 } from './inputSelectionReads'
 
 type InputEditingOptions = Pick<
@@ -607,11 +613,11 @@ export class InputEditing {
     if (!opening) return null
 
     const snapshot = session.getSnapshot()
-    const selections = session
-      .getSelections()
-      .selections.map((selection) => resolveSelection(snapshot, selection))
+    const current = session.getSelections()
+    const selections = current.selections.map((selection) => resolveSelection(snapshot, selection))
+    const primary = selections[lastAddedSelectionIndex(current)]
+    if (!primary) return null
     selections.sort((left, right) => left.startOffset - right.startOffset)
-    if (selections.length === 0) return null
 
     const wraps = selections.every((selection) => {
       if (selection.collapsed) return false
@@ -623,10 +629,11 @@ export class InputEditing {
     })
     if (!wraps) return null
 
+    const surrounded = selections.map((selection, index) =>
+      surroundedSelection(selection, opening, index),
+    )
     const change = session.applyEdits(this.#surroundEdits(selections, opening), {
-      selections: selections.map((selection, index) =>
-        surroundedSelection(selection, opening, index),
-      ),
+      selections: selectionsWithLastAddedAtEnd(surrounded, selections.indexOf(primary)),
     })
     // The closers here are deliberate, not speculative auto-inserts: nothing to type over.
     this.#autoClose.clear()
@@ -875,7 +882,9 @@ export class InputEditing {
       removed += edit.to - edit.from
       return { anchor: caret, affinity: 'after' as const, head: caret }
     })
-    const change = session.applyEdits(edits, { selections: nextSelections })
+    const change = session.applyEdits(edits, {
+      selections: mappedEditSelections(session, nextSelections),
+    })
     this.applyChange(
       mergeChangeTimings(change, selectionChange),
       direction === 'backward' ? 'input.deleteLineBackward' : 'input.deleteLineForward',
@@ -916,7 +925,9 @@ export class InputEditing {
         : undefined,
     )
     if (!action) return null
-    return session.applyEdits(action.edits, { selections: action.selections })
+    return session.applyEdits(action.edits, {
+      selections: action.selections && mappedEditSelections(session, action.selections),
+    })
   }
 
   applyIndentCommand(direction: 'indent' | 'outdent', context: EditorCommandContext): boolean {
@@ -976,10 +987,11 @@ export class InputEditing {
       atomicRanges: this.options.view.atomicRanges(),
     })
     const change = session.applyEdits(action.edits, {
-      selections: action.selections,
+      selections: action.selections && mappedEditSelections(session, action.selections),
     })
     this.applyChange(mergeChangeTimings(change, selectionChange), action.timingName, start, {
-      revealOffset: action.revealOffset,
+      revealOffset:
+        action.revealOffset === undefined ? undefined : primarySelectionHeadOffset(change),
     })
     return true
   }
@@ -1066,7 +1078,7 @@ export class InputEditing {
       replacedThrough = to
     }
 
-    return session.applyEdits(edits, { selections })
+    return session.applyEdits(edits, { selections: mappedEditSelections(session, selections) })
   }
 
   #applyIndentToSession(): DocumentSessionChange {

@@ -29,15 +29,19 @@ export function repeatedCaretEdits(
   edit: TextEdit,
   carets: readonly Pick<EditorResolvedSelection, 'headOffset'>[],
 ): TextEdit[] | undefined {
-  if (carets.length < 2 || carets.at(-1)?.headOffset !== edit.to) return
-  const width = carets[0]!.headOffset - edit.from
+  if (carets.length < 2) return
+  // The common suffix may start inside the last insertion, as in ß! → SS!.
+  const suffix = carets.at(-1)!.headOffset - edit.to
+  if (suffix < 0) return
+  const width = carets[0]!.headOffset - suffix - edit.from
   const delta = (edit.text.length - (edit.to - edit.from)) / carets.length
   if (width <= 0 || width * carets.length > edit.to - edit.from) return
   if (!Number.isInteger(delta) || width + delta <= 0) return
   const text = edit.text.slice(0, width + delta)
   const edits: TextEdit[] = []
   let previous = edit.from
-  for (const { headOffset: to } of carets) {
+  for (const { headOffset } of carets) {
+    const to = headOffset - suffix
     const from = to - width
     const shift = edits.length * delta - edit.from
     if (from < previous || !edit.text.startsWith(text, from + shift)) return

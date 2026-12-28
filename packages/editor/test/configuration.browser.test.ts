@@ -502,6 +502,19 @@ it('publishes URI changes without replacing the document or its sync point', () 
   expect(views.at(-1)?.documentUri).toBeUndefined()
 })
 
+it('places a composition on the primary row and commits at both carets', async () => {
+  editor = new Editor(host, { defaultText: 'ab\ncd' })
+  editor.focus()
+  editor.setSelections([{ anchor: 4 }, { anchor: 1 }])
+  await commands.proofImeComposition('語')
+  const candidate = host.querySelector<HTMLElement>('.editor-virtualized-composition')!
+  const row = host.querySelectorAll('.editor-virtualized-row')[1]!
+  expect(candidate.getBoundingClientRect().top).toBeCloseTo(row.getBoundingClientRect().top, 0)
+  await commands.proofInsertText('語')
+  expect(editor.getText()).toBe('a語b\nc語d')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([6, 2])
+})
+
 it('ignores a late read-only request from a removed plugin during composition', async () => {
   let lateHold = () => {}
   const old = definePlugin({

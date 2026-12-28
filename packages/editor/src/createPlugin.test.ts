@@ -89,6 +89,16 @@ function registerFailingScopeCleanup(scope: EditorViewScope, calls: string[]): v
 }
 
 describe('createPlugin view scope', () => {
+  test('the selection input and view snapshot present the active range first', () => {
+    let scope!: EditorViewScope
+    const editor = createEditor((view) => {
+      scope = view
+    })
+    editor.setSelections([{ anchor: 9 }, { anchor: 1 }])
+    expect(scope.read(selectionInput)).toEqual(editor.getSelections())
+    expect(scope.view.getSnapshot().selections).toEqual(editor.getSelections())
+  })
+
   test('finishes public scope cleanup after onDispose throws and keeps the editor usable', () => {
     const calls: string[] = []
     const editor = createEditor((scope) => registerFailingScopeCleanup(scope, calls))

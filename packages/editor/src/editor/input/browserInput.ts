@@ -57,7 +57,12 @@ import {
 import type { EditorCommandContext } from '../commands'
 import type { InputEditing } from './inputEditing'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
-import { singleSelection, primaryResolvedSelection } from './inputSelectionReads'
+import {
+  singleSelection,
+  primaryResolvedSelection,
+  primarySelection,
+  resolveViewSelections,
+} from './inputSelectionReads'
 import { EditorSelectionSyncMode } from '../types'
 
 type BrowserInputOptions = Pick<
@@ -242,7 +247,7 @@ export class BrowserInput {
     const session = this.session
     if (!session) return
 
-    const selection = session.getSelections().selections[0]
+    const selection = primarySelection(session.getSelections())
     if (!selection) return
 
     const snapshot = session.getSnapshot()
@@ -342,14 +347,7 @@ export class BrowserInput {
     this.#compositionTarget?.observeSelection()
     const snapshot = session.getSnapshot()
     this.onSelectionChanged(session, snapshot, session.getSelections())
-    const selections = session.getSelections().selections.map((selection) => {
-      const resolved = resolveSelection(snapshot, selection)
-      return {
-        anchorOffset: resolved.anchorOffset,
-        headOffset: resolved.headOffset,
-        affinity: resolved.affinity,
-      }
-    })
+    const selections = resolveViewSelections(session, 'primary')
     // Focused textarea writes flush layout; include them before measuring the caret.
     this.#refreshHiddenInputContent()
     this.options.view.setSelections(selections)
@@ -381,7 +379,7 @@ export class BrowserInput {
 
     const snapshot = session.getSnapshot()
     const selectionSet = session.getSelections()
-    const selection = selectionSet.selections[0]
+    const selection = primarySelection(selectionSet)
     if (!selection) return
 
     const resolved = resolveSelection(snapshot, selection)
@@ -1269,7 +1267,7 @@ export class BrowserInput {
       return null
     const written = this.#hiddenInputContent
     if (input.value !== written.value) return null
-    const primary = session.getSelections().selections[0]
+    const primary = primarySelection(session.getSelections())
     if (!primary) return null
     const snapshot = session.getSnapshot()
     const selection = resolveSelection(snapshot, primary)

@@ -113,8 +113,15 @@ const collapseSelectionsAfterEdits = (
     delta += text.length - rangeLength(range)
   }
 
-  if (lastAddedIndex < 0) return createSelectionSet(selections, true, snapshot)
-  return mappedSelectionSet(snapshot, selections, lastAddedIndex)
+  // Adjacent ranges land on the same offset when deleted. Normalize those
+  // carets together before another keystroke can insert twice at the join.
+  if (text || selections.length < 2)
+    return mappedSelectionSet(snapshot, selections, Math.max(0, lastAddedIndex))
+  const set =
+    lastAddedIndex < 0
+      ? createSelectionSet(selections)
+      : { selections, lastAddedIndex, normalized: false }
+  return normalizeSelectionSet(snapshot, set)
 }
 
 export const applyTextToSelections = (

@@ -9,6 +9,7 @@ import {
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { lastAddedSelectionIndex, type ResolvedSelection } from '@singapore-editor/core/internals'
 import type { EditorResolvedSelection } from '../../plugins'
+import { selectionsWithLastAddedAtEnd } from '../editorUtils'
 import { createNavigationLineReader, type NavigationLine } from '../navigationTargets'
 
 export function readLineAt(session: DocumentSession | null, offset: number): NavigationLine | null {
@@ -47,7 +48,9 @@ export function primaryResolvedSelection(
   return selection ? resolveSelection(session.getSnapshot(), selection) : null
 }
 
-function primarySelection(set: DocumentSessionChange['selections']): AnchorSelection | undefined {
+export function primarySelection(
+  set: DocumentSessionChange['selections'],
+): AnchorSelection | undefined {
   return set.selections[lastAddedSelectionIndex(set)] ?? set.selections[0]
 }
 
@@ -56,6 +59,16 @@ export function primarySelectionHeadOffset(change: DocumentSessionChange): numbe
   if (!selection) return undefined
 
   return resolveSelection(change.snapshot, selection).headOffset
+}
+
+/** Keep the active range when an edit maps each input range to one output in document order. */
+export function mappedEditSelections<T>(
+  session: DocumentSession,
+  ranges: readonly T[],
+): readonly T[] {
+  const current = session.getSelections()
+  if (ranges.length !== current.selections.length) return ranges
+  return selectionsWithLastAddedAtEnd(ranges, lastAddedSelectionIndex(current))
 }
 
 export function resolveViewSelections(
@@ -76,7 +89,7 @@ export function resolveViewSelections(
       affinity: resolved.affinity,
     }
   })
-  // Keep the canonical order for paint, edits and cursor history.
+  // Edits and cursor history use document order. Native input, paint and public APIs use primary first.
   const primary = lastAddedSelectionIndex(set)
   if (order === 'primary' && primary > 0) {
     const [first] = ranges.splice(primary, 1)
