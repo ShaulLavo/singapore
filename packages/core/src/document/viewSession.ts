@@ -20,6 +20,7 @@ import {
   createAnchorSelection,
   createSelectionIdFactory,
   createSelectionSet,
+  markSelectionSetDirty,
   normalizeSelectionSet,
   type AnchorSelection,
   type SelectionIdFactory,
@@ -50,7 +51,7 @@ function registerBufferView(buffer: EditorTextBuffer, view: EditorViewSession): 
 class PieceTableEditorViewSession implements EditorViewSession {
   private readonly createSelectionId: SelectionIdFactory = createSelectionIdFactory()
   private readonly metadata = new Map<string, EditorViewMetadataValue>()
-  private readonly buffer: EditorTextBuffer
+  public readonly buffer: EditorTextBuffer
   private scrollPosition: EditorViewScrollPosition | undefined
   private wordWrap: boolean | undefined
   private foldState: EditorViewFoldState = { collapsedRegions: [], manualFolds: [] }
@@ -343,6 +344,21 @@ export function createEditorBufferSession(
   return new EditorBufferDocumentSession(buffer, view)
 }
 
+// Only native views can participate in a synchronous commit. Custom view
+// methods could run caller code while the buffers are installing their edits.
+export function checkBufferEditViews(
+  buffer: EditorTextBuffer,
+  sourceView: EditorViewSession | null,
+): void {
+  let found = sourceView === null
+  for (const view of liveBufferViews(buffer)) {
+    if (!(view instanceof PieceTableEditorViewSession) || view.buffer !== buffer)
+      throw new TypeError('An edit group requires native buffer views')
+    if (view === sourceView) found = true
+  }
+  if (!found) throw new TypeError('The source view does not belong to this buffer')
+}
+
 export function captureReconciledViewSelections(
   buffer: EditorTextBuffer,
   before: PieceTableSnapshot,
@@ -405,6 +421,17 @@ export function createInitialSelectionSet(
     true,
     snapshot,
   )
+}
+
+export function selectionsAfterProgrammaticEdit(
+  snapshot: PieceTableSnapshot,
+  current: SelectionSet<PieceTableAnchor>,
+  { selection, selections }: Pick<DocumentSessionApplyEditsOptions, 'selection' | 'selections'>,
+): SelectionSet<PieceTableAnchor> {
+  if (selections) return createNormalizedSelectionSetForSnapshot(snapshot, selections, {})
+  if (selection) return createNormalizedSelectionSetForSnapshot(snapshot, [selection], {})
+  if (current.normalizedFor === snapshot) return current
+  return markSelectionSetDirty(current)
 }
 
 export function createNormalizedSelectionSetForSnapshot(

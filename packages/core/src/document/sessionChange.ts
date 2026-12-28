@@ -29,6 +29,18 @@ export function ordinaryTransactionMetadata(
   }
 }
 
+export function programmaticEditMetadata(
+  logicalRevisionCount = 1,
+  logicalRevisionScope: DocumentLogicalRevisionScope | null = null,
+): DocumentTransactionMetadata {
+  return {
+    source: 'programmatic',
+    intent: 'programmatic-edit',
+    logicalRevisionCount,
+    logicalRevisionScope,
+  }
+}
+
 export function documentChangeLogicalRevision(
   kind: DocumentSessionChangeKind,
   transaction: DocumentTransaction | null,
@@ -41,7 +53,11 @@ export function documentChangeLogicalRevision(
     kind === DocumentSessionChangeKind.reconcile
   )
     return { count: 1, scope: null }
-  if (kind !== DocumentSessionChangeKind.edit || !transaction) return { count: 0, scope: null }
+  if (
+    !transaction ||
+    (kind !== DocumentSessionChangeKind.edit && kind !== DocumentSessionChangeKind.synchronize)
+  )
+    return { count: 0, scope: null }
   return {
     count: transaction.metadata.logicalRevisionCount,
     scope: transaction.metadata.logicalRevisionScope,

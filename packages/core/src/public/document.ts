@@ -33,6 +33,8 @@ export {
   createEditorViewSession,
   createStaticDocumentSession,
 } from '../document/model/documentSession'
+export { applyTextBufferEditGroup } from '../document/textBufferEditGroup'
+export type { TextBufferEditTarget } from '../document/textBufferEditGroup'
 export { createHistoryViewer, layoutHistoryGraph } from '../document/model/historyViewer'
 export { SERIALIZED_EDITOR_HISTORY_VERSION } from '../document/model/historySerialization'
 export type {

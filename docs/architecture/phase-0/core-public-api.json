@@ -562,6 +562,12 @@
         },
         {
           "kind": "type",
+          "name": "TextBufferEditTarget",
+          "source": "packages/core/src/document/textBufferEditGroup.ts",
+          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "type",
           "name": "TextCharacterClass",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -642,6 +648,12 @@
           "kind": "unknown",
           "name": "applyBatchToPieceTable",
           "source": "@singapore-editor/textbuffer",
+          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "applyTextBufferEditGroup",
+          "source": "packages/core/src/document/textBufferEditGroup.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {

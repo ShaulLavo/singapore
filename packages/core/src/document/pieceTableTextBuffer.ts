@@ -8,7 +8,7 @@ import {
   type PieceTableAnchor,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { captureIdentitySelections, resolveIdentitySelections } from './model/authoredHistory'
+import { resolveIdentitySelections } from './model/authoredHistory'
 import {
   applyTextToSelections,
   backspaceSelections,
@@ -22,7 +22,6 @@ import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
   DocumentSessionEditHistoryMode,
-  DocumentSessionEditSelection,
   DocumentSessionReconcileOptions,
   DocumentTransaction,
   DocumentTransactionMetadata,
@@ -45,7 +44,7 @@ import {
   type DocumentSyncPoint,
 } from './model/editChain'
 import { EditorEventSource } from '../runtime/emitter'
-import { EditorBufferChangeQueue } from './bufferChangeQueue'
+import { EditorBufferChangeQueue, type BufferChangeBatch } from './bufferChangeQueue'
 import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import {
   checkoutEditorHistory,
@@ -64,17 +63,14 @@ import {
 } from './model/historySerialization'
 import { reconciledEdits, reconcileSelections } from './model/reconciliation'
 import { DocumentSaveState } from './model/saveCheckpoint'
-import {
-  createSelectionIdFactory,
-  markSelectionSetDirty,
-  type SelectionSet,
-} from '../text/selections'
+import { createSelectionIdFactory, type SelectionSet } from '../text/selections'
 import {
   TextStorageMaintenance,
   type TextStorageMaintenanceStats,
 } from './model/textStorageMaintenance'
 import type { TextEdit } from '../tokens'
 import {
+  createDocumentTransaction,
   createTypingRun,
   describeDocumentHistory,
   historyStorageSnapshots,
@@ -89,13 +85,14 @@ import {
   createDocumentSessionChange,
   documentChangeLogicalRevision,
   ordinaryTransactionMetadata,
+  programmaticEditMetadata,
 } from './sessionChange'
 import { invertTextEdits, isEffectiveTextEdit, normalizeTextEdits } from './textEdits'
 import {
   captureReconciledViewSelections,
   capturePublishedViewSelections,
   createInitialSelectionSet,
-  createNormalizedSelectionSetForSnapshot,
+  selectionsAfterProgrammaticEdit,
   mapViewSelections,
 } from './viewSession'
 import { DocumentSessionChangeKind } from './model/documentSessionChangeKind'
@@ -112,6 +109,15 @@ type CommitEditOptions = {
   readonly metadata: DocumentTransactionMetadata
   readonly selectionBefore: SelectionSet<PieceTableAnchor>
   readonly sourceView: EditorViewSession | null
+}
+
+type BufferTransition = {
+  readonly revision?: Omit<DocumentEditChainRecord, 'revisionBefore' | 'revisionAfter'>
+  readonly createChange: () => DocumentSessionChange
+  readonly sourceView?: EditorViewSession | null
+  readonly updateSelections?: boolean
+  readonly origin?: EditorTextBufferChange['origin']
+  readonly author?: unknown
 }
 
 // Roughly 512MB of UTF-16 for one string, so past this point materializing the
@@ -158,14 +164,19 @@ export function subscribeDocumentTransactions(
 }
 
 export class PieceTableEditorTextBuffer implements EditorTextBuffer {
-  private readonly changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>((event) =>
-    this.changes.fire(event),
+  private changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>(
+    (event) => {
+      const deletedUnits = event.change.edits.reduce((sum, edit) => sum + edit.to - edit.from, 0)
+      this.storageMaintenance.request(deletedUnits)
+      transactionSources.get(this)?.fire(event)
+    },
+    (event) => this.changes.fire(event),
   )
   private readonly changes = new EditorEventSource<EditorTextBufferChange>({
     action: 'editor.buffer.change_listener_failed',
   })
   private readonly editChain = new DocumentEditChain(0, 0)
-  private applyLocalEdits: DocumentEditAuthor = applyBatchToPieceTable
+  private editAuthor: DocumentEditAuthor | undefined
   private history: DocumentHistory
   private readonly saveState: DocumentSaveState
   private revision = 0
@@ -173,7 +184,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   private textSnapshot: DocumentTextSnapshot
   private readonly tooLargeForHeapOperation: boolean
   private readonly retainedHistoryStates: number | undefined
-  private readonly now: () => number
+  public readonly now: () => number
   private subscribers = 0
   private readonly storageMaintenance: TextStorageMaintenance
 
@@ -197,16 +208,15 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public setEditAuthor(author: DocumentEditAuthor): { dispose(): void } {
-    if (this.applyLocalEdits !== applyBatchToPieceTable)
-      throw new TypeError('document already has an edit author')
+    if (this.editAuthor) throw new TypeError('document already has an edit author')
     // Snapshot history cannot cross into selective history after remote text changes its base.
     this.history = this.createHistory(this.history.current, this.history.selections)
     this.typingRun = null
-    this.applyLocalEdits = author
+    this.editAuthor = author
     return {
       dispose: () => {
-        if (this.applyLocalEdits !== author) return
-        this.applyLocalEdits = applyBatchToPieceTable
+        if (this.editAuthor !== author) return
+        this.editAuthor = undefined
         this.history = this.createHistory(this.history.current, this.history.selections)
         this.typingRun = null
       },
@@ -226,12 +236,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       return appendTiming(this.createChange('none', []), 'session.applyText', start)
     }
 
-    const result = applyTextToSelections(
-      this.history.current,
-      selections,
-      text,
-      this.applyLocalEdits,
-    )
+    const result = applyTextToSelections(this.history.current, selections, text, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -250,7 +255,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    const result = indentSelections(this.history.current, selections, text, this.applyLocalEdits)
+    const result = indentSelections(this.history.current, selections, text, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -269,12 +274,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    const result = outdentSelections(
-      this.history.current,
-      selections,
-      tabSize,
-      this.applyLocalEdits,
-    )
+    const result = outdentSelections(this.history.current, selections, tabSize, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -298,7 +298,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       options.origin &&
       options.origin !== 'local' &&
       options.origin !== 'view' &&
-      this.applyLocalEdits !== applyBatchToPieceTable
+      this.editAuthor
     )
       throw new TypeError('authored documents require reconcile for non-local updates')
     const normalizedEdits = normalizeTextEdits(edits)
@@ -311,24 +311,21 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     // undo inversion, incremental re-render, decoration remapping, the LSP's
     // copy of the document — has to be told what actually happened.
     const appliedEdits = snapBatchEditRanges(this.history.current, normalizedEdits)
-    const nextSnapshot = this.applyLocalEdits(this.history.current, appliedEdits, options)
+    const nextSnapshot = this.editAuthor
+      ? this.editAuthor(this.history.current, appliedEdits, options)
+      : applyBatchToPieceTable(this.history.current, appliedEdits)
     const effectiveEdits = appliedEdits.filter(isEffectiveTextEdit)
     if (effectiveEdits.length === 0) {
       return appendTiming(this.createChange('none', []), 'session.applyEdits', start)
     }
 
-    const nextSelections = this.selectionsAfterProgrammaticEdit(
-      nextSnapshot,
-      selections,
-      options.selection,
-      options.selections,
-    )
+    const nextSelections = selectionsAfterProgrammaticEdit(nextSnapshot, selections, options)
     return appendTiming(
       this.commitEdit(nextSnapshot, nextSelections, effectiveEdits, {
         history: options.history ?? 'record',
         origin: options.origin,
         author: options.author,
-        metadata: ordinaryTransactionMetadata('programmatic', 'programmatic-edit'),
+        metadata: programmaticEditMetadata(),
         selectionBefore: selections,
         sourceView,
       }),
@@ -382,12 +379,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     tabSize?: number,
   ): DocumentSessionChange {
     const start = nowMs()
-    const result = backspaceSelections(
-      this.history.current,
-      selections,
-      tabSize,
-      this.applyLocalEdits,
-    )
+    const result = backspaceSelections(this.history.current, selections, tabSize, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -405,7 +397,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    const result = deleteSelections(this.history.current, selections, this.applyLocalEdits)
+    const result = deleteSelections(this.history.current, selections, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -423,7 +415,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    const result = forwardDeleteSelections(this.history.current, selections, this.applyLocalEdits)
+    const result = forwardDeleteSelections(this.history.current, selections, this.editAuthor)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
         history: 'record',
@@ -438,11 +430,11 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public undo(sourceView: EditorViewSession | null = null): DocumentSessionChange {
     const start = nowMs()
-    if (this.applyLocalEdits.history)
+    if (this.editAuthor?.history)
       return this.moveAuthoredHistory(undoEditorHistory(this.history), 'undo', sourceView)
-    if (this.applyLocalEdits.undo) {
+    if (this.editAuthor?.undo) {
       // The document author publishes its history transition through reconciliation.
-      this.applyLocalEdits.undo()
+      this.editAuthor.undo()
       return appendTiming(this.createChange('none', []), 'session.undo', start)
     }
     const transaction = this.history.undo?.transaction ?? null
@@ -478,11 +470,11 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public redo(sourceView: EditorViewSession | null = null): DocumentSessionChange {
     const start = nowMs()
-    if (this.applyLocalEdits.history)
+    if (this.editAuthor?.history)
       return this.moveAuthoredHistory(redoEditorHistory(this.history), 'redo', sourceView)
-    if (this.applyLocalEdits.redo) {
+    if (this.editAuthor?.redo) {
       // The document author publishes its history transition through reconciliation.
-      this.applyLocalEdits.redo()
+      this.editAuthor.redo()
       return appendTiming(this.createChange('none', []), 'session.redo', start)
     }
     const transaction = this.history.redo?.transaction ?? null
@@ -556,7 +548,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public canUndo(): boolean {
-    return this.applyLocalEdits.canUndo?.() ?? this.history.undo !== null
+    return this.editAuthor?.canUndo?.() ?? this.history.undo !== null
   }
 
   public getHistoryGraph(): EditorHistoryGraph {
@@ -569,7 +561,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   ): DocumentSessionChange {
     const start = nowMs()
     const next = checkoutEditorHistory(this.history, id)
-    if (this.applyLocalEdits.history) return this.moveAuthoredHistory(next, 'checkout', sourceView)
+    if (this.editAuthor?.history) return this.moveAuthoredHistory(next, 'checkout', sourceView)
     if (next === this.history) {
       this.typingRun = null
       return appendTiming(this.createChange('none', []), 'session.checkout', start)
@@ -633,7 +625,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
           active: true,
         })),
       )
-    const snapshot = this.applyLocalEdits.history!.apply(changes)
+    const snapshot = this.editAuthor!.history!.apply(changes)
     const selectionEdge =
       kind === DocumentSessionChangeKind.undo
         ? previous.nodes.get(previous.currentId)!.transaction!.authored!
@@ -676,7 +668,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   private settleAuthoredHistory(snapshot: PieceTableSnapshot): void {
-    const effects = this.applyLocalEdits.history?.settlement()
+    const effects = this.editAuthor?.history?.settlement()
     if (effects) this.history = settleAuthoredHistory(this.history, snapshot, effects)
   }
 
@@ -685,7 +677,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     if (this.history.nodes.size === 1) {
       return appendTiming(this.createChange('none', []), 'session.clearHistory', start)
     }
-    this.applyLocalEdits.history?.seal()
+    this.editAuthor?.history?.seal()
     this.history = {
       ...this.createHistory(this.history.current, this.history.selections),
       graphRevision: this.history.graphRevision + 1,
@@ -702,14 +694,14 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public serializeHistory(): SerializedEditorHistory | null {
     if (this.history.nodes.size === 1) return null
-    return serializeDocumentHistory(this.history, this.applyLocalEdits.history?.identity())
+    return serializeDocumentHistory(this.history, this.editAuthor?.history?.identity())
   }
 
   public restoreHistory(data: SerializedEditorHistory): boolean {
     if (this.history.nodes.size !== 1) return false
     const restored = restoreDocumentHistory(data, this.history.current, {
       retainedStates: this.retainedHistoryStates,
-      authored: this.applyLocalEdits.history,
+      authored: this.editAuthor?.history,
     })
     if (!restored) return false
 
@@ -738,7 +730,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public canRedo(): boolean {
-    return this.applyLocalEdits.canRedo?.() ?? this.history.redo !== null
+    return this.editAuthor?.canRedo?.() ?? this.history.redo !== null
   }
 
   public isDirty(): boolean {
@@ -764,7 +756,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public breakTypingRun(): void {
     this.typingRun = null
-    this.applyLocalEdits.history?.seal()
+    this.editAuthor?.history?.seal()
   }
 
   public subscribe(listener: EditorTextBufferChangeListener): () => void {
@@ -805,21 +797,20 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   ): DocumentSessionChange {
     if (edits.length === 0) return this.createChange('none', [])
 
-    const transaction = this.createTransaction(
+    const transaction = createDocumentTransaction(
+      this.history.current,
       snapshot,
       options.selectionBefore,
       selections,
       edits,
       options.metadata,
+      this.editAuthor?.history,
     )
     const committedAt = this.now()
     const previousCommittedAt = this.history.nodes.get(this.history.currentId)?.committedAt
     const idleExpired =
       previousCommittedAt !== undefined && isTypingRunIdleExpired(previousCommittedAt, committedAt)
-    if (
-      options.history === 'record' &&
-      (this.applyLocalEdits === applyBatchToPieceTable || this.applyLocalEdits.history)
-    ) {
+    if (options.history === 'record' && (!this.editAuthor || this.editAuthor.history)) {
       this.history = recordDocumentEdit(
         this.history,
         transaction,
@@ -837,65 +828,52 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       options.metadata.intent,
       transaction,
     )
-    const publication = {
-      edits,
-      logicalRevisionCount: options.metadata.logicalRevisionCount,
-      logicalRevisionScope: options.metadata.logicalRevisionScope,
-      textChanged: true,
-    }
+    const change = this.recordEdit(transaction, options)
+    this.changeQueue.drain()
+    return change
+  }
 
-    const change = this.publish({
-      revision: publication,
-      createChange: () => this.createChange('edit', edits, transaction),
+  public get groupHistory(): DocumentHistory {
+    if (this.editAuthor || this.history.current.charIds)
+      throw new TypeError('An authored buffer cannot join an edit group')
+    return this.history
+  }
+
+  public recordGroupEdit(
+    history: DocumentHistory,
+    transaction: DocumentTransaction,
+    sourceView: EditorViewSession | null,
+  ): BufferChangeBatch<EditorTextBufferChange> {
+    const batch = this.changeQueue.beginGroup()
+    this.changeQueue = batch.current
+    this.history = history
+    this.typingRun = null
+    this.recordEdit(transaction, { sourceView })
+    return batch
+  }
+
+  private recordEdit(
+    transaction: DocumentTransaction,
+    options: Pick<CommitEditOptions, 'sourceView' | 'origin' | 'author'>,
+  ): DocumentSessionChange {
+    const { edits, metadata } = transaction
+    const textChanged = edits.length > 0
+    const kind = textChanged
+      ? DocumentSessionChangeKind.edit
+      : DocumentSessionChangeKind.synchronize
+    return this.record({
+      revision: {
+        edits,
+        logicalRevisionCount: metadata.logicalRevisionCount,
+        logicalRevisionScope: metadata.logicalRevisionScope,
+        textChanged,
+      },
+      createChange: () => this.createChange(kind, edits, transaction),
       sourceView: options.sourceView,
       origin: options.origin,
       author: options.author,
       updateSelections: true,
     })
-    return change
-  }
-
-  private selectionsAfterProgrammaticEdit(
-    snapshot: PieceTableSnapshot,
-    currentSelections: SelectionSet<PieceTableAnchor>,
-    selection: DocumentSessionEditSelection | undefined,
-    selections: readonly DocumentSessionEditSelection[] | undefined,
-  ): SelectionSet<PieceTableAnchor> {
-    if (selections) return createNormalizedSelectionSetForSnapshot(snapshot, selections, {})
-
-    if (selection) {
-      return createNormalizedSelectionSetForSnapshot(snapshot, [selection], {})
-    }
-
-    return markSelectionSetDirty(currentSelections)
-  }
-
-  private createTransaction(
-    snapshot: PieceTableSnapshot,
-    selectionBefore: SelectionSet<PieceTableAnchor>,
-    selections: SelectionSet<PieceTableAnchor>,
-    edits: readonly TextEdit[],
-    metadata: DocumentTransactionMetadata,
-  ): DocumentTransaction {
-    const captured = this.applyLocalEdits.history?.capture()
-    return {
-      ...(captured
-        ? {
-            authored: {
-              ...captured,
-              before: captureIdentitySelections(this.history.current, selectionBefore),
-              after: captureIdentitySelections(snapshot, selections),
-            },
-          }
-        : {}),
-      edits,
-      inverseEdits: invertTextEdits(this.history.current, edits),
-      snapshotBefore: this.history.current,
-      snapshotAfter: snapshot,
-      selectionBefore,
-      selectionAfter: selections,
-      metadata,
-    }
   }
 
   private createChange(
@@ -909,7 +887,10 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       edits,
       transaction,
       snapshot: this.history.current,
-      selections: this.history.selections,
+      selections:
+        kind === DocumentSessionChangeKind.synchronize && transaction
+          ? transaction.selectionAfter
+          : this.history.selections,
       textSnapshot: this.textSnapshot,
       timings: [],
       canUndo: this.canUndo(),
@@ -920,14 +901,13 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     })
   }
 
-  private publish(transition: {
-    readonly revision?: Omit<DocumentEditChainRecord, 'revisionBefore' | 'revisionAfter'>
-    readonly createChange: () => DocumentSessionChange
-    readonly sourceView?: EditorViewSession | null
-    readonly updateSelections?: boolean
-    readonly origin?: EditorTextBufferChange['origin']
-    readonly author?: unknown
-  }): DocumentSessionChange {
+  private publish(transition: BufferTransition): DocumentSessionChange {
+    const change = this.record(transition)
+    this.changeQueue.drain()
+    return change
+  }
+
+  private record(transition: BufferTransition): DocumentSessionChange {
     const revisionBefore = this.revision
     const textSnapshotBefore = this.textSnapshot
     if (transition.revision) {
@@ -958,11 +938,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       author: transition.author,
       sourceViewId: transition.sourceView?.viewId ?? null,
     }
-    const deletedUnits = change.edits.reduce((sum, edit) => sum + edit.to - edit.from, 0)
-    this.storageMaintenance.request(deletedUnits)
     this.changeQueue.record(event)
-    transactionSources.get(this)?.fire(event)
-    this.changeQueue.drain()
     return change
   }
 

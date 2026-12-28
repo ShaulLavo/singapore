@@ -1,5 +1,6 @@
 import type { PieceTableAnchor, PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
+  captureIdentitySelections,
   repairIdentitySelections,
   type AuthoredHistoryEdge,
   type DocumentAuthoredHistory,
@@ -19,6 +20,7 @@ import {
 } from './model/history'
 import type { SelectionSet } from '../text/selections'
 import type { TextEdit } from '../tokens'
+import { invertTextEdits } from './textEdits'
 
 export type DocumentHistory = EditorHistory<
   PieceTableSnapshot,
@@ -46,6 +48,36 @@ export type TypingRun = {
   // the same kind can continue it from: inserts and forward deletes start here,
   // a backspace ends here.
   readonly caretOffset: number
+}
+
+export function createDocumentTransaction(
+  snapshotBefore: PieceTableSnapshot,
+  snapshotAfter: PieceTableSnapshot,
+  selectionBefore: SelectionSet<PieceTableAnchor>,
+  selectionAfter: SelectionSet<PieceTableAnchor>,
+  edits: readonly TextEdit[],
+  metadata: DocumentTransactionMetadata,
+  author?: DocumentAuthoredHistory,
+): DocumentTransaction {
+  const captured = author?.capture()
+  return {
+    ...(captured
+      ? {
+          authored: {
+            ...captured,
+            before: captureIdentitySelections(snapshotBefore, selectionBefore),
+            after: captureIdentitySelections(snapshotAfter, selectionAfter),
+          },
+        }
+      : {}),
+    edits,
+    inverseEdits: invertTextEdits(snapshotBefore, edits),
+    snapshotBefore,
+    snapshotAfter,
+    selectionBefore,
+    selectionAfter,
+    metadata,
+  }
 }
 
 export function recordDocumentEdit(
