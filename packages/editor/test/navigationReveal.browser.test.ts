@@ -104,3 +104,39 @@ test('centers a target that is off screen and leaves one on screen where it is',
 
   expect(scroller.scrollTop).toBe(settled)
 })
+
+async function mountHiddenEditor() {
+  const pane = await mountEditor()
+  const rows = () => pane.scroller.querySelectorAll('[data-editor-virtual-row]').length
+  await expect.poll(rows).toBeGreaterThan(0)
+  pane.container.style.display = 'none'
+  await expect.poll(rows).toBe(0)
+  return pane
+}
+
+test.each([0, 150])('keeps row %i visible on a jump during activation', async (line) => {
+  const { container, editor, scroller } = await mountHiddenEditor()
+  editor.setSelection(targetOffset(70), targetOffset(70), { revealBlock: 'center' })
+  container.style.display = 'flex'
+  editor.jumpTo(targetOffset(line))
+  editor.focus()
+
+  await expect
+    .poll(() => {
+      const row = targetRow(container, line).getBoundingClientRect()
+      const viewport = scroller.getBoundingClientRect()
+      return row.height > 0 && row.top >= viewport.top && row.bottom <= viewport.bottom
+    })
+    .toBe(true)
+  expect(editor.getState().cursor.row).toBe(line)
+})
+
+test('an explicit scroll supersedes a jump while the viewport is hidden', async () => {
+  const { container, editor, scroller } = await mountHiddenEditor()
+  editor.jumpTo(targetOffset(150))
+  editor.setScrollPosition({ top: 0 })
+  container.style.display = 'flex'
+
+  await expect.poll(() => targetRow(container, 0).getBoundingClientRect().height).toBeGreaterThan(0)
+  expect(scroller.scrollTop).toBe(0)
+})
