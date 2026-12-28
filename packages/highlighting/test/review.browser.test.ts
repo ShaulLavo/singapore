@@ -15,10 +15,11 @@ import {
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
-    blockRequests(pattern: string): Promise<void>
-    unblockRequests(pattern: string): Promise<void>
-    holdRequests(pattern: string): Promise<void>
-    releaseRequests(pattern: string): Promise<void>
+    blockRequests(language: string): Promise<void>
+    unblockRequests(language: string): Promise<void>
+    holdRequests(language: string): Promise<void>
+    requestHeld(language: string): Promise<boolean>
+    releaseRequests(language: string): Promise<void>
   }
 }
 
@@ -176,6 +177,14 @@ describe('grammar acquisition', () => {
     const theme: HighlightTheme = { format: 'vscode', definition: keywordTheme('#ff0000') }
     await commands.blockRequests('php')
     try {
+      // Other test files can be loading the shared catalog during this outage.
+      const entry = new URL(
+        '../../tree-sitter-languages/dist/languages/dependency-wasm/php/php.generated.js',
+        import.meta.url,
+      )
+      const response = await fetch(entry, { cache: 'no-store' })
+      expect(response.status).toBe(200)
+      expect(await response.text()).toContain('phpContribution')
       await expect(
         highlighting.highlight('<?php echo 1;', { language: 'php', theme }),
       ).rejects.toMatchObject({ code: 'failed' })
@@ -207,7 +216,7 @@ describe('grammar acquisition', () => {
         () => 'fulfilled',
         (error: { code?: string }) => error.code,
       )
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await expect.poll(() => commands.requestHeld('lua')).toBe(true)
       await highlighting.dispose()
       expect(highlighting.inspect().pendingHighlights).toBe(0)
       expect(await settled).toBe('disposed')
