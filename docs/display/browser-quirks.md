@@ -1189,6 +1189,35 @@ check the text and transaction history immediately after Backspace and again
 after cancellation. The [public tests](../../packages/singapore/test/firstInput.browser.test.ts)
 exercise a draft and a loaded document across all three browsers.
 
+## Rewriting a textarea can interrupt composition without an end event
+
+In Chromium on macOS, compose `にほ`, replace the document, call
+`textarea.setRangeText` and dispatch the corresponding `input` event.
+Chromium can drop the native composition without sending `compositionend`.
+Ignoring input until that event then blocks every subsequent keystroke.
+
+The [input controller](../../packages/editor/src/editor/input/browserInput.ts)
+ignores the rewrite and any trailing commit. A separate key outside the IME
+restores the current document's input window. The
+[native tests](../../packages/editor/test/editContextInput.browser.test.ts)
+check a load, a load while read-only and a clear. Each test types two new
+characters and verifies that one undo removes them without restoring the candidate.
+
+## Moving a composing editor between panels can skip compositionend
+
+In Chromium on macOS, start a native textarea composition and move the
+editor's existing host into another connected panel with `panel.append(host)`.
+The browser can omit both the blur and the end of the native gesture.
+Typing on return then loses characters or stops entirely. Switching the
+editor to read-only and loading another document before the move reproduced
+the same failure.
+
+On a new textarea focus, [browser input](../../packages/editor/src/editor/input/browserInput.ts)
+retires any previous composition before restoring the accessible input window.
+The [regression tests](../../packages/editor/test/editContextInput.browser.test.ts)
+type in a separate input between two visits to the editor and verify both
+values after moving an unchanged, replaced or cleared document.
+
 ## A rejected edit can be delivered again
 
 In Chromium, a text gate that edited the first draft while an IME candidate was

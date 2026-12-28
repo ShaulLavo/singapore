@@ -42,6 +42,39 @@ function protectDraft(editor: Editor, undo: boolean) {
   if (undo) editor.dispatchCommand('undo')
 }
 
+async function typeAfterMovingHost(host: HTMLDivElement, editor: Editor, action: string) {
+  const panel = document.createElement('div')
+  const other = document.createElement('input')
+  document.body.append(panel, other)
+  try {
+    editor.setText('ab')
+    editor.focus()
+    await commands.proofImeComposition('にほ')
+    const locked = action.includes('locked')
+    if (locked) editor.setEditability('readonly')
+    if (action.endsWith('load')) editor.setText('new')
+    if (action.endsWith('clear')) editor.clear()
+    const expected = editor.materializeFullText()
+    panel.append(host)
+    if (locked) editor.setEditability('editable')
+    other.focus()
+    await commands.proofType('a')
+    editor.focus()
+    await commands.proofType('yz')
+    expect(editor.materializeFullText()).toBe(expected + 'yz')
+    other.focus()
+    await commands.proofType('b')
+    editor.focus()
+    await commands.proofType('q')
+    expect(other.value).toBe('ab')
+    expect(editor.materializeFullText()).toBe(expected + 'yzq')
+  } finally {
+    document.body.append(host)
+    panel.remove()
+    other.remove()
+  }
+}
+
 // Each case runs on both routes: the textarea is the control the EditContext route must match.
 describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', (route) => {
   let host: HTMLDivElement
@@ -577,6 +610,42 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
   })
 
   if (route === 'textarea') {
+    it.each(['load', 'locked load', 'clear', 'locked clear', 'locked', 'unchanged'])(
+      'resumes native typing after the composing host changes panels (%s)',
+      async (action) => {
+        editor = new Editor(host, { inputRoute: route })
+        await typeAfterMovingHost(host, editor, action)
+      },
+    )
+
+    it.each(['load', 'locked load', 'clear'])(
+      'resumes typing when rewriting the textarea silently ends a canceled composition (%s)',
+      async (action) => {
+        await open('ab', 2)
+        await commands.proofImeComposition('にほ')
+        if (action === 'locked load') editor.setEditability('readonly')
+        if (action === 'clear') editor.clear()
+        else editor.setText('new')
+        if (action === 'locked load') editor.setEditability('editable')
+        const input = editor.getInputElement()
+        if (!(input instanceof HTMLTextAreaElement)) throw new Error('Expected textarea input')
+        input.setRangeText('x', input.selectionStart, input.selectionEnd, 'end')
+        input.dispatchEvent(
+          new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'x' }),
+        )
+        const expected = action === 'clear' ? '' : 'new'
+        expect(editor.materializeFullText()).toBe(expected)
+        await commands.proofInsertText('日本')
+        expect(editor.materializeFullText()).toBe(expected)
+        expect(editor.getState().canUndo).toBe(false)
+        await commands.proofType('zy')
+        expect(editor.materializeFullText()).toBe(expected + 'zy')
+        expect(editor.dispatchCommand('undo')).toBe(true)
+        expect(editor.materializeFullText()).toBe(expected)
+        expect(editor.getState().canUndo).toBe(false)
+      },
+    )
+
     it.each([
       ['key', 'axbc', 'axzbc'],
       ['direct', 'axbc', 'axzbc'],

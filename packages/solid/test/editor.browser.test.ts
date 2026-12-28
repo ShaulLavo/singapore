@@ -187,15 +187,16 @@ describe('Solid Editor', () => {
     async (action, head, text) => {
       let controller!: ReturnType<typeof createEditor>
       const selection = { anchor: 0, head }
+      const readSelection = () => {
+        controller.textSnapshot()
+        return selection
+      }
       const mounted = mountView(() => {
         const host = document.createElement('div')
         controller = createEditor({
           height: 'content',
           inputRoute: 'textarea',
-          selection: () => {
-            controller.textSnapshot()
-            return selection
-          },
+          selection: readSelection,
         })
         controller.ref(host)
         return host

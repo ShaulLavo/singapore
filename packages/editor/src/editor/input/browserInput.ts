@@ -123,7 +123,7 @@ export class BrowserInput {
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
   #compositionTarget: CompositionTarget | null = null
-  #discardedComposition: 'attached' | 'paused' | 'detached' | null = null
+  #discardedComposition: 'attached' | 'paused' | 'awaiting-key' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
     readonly rangeStart: number
@@ -287,8 +287,7 @@ export class BrowserInput {
   get #nativeCompositionActive(): boolean {
     return (
       this.#inputState.compositionActive ||
-      this.#discardedComposition === 'attached' ||
-      this.#discardedComposition === 'paused'
+      (this.#discardedComposition !== null && this.#discardedComposition !== 'detached')
     )
   }
 
@@ -910,15 +909,22 @@ export class BrowserInput {
   #consumeCanceledInput(event: InputEvent): boolean {
     const canceled = this.#discardedComposition
     if (!canceled) return false
-    if (canceled === 'attached' || isCompositionInput(event)) return true
+    if (isCompositionInput(event)) return true
     if (canceled === 'detached') return false
+    // A direct rewrite (setRangeText) can interrupt Chromium's IME without
+    // compositionend. The rewrite and any trailing commit still belong to
+    // the outgoing document. Wait for a separate key before accepting text.
+    if (canceled !== 'paused') {
+      if (event.type === 'input' && (!event.inputType || event.inputType === 'insertText'))
+        this.#discardedComposition = 'awaiting-key'
+      return true
+    }
     // Chromium can mark a deletion inside the old candidate as non-composing.
     // Only a distinct text insertion can resume this same document early.
     if (!this.#nativeInputHandlersInstalled || event.inputType !== 'insertText' || !event.data)
       return true
     const session = this.session
-    this.#discardedComposition = 'detached'
-    this.#refreshHiddenInputContent({ force: true })
+    this.#resumeInputWindow()
     if (!session || session !== this.session) return true
     if (event.type === 'beforeinput') return false
     // Input without beforeinput has already changed the textarea. Use just
@@ -928,6 +934,11 @@ export class BrowserInput {
     const edit = { text: event.data, replacePrevCharCnt: 0, replaceNextCharCnt: 0 }
     this.#applyDeducedInput(session, edit, eventStartMs(event))
     return true
+  }
+
+  #resumeInputWindow(): void {
+    this.#discardedComposition = 'detached'
+    this.#refreshHiddenInputContent({ force: true })
   }
 
   #handleBeforeInput = traceInput(
@@ -1001,9 +1012,14 @@ export class BrowserInput {
    * reason for holding it.
    */
   #holdKeyForComposition = (event: KeyboardEvent): void => {
-    if (!event.isComposing && !this.#nativeCompositionActive) return
-
-    event.stopPropagation()
+    if (event.isComposing) return event.stopPropagation()
+    if (
+      this.#discardedComposition === 'awaiting-key' &&
+      event.target === this.options.view.inputElement &&
+      event.keyCode !== 229
+    )
+      this.#resumeInputWindow()
+    if (this.#nativeCompositionActive) event.stopPropagation()
   }
 
   /**
@@ -1201,13 +1217,19 @@ export class BrowserInput {
   // See browser-quirks.md#ios-focus-selection-collapse for focusin range restoration.
   #syncInputOnFocus = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    // Reparenting a focused textarea can omit both blur and compositionend.
+    // New focus ends the old gesture even if the editor kept its document.
+    if (isTextareaElement(this.options.view.inputElement)) {
+      if (this.#inputState.compositionActive) this.#discardComposition()
+      if (this.#discardedComposition) this.#discardedComposition = 'detached'
+    }
     if (this.options.isPristine()) this.options.view.setSelection(0, 0)
     this.#refreshHiddenInputContent({ force: true })
   }
 
   #flushHiddenInputOnBlur = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
-    if (this.#discardedComposition === 'paused') this.#discardedComposition = 'detached'
+    if (this.#discardedComposition) this.#discardedComposition = 'detached'
     this.flushHiddenInputIfStale()
   }
 

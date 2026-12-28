@@ -628,6 +628,10 @@ describe('createEditor', () => {
   it('applies a pending range after composition accepts longer controlled text', async () => {
     const [text, setText] = createSignal('a')
     const [selection, setSelection] = createSignal({ anchor: 0, head: 0 })
+    const expand = () => {
+      setSelection({ anchor: 1, head: 3 })
+      setText('alpha')
+    }
     const mounted = mountInRoot({
       document: () => ({ text: text() }),
       selection,
@@ -637,10 +641,7 @@ describe('createEditor', () => {
       const editor = mounted.controller.editor()!
       const input = editor.getInputElement()
       input.dispatchEvent(createCompositionEvent('compositionstart'))
-      batch(() => {
-        setSelection({ anchor: 1, head: 3 })
-        setText('alpha')
-      })
+      batch(expand)
       expect(editor.materializeFullText()).toBe('a')
       input.dispatchEvent(createCompositionEvent('compositionend', '語'))
       await flushEffects()
@@ -824,12 +825,13 @@ describe('createEditor', () => {
     })
     const [selection, setSelection] = createSignal({ anchor: 0, head: 1 })
     const mounted = mountInRoot(() => createEditor({ document: doc, selection }))
+    const openSecond = () => {
+      setSelection({ anchor: 2, head: 4 })
+      setDoc({ documentId: 'b', defaultText: 'second' })
+    }
     try {
       await flushEffects()
-      batch(() => {
-        setSelection({ anchor: 2, head: 4 })
-        setDoc({ documentId: 'b', defaultText: 'second' })
-      })
+      batch(openSecond)
       await flushEffects()
       expect(mounted.controller.editor()!.getSelections()).toMatchObject([
         { anchorOffset: 2, headOffset: 4 },

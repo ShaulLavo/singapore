@@ -88,6 +88,28 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+function startComposition(input: HTMLElement) {
+  act(() => {
+    input.dispatchEvent(createCompositionEvent('compositionstart'))
+  })
+}
+
+async function endComposition(input: HTMLElement, text: string, beforeEnd?: () => void) {
+  await act(async () => {
+    beforeEnd?.()
+    input.dispatchEvent(createCompositionEvent('compositionend', text))
+    await Promise.resolve()
+  })
+}
+
+function replaceOnLanguageChange(
+  mounted: MountedEditor,
+): NonNullable<ReactEditorOptions['onChange']> {
+  return (state) => {
+    if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+  }
+}
+
 describe('useEditor', () => {
   it('moves selector subscriptions to a replacement controller', () => {
     const first = mountReactEditor({ document: { text: 'alpha', documentId: 'a.ts' } })
@@ -255,16 +277,10 @@ describe('useEditor', () => {
       try {
         const editor = mounted.controller.getEditor()!
         const input = editor.getInputElement()
-        act(() => {
-          input.dispatchEvent(createCompositionEvent('compositionstart'))
-        })
+        startComposition(input)
         const document = { defaultText: 'alpha', languageId: 'plaintext' }
         mounted.render({ document, selection: { anchor: 2, head: 4 } })
-        await act(async () => {
-          mounted.controller.commands.setText('bravo')
-          input.dispatchEvent(createCompositionEvent('compositionend', '語'))
-          await Promise.resolve()
-        })
+        await endComposition(input, '語', () => mounted.controller.commands.setText('bravo'))
         if (action === 'released and reissued') mounted.render({ document, selection: null })
         mounted.render({ document, selection })
         expect(editor.materializeFullText()).toBe('bravo')
@@ -287,9 +303,7 @@ describe('useEditor', () => {
       mounted.render({
         document: { defaultText: 'alpha', languageId: 'plaintext' },
         selection,
-        onChange(state) {
-          if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
-        },
+        onChange: replaceOnLanguageChange(mounted),
       })
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
       editor.getInputElement().dispatchEvent(insertTextEvent('x'))
@@ -364,21 +378,14 @@ describe('useEditor', () => {
     try {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
-      act(() => {
-        input.dispatchEvent(createCompositionEvent('compositionstart'))
-      })
+      startComposition(input)
       mounted.render({
         document: { defaultText: 'alpha', languageId: 'plaintext' },
         selection: { anchor: 1, head: 2 },
-        onChange(state) {
-          if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
-        },
+        onChange: replaceOnLanguageChange(mounted),
       })
       expect(editor.materializeFullText()).toBe('alpha')
-      await act(async () => {
-        input.dispatchEvent(createCompositionEvent('compositionend', ''))
-        await Promise.resolve()
-      })
+      await endComposition(input, '')
       expect(editor.materializeFullText()).toBe('bravo')
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
     } finally {
@@ -391,16 +398,11 @@ describe('useEditor', () => {
     try {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
-      act(() => {
-        input.dispatchEvent(createCompositionEvent('compositionstart'))
-      })
+      startComposition(input)
       mounted.render({ document: { text: 'alpha' }, selection: { anchor: 2, head: 4 } })
       mounted.render({ document: { text: 'alpha' }, selection: { anchor: 1, head: 3 } })
       expect(editor.materializeFullText()).toBe('a')
-      await act(async () => {
-        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
-        await Promise.resolve()
-      })
+      await endComposition(input, '語')
       expect(editor.materializeFullText()).toBe('alpha')
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
     } finally {
