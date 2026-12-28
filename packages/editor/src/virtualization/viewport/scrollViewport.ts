@@ -245,10 +245,11 @@ export class ScrollViewport {
     this.frame.style.left = this.#pageScrolled ? '0px' : `${padding.left}px`
     this.overlay.style.left = this.frame.style.left
     this.overlay.style.top = '0px'
-    // Bottom pins the frame before the window. The negative top inset lets it
-    // move with the native scroller until the last prepared screen reaches the top.
+    // Pin the first and last prepared screens. The sticky bottom percentage
+    // follows the live scrollport, so even before ResizeObserver runs a shrink
+    // cannot pull the old, taller frame above the first prepared position.
     this.frame.style.top = `${-this.#travel}px`
-    this.frame.style.bottom = this.#travel ? '0px' : ''
+    this.frame.style.bottom = this.#travel ? `calc(100% - ${this.viewportHeight}px)` : ''
   }
 }
 

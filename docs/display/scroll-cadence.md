@@ -31,8 +31,10 @@ tints against a mounted row so the offsets agree with the text on screen.
 
 A delayed main thread, large jump or reversal must never uncover unmounted
 space or separate line numbers from text. Intentional space below the last
-line counts as prepared content. A resize can expose new space until layout
-runs. Overlays stay pinned, though a sticky header can update one frame late.
+line counts as prepared content. When the viewport shrinks, the first visible
+row stays in place until the editor measures the new height. A taller viewport
+can expose new space until layout runs. Overlays stay pinned, though a sticky
+header can update one frame late.
 
 Compressed coordinates still need logical remapping. Vertically padded
 hosts keep their stationary clip. Page scrolling, saved paint and horizontal
