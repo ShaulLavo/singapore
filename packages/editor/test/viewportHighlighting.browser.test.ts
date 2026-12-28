@@ -81,6 +81,47 @@ test('ignores out-of-order replies and drops work on plugin removal', async () =
   expect(painted(editor)).toEqual([])
 })
 
+test('cancels language-specific highlighting and clears colors on language changes', async () => {
+  const calls: AbortSignal[] = []
+  const pending = Promise.withResolvers<{ tokens: EditorToken[] }>()
+  const plugin = syntaxHighlighting({
+    language: 'typescript',
+    service: {
+      async highlight(_text, { signal }) {
+        calls.push(signal)
+        return calls.length === 1 ? pending.promise : { tokens: [token(0, 5)] }
+      },
+    },
+  })
+  const editor = mount('const x = 1', [plugin])
+  expect(calls).toHaveLength(1)
+  editor.setLanguage(null)
+  expect(calls[0]!.aborted).toBe(true)
+  pending.resolve({ tokens: [token(0, 5)] })
+  await new Promise(requestAnimationFrame)
+  expect(painted(editor)).toEqual([])
+  expect(calls).toHaveLength(1)
+  editor.setLanguage('typescript')
+  await expect.poll(() => painted(editor)).toEqual(['const'])
+  editor.setLanguage('markdown')
+  expect(painted(editor)).toEqual([])
+  expect(calls).toHaveLength(2)
+})
+
+test('reports a failing source factory once and retries on a different source', async () => {
+  const broken = syntaxHighlighting(() => {
+    throw new Error('no source')
+  })
+  const editor = mount('const x = 1', [broken])
+  expect(editor.inspect().diagnostics).toMatchObject([
+    { code: 'PLUGIN_FAILED', plugin: 'syntaxHighlighting', phase: 'setup' },
+  ])
+  expect(editor.inspect().plugins).not.toContain('syntaxHighlighting')
+  editor.update({ plugins: [syntaxHighlighting(() => ({ highlight: async () => [token(0, 5)] }))] })
+  await expect.poll(() => painted(editor)).toEqual(['const'])
+  expect(editor.inspect().diagnostics).toEqual([])
+})
+
 test('a folded gap never becomes one oversized highlighter request', async () => {
   const requests: HighlightRequest[] = []
   const plugin = syntaxHighlighting(() => ({

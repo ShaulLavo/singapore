@@ -156,6 +156,10 @@ closes. The service receives one snippet per contiguous group of mounted text.
 A fold can split a multiline string or comment. Use a document grammar when
 colors depend on the entire file.
 
+The service paints only its configured language. Switching to another language
+or calling `editor.setLanguage(null)` cancels pending work and clears those colors.
+Switching back highlights the mounted text again.
+
 To use a custom source, pass `syntaxHighlighting(view => source)`. The source's
 `highlight({ snapshot, ranges, signal })` returns a promise of tokens with absolute
 UTF-16 offsets. The plugin aborts superseded requests, ignores late replies and

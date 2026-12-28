@@ -155,6 +155,7 @@ class ViewportHighlights implements EditorViewContribution {
   readonly inputs = ['content', 'layout', 'viewport'] as const
   private rows: PaintRow[] = []
   private snapshot: TextReadSnapshot | null = null
+  private languageId: EditorViewSnapshot['languageId'] = null
   private request: AbortController | null = null
   private readonly names = new Map<string, string>()
   private nextName = 0
@@ -162,9 +163,15 @@ class ViewportHighlights implements EditorViewContribution {
   constructor(
     private readonly view: EditorViewContributionContext,
     private readonly source: HighlightSource,
+    private readonly language?: string,
   ) {}
 
   update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
+    if (this.languageId !== snapshot.languageId) {
+      this.reset()
+      this.languageId = snapshot.languageId
+    }
+    if (this.language !== undefined && this.language !== snapshot.languageId) return
     const rows = visibleText(snapshot)
     if (this.snapshot === snapshot.textSnapshot && sameWindow(rows, this.rows)) return
     this.request?.abort()
@@ -189,7 +196,9 @@ class ViewportHighlights implements EditorViewContribution {
   private async query(request: HighlightRequest): Promise<void> {
     try {
       const tokens = await this.source.highlight(request)
-      if (request.signal.aborted || request.snapshot !== this.view.getSnapshot().textSnapshot)
+      if (request.signal.aborted) return
+      const current = this.view.getSnapshot()
+      if (request.snapshot !== current.textSnapshot || this.languageId !== current.languageId)
         return
       for (const row of this.rows) row.tokens = []
       for (const token of tokens) distribute(this.rows, token)
@@ -231,10 +240,15 @@ class ViewportHighlights implements EditorViewContribution {
     this.rows = []
   }
 
-  dispose(): void {
+  private reset(): void {
     this.request?.abort()
+    this.request = null
     this.clear()
     this.snapshot = null
+  }
+
+  dispose(): void {
+    this.reset()
     this.source.dispose?.()
   }
 }
@@ -243,16 +257,22 @@ type HighlightingRequest = HighlightingOptions | { readonly createSource: Source
 
 const requestHighlighting = createPluginFactory<HighlightingRequest>({
   name: 'syntaxHighlighting',
-  create(options) {
+  create(options, onSetupFailure) {
     const create = 'createSource' in options ? options.createSource : () => snippets(options)
+    const language = 'language' in options ? options.language : undefined
+    function createContribution(view: EditorViewContributionContext) {
+      try {
+        return new ViewportHighlights(view, create(view), language)
+      } catch (error) {
+        onSetupFailure()
+        throw error
+      }
+    }
     return {
       name: 'syntaxHighlighting',
-      primaryLanguage: 'language' in options ? { id: options.language } : undefined,
+      primaryLanguage: language === undefined ? undefined : { id: language },
       requiresRows: true,
-      activate: (context) =>
-        context.registerViewContribution({
-          createContribution: (view) => new ViewportHighlights(view, create(view)),
-        }),
+      activate: (context) => context.registerViewContribution({ createContribution }),
     }
   },
 })
