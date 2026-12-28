@@ -59,6 +59,16 @@ test('column selection reads the current tab width', () => {
   }
 })
 
+test('column selection uses displayed tabs even with a different detected indent', () => {
+  editor = new Editor(host, { plugins: [multiCursor()], tabSize: 4 })
+  editor.setText('\tx\nabcdef\n  first\n    second\nend')
+  editor.setSelection(1)
+  expect(editor.dispatchCommand('cursorColumnSelectDown')).toBe(true)
+  expect(editor.getSelections().map((selection) => selection.headOffset)).toEqual([1, 7])
+  editor.insertText('!')
+  expect(editor.getText()).toBe('\t!x\nabcd!ef\n  first\n    second\nend')
+})
+
 test('a basic setup is an ordinary plugin array reused by the code preset', () => {
   editor = new Editor(host, { plugins: basicSetup })
   editor.setText('word\n  word\nend')

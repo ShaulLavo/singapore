@@ -690,6 +690,11 @@ export class VirtualizedTextView {
     return this.remeasureMetrics()
   }
 
+  /** The displayed width can differ from the detected indentation step. */
+  public get tabSize(): number {
+    return this.view.viewport.tabSize
+  }
+
   public setTabSize(tabSize: number | undefined): boolean {
     const view = this.view
     const next = normalizeTabSize(tabSize)

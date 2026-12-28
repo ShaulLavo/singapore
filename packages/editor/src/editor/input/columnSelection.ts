@@ -17,7 +17,7 @@ import {
 import { lastAddedSelectionIndex } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../style-utils'
-import type { InputSelectionControllerOptions } from './inputSelectionOptions'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorCommandId } from '../commands'
 import { createNavigationLineReader } from '../navigationTargets'
 
@@ -56,9 +56,7 @@ type ColumnSelectionChange = {
 export class ColumnSelection {
   #run: ColumnSelectionRun | null = null
 
-  constructor(
-    private readonly options: Pick<InputSelectionControllerOptions, 'tabSize' | 'view'>,
-  ) {}
+  constructor(private readonly view: Pick<VirtualizedTextView, 'tabSize' | 'pageRowDelta'>) {}
 
   reset(): void {
     this.#run = null
@@ -102,7 +100,7 @@ export class ColumnSelection {
       return { ...rectangle, toColumn: Math.min(rectangle.toColumn + 1, limit) }
     }
 
-    const rows = columnSelectionRowDelta(command, this.options.view.pageRowDelta())
+    const rows = columnSelectionRowDelta(command, this.view.pageRowDelta())
     const snapshot = session.getSnapshot()
     const lastRow = offsetToPoint(snapshot, snapshot.length).row
     return { ...rectangle, toRow: clamp(rectangle.toRow + rows, 0, lastRow) }
@@ -191,7 +189,7 @@ export class ColumnSelection {
     const run = this.#run
     if (
       run?.rectangle.snapshot === snapshot &&
-      run.rectangle.tabSize === this.options.tabSize &&
+      run.rectangle.tabSize === this.view.tabSize &&
       run.selections === session.getSelections()
     ) {
       return run.rectangle
@@ -208,7 +206,7 @@ export class ColumnSelection {
     const to = this.#columnSelectionCorner(session, resolved.headOffset)
     return {
       snapshot,
-      tabSize: this.options.tabSize,
+      tabSize: this.view.tabSize,
       fromRow: from.row,
       fromColumn: from.column,
       toRow: to.row,
@@ -225,7 +223,7 @@ export class ColumnSelection {
     const line = createNavigationLineReader(snapshot, session.getTextSnapshot())(offset)
     return {
       row: point.row,
-      column: bufferColumnToVisualColumn(line.text, point.column, this.options.tabSize),
+      column: bufferColumnToVisualColumn(line.text, point.column, this.view.tabSize),
     }
   }
 }

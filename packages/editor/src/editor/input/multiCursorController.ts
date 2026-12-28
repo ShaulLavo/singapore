@@ -31,7 +31,7 @@ export class MultiCursorController {
     private readonly browser: BrowserInput,
     private readonly editing: InputEditing,
   ) {
-    this.columns = new ColumnSelection(options)
+    this.columns = new ColumnSelection(options.view)
   }
 
   private get session(): DocumentSession | null {
