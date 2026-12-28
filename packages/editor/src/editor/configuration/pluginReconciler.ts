@@ -1,4 +1,5 @@
 import type { EditorDisposable } from '@singapore-editor/core'
+import { notifyRegistrationAdded } from '../../runtime/disposables'
 import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
 import {
   PluginRequests,
@@ -58,7 +59,10 @@ export class EditorPluginReconciler {
     if (this.disposed) return new PluginGroup('disposed')
     const group = new PluginGroup('add(' + this.nextGroup++ + ')', (source, plugins) => {
       // Keep the handle reachable for disposal, but publish its entries in queue order.
-      if (!this.groups.has(source)) this.groups.set(source, [])
+      if (!this.groups.has(source)) {
+        if (!plugins) return
+        this.groups.set(source, [])
+      }
       this.runLifecycle(() => {
         if (plugins) this.groups.set(source, plugins)
         else this.groups.delete(source)
@@ -66,7 +70,8 @@ export class EditorPluginReconciler {
         changed()
       }, plugins ?? undefined)
     })
-    group.replace(input)
+    // A failed add never hands the caller a handle to release this owner.
+    notifyRegistrationAdded(group, () => group.replace(input))
     return group
   }
 
@@ -85,18 +90,28 @@ export class EditorPluginReconciler {
       return
     }
     this.applying = true
+    const failures: unknown[] = []
+    const attempt = (action: () => void) => {
+      try {
+        action()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
     try {
-      run()
-      // Each patch owns only its supplied keys, so a later patch cannot replace an earlier one.
+      attempt(run)
+      // A handle detaches as soon as disposal is requested. Even if an earlier
+      // callback fails, its queued removal is the only way to release that owner.
       for (const pending of this.pending) {
         this.pending.delete(pending)
-        pending.run()
+        attempt(pending.run)
       }
     } finally {
       this.applying = false
       this.pending.clear()
-      this.releaseHolds(this.requested)
+      attempt(() => this.releaseHolds(this.requested))
     }
+    if (failures.length) throw failures[0]
   }
 
   private applyNext(

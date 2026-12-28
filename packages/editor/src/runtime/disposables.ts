@@ -36,7 +36,7 @@ function disposeAll(disposables: readonly EditorDisposable[]): void {
   if (failures.length > 0) throw failures[0]
 }
 
-export function rollbackRegistrations(registrations: EditorDisposableStore): void {
+export function rollbackRegistrations(registrations: EditorDisposable): void {
   try {
     registrations.dispose()
   } catch {
@@ -61,7 +61,7 @@ export function notifyRegistrationAdded(disposable: EditorDisposable, notify: ()
   try {
     notify()
   } catch (error) {
-    disposable.dispose()
+    rollbackRegistrations(disposable)
     throw error
   }
 }

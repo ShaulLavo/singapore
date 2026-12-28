@@ -170,6 +170,77 @@ it.each(['remove', 'dispose'])(
   },
 )
 
+it('drains queued disposals and patches after a host callback throws', () => {
+  const events: string[] = []
+  const firstError = new Error('first host failure')
+  let onChange = () => {}
+  const owner = definePlugin({
+    name: 'test.cleanup',
+    setup(scope) {
+      scope.onDispose(() => events.push('removed'))
+    },
+  })
+  const next = definePlugin({
+    name: 'test.next',
+    setup() {
+      events.push('added')
+    },
+  })
+  const current = new Editor(host, { defaultText: 'draft', onStateChange: () => onChange() })
+  editor = current
+  const handle = current.add(owner())
+  onChange = () => {
+    onChange = () => {
+      throw new Error('later failure')
+    }
+    handle.dispose()
+    current.update({ readOnly: false })
+    current.add(next())
+    throw firstError
+  }
+  expect(() => current.update({ readOnly: true })).toThrow(firstError)
+  handle.dispose()
+  expect(events).toEqual(['removed', 'added'])
+  expect(current.inspect('readOnly').effective).toBe(false)
+  expect(current.inspect().plugins).toEqual(['test.next'])
+})
+
+it('releases a disposed plugin’s read-only hold when its requesting callback throws', () => {
+  const lock = definePlugin({ name: 'test.lock', requiresReadOnly: true, setup() {} })
+  let release = () => {}
+  const current = new Editor(host, { defaultText: 'draft', onStateChange: () => release() })
+  editor = current
+  const owner = current.add(lock())
+  expect(current.inspect('readOnly').holds).toBe(1)
+  release = () => {
+    release = () => {}
+    owner.dispose()
+    throw new Error('host failure')
+  }
+  expect(() => current.update({ languageId: 'plaintext' })).toThrow('host failure')
+  expect(current.inspect('readOnly').holds).toBe(0)
+  expect(current.insertText('!')).toBe(true)
+})
+
+it('does not revive a read-only plugin when add throws before returning its handle', () => {
+  const lock = definePlugin({ name: 'test.orphan', requiresReadOnly: true, setup() {} })
+  let notifications = 0
+  const current = new Editor(host, {
+    defaultText: 'draft',
+    onStateChange() {
+      notifications++
+      if (notifications === 1) throw new Error('cannot update host')
+      if (notifications === 2) throw new Error('failed during rollback')
+    },
+  })
+  editor = current
+  expect(() => current.add(lock())).toThrow('cannot update host')
+  const unrelated = current.add([])
+  expect(current.inspect().plugins).not.toContain('test.orphan')
+  expect(current.inspect('readOnly').holds).toBe(0)
+  unrelated.dispose()
+})
+
 it('applies each group replacement at its original position among queued patches', () => {
   const writes: boolean[] = []
   const writer = definePlugin({
