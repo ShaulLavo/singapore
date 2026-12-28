@@ -1,5 +1,7 @@
 export {
   Editor,
+  createEditorCapabilityToken,
+  type EditorCapabilityToken,
   definePlugin,
   inlineReplacements,
   type EditorInlineReplacementContext,

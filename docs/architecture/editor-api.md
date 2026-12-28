@@ -1,6 +1,6 @@
 # One editor with options and plugins
 
-**Design and implementation notes, 27 December 2026.** The [browser guide](../base-editor.md)
+**Design and implementation notes, 28 December 2026.** The [browser guide](../base-editor.md)
 and [package examples](../../packages/singapore/README.md) describe this checkout.
 The public npm release predates these changes. The review below records the original problems,
 the current API and the remaining proposals.
@@ -58,10 +58,13 @@ roots now expose one [constructor and plugin type](../../packages/singapore/test
 The [Markdown input tests](../../packages/singapore/test/markdownInput.browser.test.ts)
 exercise wrapping, IME input, directional selection, copy, resizing and row recycling.
 
+The same [Find import](../../packages/find/README.md#api-highlights) installs the
+plugin with `find()` and retrieves its controls with `editor.get(find)`. Custom
+plugins can provide typed controls and insert text through the scope.
+
 **Still proposed.** Additional commands and their default bindings still ship with
-the root. The `shortcuts()` group, `scope.command`, `scope.insertText` and
-`editor.get(capability)` below describe the intended plugin API. Current plugins use
-`scope.handle` for known commands and `scope.applyEdits` for edits. Full failure
+the root. The `shortcuts()` group and `scope.command` below describe the intended
+plugin API. Current plugins use `scope.handle` for known commands. Full failure
 isolation, richer inspection and further reductions to the editor's method list
 also remain open.
 
@@ -838,10 +841,10 @@ Keep dependencies, derived inputs and channels available to advanced plugins.
 Keep the raw editor's configuration, document replacement and disposal methods off the
 scope. First-party plugins must use the same public hooks as external authors.
 
-These examples require two changes to the existing hooks. Give the scope a public way
-to contribute default shortcuts alongside commands. Route `scope.insertText` through
-the same selection-aware edit operation that handles input. A decorated view must
-never write directly to a DOM row to simulate an edit.
+The proposed command helper would contribute a default shortcut alongside a command.
+The existing `scope.insertText` replaces the selections in one undo step. It refuses
+a write while the user composes text, when a text gate closes or when the editor is
+read-only. Use `scope.applyEdits` for explicit offsets.
 
 `options.get(key)` reads the latest value. `options.watch(key, fn)` updates an existing
 instance, for example when a minimap moves to the left. Event handlers should read the
@@ -851,13 +854,28 @@ removal. Check the current document revision before publishing async results.
 
 ### Calling an installed plugin
 
-A plugin value can be shared by several editors. The existing low-level lookup
-is `editor.getFeature(token)`. The proposed API would expose a view's
-service with `editor.get(capability)`. The plugin package exports the typed
-token and registers the implementation with `scope.provideCapability(token, api)`.
-For example, `editor.get(diffCapability)?.getProjection()` reads the current diff.
-Lookup returns `null` before setup, after removal or on failure. Query again when
-handling an action. A service reference must lose access to its view on disposal.
+One plugin request can serve several editors. Its controls belong to one view.
+
+```ts
+import { Editor } from '@singapore-editor/singapore'
+import { find } from '@singapore-editor/find'
+
+const editor = new Editor(host, { defaultText: 'two two' })
+const tools = editor.add(find())
+editor.get(find)?.open()
+tools.dispose()
+// editor.get(find) now returns null.
+```
+
+Find is both a factory and a typed token. `open()` keeps an open widget visible.
+`editor.dispatchCommand('find')` toggles it. Look up the controls when the user
+presses the button. A removed installation cannot control a later one.
+
+An author can also export a separate `createEditorCapabilityToken<T>(id)`.
+Register the implementation with `scope.provideCapability(token, api)`. Read it
+through `editor.get(token)` from an app or `scope.get(token)` from another plugin.
+Lookup returns `null` when the capability is absent. See the
+[timestamp example](../../packages/singapore/README.md#write-a-plugin-in-the-checkout).
 
 State that outlives a view belongs to the caller. Create a
 [`TypeScriptLspWorkspace`](../../packages/typescript-lsp/src/workspace.ts), pass
@@ -983,10 +1001,11 @@ inspect `package/dist/editor/Editor.d.ts` in that archive. Count public instance
 method names once per name, excluding the constructor and duplicate overloads.
 
 The first implementation grew to 110 methods by adding everyday names alongside
-their predecessors. The current declarations expose **94 public methods**.
+their predecessors. The current declarations expose **86 public methods**.
 Of these, 20 start with `set`. Sixteen display and input setters have moved off
 the editor. Applications use `update`, and framework bindings share the same
 [option descriptors](../../packages/editor/src/editor/optionDescriptors.ts).
+Eight Find actions moved to [Find controls](../../packages/find/src/types.ts).
 The [migration guide](../base-editor.md#updating-display-settings) lists the replacements.
 
 Keep everyday text, history, focus, selection, language, configuration and lifetime
@@ -1000,7 +1019,7 @@ autocomplete.
 The [clean consumer](../../scripts/release-consumer/editor-options.ts) verifies
 that `getText`, `undo`, `redo`, `focus` and `setLanguage` are available. It also
 checks that `setInlineMap`, `setInlineReplacementProvider`, `setFontSize`,
-`setWordWrap` and `setHeight` are absent.
+`setWordWrap`, `setHeight`, `openFind` and `getFeature` are absent.
 Review changes to that list by purpose. Use the historical count for comparison
 without imposing a method limit.
 
@@ -1124,7 +1143,9 @@ The examples below are target spellings. Keep one canonical spelling in the new 
 | `kit: codeEditor()` and `plugins`                                                                   | Spread `codeEditor()` into options and group its list with additions in `plugins: [code.plugins, extras]`.                                |
 | `onPluginError`                                                                                     | Handle plugin ID, phase and cause through `onDiagnostic`.                                                                                 |
 | `TypeScriptLspPlugin.setWorkspaceFiles`                                                             | Pass an application-owned `TypeScriptLspWorkspace` and call `workspace.setWorkspaceFiles(files)`.                                         |
-| `DiffPlugin.getProjection()`                                                                        | Read `editor.get(diffCapability)?.getProjection()` from the target view.                                                                  |
+| `editor.getFeature(token)`, `scope.view.getFeature(token)`                                          | Use `editor.get(token)` or `scope.get(token)`.                                                                                            |
+| `editor.openFind()`, `controller.commands.openFind()`                                               | Look up the mounted editor and call `editor.get(find)?.open()`. Use the `find` command to toggle.                                         |
+| `DiffPlugin.getProjection()`                                                                        | Proposed lookup through `editor.get(diffCapability)?.getProjection()`.                                                                    |
 | `EditorKit`, `EditorFeature`, `defineEditorFeature`, `features`                                     | Plain recipe, plugin factory and `plugins`. Remove the public descriptor layer.                                                           |
 | Both `EditorPlugin` types, `createPlugin`, `plugins`                                                | `definePlugin`, scoped setup and one plugin list. Port lifecycle code, including cleanup.                                                 |
 | `addPlugin`, `removePlugin`, `setPlugins`                                                           | `add` and its handle, `handle.dispose()`, `update({ plugins })`.                                                                          |

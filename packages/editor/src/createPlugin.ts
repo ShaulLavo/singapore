@@ -17,6 +17,7 @@ import {
 import type { Editor } from './editor/Editor'
 
 import type {
+  EditorCapabilityToken,
   EditorCommandHandler,
   EditorCursorStyle,
   EditorInternalPluginContext,
@@ -154,6 +155,12 @@ export type EditorViewScope = {
   state<T>(initial: T): EditorViewState<T>
   /** Adds a value to a channel in this editor, for as long as the scope lives. */
   provide<T>(channel: EditorChannel<T, unknown>, value: T | EditorInput<T>): void
+  /** Make this view's implementation available through `editor.get(token)` until removal. */
+  provideCapability<T>(token: EditorCapabilityToken<T>, service: NoInfer<T>): EditorDisposable
+  /** Read another plugin's controls in this view. */
+  get<T>(token: EditorCapabilityToken<T>): T | null
+  /** Replace each selection in one undo step, respecting composition and text gates. */
+  insertText(text: string): boolean
   /** Runs a built-in command's handler for this view, or one of the plugin's own commands. */
   handle(
     command: EditorAnyCommandId | EditorContributedCommandDeclaration,
@@ -379,6 +386,12 @@ function createScopeContribution(
   const watchers = new Set<Watcher>()
   let settingUp = true
   let styled = false
+  let active = true
+
+  function dispose() {
+    active = false
+    owned.dispose()
+  }
 
   const editor = context.unstableEditor as object
   const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
@@ -437,13 +450,17 @@ function createScopeContribution(
       owned.add(provided)
       if (input) scope.watch(input, (next) => provided.set(next))
     },
+    provideCapability: (token, service) => ownRegistration(context.registerFeature(token, service)),
+    get: (token) => (active ? context.get(token) : null),
+    insertText: (text) => active && context.insertText(text),
     handle: (command, run) =>
       ownRegistration(
         context.registerCommand(typeof command === 'string' ? command : command.id, run),
       ),
     getSelections: () => context.getSelections(),
-    applyEdits: (edits, selection, options) =>
-      context.applyEdits(edits, 'editor.plugin.applyEdits', selection, options),
+    applyEdits: (edits, selection, options) => {
+      if (active) context.applyEdits(edits, 'editor.plugin.applyEdits', selection, options)
+    },
     authorEdits: (author) => ownRegistration(context.authorEdits(author)),
     onDidTransaction: (listener) => owned.add(context.onDidTransaction(listener)),
     reconcile: (base, batches, options) => context.reconcile(base, batches, options),
@@ -465,7 +482,7 @@ function createScopeContribution(
   try {
     setup(scope)
   } catch (error) {
-    owned.dispose()
+    dispose()
     throw error
   } finally {
     settingUp = false
@@ -486,7 +503,7 @@ function createScopeContribution(
         deliver(watcher, snapshot, false)
       }
     },
-    dispose: () => owned.dispose(),
+    dispose,
   }
 }
 

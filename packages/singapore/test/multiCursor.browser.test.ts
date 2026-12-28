@@ -1,3 +1,4 @@
+import { find } from '@singapore-editor/find'
 import { basicSetup, Editor, multiCursor } from '@singapore-editor/singapore'
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -51,11 +52,11 @@ test('a basic setup is an ordinary plugin array reused by the code preset', () =
   expect(editor.getSelections()).toHaveLength(2)
   const gutter = host.querySelector('.editor-virtualized-line-number')
   expect(gutter).toBeTruthy()
-  expect(editor.openFind()).toBe(false)
+  expect(editor.get(find)).toBeNull()
   editor.update(codeEditor())
   expect(host.querySelector('.editor-virtualized-line-number')).toBe(gutter)
-  expect(editor.openFind()).toBe(true)
-  editor.closeFind()
+  expect(editor.get(find)?.open()).toBe(true)
+  editor.get(find)?.close()
   editor.update({ plugins: [] })
   expect(editor.dispatchCommand('addNextOccurrence')).toBe(false)
   expect(host.querySelector('.editor-virtualized-line-number')).toBeNull()

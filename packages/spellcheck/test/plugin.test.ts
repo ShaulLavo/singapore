@@ -45,7 +45,7 @@ function mount(checker: FakeChecker, text: string) {
   view.setScrollMetrics(0, 240, 640)
   editor.setText(text)
   editors.push(editor)
-  const feature = editor.getFeature(EDITOR_SPELLCHECK_FEATURE) as EditorSpellcheckFeature
+  const feature = editor.get(EDITOR_SPELLCHECK_FEATURE) as EditorSpellcheckFeature
   return { editor, feature, painted }
 }
 

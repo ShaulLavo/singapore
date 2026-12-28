@@ -501,7 +501,7 @@ describe('createEditor', () => {
     })
 
     expect(controller.commands.dispatchCommand('selectAll')).toBe(false)
-    expect(controller.commands.openFind()).toBe(false)
+    expect(controller.commands.dispatchCommand('find')).toBe(false)
     expect(() => controller.commands.focus()).not.toThrow()
   })
 })

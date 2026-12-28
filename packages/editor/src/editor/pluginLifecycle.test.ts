@@ -964,7 +964,7 @@ function readCapabilityOwner(
     activate: (context) =>
       context.registerViewContribution({
         createContribution: (viewContext) => {
-          owner = viewContext.getFeature(token)?.owner ?? null
+          owner = viewContext.get(token)?.owner ?? null
           return { update: () => undefined, dispose: () => undefined }
         },
       }),

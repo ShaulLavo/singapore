@@ -58,6 +58,26 @@ effective size. `editor.inspect().diagnostics` lists active setup problems.
 For a complete code, Markdown, diff or composer setup, see the
 [copyable presets](../packages/singapore/README.md#use-a-preset-or-add-a-plugin).
 
+### Use a plugin from a toolbar
+
+The [Find plugin](../packages/find/README.md#api-highlights) supplies its own
+controls. Import `find` once, install `find()` in the list and read
+`editor.get(find)` in your button handler. A missing plugin returns `null`.
+Removing the last installation also disconnects its old controls.
+
+| Former editor methods         | Calls on a mounted editor                                          |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `openFind`, `openFindReplace` | `editor.get(find)?.open()`, `editor.get(find)?.openReplace()`      |
+| `closeFind`                   | `editor.get(find)?.close()`                                        |
+| `findNext`, `findPrevious`    | `editor.get(find)?.next()`, `editor.get(find)?.previous()`         |
+| `replaceOne`, `replaceAll`    | `editor.get(find)?.replaceOne()`, `editor.get(find)?.replaceAll()` |
+| `selectAllMatches`            | `editor.get(find)?.selectAllMatches()`                             |
+
+Use `controller.getEditor()?.get(find)?.open()` in React and
+`controller.editor()?.get(find)?.open()` in Solid. In both bindings,
+`controller.commands.dispatchCommand('find')` toggles the widget.
+Other typed capabilities use `editor.get(token)` in place of `getFeature`.
+
 ### Updating display settings
 
 Pass the same keys to the constructor and `editor.update`. Each patch changes

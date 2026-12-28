@@ -54,10 +54,11 @@ type ViewContributionRegistration = { contribution: EditorViewContribution | nul
 type ContributionEditor = Pick<
   EditorInternalViewContributionContext,
   | 'authorEdits'
+  | 'insertText'
   | 'onDidTransaction'
   | 'reconcile'
   | 'registerKeymapNode'
-  | 'getFeature'
+  | 'get'
   | 'setScrollPosition'
   | 'rowAtPoint'
   | 'markerAtPoint'
@@ -235,7 +236,9 @@ export class EditorContributions {
     const { editor, viewInputs, configuration, anchors, inline, viewportNotifications } = this.host
     const claims = this.contributionLifetime.currentClaims()
     return {
+      ...this.createCapabilityContributionContext(),
       unstableEditor: editor,
+      insertText: (text) => this.inputSelection.acceptsTextCommand() && editor.insertText(text),
       requireReadOnly: this.host.requireReadOnly,
       suspendWordWrap: () => configuration.suspendWordWrap(),
       getSelections: () => this.inputSelection.resolveViewSelections(),
@@ -283,13 +286,9 @@ export class EditorContributions {
         this.contributionLifetime.withClaims(claims, () =>
           viewInputs.registerKeymapContextKey(key, read),
         ),
-      getFeature: (key) => editor.getFeature(key),
+      get: (key) => editor.get(key),
       getProviders: (token, languageId) =>
         this.capabilities.languageFeatures.ordered(token, languageId),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
-        ),
       log: (event) => this.telemetry.log(event),
       getRowTopForOffset: (offset) => this.view.topForOffset(offset),
       revealLine: this.host.revealLine,
@@ -409,8 +408,8 @@ export class EditorContributions {
   }
 
   private createEditContributionContext(): EditorEditContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
     return {
+      ...this.createCapabilityContributionContext(),
       hasDocument: () => this.bufferBinding.hasDocument,
       log: (event) => this.telemetry.log(event),
       materializeFullText: () =>
@@ -424,14 +423,6 @@ export class EditorContributions {
       changesBetweenDocumentSyncPoints: (base, target, scope) =>
         this.bufferBinding.currentDocumentEditChain().changesBetween(base, target, scope),
       getSelections: () => this.inputSelection.resolveViewSelections(),
-      registerFeature: (key, feature) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.capabilities.registerFeature(key, feature),
-        ),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
-        ),
       focusEditor: () => this.view.focusInput(),
       applyEdits: (edits, timingName, selection, options) =>
         this.inputSelection.applyFindEdits(edits, timingName, selection, options),

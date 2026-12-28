@@ -146,21 +146,20 @@ export function EditorWithStatus() {
 
 ### Run editor actions from your UI
 
-`controller.commands` is safe to call before the editor mounts, and does nothing then.
+`controller.commands` is safe to call before the editor mounts. For a plugin action,
+look up the current editor and ask for that view's controls. The button below does
+nothing until both the editor and Find are available.
 
 ```tsx
 import { useEditor } from '@singapore-editor/react'
-import { createEditorFindPlugin } from '@singapore-editor/find'
-
-// Created once. A new plugin instance on each render would reinstall it every time.
-const plugins = [createEditorFindPlugin()]
+import { find } from '@singapore-editor/find'
 
 export function EditorWithFind() {
-  const controller = useEditor({ document: { documentId: 'a.ts', defaultText: '' }, plugins })
+  const controller = useEditor({ document: { defaultText: 'hello' }, plugins: [find()] })
   const { ref } = controller
   return (
     <>
-      <button onClick={() => controller.commands.openFind()}>Find</button>
+      <button onClick={() => controller.getEditor()?.get(find)?.open()}>Find</button>
       <div ref={ref} style={{ height: '32rem' }} />
     </>
   )

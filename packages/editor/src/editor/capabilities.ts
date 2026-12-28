@@ -66,7 +66,7 @@ export class EditorCapabilities {
   }
 
   /** A capability a plugin registered on this editor, such as spellcheck; null while none has. */
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null {
+  get<T>(token: EditorCapabilityToken<T>): T | null {
     if (this.editorFeatures.has(token)) {
       return (this.editorFeatures.get(token) as T | undefined) ?? null
     }

@@ -87,7 +87,6 @@ import { normalizeEditorSelectionSyncMode } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
 import { EditorLifecycleLogger } from './lifecycleLogger'
 import { EditorContributionLifetime } from './contributionLifetime'
-import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
 import type {
@@ -291,7 +290,7 @@ export class Editor {
     })
     this.presentation = new EditorPresentation(this.document, this.view, options, {
       isDisposed: () => this.disposed,
-      paintSupport: () => this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE),
+      paintSupport: () => this.get(EDITOR_PAINT_SNAPSHOT_FEATURE),
       syntax: () => this.syntax,
       capture: (support) =>
         new support.Capture(
@@ -847,8 +846,8 @@ export class Editor {
 
   private syncOptionalControllers(): void {
     if (this.disposed) return
-    this.inputSelection.setMultiCursor(this.getFeature(EDITOR_MULTI_CURSOR))
-    const Controller = this.getFeature(EDITOR_FOLDING)
+    this.inputSelection.setMultiCursor(this.get(EDITOR_MULTI_CURSOR))
+    const Controller = this.get(EDITOR_FOLDING)
     if (!Controller) return this.releaseFolding()
     if (this.folds) return
     const ranges = this.syntaxFoldRanges()
@@ -1202,38 +1201,6 @@ export class Editor {
     return this.navigationHistory.applyJumpHistory('forward')
   }
 
-  openFind(): boolean {
-    return this.findFeature()?.openFind() ?? false
-  }
-
-  openFindReplace(): boolean {
-    return this.findFeature()?.openFindReplace() ?? false
-  }
-
-  closeFind(): boolean {
-    return this.findFeature()?.closeFind() ?? false
-  }
-
-  findNext(): boolean {
-    return this.findFeature()?.findNext() ?? false
-  }
-
-  findPrevious(): boolean {
-    return this.findFeature()?.findPrevious() ?? false
-  }
-
-  replaceOne(): boolean {
-    return this.findFeature()?.replaceOne() ?? false
-  }
-
-  replaceAll(): boolean {
-    return this.findFeature()?.replaceAll() ?? false
-  }
-
-  selectAllMatches(): boolean {
-    return this.findFeature()?.selectAllMatches() ?? false
-  }
-
   /** Returns the carets, and the view, to where they were before the last caret move. */
   cursorUndo(): boolean {
     return this.navigationHistory.applyCursorHistory('undo')
@@ -1578,13 +1545,9 @@ export class Editor {
     this.viewContributions.requestUpdate(contribution)
   }
 
-  /** A capability a plugin registered on this editor, such as spellcheck. */
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null {
-    return this.capabilities.getFeature(token)
-  }
-
-  private findFeature(): EditorFindFeature | null {
-    return this.getFeature(EDITOR_FIND_FEATURE)
+  /** Look up a plugin's controls for this editor. Returns null while unavailable. */
+  get<T>(token: EditorCapabilityToken<T>): T | null {
+    return this.capabilities.get(token)
   }
 
   rowAtPoint(clientX: number, clientY: number): EditorPointHit | null {

@@ -50,15 +50,12 @@ import {
   derive,
   selectionInput,
   type EditorViewScope,
-  EDITOR_FIND_FEATURE,
-  EDITOR_FIND_FEATURE_ID,
   type EditorDecoration,
   EditorDecorationStore,
   type EditorDecorationRange,
   type EditorDecorationSpec,
   type EditorDecorationSurface,
   type EditorEditContributionContext,
-  type EditorFindFeature,
   type EditorLanguageFeatureSelector,
   type EditorLanguageFeatureToken,
   EDITOR_MINIMAP_FEATURE,
@@ -573,20 +570,6 @@ describe('public API facade', () => {
       { start: 0, end: 3, startBias: 'right', endBias: 'left' },
       [{ from: 0, to: 0, text: 'x' }],
     )
-    const findFeature = {
-      openFind: () => false,
-      toggleFind: () => false,
-      openFindReplace: () => false,
-      closeFind: () => false,
-      findNext: () => false,
-      findPrevious: () => false,
-      replaceOne: () => false,
-      replaceAll: () => false,
-      selectAllMatches: () => false,
-    } satisfies EditorFindFeature
-
-    expect(EDITOR_FIND_FEATURE_ID).toBe('editor.find')
-    expect(EDITOR_FIND_FEATURE.id).toBe('editor.find')
     expect(EDITOR_MINIMAP_FEATURE_ID).toBe('editor.minimap')
     expect(EDITOR_MINIMAP_FEATURE.id).toBe('editor.minimap')
     expect(EDITOR_PASTE_HANDLER_ID).toBe('editor.pasteHandler')
@@ -601,7 +584,8 @@ describe('public API facade', () => {
     const stored: readonly EditorDecoration[] = decorations.decorationsInRange(surface, 0, 3)
     expect(stored.map((decoration) => decoration.owner)).toEqual(['test.decoration'])
     expect(shifted?.start).toBe(1)
-    expect(findFeature.openFind()).toBe(false)
+    expect('openFind' in Editor.prototype).toBe(false)
+    expect('get' in Editor.prototype).toBe(true)
     expect(token.id).toBe('test.capability')
     expect(applyEditorTheme).toBeTypeOf('function')
     expect(core.importVscodeTheme).toBeTypeOf('function')

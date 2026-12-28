@@ -87,7 +87,13 @@ import { find } from '@singapore-editor/find'
 const editor = new Editor(document.getElementById('editor')!, {
   plugins: [basicSetup, find()],
 })
+editor.setText('one two one')
+editor.get(find)?.open()
 ```
+
+Use the same import for installation and lookup. `find()` describes the plugin.
+`editor.get(find)` returns the [search controls](../find/README.md#api-highlights)
+for this view or `null` while the plugin is absent.
 
 `multiCursor()` adds Alt-click, column selection and commands for adding carets and selecting occurrences. An application can set ranges directly with `editor.setSelections([{ anchor: 0 }, { anchor: 4 }])`. Removing the plugin leaves existing ranges in place.
 
@@ -246,5 +252,23 @@ export const characterCount = definePlugin<{ target: HTMLElement }>({
 ```
 
 Pass `characterCount({ target: counter })` in `plugins`. Passing a new target on the next update redirects the count without running setup again. Use `restartOn` for fields that need a fresh setup. The count uses UTF-16 code units.
+
+To let a toolbar call your plugin, export a typed token alongside the factory.
+
+```ts
+import { createEditorCapabilityToken, definePlugin } from '@singapore-editor/singapore'
+
+export const stamp = createEditorCapabilityToken<{ insert(): boolean }>('notes.stamp')
+export const timestamp = definePlugin({
+  name: stamp.id,
+  setup(scope) {
+    scope.provideCapability(stamp, { insert: () => scope.insertText(new Date().toISOString()) })
+  },
+})
+```
+
+Install `timestamp()` and call `editor.get(stamp)?.insert()` from the toolbar.
+The insert replaces each selection in one undo step. It returns `false` during
+composition, in a read-only editor, when a text gate refuses input or after removal.
 
 Independent requests for `lineNumbers()` share one gutter. A bare request accepts another owner's explicit options. If two owners request different widths, the editor disables the disputed gutter and reports `PLUGIN_CONFLICT` through `onDiagnostic`. Inspect the owners with `editor.inspect().diagnostics`. Removing the conflicting request restores the remaining one.

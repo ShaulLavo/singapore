@@ -1,7 +1,7 @@
 import { Editor, lineNumbers, type EditorPlugin } from '@singapore-editor/singapore'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
-import { createEditorFindPlugin } from '@singapore-editor/find'
+import { find } from '@singapore-editor/find'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 let host: HTMLElement
@@ -57,15 +57,15 @@ test('a patch keeps Find, resets a preference and wins over a keyboard toggle', 
     ariaLabel: 'Notes',
     readOnly: true,
     wordWrap: false,
-    plugins: [createEditorFindPlugin()],
+    plugins: [find()],
   }
   editor = new Editor(host, options)
   expect(editor.getInputElement().getAttribute('aria-label')).toBe('Notes')
   editor.edit({ from: 0, to: 0, text: '!' })
   expect(editor.getText()).toBe('hello')
   editor.update({ readOnly: false, wordWrap: true })
-  expect(editor.openFind()).toBe(true)
-  editor.closeFind()
+  expect(editor.get(find)?.open()).toBe(true)
+  editor.get(find)?.close()
   expect(editor.isWordWrapEnabled()).toBe(true)
   editor.update({ wordWrap: undefined })
   expect(editor.isWordWrapEnabled()).toBe(false)
@@ -284,12 +284,12 @@ test('the constructor accepts the same plugins as a patch and remembers an expli
 })
 
 test('a malformed nested group fails before it can change a setting or remove Find', () => {
-  editor = new Editor(host, { defaultText: 'text', plugins: [createEditorFindPlugin()] })
+  editor = new Editor(host, { defaultText: 'text', plugins: [find()] })
   const cycle: unknown[] = []
   cycle.push(cycle)
   expect(() => editor.update({ wordWrap: true, plugins: cycle as EditorPlugin[] })).toThrow(
     /Circular/,
   )
   expect(editor.isWordWrapEnabled()).toBe(false)
-  expect(editor.openFind()).toBe(true)
+  expect(editor.get(find)?.open()).toBe(true)
 })

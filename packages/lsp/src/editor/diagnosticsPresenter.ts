@@ -209,7 +209,7 @@ export class DiagnosticsPresenter {
   }
 
   private minimapFeature(): EditorMinimapFeature | null {
-    return this.context.getFeature(EDITOR_MINIMAP_FEATURE)
+    return this.context.get(EDITOR_MINIMAP_FEATURE)
   }
 }
 

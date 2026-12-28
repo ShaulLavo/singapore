@@ -143,6 +143,10 @@ export class InputSelectionController {
     this.#pointer.setHasPressParticipants(hasParticipants)
   }
 
+  acceptsTextCommand(): boolean {
+    return this.#browser.acceptsTextCommand()
+  }
+
   applyNewlineCommand(context: EditorCommandContext): boolean {
     return this.#browser.applyNewlineCommand(context)
   }

@@ -5,6 +5,9 @@
 '@singapore-editor/markdown': minor
 '@singapore-editor/highlighting': patch
 '@singapore-editor/typescript-lsp': minor
+'@singapore-editor/lsp': minor
+'@singapore-editor/plugin-ui': minor
+'@singapore-editor/spellcheck': minor
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
 '@singapore-editor/gutters': minor
@@ -18,6 +21,8 @@
 **Breaking change.** Import `Editor` and `EditorPlugin` from the root DOM or Singapore package. The experimental `/base` exports have been removed. Both roots use the same constructor, plugin type and settings. Pass a borrowed session to `editor.attachSession(session)`.
 
 Code, Markdown, composer and diff presets now return ordinary options. Pass `new Editor(host, codeEditor())` or spread the preset into component props. Replace `kit`, `features` and `defineEditorFeature` with plugin arrays and `definePlugin`. Add language, minimap and language-service plugins to the same array. Use `find()` from the Find package.
+
+Use `editor.get(token)` and `scope.view.get(token)` in place of `getFeature`. Find owns its controls. Use `editor.get(find)?.open()` instead of `editor.openFind()`. React and Solid can look up those controls on the mounted editor or toggle Find with `commands.dispatchCommand('find')`. Plugin authors can expose per-view controls with `scope.provideCapability` and insert text at all carets with `scope.insertText`.
 
 Folding is opt-in. Install `folding()` for fold controls or `folding({ gutter: false })` for commands alone. The code preset and existing `createFoldGutterPlugin()` install the folding controller automatically. Setting `folding: true` alone no longer enables it.
 

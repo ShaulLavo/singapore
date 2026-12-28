@@ -1,6 +1,8 @@
 import { afterEach, assert, beforeEach, expect, test } from 'vitest'
+import { find } from '@singapore-editor/find'
 import {
   Editor,
+  createEditorCapabilityToken,
   definePlugin,
   inlineReplacements,
   lineNumbers,
@@ -22,6 +24,101 @@ beforeEach(() => {
 afterEach(() => {
   editor?.dispose()
   host.remove()
+})
+
+test('the Find factory identifies controls owned by one installed view', () => {
+  editor = new Editor(host, { defaultText: 'two two' })
+  expect(editor.get(find)).toBeNull()
+  expect('openFind' in editor).toBe(false)
+  const first = editor.add(find())
+  const controls = editor.get(find)
+  assert(controls)
+  const shared = editor.add(find())
+  expect(controls.open()).toBe(true)
+  expect(controls.open()).toBe(true)
+  expect(host.querySelectorAll('.editor-find-widget')).toHaveLength(1)
+  first.dispose()
+  expect(editor.get(find)).toBe(controls)
+  expect(controls.close()).toBe(true)
+  shared.dispose()
+  expect(editor.get(find)).toBeNull()
+  const again = editor.add(find())
+  expect(editor.get(find)).not.toBe(controls)
+  expect(controls.open()).toBe(false)
+  expect(host.querySelector('.editor-find-widget')).toBeNull()
+  again.dispose()
+})
+
+test('plugin insertions wait for ordinary input to be available', async () => {
+  const token = createEditorCapabilityToken<() => boolean>('example.insert')
+  let allowed = false
+  const plugin = definePlugin({
+    name: token.id,
+    setup(scope) {
+      scope.textGate(() => allowed)
+      scope.provideCapability(token, () => scope.insertText('!'))
+      expect(scope.get(token)).toBeTypeOf('function')
+    },
+  })
+  editor = new Editor(host, { defaultText: 'a', inputRoute: 'textarea', plugins: [plugin()] })
+  const insert = editor.get(token)
+  assert(insert)
+  expect(insert()).toBe(false)
+  allowed = true
+  const input = editor.getInputElement()
+  input.focus()
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  expect(insert()).toBe(false)
+  input.dispatchEvent(new CompositionEvent('compositionend', { data: '語', bubbles: true }))
+  await Promise.resolve()
+  expect(insert()).toBe(true)
+  expect(editor.getText()).toBe('a語!')
+  editor.dispose()
+  expect(editor.get(token)).toBeNull()
+  expect(insert()).toBe(false)
+})
+
+test('a scoped insertion follows this view, live options and plugin lifetime', () => {
+  const stamp = createEditorCapabilityToken<{ insert(): boolean }>('example.stamp')
+  const timestamp = definePlugin<{ prefix: string }>({
+    name: stamp.id,
+    setup(scope, options) {
+      scope.provideCapability(stamp, { insert: () => scope.insertText(options.get('prefix')) })
+    },
+  })
+  const request = timestamp({ prefix: '!' })
+  editor = new Editor(host, { defaultText: 'one two', plugins: [request] })
+  const secondHost = document.createElement('div')
+  secondHost.style.height = '100px'
+  document.body.append(secondHost)
+  const other = new Editor(secondHost, { defaultText: 'other', plugins: [request] })
+  try {
+    const controls = editor.get(stamp)
+    assert(controls)
+    expect(other.get(stamp)).not.toBe(controls)
+    editor.setSelections([
+      { anchor: 0, head: 3 },
+      { anchor: 4, head: 7 },
+    ])
+    expect(controls.insert()).toBe(true)
+    expect(editor.getText()).toBe('! !')
+    expect(editor.undo()).toBe(true)
+    expect(editor.getText()).toBe('one two')
+    editor.update({ readOnly: true, plugins: [timestamp({ prefix: '?' })] })
+    expect(controls.insert()).toBe(false)
+    editor.update({ readOnly: false })
+    expect(editor.get(stamp)).toBe(controls)
+    expect(controls.insert()).toBe(true)
+    expect(editor.getText()).toBe('? ?')
+    editor.update({ plugins: [] })
+    expect(editor.get(stamp)).toBeNull()
+    expect(controls.insert()).toBe(false)
+    expect(other.get(stamp)?.insert()).toBe(true)
+    expect(other.getText()).toBe('other!')
+  } finally {
+    other.dispose()
+    secondHost.remove()
+  }
 })
 
 test('inline providers compose, update and leave the source and each other intact', () => {

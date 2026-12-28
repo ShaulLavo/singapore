@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import { createDocumentSession } from '@singapore-editor/core'
-import { createEditorFindPlugin } from '../../find/src/plugin'
+import { find } from '../../find/src/plugin'
 import '../src/style.css'
 import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
 import type { EditorViewportSnapshot } from '../src/plugins'
@@ -51,7 +51,7 @@ function mount(
     lineHeight: 20,
     fontSize: 14,
     fontFamily: 'monospace',
-    plugins: [createEditorFindPlugin()],
+    plugins: [find()],
   })
   mounted.push({ editor, host, parent })
   parent.scrollTop = before.offsetHeight
@@ -410,17 +410,17 @@ it('find results and heading jumps reveal through the outside scroller', async (
   const text = 'first heading\n' + 'body\n'.repeat(80) + 'needle heading'
   editor.setText(text)
   await frames()
-  editor.openFind()
+  editor.get(find)?.open()
   const input = host.querySelector<HTMLInputElement>(
     '.editor-find-input:not(.editor-find-input-standalone)',
   )!
   input.value = 'needle'
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  editor.findNext()
+  editor.get(find)?.next()
   await frames()
   expect(parent.scrollTop).toBeGreaterThan(360)
   expect(editor.getScrollPosition().top).toBe(0)
-  editor.closeFind()
+  editor.get(find)?.close()
   editor.jumpTo(0)
   await frames()
   expect(row(host, 0).getBoundingClientRect().top).toBeGreaterThanOrEqual(

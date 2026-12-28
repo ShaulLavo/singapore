@@ -201,9 +201,12 @@ export class BrowserInput {
     this.#uninstallNativeInputHandlers()
   }
 
+  acceptsTextCommand(): boolean {
+    return !this.#inputState.compositionActive && canTypeText(this.options)
+  }
+
   applyNewlineCommand(context: EditorCommandContext): boolean {
-    if (!this.session || !canTypeText(this.options) || this.#inputState.compositionActive)
-      return false
+    if (!this.session || !this.acceptsTextCommand()) return false
     this.#applyKeyboardText('\n', context.event ? eventStartMs(context.event) : nowMs())
     return true
   }

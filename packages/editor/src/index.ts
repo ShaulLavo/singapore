@@ -19,7 +19,6 @@ export {
   EDITOR_MERGE_CONFLICT_FEATURE,
   EDITOR_MERGE_CONFLICT_FEATURE_ID,
 } from './mergeConflictPlugin'
-export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
 export {
   syntaxHighlighting,
@@ -226,7 +225,6 @@ export {
   type SemanticTokenLayerController,
   type SemanticTokenLayerOptions,
 } from './semanticTokenLayer'
-export { EDITOR_FIND_FEATURE, EDITOR_FIND_FEATURE_ID } from './editor/findFeature'
 export {
   EDITOR_SNIPPET_TOKENS_FEATURE,
   EDITOR_SNIPPET_TOKENS_FEATURE_ID,

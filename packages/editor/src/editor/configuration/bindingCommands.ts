@@ -16,14 +16,6 @@ export type EditorBindingCommands = Pick<
   | 'setSelections'
   | 'setScrollPosition'
   | 'dispatchCommand'
-  | 'openFind'
-  | 'openFindReplace'
-  | 'closeFind'
-  | 'findNext'
-  | 'findPrevious'
-  | 'replaceOne'
-  | 'replaceAll'
-  | 'selectAllMatches'
 >
 
 /** Both framework controllers forward calls to the currently mounted view. */
@@ -48,13 +40,5 @@ export function createEditorBindingCommands(
     setSelections: (selections, options) => editor()?.setSelections(selections, options),
     setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
     dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
-    openFind: () => editor()?.openFind() ?? false,
-    openFindReplace: () => editor()?.openFindReplace() ?? false,
-    closeFind: () => editor()?.closeFind() ?? false,
-    findNext: () => editor()?.findNext() ?? false,
-    findPrevious: () => editor()?.findPrevious() ?? false,
-    replaceOne: () => editor()?.replaceOne() ?? false,
-    replaceAll: () => editor()?.replaceAll() ?? false,
-    selectAllMatches: () => editor()?.selectAllMatches() ?? false,
   }
 }

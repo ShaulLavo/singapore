@@ -383,7 +383,7 @@ export class DiffPane {
     if (!backend) return
     this.snippet =
       scope.view
-        .getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
+        .get(EDITOR_SNIPPET_TOKENS_FEATURE)
         ?.addSource(
           backend.kind === 'highlighter'
             ? { highlighter: backend.provider }

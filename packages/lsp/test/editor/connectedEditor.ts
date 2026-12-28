@@ -196,7 +196,7 @@ export async function connectedEditor(
     getDocumentContributions: () => owner.analysis.contributions,
     getPointerOffset: () => pointerOffset,
     getRangeClientRect: () => anchorRect,
-    getFeature: (token) => features.get(token) ?? null,
+    get: (token) => features.get(token) ?? null,
     focusEditor,
     onDidType: (listener) => {
       typedTextListeners.add(listener)
@@ -538,7 +538,7 @@ function viewContributionContext(options: {
   getDocumentContributions(): EditorDocumentContributions
   getPointerOffset(): number
   getRangeClientRect(): DOMRect
-  getFeature(token: unknown): unknown
+  get(token: unknown): unknown
   focusEditor(): void
   onDidType(listener: (text: string) => void): () => void
   registerKeymapContextKey: EditorViewContributionContext['registerKeymapContextKey']
@@ -555,7 +555,7 @@ function viewContributionContext(options: {
     highlightPrefix: 'editor-test',
     getSnapshot: options.getSnapshot,
     getDocumentContributions: options.getDocumentContributions,
-    getFeature: options.getFeature as EditorViewContributionContext['getFeature'],
+    get: options.get as EditorViewContributionContext['get'],
     focusEditor: options.focusEditor,
     textOffsetFromPoint: () => options.getPointerOffset(),
     getRangeClientRect: () => options.getRangeClientRect(),

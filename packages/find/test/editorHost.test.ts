@@ -13,7 +13,8 @@ import { getTestTextView } from '../../editor/test/testTextView'
 import {
   createEditorFindContributionProviders,
   createEditorFindPlugin,
-  type EditorFindFeature,
+  type FindControls,
+  find,
 } from '../src'
 
 /**
@@ -63,7 +64,7 @@ describe('find inside a real editor', () => {
     const probe = editorProbe('zz foo zz\nsecond foo line\n', [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
     expect(paintedText()).toEqual({ match: ['foo', 'foo'], current: ['foo'] })
 
@@ -79,7 +80,7 @@ describe('find inside a real editor', () => {
     const probe = editorProbe(LONG_TEXT, [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
     scrollTo(probe.context, 1_500)
 
@@ -100,7 +101,7 @@ describe('find inside a real editor', () => {
     const probe = editorProbe(LONG_TEXT, [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
 
     probe.editor.edit({ from: 0, to: 0, text: 'X' })
@@ -115,13 +116,13 @@ describe('find inside a real editor', () => {
     const probe = editorProbe(LONG_TEXT, [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
     scrollTo(probe.context, 1_500)
     probe.editor.setSelection(455, 455)
 
     probe.editor.edit({ from: 0, to: 0, text: 'X' })
-    probe.editor.findNext()
+    probe.editor.get(find)?.next()
 
     expect(selectedText(probe)).toBe('foo')
   })
@@ -130,7 +131,7 @@ describe('find inside a real editor', () => {
     const probe = editorProbe('zz foo zz\n', [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
 
     // Typing at either edge of a match adds text the query never answered for,
@@ -145,7 +146,7 @@ describe('find inside a real editor', () => {
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
     probe.editor.setSelection(5, 12)
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     clickScope(probe.context.container)
     typeSearch(probe.context.container, 'foo')
     expect(paintedText()).toEqual({ match: ['foo'], current: ['foo'], scope: ['foo mid'] })
@@ -163,15 +164,15 @@ describe('find inside a real editor', () => {
     const probe = editorProbe('foo one\nfoo two\n', [
       createEditorFindPlugin({ seedSearchStringFromSelection: 'never' }),
     ])
-    probe.editor.openFind()
+    probe.editor.get(find)?.open()
     typeSearch(probe.context.container, 'foo')
 
     // Opening lands on the first match, so one press reaches the last one and the next wraps.
-    probe.editor.findNext()
+    probe.editor.get(find)?.next()
 
     expect(announcements(probe.context.container)).toEqual([])
 
-    probe.editor.findNext()
+    probe.editor.get(find)?.next()
 
     expect(announcements(probe.context.container)).toEqual(['Wrapped to the first match'])
   })
@@ -257,8 +258,8 @@ describe('find shares EditorWorkScheduler with its host editor', () => {
     })
 
     try {
-      editorA.openFind()
-      editorB.openFind()
+      editorA.get(find)?.open()
+      editorB.get(find)?.open()
       typeSearch(containerA, 'foo')
       typeSearch(containerB, 'foo')
       expect(containerB.querySelector('.editor-find-count')?.textContent).toBe('1 of 1')
@@ -339,11 +340,11 @@ function attachFind(context: EditorViewContributionContext): FindAttachment {
     seedSearchStringFromSelection: 'never',
   })
   const view = providers.view.createContribution(context)
-  const features: EditorFindFeature[] = []
+  const features: FindControls[] = []
   const capability = providers.capability.createContribution(
     createTestCapabilityContributionContext({
       registerFeature: (_token, feature) => {
-        features.push(feature as EditorFindFeature)
+        features.push(feature as FindControls)
         return { dispose: () => {} }
       },
     }),
@@ -352,7 +353,7 @@ function attachFind(context: EditorViewContributionContext): FindAttachment {
     capability?.dispose()
     view?.dispose()
   })
-  features[0]?.openFind()
+  features[0]?.open()
 
   return {
     typeSearch: (value) => typeSearch(context.container, value),

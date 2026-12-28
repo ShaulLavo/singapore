@@ -172,7 +172,7 @@ export function mountCodePane(
   theme.select.addEventListener('change', () => theme.refresh(editor))
   root
     .querySelector<HTMLButtonElement>('[data-wb-find]')!
-    .addEventListener('click', () => editor.openFind())
+    .addEventListener('click', () => editor.get(find)?.open())
 
   open()
   pane.dataset.wbLive = ''

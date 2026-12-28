@@ -202,7 +202,7 @@ function editorContext(minimap: TestMinimap, headOffset = 0): EditorViewContribu
   return createTestViewContributionContext({
     getSnapshot: () =>
       ({ lineCount: 1, selections: [{ headOffset }] }) as unknown as EditorViewSnapshot,
-    getFeature: (() => minimap) as EditorViewContributionContext['getFeature'],
+    get: (() => minimap) as EditorViewContributionContext['get'],
     setRangeHighlight: vi.fn(),
     clearRangeHighlight: vi.fn(),
     setSelection: vi.fn(),

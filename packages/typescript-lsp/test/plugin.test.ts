@@ -1569,10 +1569,10 @@ function viewContributionContext(
   }
   ownedCleanups.add(dispose)
   let context: EditorViewContributionContext | null = null
-  const getFeature = vi.fn((token: unknown): unknown | null => {
+  const get = vi.fn((token: unknown): unknown | null => {
     const feature = options.features?.get(token)
     return feature === undefined ? null : feature
-  }) as EditorViewContributionContext['getFeature']
+  }) as EditorViewContributionContext['get']
   context = createTestViewContributionContext({
     ...providerRegistry(),
     container: element,
@@ -1581,7 +1581,7 @@ function viewContributionContext(
     highlightPrefix: 'editor-test',
     getSnapshot,
     getDocumentContributions: () => owner.analysis.contributions,
-    getFeature,
+    get,
     setSelection: vi.fn(),
     textOffsetFromPoint: vi.fn(() => 22),
     getRangeClientRect: vi.fn(() => new DOMRect(10, 20, 40, 18)),

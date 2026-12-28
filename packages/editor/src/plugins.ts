@@ -291,7 +291,7 @@ export type EditorViewContributionContext = {
    */
   registerKeymapNode(options: EditorKeymapNodeOptions): EditorDisposable
   registerKeymapContextKey(key: string, read: () => boolean): EditorDisposable
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null
+  get<T>(token: EditorCapabilityToken<T>): T | null
   /**
    * The sources registered for a language feature, best first. The language is the caller's to name
    * because the region being answered for is not always the whole document's — an embedded fence
@@ -710,26 +710,28 @@ export type EditorPluginContext = {
 export type EditorCursorStyle = 'line' | 'block' | 'underline'
 
 /** The view context `createPlugin`'s scope is built on: the combined per-view context. */
-export type EditorInternalViewContributionContext = EditorViewContributionContext & {
-  /** The owning editor, typed where it is used; unstable. */
-  readonly unstableEditor: unknown
-  requireReadOnly(): EditorDisposable
-  suspendWordWrap(): EditorDisposable
-  getSelections(): readonly EditorResolvedSelection[]
-  /** False when the editor refused the edits: read-only, provisional, or no document. */
-  applyEdits(
-    edits: readonly TextEdit[],
-    timingName: string,
-    selection?: EditorSelectionRange | readonly EditorSelectionRange[],
-    options?: DocumentSessionApplyEditsOptions,
-  ): boolean
-  /** While `accepts` answers false, typed, composed, pasted and dropped text is refused. */
-  registerTextGate(accepts: () => boolean): EditorDisposable
-  setCursorStyle(style: EditorCursorStyle): void
-  registerCommand(command: EditorAnyCommandId, handler: EditorCommandHandler): EditorDisposable
-  /** A contribution whose `inputs` changed after it was created asks for its routing to be rebuilt. */
-  refreshInputs(): void
-}
+export type EditorInternalViewContributionContext = EditorViewContributionContext &
+  EditorCapabilityContributionContext & {
+    /** The owning editor, typed where it is used; unstable. */
+    readonly unstableEditor: unknown
+    insertText(text: string): boolean
+    requireReadOnly(): EditorDisposable
+    suspendWordWrap(): EditorDisposable
+    getSelections(): readonly EditorResolvedSelection[]
+    /** False when the editor refused the edits: read-only, provisional, or no document. */
+    applyEdits(
+      edits: readonly TextEdit[],
+      timingName: string,
+      selection?: EditorSelectionRange | readonly EditorSelectionRange[],
+      options?: DocumentSessionApplyEditsOptions,
+    ): boolean
+    /** While `accepts` answers false, typed, composed, pasted and dropped text is refused. */
+    registerTextGate(accepts: () => boolean): EditorDisposable
+    setCursorStyle(style: EditorCursorStyle): void
+    registerCommand(command: EditorAnyCommandId, handler: EditorCommandHandler): EditorDisposable
+    /** A contribution whose `inputs` changed after it was created asks for its routing to be rebuilt. */
+    refreshInputs(): void
+  }
 
 export type EditorInternalPluginContext = EditorPluginContext & {
   /** Installs a plugin this one uses, once per editor however many use it, until the last lets go. */

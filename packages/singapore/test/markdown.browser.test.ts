@@ -1,6 +1,6 @@
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { Editor } from '@singapore-editor/dom'
-import { createEditorFindPlugin } from '@singapore-editor/find'
+import { find } from '@singapore-editor/find'
 import { expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { markdownEditor } from '../src/markdown'
@@ -16,21 +16,21 @@ test('uses plain setText and releases the hold, focus and Find on mode switches'
   const host = container()
   const preview = markdownEditor({ mode: 'preview' })
   const editor = new Editor(host, preview)
-  const tools = editor.add(createEditorFindPlugin())
+  const tools = editor.add(find())
   try {
     editor.setText('# Plain text')
     await expect.poll(() => host.querySelector('article h1')?.textContent).toBe('Plain text')
     editor.focus()
     expect(document.activeElement?.classList.contains('editor-markdown-preview')).toBe(true)
-    expect(editor.openFind()).toBe(false)
+    expect(editor.get(find)).toBeNull()
     await userEvent.keyboard('xyz')
     expect(editor.materializeFullText()).toBe('# Plain text')
     editor.update(markdownEditor())
     expect(host.querySelector('article')).toBeNull()
-    expect(editor.openFind()).toBe(true)
-    editor.closeFind()
+    expect(editor.get(find)?.open()).toBe(true)
+    editor.get(find)?.close()
     tools.dispose()
-    expect(editor.openFind()).toBe(false)
+    expect(editor.get(find)).toBeNull()
     editor.edit({ from: 0, to: 2, text: '' })
     expect(editor.materializeFullText()).toBe('Plain text')
   } finally {

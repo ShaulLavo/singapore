@@ -106,7 +106,13 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 | `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`.        | First provider returning a session wins.                              | shiki                          | supported |
 | `registerViewportHighlighter`                                          | Per editor. Reads bounded parts of the current text synchronously. | One provider. Explicit host tokens and accepted ranges take priority. | lexical                        | supported |
 | `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                   | Language match, then priority, then registration order.               | lsp/editor, hover              | supported |
-| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                             | A second owner throws. No change subscription.                        | find, minimap, merge conflicts | supported |
+| `createEditorCapabilityToken`, `scope.provideCapability`, `get`        | Library-defined, one owner per editor.                             | A second owner throws. No change subscription.                        | find, minimap, merge conflicts | supported |
+
+The low-level contribution context uses `registerFeature`. A plugin created with
+`definePlugin` uses `scope.provideCapability(token, controls)`. Read the controls
+with `editor.get(token)` from an application or `scope.get(token)` from another
+plugin. The registration ends with the scope. `scope.insertText` respects the
+view's text gates, composition and read-only state.
 
 A viewport highlighter returns an `EditorTokenStore` in document coordinates, clipped to
 the requested ranges, or `null` for an unsupported language. It runs during paint and must

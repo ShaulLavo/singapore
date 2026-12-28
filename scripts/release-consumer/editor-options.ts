@@ -5,6 +5,7 @@ import { typescriptLsp } from '@singapore-editor/typescript-lsp'
 import {
   Editor,
   basicSetup,
+  createEditorCapabilityToken,
   definePlugin,
   folding,
   inlineReplacements,
@@ -22,9 +23,11 @@ import { markdownEditor } from '@singapore-editor/singapore/markdown'
 import { readMarkdownPresentation } from '@singapore-editor/tree-sitter'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
+const count = createEditorCapabilityToken<{ length(): number }>('example.length')
 const counter = definePlugin<{ target: HTMLElement }>({
   name: 'example.length',
   setup(scope, options) {
+    scope.provideCapability(count, { length: () => scope.read(textInput).length })
     const render = () => {
       options.get('target').textContent = String(scope.read(textInput).length)
     }
@@ -50,6 +53,9 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
     plugins: [code.plugins, optional, typescript(), counter({ target })],
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
+  const length: number | undefined = editor.get(count)?.length()
+  if (length) editor.get(find)?.open()
+  editor.get(find)?.close()
   editor.setSelections([{ anchor: 0 }, { anchor: 4 }])
   editor.focus()
   const labels = editor.add(inlineReplacements(() => [], { trigger: 'edit' }))
@@ -100,6 +106,14 @@ export async function checkMarkdownTypes(records: Uint32Array) {
 }
 
 export function invalidSetups(host: HTMLElement, editor: Editor) {
+  // @ts-expect-error Find controls belong to the plugin.
+  editor.openFind()
+  // @ts-expect-error The factory identifies the controls, not an installation request.
+  editor.get(find())
+  // @ts-expect-error The control returned by get is typed.
+  editor.get(find)?.typo()
+  // @ts-expect-error Use editor.get(token) for all capabilities.
+  editor.getFeature(find)
   // @ts-expect-error Typography belongs to update({ fontSize }).
   editor.setFontSize(16)
   // @ts-expect-error Wrapping belongs to update({ wordWrap }).

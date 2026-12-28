@@ -40,7 +40,7 @@ import {
 import { defaultKeyBindings, keyboardEvent } from './factories/keymap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
-import { createEditorFindPlugin } from '../../find/src/index.ts'
+import { createEditorFindPlugin, find } from '../../find/src/index.ts'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/src/index.ts'
 import {
   createEditorLoggingPlugin,
@@ -1693,7 +1693,7 @@ describe('Editor', () => {
 
     const mergeConflicts = () => {
       editor.addPlugin(createMergeConflictPlugin())
-      return editor.getFeature(EDITOR_MERGE_CONFLICT_FEATURE)!
+      return editor.get(EDITOR_MERGE_CONFLICT_FEATURE)!
     }
 
     it('reports conflict marker regions in the current document', () => {
@@ -4501,7 +4501,7 @@ describe('Editor', () => {
         end: 3,
       })
 
-      expect(editor.findNext()).toBe(true)
+      expect(editor.get(find)?.next()).toBe(true)
       selection = resolveSelection(session.getSnapshot(), session.getSelections().selections[0]!)
       expect({
         start: selection.startOffset,
@@ -4544,7 +4544,7 @@ describe('Editor', () => {
       const session = createDocumentSession('foo foo foo')
       editor.attachSession(session)
 
-      editor.openFindReplace()
+      editor.get(find)?.openReplace()
       const inputs = container.querySelectorAll('.editor-find-input')
       const findInput = inputs[0] as HTMLInputElement
       const replaceInput = inputs[1] as HTMLInputElement
@@ -4553,10 +4553,10 @@ describe('Editor', () => {
       replaceInput.value = 'bar'
       replaceInput.dispatchEvent(new Event('input', { bubbles: true }))
 
-      expect(editor.replaceOne()).toBe(true)
+      expect(editor.get(find)?.replaceOne()).toBe(true)
       expect(editor.materializeFullText()).toBe('bar foo foo')
 
-      expect(editor.replaceAll()).toBe(true)
+      expect(editor.get(find)?.replaceAll()).toBe(true)
       expect(editor.materializeFullText()).toBe('bar bar bar')
 
       editor.dispatchCommand('undo')
@@ -4567,7 +4567,7 @@ describe('Editor', () => {
       const session = createDocumentSession('foo')
       editor.attachSession(session)
 
-      expect(editor.openFind()).toBe(true)
+      expect(editor.get(find)?.open()).toBe(true)
       const replaceRow = container.querySelector('.editor-find-replace-row') as HTMLDivElement
       const toggle = container.querySelector('.editor-find-replace-toggle') as HTMLButtonElement
       const matchCase = container.querySelector('button[title="Match Case (Off)"]')
@@ -4589,12 +4589,12 @@ describe('Editor', () => {
       session.setSelection(12, 26)
       editor.attachSession(session)
 
-      editor.openFind()
+      editor.get(find)?.open()
       expect(editor.dispatchCommand('toggleFindInSelection')).toBe(true)
       const findInput = container.querySelector('.editor-find-input') as HTMLInputElement
       findInput.value = 'foo'
       findInput.dispatchEvent(new Event('input', { bubbles: true }))
-      expect(editor.selectAllMatches()).toBe(true)
+      expect(editor.get(find)?.selectAllMatches()).toBe(true)
 
       const ranges = session.getSelections().selections.map((selection) => {
         const resolved = resolveSelection(session.getSnapshot(), selection)
@@ -7510,7 +7510,7 @@ describe('Editor', () => {
         end: 12,
       })
 
-      expect(editor.findNext()).toBe(true)
+      expect(editor.get(find)?.next()).toBe(true)
 
       const secondMatch = resolveSelection(
         session.getSnapshot(),
