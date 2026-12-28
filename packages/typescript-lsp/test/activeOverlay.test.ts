@@ -63,6 +63,38 @@ it('uses the latest open alias for rename and references and restores the previo
   await checkTarget(client, source, 3, 0)
 })
 
+it.each([
+  [source, alias],
+  [alias, source],
+])('keeps requests in %s when %s opens with the same text', async (first, last) => {
+  const client = await connect({ '/alias.ts': '/source.ts' })
+  const open = (uri: string, version: number) =>
+    client.notify('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'typescript', version, text: changed },
+    })
+  await open(first, 3)
+  await open(last, 8)
+  await checkTarget(client, first, 3, 1)
+  await checkTarget(client, last, 8, 1)
+
+  const definition = (uri: string, line: number, character: number) =>
+    client.request('textDocument/definition', {
+      textDocument: { uri },
+      position: { line, character },
+    })
+  expect(await definition(first, 1, 14)).toMatchObject([{ uri: first }])
+  const caller = 'file:///caller.ts'
+  await client.notify('textDocument/didOpen', {
+    textDocument: {
+      uri: caller,
+      languageId: 'typescript',
+      version: 1,
+      text: "import { value } from './source'\nvalue",
+    },
+  })
+  expect(await definition(caller, 1, 1)).toMatchObject([{ uri: last }])
+})
+
 it('replays aliases in edit order after a workspace reset', async () => {
   const client = await openAliases()
   await client.notify('textDocument/didChange', {
