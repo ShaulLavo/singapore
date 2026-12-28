@@ -210,9 +210,11 @@ the shared text. This also keeps later local edits until the parent sends a
 different value. To decline a local edit, send the shared text you want to keep.
 Use `onStateChange` to follow edits from every view.
 
-If a peer edits before the parent echoes a local change, that pending echo
-also preserves the peer's text. During IME composition, a new parent value
-waits until composition ends. Repeating it while waiting keeps the update queued.
+If the parent falls several edits behind, the binding remembers the pending
+values for this document. Returning one acknowledges it and earlier values,
+while preserving later edits. A new parent value replaces the text and clears
+the pending values. During IME composition, a new parent value waits until
+composition ends. Repeating it while waiting keeps the update queued.
 
 ## Migrating the experimental base entry
 

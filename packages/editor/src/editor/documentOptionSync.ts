@@ -1,6 +1,7 @@
 import {
   createEditorBufferSession,
   DocumentSessionChangeKind,
+  forEachTextWindow,
   type DocumentSession,
   type DocumentSessionChange,
   type EditorBufferSession,
@@ -113,6 +114,23 @@ type DocumentWrite = {
   readonly selections?: DocumentSessionChange['selections']
 }
 
+type TextProposal = {
+  readonly snapshot: TextSnapshot
+  readonly peerRevision: number
+}
+
+// Older proposals share immutable buffer storage. Compare only same-length
+// candidates in bounded windows, without making a second whole string.
+function matchesProposal(snapshot: TextSnapshot, text: string): boolean {
+  if (snapshot.length !== text.length) return false
+  let matches = true
+  forEachTextWindow(snapshot, 0, snapshot.length, (part, offset) => {
+    matches = text.startsWith(part, offset)
+    return matches
+  })
+  return matches
+}
+
 // A pass can include a second edit or an explicit caret move from a transaction
 // listener. Only the host's own text edit may leave its pending range intact.
 function isHostEdit(write: DocumentWrite, change: DocumentSessionChange): boolean {
@@ -138,8 +156,9 @@ export function createEditorDocumentOptionSync() {
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
   let appliedText: string | undefined
-  let unreportedEdits = 0
-  let editsInProposal = 0
+  const proposals: TextProposal[] = []
+  let peerRevision = 0
+  let appliedRevision = 0
   let applying: DocumentWrite | null = null
   let caret: { readonly session: number; selections: number } | undefined
   let queuedSnapshot: number | undefined
@@ -166,10 +185,11 @@ export function createEditorDocumentOptionSync() {
     const receive = (text: string) => {
       const view = editor()
       if (!view || applying) return
-      // The local text callback accounts for this edit only. An earlier peer
-      // edit is still absent from the last applied parent value.
-      if (unreportedEdits > 0) unreportedEdits--
-      editsInProposal = unreportedEdits
+      if (appliedText !== undefined && knownSource) {
+        // This notification identifies the preceding state change as local.
+        if (peerRevision > appliedRevision) peerRevision--
+        proposals.push({ snapshot: knownSource, peerRevision })
+      }
       knownText = text
       knownSource = view.getTextSnapshot()
       read()?.(text)
@@ -187,7 +207,7 @@ export function createEditorDocumentOptionSync() {
         // Every edit reaches the state listener first. Only local edits then
         // reach receive(). A reconciliation can also replace just the snapshot.
         if (appliedText !== undefined) {
-          if (change.edits.length && knownSource !== change.textSnapshot) unreportedEdits++
+          if (change.edits.length && knownSource !== change.textSnapshot) peerRevision++
           knownSource = change.textSnapshot
         }
         if (!change.edits.length || read()) return
@@ -200,10 +220,15 @@ export function createEditorDocumentOptionSync() {
     }
   }
 
+  function resetProposals() {
+    proposals.length = 0
+    peerRevision = 0
+    appliedRevision = 0
+  }
+
   function resetControls() {
     appliedText = undefined
-    unreportedEdits = 0
-    editsInProposal = 0
+    resetProposals()
     deferred = null
     caret = undefined
     queuedSnapshot = undefined
@@ -259,12 +284,29 @@ export function createEditorDocumentOptionSync() {
     controls.consumeInheritedSelection()
   }
 
-  // A number means this input is already consumed. An echo acknowledges only
-  // the peer edits in the proposal. Repeating the previous prop acknowledges none.
-  function acknowledgedEdits(editor: Editor, text: string | undefined): number | undefined {
+  function echoedProposal(
+    editor: Editor,
+    text: string | undefined,
+  ): TextProposal | 'unchanged' | undefined {
     if (text === undefined || !hasKnownSource(editor)) return
-    if (text === knownText) return editsInProposal
-    if (text === appliedText && unreportedEdits > 0) return 0
+    if (text === knownText) return proposals.at(-1) ?? 'unchanged'
+    if (text === appliedText && peerRevision !== appliedRevision) return 'unchanged'
+    // knownText already checked the latest proposal.
+    for (let i = proposals.length - 2; i >= 0; i--) {
+      const proposal = proposals[i]!
+      if (matchesProposal(proposal.snapshot, text)) return proposal
+    }
+  }
+
+  function acceptProposal(proposal: TextProposal | 'unchanged' | undefined) {
+    if (!proposal) return resetProposals()
+    if (proposal === 'unchanged') return
+    const index = proposals.indexOf(proposal)
+    if (index < 0) return
+    // A parent echo confirms only this proposal and the ones it superseded.
+    // Edits from peers after that point still need protection on rerenders.
+    appliedRevision = proposal.peerRevision
+    proposals.splice(0, index + 1)
   }
 
   function syncDocumentValue(
@@ -300,7 +342,7 @@ export function createEditorDocumentOptionSync() {
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
-    const acknowledged = acknowledgedEdits(editor, text)
+    const echo = echoedProposal(editor, text)
     const requested = generation
     let settled = false
     const discard = () => {
@@ -318,17 +360,11 @@ export function createEditorDocumentOptionSync() {
       const current = () => requested === generation && session === editor.getBufferSession()
       // Preserve an earlier echo across composition. A pending write can also
       // become an echo when the IME commits the same text.
-      const coveredEdits = acknowledged ?? acknowledgedEdits(editor, text)
-      const pendingText = coveredEdits === undefined ? text : undefined
-      syncDocumentValue(editor, pendingText, configuration, current)
+      const proposal = echo ?? echoedProposal(editor, text)
+      syncDocumentValue(editor, proposal ? undefined : text, configuration, current)
       if (requested !== generation) return
       if (!current()) return controls.consumeSelection()
-      // A delayed echo cannot acknowledge peer edits it never contained.
-      const caughtUp = text !== appliedText && coveredEdits === unreportedEdits
-      if (text === undefined || pendingText !== undefined || caughtUp) {
-        unreportedEdits = 0
-        editsInProposal = 0
-      }
+      acceptProposal(proposal)
       appliedText = text
       if (queued) replayControls(editor, queued, current)
     }
@@ -360,6 +396,7 @@ export function createEditorDocumentOptionSync() {
     knownText: () => knownText,
     hasKnownSource,
     setKnownText: (text: string | null, source: TextSnapshot | null = null) => {
+      resetProposals()
       knownText = text
       knownSource = source
     },

@@ -113,12 +113,15 @@ test('a shared-session change remains local to the originating editor during nes
   try {
     editor.attachSession(session)
     other.attachSession(session)
-    editor.onDidTransaction(() => {
+    const transactions: string[] = []
+    editor.onDidTransaction(({ edits }) => {
+      transactions.push(edits[0]!.text)
       if (editor.getText() === 'b') other.replaceText('c')
     })
     editor.replaceText('b')
     // The peer change is last in the first editor's coalesced batch.
     expect(left).toEqual([])
+    expect(transactions).toEqual(['b', 'c'])
     expect(right).toEqual(['c'])
     expect(editor.getText()).toBe('c')
   } finally {

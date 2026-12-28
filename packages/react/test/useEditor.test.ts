@@ -1260,36 +1260,76 @@ describe('useEditor', () => {
     },
   )
 
-  it('preserves peer input across an unchanged render and a late echo of the last local edit', () => {
+  it.each([true, false])(
+    'preserves peer input across delayed replies (echo before next edit: %s)',
+    (early) => {
+      const onTextChange = vi.fn()
+      const options = (text: string) => ({ document: { text, documentId: 'a' }, onTextChange })
+      const mounted = mountReactEditor(options('one'))
+      try {
+        const editor = mounted.controller.getEditor()!
+        act(() => {
+          editor.insertText('!')
+        })
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+        act(() => appendOutsideBinding(editor, 'peer'))
+        mounted.render(options('one'))
+        expect(editor.getText()).toBe('one! shared')
+        if (early) mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one! shared')
+        act(() => {
+          editor.setSelection(4)
+          editor.insertText('?')
+        })
+        expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
+        mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one!? shared')
+        act(() => {
+          editor.insertText('#')
+        })
+        expect(onTextChange).toHaveBeenLastCalledWith('one!?# shared')
+        mounted.render(options('one!? shared'))
+        expect(editor.getText()).toBe('one!?# shared')
+        mounted.render(options('one!?# shared'))
+        act(() => {
+          editor.insertText('x')
+        })
+        mounted.render(options('one!?# shared'))
+        expect(editor.getText()).toBe('one!?# shared')
+        mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one!')
+        mounted.render(options('parent'))
+        expect(editor.getText()).toBe('parent')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it.each(['replace', 'switch'])('forgets outstanding proposals after a document %s', (action) => {
     const onTextChange = vi.fn()
-    const options = (text: string) => ({ document: { text, documentId: 'a' }, onTextChange })
+    const options = (text: string, documentId = 'a') => ({
+      document: { text, documentId },
+      onTextChange,
+    })
     const mounted = mountReactEditor(options('one'))
     try {
       const editor = mounted.controller.getEditor()!
       act(() => {
         editor.insertText('!')
       })
-      expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
       act(() => appendOutsideBinding(editor, 'peer'))
-      mounted.render(options('one'))
-      expect(editor.getText()).toBe('one! shared')
-      mounted.render(options('one!'))
-      expect(editor.getText()).toBe('one! shared')
       act(() => {
-        editor.setSelection(4)
         editor.insertText('?')
       })
-      expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
-      mounted.render(options('one!'))
-      expect(editor.getText()).toBe('one!? shared')
-      mounted.render(options('one!? shared'))
+      const id = action === 'switch' ? 'b' : 'a'
+      mounted.render(options('one.', id))
+      expect(editor.getText()).toBe('one.')
       act(() => {
         editor.insertText('x')
       })
-      mounted.render(options('one!? shared'))
-      expect(editor.getText()).toBe('one!? shared')
-      mounted.render(options('parent'))
-      expect(editor.getText()).toBe('parent')
+      mounted.render(options('one!', id))
+      expect(editor.getText()).toBe('one!')
     } finally {
       mounted.dispose()
     }

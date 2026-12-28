@@ -313,34 +313,45 @@ describe('createEditor', () => {
     },
   )
 
-  it('keeps peer edits through a late echo until the parent accepts a proposal that includes them', async () => {
-    const [document, setDocument] = createSignal({ text: 'one' })
-    const onTextChange = vi.fn()
-    const mounted = mountInRoot({ document, onTextChange })
-    try {
-      const editor = mounted.controller.editor()!
-      editor.insertText('!')
-      expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
-      appendOutsideBinding(editor, 'peer')
-      setDocument({ text: 'one!' })
-      await flushEffects()
-      expect(editor.getText()).toBe('one! shared')
-      editor.setSelection(4)
-      editor.insertText('?')
-      expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
-      setDocument({ text: 'one!' })
-      await flushEffects()
-      expect(editor.getText()).toBe('one!? shared')
-      setDocument({ text: 'one!? shared' })
-      await flushEffects()
-      editor.insertText('x')
-      setDocument({ text: 'one!? shared' })
-      await flushEffects()
-      expect(editor.getText()).toBe('one!? shared')
-    } finally {
-      mounted.dispose()
-    }
-  })
+  it.each([true, false])(
+    'keeps peer edits through delayed replies (echo before next edit: %s)',
+    async (early) => {
+      const [document, setDocument] = createSignal({ text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        editor.insertText('!')
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+        appendOutsideBinding(editor, 'peer')
+        if (early) setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one! shared')
+        editor.setSelection(4)
+        editor.insertText('?')
+        expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
+        setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!? shared')
+        editor.insertText('#')
+        expect(onTextChange).toHaveBeenLastCalledWith('one!?# shared')
+        setDocument({ text: 'one!? shared' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!?# shared')
+        setDocument({ text: 'one!?# shared' })
+        await flushEffects()
+        editor.insertText('x')
+        setDocument({ text: 'one!?# shared' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!?# shared')
+        setDocument({ text: 'one!' })
+        await flushEffects()
+        expect(editor.getText()).toBe('one!')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('applies controlled text as an edit and reports only user edits', async () => {
     const onTextChange = vi.fn()
