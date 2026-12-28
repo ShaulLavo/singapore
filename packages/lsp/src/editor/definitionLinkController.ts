@@ -28,6 +28,7 @@ import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 export type DefinitionLinkControllerOptions = {
   readonly context: EditorViewContributionContext
   readonly router: LanguageServerFeatureRouter
+  readonly matchEnclosingName?: boolean
   readonly linkHighlightNameNamespace?: string
   readonly navigationTimingNamePrefix?: string
   getActiveDocument(): ActiveDocument | null
@@ -134,7 +135,11 @@ export class DefinitionLinkController {
     if (offset === null) return false
 
     this.context.focusEditor()
-    this.requestNavigationAtOffset(offset, { kind: 'definition', openMode: 'default' })
+    this.requestNavigationAtOffset(
+      offset,
+      { kind: 'definition', openMode: 'default' },
+      this.options.matchEnclosingName,
+    )
     return true
   }
 
@@ -154,6 +159,7 @@ export class DefinitionLinkController {
   private requestNavigationAtOffset(
     offset: number,
     command: LanguageServerNavigationCommand,
+    matchEnclosingName = false,
   ): boolean {
     const active = this.options.getActiveDocument()
     if (this.disposed || !active) return false
@@ -168,6 +174,7 @@ export class DefinitionLinkController {
       offset,
       kind: command.kind,
       includeDeclaration: command.includeDeclaration,
+      matchEnclosingName,
       signal: this.lifetime.signal,
     })
       .then((result) => this.handleNavigationResult(requestId, active, offset, command, result))
@@ -192,6 +199,7 @@ export class DefinitionLinkController {
       uri: active.uri,
       document: active,
       offset,
+      matchEnclosingName: this.options.matchEnclosingName,
       signal: this.lifetime.signal,
     })
       .then((result) => this.renderDefinitionLink(requestId, active, range, result))

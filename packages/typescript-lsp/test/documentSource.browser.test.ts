@@ -225,11 +225,11 @@ test('plain TSX resolves the declarations supplied by the plugin host', async ()
     { textDocument: { uri } },
   )
   expect(result?.items.map((item) => item.code)).toEqual([2322])
-  const definitions = await context().client.request<readonly { uri: string }[]>(
+  const definitions = await context().client.request<readonly { targetUri: string }[]>(
     'textDocument/definition',
     { textDocument: { uri }, position: { line: 0, character: 22 } },
   )
-  expect(definitions).toEqual([expect.objectContaining({ uri: 'file:///jsx.d.ts' })])
+  expect(definitions).toEqual([expect.objectContaining({ targetUri: 'file:///jsx.d.ts' })])
   expect(state.errors).toEqual([])
 })
 

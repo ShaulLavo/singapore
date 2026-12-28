@@ -194,6 +194,8 @@ export type LanguageServerAdapterPluginOptions = LanguageServerLaneHostOptions &
      */
     readonly formatOnType?: boolean
     readonly hoverDefinition?: {
+      /** Require a matching name for modifier links back to an enclosing declaration. */
+      readonly matchEnclosingName?: boolean
       readonly linkHighlightNameNamespace?: string
       readonly tooltipClassNamespace?: string
       readonly navigationTimingNamePrefix?: string
@@ -225,6 +227,7 @@ type LanguageServerResolvedAdapterOptions = {
   }
   readonly formatOnType: boolean
   readonly hoverDefinition: {
+    readonly matchEnclosingName: boolean
     readonly linkHighlightNameNamespace: string
     readonly tooltipClassNamespace: string
     readonly navigationTimingNamePrefix: string
@@ -512,6 +515,7 @@ class LanguageServerContribution implements EditorViewContribution {
     this.definitionLink = new DefinitionLinkController({
       context,
       router: this.servers,
+      matchEnclosingName: options.hoverDefinition.matchEnclosingName,
       linkHighlightNameNamespace: options.hoverDefinition.linkHighlightNameNamespace,
       navigationTimingNamePrefix: options.hoverDefinition.navigationTimingNamePrefix,
       getActiveDocument: () => this.activeDocument(),
@@ -1235,6 +1239,7 @@ function resolveHoverDefinitionOptions(
   options?: LanguageServerAdapterPluginOptions,
 ): LanguageServerResolvedAdapterOptions['hoverDefinition'] {
   return {
+    matchEnclosingName: options?.hoverDefinition?.matchEnclosingName ?? false,
     linkHighlightNameNamespace:
       options?.hoverDefinition?.linkHighlightNameNamespace ?? DEFAULT_NAMESPACE,
     tooltipClassNamespace: options?.hoverDefinition?.tooltipClassNamespace ?? DEFAULT_NAMESPACE,

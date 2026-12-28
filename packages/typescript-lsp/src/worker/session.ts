@@ -188,7 +188,14 @@ export function createTypeScriptLanguageSession(
     ],
     [
       'textDocument/definition',
-      (params, id) => withDocument(params, id, [], (ctx) => definition(ctx, params)),
+      (params, id) =>
+        withDocument(params, id, [], (ctx) =>
+          definition(
+            ctx,
+            params,
+            clientCapabilities.textDocument?.definition?.linkSupport === true,
+          ),
+        ),
     ],
     [
       'textDocument/references',

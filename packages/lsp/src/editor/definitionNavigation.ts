@@ -23,6 +23,7 @@ export type DefinitionRequest = {
   readonly document: LspTextDocumentSnapshot
   readonly offset: number
   readonly signal?: PortableAbortSignal
+  readonly matchEnclosingName?: boolean
 }
 
 export type NavigationRequest = DefinitionRequest & {
@@ -94,8 +95,35 @@ export async function requestNavigationTargets(
     } satisfies lsp.TextDocumentPositionParams,
     request.signal ? { signal: request.signal } : undefined,
   )
-  const sourceRange = definitionSourceRange(raw, request)
-  return { targets: definitionTargets(raw), ...(sourceRange ? { sourceRange } : {}) }
+  const items = definitionLocations(raw)
+  const links = request.matchEnclosingName
+    ? items.filter((item) => !isEnclosingRedirect(request, item))
+    : items
+  const sourceRange = definitionSourceRange(links, request)
+  return { targets: links.flatMap(definitionTarget), ...(sourceRange ? { sourceRange } : {}) }
+}
+
+// The link carries both the declaration and the name to select. A recursive reference
+// sits inside that declaration too, but spells the name it points to.
+function isEnclosingRedirect(request: DefinitionRequest, item: lsp.Location | lsp.LocationLink) {
+  if (!('targetUri' in item) || !item.originSelectionRange) return false
+  if (!sameFileUri(request.uri, item.targetUri)) return false
+
+  const { document } = request
+  const start = lspPositionToOffsetInSnapshot(document, item.originSelectionRange.start)
+  const end = lspPositionToOffsetInSnapshot(document, item.originSelectionRange.end)
+  if (request.offset < start || request.offset > end) return false
+  if (start < lspPositionToOffsetInSnapshot(document, item.targetRange.start)) return false
+  if (end > lspPositionToOffsetInSnapshot(document, item.targetRange.end)) return false
+
+  const nameStart = lspPositionToOffsetInSnapshot(document, item.targetSelectionRange.start)
+  const nameEnd = lspPositionToOffsetInSnapshot(document, item.targetSelectionRange.end)
+  if (end - start !== nameEnd - nameStart) return true
+  if (start === nameStart) return false
+  return (
+    document.textSnapshot.readRange(start, end) !==
+    document.textSnapshot.readRange(nameStart, nameEnd)
+  )
 }
 
 async function requestReferences(
@@ -113,7 +141,7 @@ async function requestReferences(
     } satisfies lsp.ReferenceParams,
     request.signal ? { signal: request.signal } : undefined,
   )
-  return { targets: definitionTargets(raw) }
+  return { targets: definitionLocations(raw).flatMap(definitionTarget) }
 }
 
 /**
@@ -238,20 +266,17 @@ function rangesOverlap(left: OffsetRange, right: OffsetRange): boolean {
   return left.start < right.end && right.start < left.end
 }
 
-function definitionTargets(
+function definitionLocations(
   result: lsp.Location[] | lsp.Location | lsp.LocationLink[] | null,
-): readonly LanguageServerDefinitionTarget[] {
+): readonly (lsp.Location | lsp.LocationLink)[] {
   if (!result) return []
-  const items = Array.isArray(result) ? result : [result]
-  return items.flatMap(definitionTarget)
+  return Array.isArray(result) ? result : [result]
 }
 
 function definitionSourceRange(
-  result: lsp.Location[] | lsp.Location | lsp.LocationLink[] | null,
+  items: readonly (lsp.Location | lsp.LocationLink)[],
   request: DefinitionRequest,
 ): OffsetRange | null {
-  if (!result) return null
-  const items = Array.isArray(result) ? result : [result]
   for (const item of items) {
     if (!('originSelectionRange' in item) || !item.originSelectionRange) continue
     const start = lspPositionToOffsetInSnapshot(request.document, item.originSelectionRange.start)

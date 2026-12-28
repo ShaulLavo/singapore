@@ -212,11 +212,11 @@ async function codes(client: LspClient, file: typeof source) {
 }
 
 async function target(client: LspClient, file: typeof source) {
-  const locations = await client.request<lsp.Location[]>('textDocument/definition', {
+  const links = await client.request<lsp.LocationLink[]>('textDocument/definition', {
     textDocument: { uri: 'file://' + file.path },
     position: { line: 0, character: file.text.lastIndexOf('value') },
   })
-  return locations.map((item) => item.uri)
+  return links.map((item) => item.targetUri)
 }
 
 it.each([false, true])(
