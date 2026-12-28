@@ -199,7 +199,9 @@ export const inlineSpecsAfterRewrite = (
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] => {
   const carried = unchangedSpecs(map, source, inlineSpecsAtSnapshot(map, snapshot), text)
-  const kept = new Set(carried.map((spec) => spec.id))
+  const kept = new Set<string>()
+  for (const spec of carried) kept.add(spec.id)
+  if (map.candidates.every((range) => kept.has(range.id))) return carried
   const lost = map.candidates.filter((range) => !kept.has(range.id) && range.insertion !== true)
   if (lost.length === 0) return wholeGroups(map, carried)
 
@@ -232,34 +234,57 @@ function unchangedSpecs(
   carried: readonly InlineReplacementSpec[],
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] {
-  const before = new Map(map.candidates.map((range) => [range.id, range]))
+  const before = new Map<string, InlineReplacementRange>()
+  for (const range of map.candidates) before.set(range.id, range)
+  const previousRun = new DelimiterRun(source)
+  const currentRun = new DelimiterRun(text)
   return carried.filter((spec) => {
     if (spec.passthrough) return true
     const old = before.get(spec.id)
     if (!old) return false
-    const read = spec.delimiter ? delimiterRun : readSpan
+    if (spec.delimiter) {
+      if (old.endOffset - old.startOffset !== spec.endIndex - spec.startIndex) return false
+      const length = previousRun.measure(old.startOffset, old.endOffset)
+      // A provider can report a span that isn't a run. Compare its literal text as usual.
+      if (length !== null) {
+        const next = currentRun.measure(spec.startIndex, spec.endIndex)
+        return length === next && previousRun.character === currentRun.character
+      }
+    }
     return (
-      read(source, old.startOffset, old.endOffset) === read(text, spec.startIndex, spec.endIndex)
+      source.readRange(old.startOffset, old.endOffset) ===
+      text.readRange(spec.startIndex, spec.endIndex)
     )
   })
 }
 
-const readSpan = (text: TextReadSnapshot, start: number, end: number): string =>
-  text.readRange(start, end)
+/** Neighboring nested markers share a run. Only the first needs to find its edges. */
+class DelimiterRun {
+  private left = 0
+  private right = 0
+  character: string | undefined
 
-/** The whole run a delimiter span belongs to. One character either side usually bounds it. */
-function delimiterRun(text: TextReadSnapshot, start: number, end: number): string {
-  for (let reach = 1; ; reach *= 2) {
-    const from = Math.max(0, start - reach)
-    const to = Math.min(text.length, end + reach)
-    const around = text.readRange(from, to)
-    const character = around[start - from]
-    let first = start - from
-    while (first > 0 && around[first - 1] === character) first -= 1
-    let last = end - from
-    while (last < around.length && around[last] === character) last += 1
-    const bounded = (first > 0 || from === 0) && (last < around.length || to === text.length)
-    if (bounded) return around.slice(first, last)
+  constructor(private readonly text: TextReadSnapshot) {}
+
+  measure(start: number, end: number): number | null {
+    if (start >= this.left && end <= this.right) return this.right - this.left
+    for (let reach = 1; ; reach *= 2) {
+      const from = Math.max(0, start - reach)
+      const to = Math.min(this.text.length, end + reach)
+      const around = this.text.readRange(from, to)
+      const character = around[start - from]
+      let first = start - from
+      while (first > 0 && around[first - 1] === character) first -= 1
+      let last = start - from
+      while (last < around.length && around[last] === character) last += 1
+      // An edit can break the run inside the hidden span, even if its width stays the same.
+      if (from + last < end) return null
+      if ((first === 0 && from > 0) || (last === around.length && to < this.text.length)) continue
+      this.left = from + first
+      this.right = from + last
+      this.character = character
+      return last - first
+    }
   }
 }
 

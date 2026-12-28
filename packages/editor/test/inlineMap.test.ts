@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   applyBatchToPieceTable,
@@ -361,6 +361,40 @@ describe('inlineSpecsAfterRewrite', () => {
       expect(carriedIds(`${stars}a${stars}b*c`, specs, at(203))).toHaveLength(2)
       expect(carriedIds(`${stars}a${stars}b*c`, specs, at(201))).toEqual([])
       expect(carriedIds(`${stars}a${stars}b*c`, specs, at(0))).toEqual([])
+    })
+
+    it('drops a split marker even if its first character still belongs to a run of the old length', () => {
+      const edits = [
+        { from: 0, to: 0, text: '``' },
+        { from: 1, to: 2, text: 'x' },
+      ]
+      expect(carriedIds('```a```', fence('code', 0, 4, 3), edits)).toEqual([])
+    })
+
+    it('compares the literal source when a supplied marker is not a run', () => {
+      const source = 'ab text cd'
+      const markers = fence('mixed', 0, 8, 2)
+      expect(carriedIds(source, markers, [{ from: 4, to: 4, text: 'x' }])).toHaveLength(2)
+    })
+
+    it('reads a shared run once regardless of how many nested markers use it', () => {
+      const count = 256
+      const stars = '*'.repeat(count)
+      const before = createPieceTableSnapshot(stars + 'a' + stars)
+      const next = insertIntoPieceTable(before, count, 'b')
+      const source = createDocumentTextSnapshot(before)
+      const text = createDocumentTextSnapshot(next)
+      const read = vi.spyOn(text, 'readRange')
+      const markers = Array.from({ length: count }, (_, i) =>
+        fence(String(i), i, count * 2 - i, 1),
+      ).flat()
+      const carry = (specs: readonly InlineReplacementSpec[]) =>
+        inlineSpecsAfterRewrite(createInlineMap(before, specs), source, next, text)
+      expect(carry(markers.slice(0, 2))).toHaveLength(2)
+      const readsForOnePair = read.mock.calls.length
+      read.mockClear()
+      expect(carry(markers)).toHaveLength(markers.length)
+      expect(read.mock.calls.length).toBe(readsForOnePair)
     })
 
     it('moves with its line and leaves replacements that are not delimiters alone', () => {
