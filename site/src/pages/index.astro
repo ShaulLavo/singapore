@@ -103,7 +103,7 @@ const description =
           </div>
           <div class="stack-item">
             <span class="stack-item-name">Markdown authoring</span>
-            <span class="stack-item-detail">source, reveal, and preview modes over tree-sitter-md</span>
+            <span class="stack-item-detail">source, reveal, visual and preview modes over tree-sitter-md</span>
           </div>
           <div class="stack-item">
             <span class="stack-item-name">Rich composer</span>
@@ -183,6 +183,9 @@ const description =
             <div class="wb-controls" data-wb-controls="markdown" hidden>
               <button type="button" class="wb-pill" data-md-mode="reveal" aria-pressed="true"
                 >Reveal</button
+              >
+              <button type="button" class="wb-pill" data-md-mode="visual" aria-pressed="false"
+                >Visual</button
               >
               <button type="button" class="wb-pill" data-md-mode="preview" aria-pressed="false"
                 >Preview</button
@@ -636,11 +639,11 @@ const description =
               <span class="cap-pkg">@singapore-editor/singapore/markdown</span>
             </div>
             <p>
-              Write Markdown in Source or Reveal and read the same text in a print-ready Preview.
+              Edit raw Markdown in Source or formatted text in Reveal and Visual.
             </p>
             <ul class="cap-points">
               <li>
-                Reveal mode formats prose and shows raw syntax markers around the active selection
+                Reveal shows markers near the selection. Visual keeps them hidden.
               </li>
               <li>
                 Preview renders a read-only article with tables, lists, quotes and code blocks.

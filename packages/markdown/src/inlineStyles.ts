@@ -6,6 +6,7 @@ import { radixOrderByOffset } from './radixOrder'
 
 export const MARKDOWN_INLINE_PRIORITY = -10
 export const MARKDOWN_LINK_PRIORITY = -5
+export const MarkerReveal = { touch: 'touch', never: 'never' } as const
 
 const styleKinds: readonly number[] = [
   Kind.Strong,
@@ -107,7 +108,7 @@ function appendStyledLines(
       wrap: 'text',
       passthrough: true,
       priority: MARKDOWN_INLINE_PRIORITY,
-      reveal: 'never',
+      reveal: MarkerReveal.never,
     })
   }
 }

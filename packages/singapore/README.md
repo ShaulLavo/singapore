@@ -223,8 +223,10 @@ In JSX, `onChange(text)` remains the controlled value callback. The browser cons
 
 ### Other integrations
 
-Use `markdownEditor({ mode: 'preview' })` from `@singapore-editor/singapore/markdown`
-for a read-only document and `reveal` for editing. See the [Markdown guide](../markdown/README.md).
+Use `markdownEditor({ mode: 'visual' })` from `@singapore-editor/singapore/markdown`
+to edit formatted text with markers hidden. The default, `reveal`, shows markup near the
+selection. Choose `source` for raw Markdown or `preview` for a read-only article.
+See the [Markdown guide](../markdown/README.md).
 
 Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The checkout exposes a single browser editor. The [migration guide](../../docs/base-editor.md#migrating-the-experimental-base-entry) covers the experimental subpaths.
 

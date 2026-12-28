@@ -1,6 +1,6 @@
 # Singapore
 
-Singapore is a browser editor for code, Markdown, rich text messages and collaborative editing. It ships Tree-sitter grammars, VS Code JSON theme support, Markdown source, reveal and preview modes, and collaboration over WebRTC and WebSocket. The core text buffer works without a DOM.
+Singapore is a browser editor for code, Markdown, rich text messages and collaborative editing. It ships Tree-sitter grammars, VS Code JSON theme support, Markdown source, reveal, visual and preview modes, and collaboration over WebRTC and WebSocket. The core text buffer works without a DOM.
 
 ## Start with plain text
 

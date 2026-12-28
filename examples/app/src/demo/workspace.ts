@@ -228,7 +228,7 @@ const WORKSPACE_JSX_AMBIENT = `declare namespace JSX {
 
 const RELEASE_NOTES_MD = `# Singapore Editor — Live Markdown
 
-Write in **Reveal** or **Source**. Choose **Preview** to read the finished page, or **Split** to see both panes side by side.
+Edit raw Markdown in **Source**. **Reveal** shows markers near the caret. **Visual** keeps them hidden. Choose **Preview** to read or **Split** to see both panes.
 
 ## Why one engine matters
 
@@ -359,7 +359,7 @@ export const CURATED_FILES: readonly DemoFileMeta[] = [
     kind: 'markdown',
     badge: 'MD',
     languageId: 'markdown',
-    description: 'Obsidian-style live inline Markdown (reveal, preview, and source modes)',
+    description: 'Edit Markdown in Source, Reveal or Visual and read it in Preview',
     initialText: RELEASE_NOTES_MD,
   },
   {

@@ -686,21 +686,22 @@ import { markdownEditor } from '@singapore-editor/singapore/markdown'
 const editor = new Editor(host, markdownEditor({ mode: 'reveal' }))
 editor.setText('# Notes')
 editor.update({ wordWrap: false })
-editor.update({ plugins: markdownEditor({ mode: 'preview' }).plugins })
-editor.update({ plugins: markdownEditor({ mode: 'reveal' }).plugins })
+const preview = markdownEditor({ mode: 'preview' })
+editor.update({ plugins: preview.plugins, keymap: preview.keymap })
+const visual = markdownEditor({ mode: 'visual' })
+editor.update({ plugins: visual.plugins, keymap: visual.keymap })
 ```
 
-Switching just the plugins preserves the user's wrapping choice. Each call above
-supplies the full list for that mode, including its key bindings. If the host adds Find
+Updating the plugins and keymap together preserves the user's wrapping choice
+and restores authoring shortcuts when leaving Preview. If the host adds Find
 to the declarative list, include it on both updates. For an independent lifetime,
 `editor.add(find())` keeps the registration across both changes.
 
 The recipe supplies Markdown identity, prose input, word wrapping and authoring
-shortcuts. `source` shows literal markup, `reveal` supports editing with formatting,
-and `preview` displays the read-only article. Switching modes keeps the buffer, selection
-and history. Restore focus, Find and editability when Preview releases its hold.
-Keep the existing MDX fallback. Remove `visual` from new examples and autocomplete.
-Document the [legacy mode migration](../../packages/markdown/README.md#migrating-from-visual).
+shortcuts. In `source`, you edit literal markup. The default, `reveal`, shows markup
+near the selection. In `visual`, you edit formatted text with the markers hidden.
+Only `preview` displays a read-only article. Switching [modes](../../packages/markdown/README.md#use)
+keeps the buffer, selection and history. Leaving Preview restores editing and Find.
 
 ### Composer
 
@@ -1327,7 +1328,7 @@ through `bun run test`. The following outcomes define completion.
 | Runtime feedback              | Trigger each of the three setup diagnostics, verify its fix and clear it. Check warning deduplication, hidden hosts, resize recovery and read-only history.                                    |
 | Published package             | Both clean Vite installations resolve the documented imports. The copied composer accepts its first character. Check the exported editor type for common methods and leaked view hooks.        |
 | Text and autosave             | A selection change emits no text callback. Typing, undo and redo each emit once. No load or sync echo. Verify the two-view sequence and whole-text boundary.                                   |
-| Markdown                      | Switch source, reveal and preview while keeping text, history, focus behavior and independent sibling editing. Reject `visual` in new TypeScript.                                              |
+| Markdown                      | Switch between source, reveal, visual and preview. Check marker visibility, shortcuts, text, history, focus and independent sibling editing.                                                   |
 | Composer                      | Without `defaultText` or `setText`, type two lines with Shift+Enter and submit both once. Exercise suggestions, touch, IME, placeholder and growth.                                            |
 | Diff                          | See deletion and addition rows with both snapshot forms. Check split and live behavior and an empty framework binding.                                                                         |
 | React and Solid               | Inline arrays and fresh callbacks preserve mounted instances. Toggling the minimap leaves the syntax worker running. Reject mixed value modes. Unmount releases owned resources.               |

@@ -142,6 +142,11 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('wb-command-palette-input').fill('release-notes')
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('demo-markdown-editor')).toContainText('Singapore Editor')
+    await page.getByTestId('demo-md-visual').click()
+    const heading = page
+      .getByTestId('demo-markdown-editor')
+      .locator('[data-editor-virtual-row="0"]')
+    await expect(heading).toHaveText('Singapore Editor — Live Markdown')
     await page.getByTestId('demo-md-preview').click()
     await expect(page.locator('[data-demo-pane="markdown"]')).toHaveAttribute(
       'data-markdown-mode',
@@ -155,6 +160,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       'data-markdown-mode',
       'source',
     )
+    await expect(heading).toHaveText('# Singapore Editor — Live Markdown')
     await page.getByTestId('demo-md-reveal').click()
 
     // Editable Diff showcase: switch split/unified and edit live.
@@ -557,7 +563,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       mdEditor.locator('[data-editor-inline-run].editor-markdown-code-table').first(),
     ).toContainText('@singapore-editor/core')
 
-    // 2. Composer renders starter Markdown + @file chips and switches between Reveal and Source.
+    // 2. Formatted editing modes keep @file chips. Source shows their raw text.
     await page.getByTestId('demo-tab-composer/prompt.md').click()
     const composer = page.getByTestId('wb-markdown-composer')
     const composerContent = composer.locator('.editor-virtualized-content')
@@ -571,7 +577,10 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     ).toContainText('inlineMap.ts')
 
     const modes = page.getByRole('group', { name: 'Composer markdown presentation' })
-    await expect(modes.getByRole('button')).toHaveText(['Reveal', 'Source'])
+    await expect(modes.getByRole('button')).toHaveText(['Reveal', 'Visual', 'Source'])
+    await page.getByTestId('demo-composer-visual').click()
+    await expect(composer).toHaveAttribute('data-presentation', 'visual')
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
 
     await page.getByTestId('demo-composer-source').click()
     await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(

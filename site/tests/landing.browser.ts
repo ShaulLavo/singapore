@@ -328,7 +328,11 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       expect(
         await markdownPane.evaluate((node) => getComputedStyle(node).backgroundColor),
       ).not.toBe('rgb(40, 40, 40)')
+      const title = markdownPane.locator('[data-editor-virtual-row="0"]')
+      await page.click('[data-md-mode="visual"]')
+      await expect.poll(() => title.textContent()).toBe('Release notes')
       await page.click('[data-md-mode="source"]')
+      await expect.poll(() => title.textContent()).toBe('# Release notes')
       expect(await page.locator('[data-md-mode="source"]').getAttribute('aria-pressed')).toBe(
         'true',
       )

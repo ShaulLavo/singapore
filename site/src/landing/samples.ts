@@ -37,13 +37,13 @@ export function Workspace({ text }: { text: string }) {
 
 export const WORKBENCH_MARKDOWN_SAMPLE = `# Release notes
 
-Click any formatted line to reveal its raw Markdown syntax.
+Reveal shows markup near the caret. Visual keeps it hidden while you type.
 
 ## Highlights
 
 - **Persistent AVL buffer** keeps every snapshot and stable anchor.
 - *CSS Custom Highlights* paint syntax without per-token DOM spans.
-- Switch between \`reveal\`, \`preview\`, and \`source\` over the same buffer.
+- Switch between \`reveal\`, \`visual\`, \`preview\` and \`source\` over the same buffer.
 
 \`\`\`ts
 const supported = ['typescript', 'rust', 'python']
