@@ -340,22 +340,33 @@ export class LspWorkspace {
 function currentSourcePeer(
   peers: readonly (LspPreparedDocumentSource | Promise<LspPreparedDocumentSource>)[],
 ): LspPreparedDocumentSource | null {
-  return (
-    peers.find(
-      (read): read is LspPreparedDocumentSource => !(read instanceof Promise) && read.isCurrent(),
-    ) ?? null
+  const first = peers.find(
+    (read): read is LspPreparedDocumentSource => !(read instanceof Promise) && read.isCurrent(),
   )
+  if (!first || peers.length === 1) return first ?? null
+
+  // A split can close during a request. Keep only peers that captured the same source.
+  const { document } = first
+  const matching = peers.filter(
+    (read): read is LspPreparedDocumentSource =>
+      !(read instanceof Promise) &&
+      read.document.uri === document.uri &&
+      read.document.languageId === document.languageId &&
+      read.document.version === document.version &&
+      read.document.textSnapshot === document.textSnapshot &&
+      sameSourceTuple(document, read.document),
+  )
+  return { document, isCurrent: () => matching.some((read) => read.isCurrent()) }
 }
 
 async function waitForSourcePeer(
   peers: readonly (LspPreparedDocumentSource | Promise<LspPreparedDocumentSource>)[],
 ): Promise<LspPreparedDocumentSource> {
   const results = await Promise.allSettled(peers)
-  const accepted = results.find(
-    (result): result is PromiseFulfilledResult<LspPreparedDocumentSource> =>
-      result.status === 'fulfilled' && result.value.isCurrent(),
+  const accepted = currentSourcePeer(
+    results.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])),
   )
-  if (accepted) return accepted.value
+  if (accepted) return accepted
   const rejected = results.find((result) => result.status === 'rejected')
   if (rejected?.status === 'rejected') throw rejected.reason
   throw createAbortError('Language-server source interest was retired')
@@ -402,7 +413,7 @@ function documentSnapshot(document: MutableLspDocument): LspTextDocumentSnapshot
 }
 
 function sameSourceTuple(
-  document: MutableLspDocument,
+  document: LspDocument,
   source: { readonly sourceRevision: number; readonly sourceSegment: object },
 ): boolean {
   return (
