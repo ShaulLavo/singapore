@@ -8,10 +8,10 @@
   display: inline-flex;
   font: inherit;
   height: 14px;
-  justify-self: center;
   justify-content: center;
   line-height: 1;
   padding: 0;
+  width: 100%;
 }
 
 .editor-virtualized-fold-toggle[hidden] {

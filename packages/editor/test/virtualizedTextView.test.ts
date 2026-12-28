@@ -1041,9 +1041,9 @@ describe('VirtualizedTextView', () => {
     view.setScrollMetrics(1_499 * 20, 20)
 
     const spacer = container.querySelector('.editor-virtualized-spacer') as HTMLElement
-    expect(view.scrollElement.style.getPropertyValue('--editor-gutter-width')).toBe('54px')
-    // 54px gutter, 72px text, and one 8px cell for the end-of-line caret.
-    expect(spacer.style.width).toBe('134px')
+    expect(view.scrollElement.style.getPropertyValue('--editor-gutter-width')).toBe('62px')
+    // 44px line numbers, 18px fold gutter, 72px text, and one 8px cell for the end-of-line caret.
+    expect(spacer.style.width).toBe('142px')
   })
 
   it('keeps the spacer at least as wide as the viewport', () => {
