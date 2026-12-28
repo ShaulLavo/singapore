@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SplitPane } from '@shaulavo/workbench'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -132,6 +133,35 @@ export function MarkdownEditorPane({
   const { ref: editorRef } = controller
   useMountedEditorReport(controller, documentSpec, onEditorReady, onCursorChange)
 
+  const previewColumn = split ? (
+    <div ref={previewPane} className='demo-markdown-right'>
+      <div className='demo-preview-controls'>
+        <label>
+          <input
+            type='checkbox'
+            checked={sync}
+            onChange={(event) => setSync(event.target.checked)}
+          />{' '}
+          Sync scrolling
+        </label>
+        <button
+          disabled={!printable}
+          type='button'
+          className='demo-seg-btn'
+          onClick={() => window.print()}
+        >
+          Print
+        </button>
+      </div>
+      <PreviewPane
+        path={path}
+        workspace={workspace}
+        service={highlightingService}
+        theme={editorTheme}
+      />
+    </div>
+  ) : undefined
+
   return (
     <div
       className='demo-editor-surface-wrap demo-markdown-wrap'
@@ -139,37 +169,15 @@ export function MarkdownEditorPane({
       data-markdown-mode={mode}
       data-demo-path={path}
     >
-      <div className='demo-markdown-columns'>
-        <div ref={editorRef} className='demo-editor-host' data-testid='demo-markdown-editor' />
-        {split && (
-          <div ref={previewPane} className='demo-markdown-right'>
-            <div className='demo-preview-controls'>
-              <label>
-                <input
-                  type='checkbox'
-                  checked={sync}
-                  onChange={(event) => setSync(event.target.checked)}
-                />{' '}
-                Sync scrolling
-              </label>
-              <button
-                disabled={!printable}
-                type='button'
-                className='demo-seg-btn'
-                onClick={() => window.print()}
-              >
-                Print
-              </button>
-            </div>
-            <PreviewPane
-              path={path}
-              workspace={workspace}
-              service={highlightingService}
-              theme={editorTheme}
-            />
-          </div>
-        )}
-      </div>
+      <SplitPane
+        className='demo-markdown-columns'
+        label='Resize Markdown panes'
+        axis={isNarrow ? 'vertical' : 'horizontal'}
+        first={
+          <div ref={editorRef} className='demo-editor-host' data-testid='demo-markdown-editor' />
+        }
+        second={previewColumn}
+      />
     </div>
   )
 }

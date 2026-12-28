@@ -161,7 +161,7 @@ export function DemoApp() {
       explorerWidthPx: 248,
       previewOpen: true,
       previewFraction: 0.5,
-      terminalOpen: false,
+      terminalState: 'hidden',
     })
     const mobileActivePane = createCell<WorkbenchPaneId>('editor')
     return {
@@ -781,6 +781,7 @@ export function DemoApp() {
           explorer={explorerPane}
           editor={primaryPane}
           preview={secondaryPane}
+          previewLabel='Resize split editor'
         />
       )}
     </WorkbenchShell>

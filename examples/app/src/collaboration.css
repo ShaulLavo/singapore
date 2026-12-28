@@ -85,12 +85,16 @@ textarea {
   font-size: 13px;
 }
 #peers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
+  --wb-border-subtle: var(--muted);
+  --wb-accent: var(--accent);
+  height: 480px;
   margin-top: 24px;
 }
 .peer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   min-width: 0;
   background: var(--well);
 }
@@ -98,6 +102,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   padding: 12px 16px;
 }
 .peer-header span {
@@ -109,14 +114,17 @@ textarea {
   font-size: 12px;
 }
 .peer-editor {
-  height: 420px;
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 800px) {
   .collaboration-page {
     padding: 16px;
   }
-  #configuration,
   #peers {
+    height: 960px;
+  }
+  #configuration {
     grid-template-columns: 1fr;
   }
 }

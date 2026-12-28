@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, useLayoutEffect } from 'react'
+import { SplitPane } from '@shaulavo/workbench'
 import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import { InMemoryTransport } from '@singapore-editor/collaboration/transports'
@@ -205,8 +206,8 @@ export function CollabShowcasePane({
     <div className='demo-collab-pane' data-demo-pane='collab' data-demo-path={path}>
       <div className='demo-subbanner demo-collab-bar'>
         <span>
-          Live 2-pane local CRDT sync (@singapore-editor/collaboration · InMemoryTransport ·
-          per-peer undo)
+          Alice and Bob edit the same document locally. Alice orders the edits. Each peer can undo
+          their own changes.
         </span>
         <div className='demo-collab-actions'>
           <span className='demo-collab-counter' data-testid='demo-collab-sync-count'>
@@ -223,25 +224,31 @@ export function CollabShowcasePane({
         </div>
       </div>
 
-      <div className='demo-collab-grid' data-narrow={isNarrow ? 'true' : 'false'}>
-        <section className='demo-collab-peer' aria-label='Peer A (Alice)'>
-          <header className='demo-collab-peer-head'>
-            <span className='demo-peer-dot' style={{ backgroundColor: '#3fb950' }} />
-            <strong>Peer A · Alice</strong>
-            <span className='demo-peer-role'>Ordering host</span>
-          </header>
-          <div ref={hostARef} className='demo-collab-host' data-testid='demo-collab-peer-a' />
-        </section>
-
-        <section className='demo-collab-peer' aria-label='Peer B (Bob)'>
-          <header className='demo-collab-peer-head'>
-            <span className='demo-peer-dot' style={{ backgroundColor: '#58a6ff' }} />
-            <strong>Peer B · Bob</strong>
-            <span className='demo-peer-role'>Participant</span>
-          </header>
-          <div ref={hostBRef} className='demo-collab-host' data-testid='demo-collab-peer-b' />
-        </section>
-      </div>
+      <SplitPane
+        className='demo-collab-split'
+        label='Resize collaboration panes'
+        axis={isNarrow ? 'vertical' : 'horizontal'}
+        first={
+          <section className='demo-collab-peer' aria-label='Peer A (Alice)'>
+            <header className='demo-collab-peer-head'>
+              <span className='demo-peer-dot' style={{ backgroundColor: '#3fb950' }} />
+              <strong>Peer A · Alice</strong>
+              <span className='demo-peer-role'>Ordering host</span>
+            </header>
+            <div ref={hostARef} className='demo-collab-host' data-testid='demo-collab-peer-a' />
+          </section>
+        }
+        second={
+          <section className='demo-collab-peer' aria-label='Peer B (Bob)'>
+            <header className='demo-collab-peer-head'>
+              <span className='demo-peer-dot' style={{ backgroundColor: '#58a6ff' }} />
+              <strong>Peer B · Bob</strong>
+              <span className='demo-peer-role'>Participant</span>
+            </header>
+            <div ref={hostBRef} className='demo-collab-host' data-testid='demo-collab-peer-b' />
+          </section>
+        }
+      />
     </div>
   )
 }
