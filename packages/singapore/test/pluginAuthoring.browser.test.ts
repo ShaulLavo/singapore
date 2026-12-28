@@ -112,6 +112,24 @@ test('typing skips a listener removed by an earlier listener in the same notific
   expect(events).toEqual(['disposed'])
 })
 
+test('a text gate can retire the plugin requesting an insertion', () => {
+  let insert!: () => boolean
+  const writer = definePlugin({
+    name: 'example.writer',
+    setup(scope) {
+      insert = () => scope.insertText('!')
+      scope.textGate(() => {
+        editor.update({ plugins: [] })
+        return true
+      })
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft', plugins: [writer()] })
+  expect(insert()).toBe(false)
+  expect(editor.getText()).toBe('draft')
+  expect(editor.undo()).toBe(false)
+})
+
 test('a text gate removed by an earlier gate cannot reject the keystroke', async () => {
   const events: string[] = []
   const remover = definePlugin({

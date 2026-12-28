@@ -239,8 +239,11 @@ export class EditorContributions {
     return {
       ...this.createCapabilityContributionContext(),
       unstableEditor: editor,
-      insertText: (text) =>
-        current() && this.inputSelection.acceptsTextCommand() && editor.insertText(text),
+      insertText: (text) => {
+        if (!current() || !this.inputSelection.acceptsTextCommand()) return false
+        // Evaluating a text gate can synchronously remove the requesting plugin.
+        return current() && editor.insertText(text)
+      },
       requireReadOnly: this.host.requireReadOnly,
       suspendWordWrap: () => configuration.suspendWordWrap(),
       getSelections: () =>
