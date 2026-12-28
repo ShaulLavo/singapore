@@ -15,6 +15,8 @@ import {
   createError,
 } from '@singapore-editor/core'
 import type { Editor } from './editor/Editor'
+import type { PluginCommand } from './editor/commands'
+import { notifyRegistrationAdded } from './runtime/disposables'
 
 import type {
   EditorCapabilityToken,
@@ -161,6 +163,8 @@ export type EditorViewScope = {
   get<T>(token: EditorCapabilityToken<T>): T | null
   /** Replace each selection in one undo step, respecting composition and text gates. */
   insertText(text: string): boolean
+  /** Register a command under this plugin's name with an optional default shortcut. */
+  command(command: PluginCommand): EditorDisposable
   /** Runs a built-in command's handler for this view, or one of the plugin's own commands. */
   handle(
     command: EditorAnyCommandId | EditorContributedCommandDeclaration,
@@ -229,7 +233,8 @@ export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
             createScopeContribution(
               viewContext as EditorInternalViewContributionContext,
               view,
-              context,
+              internal,
+              definition.name,
             ),
         }),
       )
@@ -380,7 +385,8 @@ type Watcher = {
 function createScopeContribution(
   context: EditorInternalViewContributionContext,
   setup: (scope: EditorViewScope) => void,
-  plugin: EditorPluginContext,
+  plugin: EditorInternalPluginContext,
+  name: string,
 ): EditorViewContribution {
   const owned = new EditorDisposableStore()
   const watchers = new Set<Watcher>()
@@ -450,9 +456,22 @@ function createScopeContribution(
       owned.add(provided)
       if (input) scope.watch(input, (next) => provided.set(next))
     },
-    provideCapability: (token, service) => ownRegistration(context.registerFeature(token, service)),
+    provideCapability: (token, service) => {
+      if (!active) return { dispose() {} }
+      return ownRegistration(context.registerFeature(token, service))
+    },
     get: (token) => (active ? context.get(token) : null),
     insertText: (text) => active && context.insertText(text),
+    command: ({ run, mutates = true, ...declaration }) => {
+      if (!active) return { dispose() {} }
+      assertOwnCommand(name, declaration.id)
+      const pair = new EditorDisposableStore()
+      pair.add(context.registerCommand(declaration.id, (event) => run(event) !== false))
+      notifyRegistrationAdded(pair, () =>
+        pair.add(plugin.declareCommand({ ...declaration, mutates })),
+      )
+      return ownRegistration(pair)
+    },
     handle: (command, run) =>
       ownRegistration(
         context.registerCommand(typeof command === 'string' ? command : command.id, run),

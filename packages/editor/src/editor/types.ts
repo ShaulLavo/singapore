@@ -1,4 +1,5 @@
 import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import type { ShortcutConflictDiagnostic } from '../keymap/pluginShortcuts'
 import type { EditorSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import type {
   DocumentSessionApplyEditsOptions,
@@ -150,6 +151,7 @@ export type EditorWriteOperation = 'edit' | 'insertText' | 'replaceText'
 
 export type EditorDiagnostic =
   | PluginConflictDiagnostic
+  | ShortcutConflictDiagnostic
   | {
       readonly code: 'MISSING_LANGUAGE_PROVIDER'
       readonly languageId: string

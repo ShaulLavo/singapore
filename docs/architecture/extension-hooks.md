@@ -14,13 +14,13 @@ Singapore indexes the text. This optional hook accepts no document text.
 The editor does not wait for it. A structural operation still owns analysis,
 error reporting and publication. A provider can ignore the hint entirely.
 
-| Scope          | Created by                                             | Lives until                                                                  |
-| -------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Plugin object  | The host (`plugins` option, `setPlugins`, `addPlugin`) | The host drops it. It is a definition: one object may go to many editors.    |
-| Plugin install | `EditorPluginHost`, one per `Editor`                   | `setPlugins` without it, `removePlugin`, or editor disposal.                 |
-| Contribution   | The editor, once per editor per registered provider    | Provider disposal, plugin deactivation, a thrown update, or editor disposal. |
-| Document       | `openDocument`, `attachSession`, `setText`             | The next document or `clear()`. Contributions survive it.                    |
-| Demand plugin  | A language-feature token with a factory loader         | The last provider for that token leaves or the editor is disposed.           |
+| Scope          | Created by                                                | Lives until                                                                             |
+| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Plugin object  | The host supplies a request to `plugins` or `editor.add`. | The host drops it. One request can serve several views.                                 |
+| Plugin install | One per `Editor` for each active definition.              | The final owner removes it with `update`, `replace` or `dispose`, or the editor closes. |
+| Contribution   | The editor, once per editor per registered provider       | Provider disposal, plugin deactivation, a thrown update, or editor disposal.            |
+| Document       | `openDocument`, `attachSession`, `setText`                | The next document or `clear()`. Contributions survive it.                               |
+| Demand plugin  | A language-feature token with a factory loader            | The last provider for that token leaves or the editor is disposed.                      |
 
 Every registry a contribution reaches is per editor: the plugin host
 ([Editor.ts:502](../../packages/editor/src/editor/Editor.ts)), language features
@@ -79,24 +79,25 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 ### Commands
 
-| Hook                                               | Scope, phase, rights                                                                    | Order, cancel, dispose                                                                                                                                        | Consumer                        | Status    |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------- |
-| `EditorCommandContributionContext.registerCommand` | Per editor. IDs are the closed `EditorCommandId` union. Handler gets `{ event? }` only. | One handler per ID; a duplicate throws. A registered handler runs before the built-in and a `false` does not fall through (`closeFind` is the one exception). | find, lsp, hover, bracket match | supported |
-| `Editor.dispatchCommand`                           | Host.                                                                                   | Runs in one editor operation.                                                                                                                                 | Platform command bus            | host      |
-| Command metadata, custom IDs, typed arguments      | —                                                                                       | —                                                                                                                                                             | —                               | Planned   |
+| Hook                                               | Scope, phase, rights                                                         | Order, cancel, dispose                                                                 | Consumer                        | Status    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------- | --------- |
+| `EditorCommandContributionContext.registerCommand` | Per editor. A built-in ID or namespaced ID with an optional keyboard event.  | One handler per ID. A duplicate throws. A registered handler runs before the built-in. | find, lsp, hover, bracket match | supported |
+| `Editor.dispatchCommand`                           | Host.                                                                        | Runs in one editor operation.                                                          | Platform command bus            | host      |
+| `scope.command`                                    | Namespaced ID, title, optional shortcut, mutation flag and handler per view. | Removed with the scope or the registration. Returning `false` declines the shortcut.   | user plugins                    | supported |
+| Typed command arguments                            | —                                                                            | —                                                                                      | —                               | planned   |
 
 ### Input
 
-| Hook                       | Scope, phase, rights                                                                           | Order, cancel, dispose                                                          | Consumer                         | Status       |
-| -------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------- | ------------ |
-| `registerPressParticipant` | View context. Asked before a press becomes a caret; `true` claims it.                          | Registration order; first claim wins; the editor prevents the default.          | diff, definition links           | supported    |
-| `registerNonCaretRows`     | View context. Caret moves step over the rows.                                                  | Claimed during creation only.                                                   | diff                             | supported    |
-| `registerKeymapContextKey` | View context. Read when a key is matched.                                                      | Unregistered keys read false.                                                   | find, completion, signature help | supported    |
-| `onDidType`                | View context. After the typed edit lands.                                                      | Not claimed by the editor; the contribution must dispose it.                    | auto-close consumers             | supported    |
-| `EDITOR_PASTE_HANDLER`     | Language feature token. First handler that answers takes the paste.                            | Selector score, then priority, then registration order.                         | built-in paste handlers          | supported    |
-| Keymap bindings            | Host only, through `EditorKeymapOptions.packs` and `.bindings`. A plugin cannot add a binding. | Shared dispatcher precedence and context predicates; handlers enforce readonly. | Hosted Editor binds nothing      | host         |
-| Text commit gate           | View context. Allow or reject text from every source before it commits.                        | See the input section below.                                                    | modal example                    | experimental |
-| Replace the input loop     | —                                                                                              | Rejected below.                                                                 | —                                | unsupported  |
+| Hook                       | Scope, phase, rights                                                                                    | Order, cancel, dispose                                                                           | Consumer                                   | Status       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ | ------------ |
+| `registerPressParticipant` | View context. Asked before a press becomes a caret; `true` claims it.                                   | Registration order; first claim wins; the editor prevents the default.                           | diff, definition links                     | supported    |
+| `registerNonCaretRows`     | View context. Caret moves step over the rows.                                                           | Claimed during creation only.                                                                    | diff                                       | supported    |
+| `registerKeymapContextKey` | View context. Read when a key is matched.                                                               | Unregistered keys read false.                                                                    | find, completion, signature help           | supported    |
+| `onDidType`                | View context. After the typed edit lands.                                                               | Not claimed by the editor; the contribution must dispose it.                                     | auto-close consumers                       | supported    |
+| `EDITOR_PASTE_HANDLER`     | Language feature token. First handler that answers takes the paste.                                     | Selector score, then priority, then registration order.                                          | built-in paste handlers                    | supported    |
+| Keymap bindings            | `scope.command` contributes a default. The host can supply `EditorKeymapOptions.packs` and `.bindings`. | A host binding wins in the same context. Conflicting plugin defaults report `SHORTCUT_CONFLICT`. | A hosted editor contributes commands only. | supported    |
+| Text commit gate           | View context. Allow or reject text from every source before it commits.                                 | See the input section below.                                                                     | modal example                              | experimental |
+| Replace the input loop     | —                                                                                                       | Rejected below.                                                                                  | —                                          | unsupported  |
 
 ### Syntax and language features
 

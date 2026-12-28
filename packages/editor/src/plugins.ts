@@ -105,7 +105,7 @@ import type { EditorDecorationRange, EditorDecorationStore } from './editor/view
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 import type { DocumentPaintRow } from './paint/documentPaint'
-import type { EditorCommandContext } from './editor/commands'
+import type { EditorCommandContext, PluginCommandDeclaration } from './editor/commands'
 
 import type { SnippetMirrorRange, SnippetSessionStop } from './editor/editing/snippetSession'
 
@@ -734,6 +734,7 @@ export type EditorInternalViewContributionContext = EditorViewContributionContex
   }
 
 export type EditorInternalPluginContext = EditorPluginContext & {
+  declareCommand(command: PluginCommandDeclaration): EditorDisposable
   /** Installs a plugin this one uses, once per editor however many use it, until the last lets go. */
   usePlugin(plugin: EditorPlugin): EditorDisposable
 }
@@ -831,6 +832,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly highlightProviderListeners = new Set<() => void>()
   private readonly viewContributions: EditorViewContributionProvider[] = []
   private readonly commandContributions: EditorCommandContributionProvider[] = []
+  private readonly scopedCommands = new Map<string, PluginCommandDeclaration>()
   private readonly capabilityContributions: EditorCapabilityContributionProvider[] = []
   private readonly editContributions: EditorEditContributionProvider[] = []
   private readonly decorationContributions: EditorDecorationContributionProvider[] = []
@@ -1033,13 +1035,27 @@ export class EditorPluginHost implements EditorDisposable {
     return this.viewContributions
   }
 
-  /** The commands the active plugins contribute, in plugin order. */
-  public getContributedCommands(): readonly EditorContributedCommandDeclaration[] {
-    const commands: EditorContributedCommandDeclaration[] = []
+  /** Active declarations followed by the commands registered by live plugin scopes. */
+  public getContributedCommands(): readonly PluginCommandDeclaration[] {
+    const commands: PluginCommandDeclaration[] = []
     for (const [plugin, installed] of this.installedPlugins) {
       if (installed.active) commands.push(...(plugin.commands ?? []))
     }
+    for (const command of this.scopedCommands.values()) commands.push(command)
     return commands
+  }
+
+  private declareCommand(command: PluginCommandDeclaration): EditorDisposable {
+    if (this.getContributedCommands().some((entry) => entry.id === command.id))
+      throw new Error(`Editor command already declared: ${command.id}`)
+    this.scopedCommands.set(command.id, command)
+    const changed = () => this.events.onContributedCommandsChanged?.()
+    const registration = disposableOnce(() => {
+      this.scopedCommands.delete(command.id)
+      changed()
+    })
+    notifyRegistrationAdded(registration, changed)
+    return registration
   }
 
   public getCommandContributionProviders(): readonly EditorCommandContributionProvider[] {
@@ -1456,6 +1472,7 @@ export class EditorPluginHost implements EditorDisposable {
       },
       registerSelectionRangeProvider: (provider) =>
         this.ownRegistration(owner, () => this.registerSelectionRangeProvider(provider)),
+      declareCommand: (command) => this.ownRegistration(owner, () => this.declareCommand(command)),
       usePlugin: (plugin) => this.ownRegistration(owner, () => this.usePlugin(plugin)),
     }
   }

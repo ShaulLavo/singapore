@@ -28,6 +28,12 @@ const counter = definePlugin<{ target: HTMLElement }>({
   name: 'example.length',
   setup(scope, options) {
     scope.provideCapability(count, { length: () => scope.read(textInput).length })
+    scope.command({
+      id: 'example.length.insert',
+      title: 'Insert character count',
+      shortcut: 'Mod+Shift+I',
+      run: () => scope.insertText(String(scope.read(textInput).length)),
+    })
     const render = () => {
       options.get('target').textContent = String(scope.read(textInput).length)
     }
@@ -54,6 +60,7 @@ export function mount(host: HTMLElement, target: HTMLElement, numbers: boolean) 
   } satisfies EditorOptions
   const editor: DomEditor = new Editor(host, options)
   const length: number | undefined = editor.get(count)?.length()
+  if (length === 0) editor.dispatchCommand('example.length.insert')
   if (length) editor.get(find)?.open()
   editor.get(find)?.close()
   editor.setSelections([{ anchor: 0 }, { anchor: 4 }])
@@ -112,6 +119,8 @@ export function invalidSetups(host: HTMLElement, editor: Editor) {
   editor.get(find())
   // @ts-expect-error The control returned by get is typed.
   editor.get(find)?.typo()
+  // @ts-expect-error A contributed command id includes its plugin namespace.
+  editor.dispatchCommand('insertCount')
   // @ts-expect-error Use editor.get(token) for all capabilities.
   editor.getFeature(find)
   // @ts-expect-error Typography belongs to update({ fontSize }).

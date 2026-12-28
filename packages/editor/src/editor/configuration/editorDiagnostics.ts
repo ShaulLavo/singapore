@@ -3,7 +3,7 @@ import type { EditorDocumentController } from '../documentController'
 import type { EditorPluginHost } from '../../plugins'
 import type { EditorSecondaryWorkScheduler } from '../secondaryWorkScheduler'
 
-type SetupIssue = Exclude<EditorDiagnostic, { code: 'PLUGIN_CONFLICT' }>
+type SetupIssue = Exclude<EditorDiagnostic, { code: 'PLUGIN_CONFLICT' | 'SHORTCUT_CONFLICT' }>
 
 /** Retain only problems the host can still act on. Reports never contain document text. */
 export class EditorDiagnostics {
@@ -17,8 +17,11 @@ export class EditorDiagnostics {
     private readonly work: EditorSecondaryWorkScheduler,
   ) {}
 
-  inspect(conflicts: readonly EditorDiagnostic[]): readonly EditorDiagnostic[] {
-    return conflicts.concat(Array.from(this.issues.values()))
+  inspect(
+    plugins: readonly EditorDiagnostic[],
+    shortcuts: readonly EditorDiagnostic[],
+  ): readonly EditorDiagnostic[] {
+    return plugins.concat(shortcuts, Array.from(this.issues.values()))
   }
 
   report(issue: EditorDiagnostic): void {

@@ -3,15 +3,18 @@ import {
   createKeyContext,
   parseKeyContext,
   detectPlatform,
+  type Binding,
   type BrowserDispatcher,
   type CommandHandler,
   type FocusNode,
   type HostedBrowserDispatcher,
   type HostedFocusNode,
   type KeyContextInit,
+  type KeymapEntry,
 } from '@shaulavo/hotkeys'
 import type { EditorAnyCommandId } from '@singapore-editor/core'
-import type { EditorCommandContext } from './commands'
+import type { EditorCommandContext, PluginCommandDeclaration } from './commands'
+import { pluginShortcuts, type ShortcutConflictDiagnostic } from '../keymap/pluginShortcuts'
 import { editorKeymapBindings, type EditorKeymapOptions } from '../keymap/presets'
 
 export type EditorKeymapContext = Readonly<Record<string, boolean>> & {
@@ -50,6 +53,9 @@ export class EditorHotkeys {
   private readonly handlers = new Map<EditorAnyCommandId, () => void>()
   private readonly groups = new Map<Element, EditorKeymapGroup>()
   private signature = ''
+  private hostBindings: readonly KeymapEntry[] = []
+  private pluginBindings: readonly Binding[] = []
+  private conflicts: readonly ShortcutConflictDiagnostic[] = []
   private readonly prepareDefaults = (event?: Event): void => {
     if (this.signature) return
     if (event?.target && !event.composedPath().includes(this.options.target)) return
@@ -64,6 +70,7 @@ export class EditorHotkeys {
       readonly keymap?: EditorKeymapOptions
       readonly readContext: () => KeyContextInit
       readonly commands: readonly EditorAnyCommandId[]
+      readonly reportConflict?: (issue: ShortcutConflictDiagnostic) => void
       readonly dispatch: (command: EditorAnyCommandId, context: EditorCommandContext) => boolean
     },
   ) {
@@ -106,9 +113,36 @@ export class EditorHotkeys {
     const signature = JSON.stringify(options ?? null)
     if (signature === this.signature) return false
     const changed = signature !== (this.signature || 'null')
+    if (this.#ownedDispatcher) {
+      const bindings = editorKeymapBindings(options, detectPlatform())
+      this.installBindings(bindings, this.pluginBindings)
+      this.hostBindings = bindings
+    }
     this.signature = signature
-    this.#ownedDispatcher?.setKeymap(editorKeymapBindings(options, detectPlatform()))
     return changed
+  }
+
+  get diagnostics(): readonly ShortcutConflictDiagnostic[] {
+    return this.conflicts
+  }
+
+  updatePluginShortcuts(commands: readonly PluginCommandDeclaration[]): void {
+    // A hosted editor exposes declarations to the host, which owns its keymap.
+    if (!this.#ownedDispatcher) return
+    const { bindings, conflicts } = pluginShortcuts(commands, detectPlatform())
+    const previous = this.conflicts
+    if (this.signature && !sameBindings(this.pluginBindings, bindings))
+      this.installBindings(this.hostBindings, bindings)
+    this.pluginBindings = bindings
+    this.conflicts = conflicts
+    for (const issue of conflicts) {
+      if (!previous.some((other) => sameConflict(other, issue)))
+        this.options.reportConflict?.(issue)
+    }
+  }
+
+  private installBindings(entries: readonly KeymapEntry[], plugins: readonly Binding[]) {
+    this.#ownedDispatcher?.setKeymap(plugins.length ? entries.concat(plugins) : entries)
   }
 
   registerNode(options: EditorKeymapNodeOptions): { dispose: () => void } {
@@ -164,6 +198,21 @@ export class EditorHotkeys {
     this.handlers.clear()
     this.#ownedDispatcher?.dispose()
   }
+}
+
+function sameBindings(left: readonly Binding[], right: readonly Binding[]) {
+  return (
+    left.length === right.length &&
+    left.every((entry, i) => entry.keys === right[i]?.keys && entry.command === right[i]?.command)
+  )
+}
+
+function sameConflict(left: ShortcutConflictDiagnostic, right: ShortcutConflictDiagnostic) {
+  return (
+    left.shortcut === right.shortcut &&
+    left.commands.length === right.commands.length &&
+    left.commands.every((command, index) => command === right.commands[index])
+  )
 }
 
 function combinedEditorKeymapContext(readers: ReadonlySet<() => KeyContextInit>): KeyContextInit {

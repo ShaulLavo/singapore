@@ -262,13 +262,26 @@ export const stamp = createEditorCapabilityToken<{ insert(): boolean }>('notes.s
 export const timestamp = definePlugin({
   name: stamp.id,
   setup(scope) {
-    scope.provideCapability(stamp, { insert: () => scope.insertText(new Date().toISOString()) })
+    const insert = () => scope.insertText(new Date().toISOString())
+    scope.provideCapability(stamp, { insert })
+    scope.command({
+      id: 'notes.stamp.insert',
+      title: 'Insert timestamp',
+      shortcut: 'Mod+Shift+I',
+      run: insert,
+    })
   },
 })
 ```
 
 Install `timestamp()` and call `editor.get(stamp)?.insert()` from the toolbar.
-The insert replaces each selection in one undo step. It returns `false` during
+The same action runs through `editor.dispatchCommand('notes.stamp.insert')` or
+the shortcut. Omit `provideCapability` if a command is enough. The insert
+replaces each selection in one undo step. It returns `false` during
 composition, in a read-only editor, when a text gate refuses input or after removal.
+
+Prefix each command ID with the plugin name and a dot. Set `mutates: false` for a command that should run in a read-only view. A handler can return `false` to let the next binding try. A hosted editor registers the command with the app and leaves the app's keymap intact.
+
+If two plugins claim the same shortcut, `editor.inspect().diagnostics` lists both command IDs under `SHORTCUT_CONFLICT`. Neither shortcut runs until the conflict clears. You can still run either command or bind one explicitly through `editor.update({ keymap: { bindings: [{ keys: 'Mod+Shift+I', command: 'notes.stamp.insert' }] } })`.
 
 Independent requests for `lineNumbers()` share one gutter. A bare request accepts another owner's explicit options. If two owners request different widths, the editor disables the disputed gutter and reports `PLUGIN_CONFLICT` through `onDiagnostic`. Inspect the owners with `editor.inspect().diagnostics`. Removing the conflicting request restores the remaining one.

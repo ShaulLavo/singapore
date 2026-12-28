@@ -17,6 +17,8 @@ export {
   textInput,
   type EditorDiagnostic,
   type PluginOptions,
+  type PluginCommand,
+  type PluginCommandDeclaration,
   type PluginDefinition,
   type PluginScope,
   type PluginFactory,

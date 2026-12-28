@@ -51,7 +51,6 @@ import {
   editorCommandMutates,
   isEditorCommandId,
   type EditorAnyCommandId,
-  type EditorContributedCommandDeclaration,
   type EditorDisposable,
   type EditorSyntaxLanguageId,
   type FoldRange,
@@ -74,7 +73,7 @@ import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-import type { EditorCommandContext } from './commands'
+import type { EditorCommandContext, PluginCommandDeclaration } from './commands'
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorDemandPlugins } from './demandPlugins'
 import { createEditorCommandRouter, type EditorCommandRouter } from './commandRouter'
@@ -615,6 +614,7 @@ export class Editor {
       parent: options.hotkeysParent,
       readContext: () => this.readHotkeysContext(),
       commands: this.getCommandIds(),
+      reportConflict: (issue) => this.diagnostics.report(issue),
       keymap: options.keymap,
       dispatch: (command, context) => this.dispatchCommand(command, context),
     })
@@ -646,6 +646,7 @@ export class Editor {
       onContributedCommandsChanged: () => {
         if (this.disposed) return
         this.keymap.updateCommands(this.getCommandIds())
+        this.keymap.updatePluginShortcuts(this.getContributedCommandDeclarations())
       },
       onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
       onInjectedTextRowProvidersChanged: () =>
@@ -1363,7 +1364,10 @@ export class Editor {
     if (setting === 'wordWrap') return this.configuration.inspectWordWrap()
     return {
       plugins: this.pluginHost.getActivePluginNames(),
-      diagnostics: this.diagnostics.inspect(this.pluginReconciler.diagnostics),
+      diagnostics: this.diagnostics.inspect(
+        this.pluginReconciler.diagnostics,
+        this.keymap.diagnostics,
+      ),
     }
   }
 
@@ -1422,7 +1426,7 @@ export class Editor {
   }
 
   /** The commands this editor's plugins contribute, with their titles. */
-  getContributedCommandDeclarations(): readonly EditorContributedCommandDeclaration[] {
+  getContributedCommandDeclarations(): readonly PluginCommandDeclaration[] {
     return this.pluginHost.getContributedCommands()
   }
 

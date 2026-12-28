@@ -60,11 +60,11 @@ exercise wrapping, IME input, directional selection, copy, resizing and row recy
 
 The same [Find import](../../packages/find/README.md#api-highlights) installs the
 plugin with `find()` and retrieves its controls with `editor.get(find)`. Custom
-plugins can provide typed controls and insert text through the scope.
+plugins can provide typed controls, [register commands](#writing-a-plugin) with
+default shortcuts and insert text through the scope.
 
 **Still proposed.** Additional commands and their default bindings still ship with
-the root. The `shortcuts()` group and `scope.command` below describe the intended
-plugin API. Current plugins use `scope.handle` for known commands. Full failure
+the root. A separate `shortcuts()` group remains an open design choice. Full failure
 isolation, richer inspection and further reductions to the editor's method list
 also remain open.
 
@@ -364,8 +364,27 @@ Keep inspection on demand and out of the typing path.
 
 ### Who handles a keystroke
 
-The following dispatch order and shortcut groups are proposals. The current editor
-still loads the [default bindings](../../packages/editor/src/keymap/presets.ts).
+The editor loads the [default bindings](../../packages/editor/src/keymap/presets.ts).
+A plugin can add its own shortcut with `scope.command`. An explicit host binding
+has priority in the same context. A host that supplies its own dispatcher owns
+the keymap. Singapore registers the commands and leaves that keymap alone.
+
+The [shortcut resolver](../../packages/editor/src/keymap/pluginShortcuts.ts) compares
+strokes after resolving the platform modifier. On Linux, `Mod+J` and `Ctrl+J`
+describe the same keys. If two plugins bind them to different actions, neither
+default wins. `SHORTCUT_CONFLICT` lists both IDs. Both commands remain callable.
+Remove an owner to restore the surviving default, or choose one explicitly.
+
+```ts
+editor.update({ keymap: { bindings: [{ keys: 'Mod+J', command: 'notes.jump' }] } })
+```
+
+The [hosted dispatcher tests](../../packages/editor/test/hostedHotkeys.test.ts)
+cover both installation orders, host overrides, fallback on `false`, explicit
+disposal and read-only commands. The [browser tests](../../packages/editor/test/chords.browser.test.ts)
+exercise a real two-stroke chord.
+
+#### Proposed split of the default keymap
 
 The bare editor owns one dispatcher with the platform undo and redo bindings. Never
 dispatch the same history operation again through `beforeinput`. Respect composition
@@ -374,8 +393,7 @@ A plugin's own command shortcut works without `shortcuts()`. That optional group
 adds the other editing bindings. `shortcuts(myBindings)` contributes individual
 bindings alongside them.
 
-For example, `editor.update({ keymap: { bindings: [{ key: 'Mod+K', command: 'find' }] } })`
-sets a host binding. For each event, try the following eligible handlers in order.
+For each event, the proposed dispatch order is as follows.
 
 1. Explicit host bindings, in the host's listed order.
 2. The focused widget, starting at the innermost active scope.
@@ -811,7 +829,7 @@ options can call `scope.inlineReplacements` in setup. Its registration has `inva
 and `dispose`. The [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
 exercise independently removable providers over the same text.
 
-The next example shows the proposed command and shortcut API.
+Define a command in the plugin that owns the action.
 
 ```ts
 import { definePlugin } from '@singapore-editor/singapore'
@@ -829,10 +847,16 @@ export const timestamp = definePlugin({
 })
 ```
 
-Install `timestamp()` to register the command and its default binding. A host keymap
-can override it. The plugin name namespaces its command IDs.
-Use the normal editor edit path at every caret. Respect read-only holds, IME and hosted
-shortcut dispatch. Removal unregisters the command and binding together.
+Install `timestamp()` and call `editor.dispatchCommand('example.timestamp.insert')`
+from a button or use the shortcut. Prefix the ID with the plugin name and a dot.
+The registration, command metadata and default binding leave together when the
+plugin is removed. The disposable returned by `scope.command` removes the action
+early. Use `scope.handle` for an existing command.
+
+The default `mutates: true` keeps the command out of read-only views. Set
+`mutates: false` for actions such as opening a panel. Returning `false` declines
+the shortcut. A handler that returns nothing accepts it. The host can read
+`editor.getContributedCommandDeclarations()` to build a palette.
 
 Build the scope on the existing [reactive inputs and view scope](../../packages/editor/src/createPlugin.ts)
 and [typed registries](extension-hooks.md). Give authors typed access to snapshots,
@@ -841,8 +865,7 @@ Keep dependencies, derived inputs and channels available to advanced plugins.
 Keep the raw editor's configuration, document replacement and disposal methods off the
 scope. First-party plugins must use the same public hooks as external authors.
 
-The proposed command helper would contribute a default shortcut alongside a command.
-The existing `scope.insertText` replaces the selections in one undo step. It refuses
+`scope.insertText` replaces the selections in one undo step. It refuses
 a write while the user composes text, when a text gate closes or when the editor is
 read-only. Use `scope.applyEdits` for explicit offsets.
 

@@ -26,6 +26,40 @@ afterEach(() => {
   host.remove()
 })
 
+test('a named command reads live options and leaves the command list with its plugin', () => {
+  const stamp = definePlugin<{ label: string }>({
+    name: 'example.stamp',
+    setup(scope, options) {
+      scope.command({
+        id: 'example.stamp.insert',
+        title: 'Insert stamp',
+        shortcut: 'Mod+Shift+I',
+        run: () => scope.insertText(options.get('label')),
+      })
+    },
+  })
+  const id = 'example.stamp.insert'
+  editor = new Editor(host, { defaultText: 'abc', plugins: [stamp({ label: 'X' })] })
+  expect(editor.getContributedCommandDeclarations()).toContainEqual({
+    id,
+    title: 'Insert stamp',
+    shortcut: 'Mod+Shift+I',
+    mutates: true,
+  })
+  editor.setSelection(1, 2)
+  expect(editor.dispatchCommand(id)).toBe(true)
+  expect(editor.getText()).toBe('aXc')
+  editor.update({ readOnly: true, plugins: [stamp({ label: 'Y' })] })
+  expect(editor.dispatchCommand(id)).toBe(false)
+  editor.update({ readOnly: false })
+  expect(editor.dispatchCommand(id)).toBe(true)
+  expect(editor.getText()).toBe('aXYc')
+  editor.update({ plugins: [] })
+  expect(editor.getCommandIds()).not.toContain(id)
+  expect(editor.getContributedCommandDeclarations()).toEqual([])
+  expect(editor.dispatchCommand(id)).toBe(false)
+})
+
 test('the Find factory identifies controls owned by one installed view', () => {
   editor = new Editor(host, { defaultText: 'two two' })
   expect(editor.get(find)).toBeNull()
@@ -47,6 +81,24 @@ test('the Find factory identifies controls owned by one installed view', () => {
   expect(controls.open()).toBe(false)
   expect(host.querySelector('.editor-find-widget')).toBeNull()
   again.dispose()
+})
+
+test('a command can own the first edit and undo on a bare editor', () => {
+  const greeting = definePlugin({
+    name: 'example.greeting',
+    setup(scope) {
+      scope.command({
+        id: 'example.greeting.write',
+        title: 'Greet',
+        run: () => scope.insertText('hello'),
+      })
+    },
+  })
+  editor = new Editor(host, { plugins: [greeting()] })
+  expect(editor.dispatchCommand('example.greeting.write')).toBe(true)
+  expect(editor.getText()).toBe('hello')
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('')
 })
 
 test('plugin insertions wait for ordinary input to be available', async () => {

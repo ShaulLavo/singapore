@@ -36,6 +36,7 @@ export {
   type PluginDefinition,
 } from './definePlugin'
 export type { PluginFactory } from './editor/configuration/pluginRequests'
+export type { PluginCommand, PluginCommandDeclaration } from './editor/commands'
 export type { PluginRegistration } from './editor/configuration/pluginGroup'
 export type {
   EditorConfigurationOptions,
