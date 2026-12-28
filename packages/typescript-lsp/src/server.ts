@@ -1,8 +1,8 @@
-import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import {
   createTypeScriptLspWorkerOwner,
   workerEventError,
   type TypeScriptLspWorkerOwnerSnapshot,
+  type TypeScriptLspWorkerOwnerOptions,
 } from './workerOwner'
 
 export type TypeScriptLspServerSession = {
@@ -13,14 +13,18 @@ export type TypeScriptLspServerSession = {
 
 export type TypeScriptLspServerSessionOptions = {
   send(message: string): void
-  workerFactory?: () => LspWorkerLike
+  version?: TypeScriptLspWorkerOwnerOptions['version']
+  workerFactory?: TypeScriptLspWorkerOwnerOptions['workerFactory']
   onError?: (error: unknown) => void
 }
 
 export function createTypeScriptLspServerSession(
   options: TypeScriptLspServerSessionOptions,
 ): TypeScriptLspServerSession {
-  const worker = createTypeScriptLspWorkerOwner({ workerFactory: options.workerFactory })
+  const worker = createTypeScriptLspWorkerOwner({
+    version: options.version,
+    workerFactory: options.workerFactory,
+  })
   const handleMessage = (event: Event): void => {
     const message = messageEventData(event)
     if (message === null) return

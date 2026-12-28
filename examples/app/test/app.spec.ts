@@ -297,7 +297,76 @@ test('shows TypeScript hover hints and jumps to definitions', async ({ page }) =
   await expect(page.locator('.entry.active')).toContainText('other.ts')
 })
 
-test('fixes, formats, renames across files and outlines with no language server', async ({
+const sixWorker = /\/typescriptLsp\.worker/i
+const sevenWorker = /\/typescript7\.worker/i
+
+function typeScriptWorkers(page: import('@playwright/test').Page): string[] {
+  return page
+    .workers()
+    .map((worker) => worker.url())
+    .filter((url) => sixWorker.test(url) || sevenWorker.test(url))
+}
+
+test('the workbench uses TypeScript 7 for diagnostics, hover and definitions by default', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByTestId('demo-status-ts')).toContainText('1 error')
+  expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sevenWorker)])
+  const symbol = await textRectFor(page, 'createSnapshot', 0)
+  const x = symbol.x + 4
+  const y = symbol.y + symbol.height / 2
+  await page.mouse.move(x, y)
+  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText(
+    'PieceTableSnapshot',
+  )
+  await page.mouse.click(x, y)
+  await page.keyboard.press('F12')
+  await expect(page.getByTestId('demo-status-file')).toHaveText('src/pieceTable.ts')
+  await expect(page.getByTestId('demo-code-editor')).toContainText('export function createSnapshot')
+  await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues')
+})
+
+test('without JSPI the workbench keeps the draft and offers TypeScript 6', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    const url = request.url()
+    if (sevenWorker.test(url) || sixWorker.test(url) || /\/tsrs-lsp[^/]*\.wasm/.test(url))
+      requests.push(url)
+  })
+  await page.route(sevenWorker, async (route) => {
+    const response = await route.fetch()
+    const body =
+      'Object.defineProperty(WebAssembly, "Suspending", { value: undefined });\n' +
+      (await response.text())
+    await route.fulfill({ response, body })
+  })
+  await page.goto('/')
+  const alert = page.getByRole('alert').filter({ hasText: 'TypeScript' })
+  await expect(alert).toBeVisible()
+  await expect(alert).toContainText(/TypeScript 7.*JSPI.*TypeScript 6/i)
+  const editor = page.getByTestId('demo-code-editor')
+  await editor.locator('.editor-virtualized').click({ position: { x: 180, y: 12 } })
+  await page.keyboard.press('Home')
+  await page.keyboard.insertText('// unsaved\n')
+  await expect(editor).toContainText('// unsaved')
+  expect(requests).toEqual([expect.stringMatching(sevenWorker)])
+
+  await alert.getByRole('button', { name: 'Use TypeScript 6' }).click()
+  await expect(page.getByTestId('demo-status-ts')).toContainText('1 error')
+  await expect(alert).toHaveCount(0)
+  await expect(editor).toContainText('// unsaved')
+  expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sixWorker)])
+  await page.getByTestId('demo-split-pane').click()
+  await page.getByTestId('wb-tree-row-src/pieceTable.ts').click()
+  await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues')
+  expect(typeScriptWorkers(page)).toEqual([
+    expect.stringMatching(sixWorker),
+    expect.stringMatching(sixWorker),
+  ])
+})
+
+test('the source browser fixes spelling, formats, renames and outlines with TypeScript 6', async ({
   page,
 }) => {
   const files = [
@@ -338,6 +407,7 @@ test('fixes, formats, renames across files and outlines with no language server'
   await expect(editor).toContainText('area(circl)')
   await expect.poll(() => diagnosticHighlightRangeCount(page)).toBeGreaterThan(0)
 
+  expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sixWorker)])
   // Quick fix: the preferred fix for the misspelling, applied from the caret.
   const misspelled = await textRectFor(page, 'circl)', 0)
   await page.mouse.click(misspelled.x + 4, misspelled.y + misspelled.height / 2)

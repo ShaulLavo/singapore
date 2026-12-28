@@ -4,7 +4,7 @@ import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import type { LanguageServerConnectionContext } from '@singapore-editor/lsp/editor'
-import { createTypeScriptLspPlugin } from '../src'
+import { createTypeScriptLspPlugin, TypeScriptVersion } from '../src'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -24,6 +24,7 @@ function fixture(fileName = 'main.ts', useDocumentMetadata = false) {
     ready: number
   } = { context: null, terminated: 0, sent: [], errors: [], ready: 0 }
   const plugin = createTypeScriptLspPlugin({
+    version: TypeScriptVersion.Six,
     diagnosticDelayMs: 0,
     uri: useDocumentMetadata ? undefined : uri,
     documentSync: {

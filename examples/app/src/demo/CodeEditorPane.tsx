@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useSubscribable } from '@shaulavo/workbench'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import {
   createBracketMatchPlugin,
@@ -24,6 +25,7 @@ import {
   createTypeScriptLspPlugin,
   documentUriToFileName,
   pathOrUriToDocumentUri,
+  TypeScriptVersion,
   type TypeScriptLspDiagnosticSummary,
   type TypeScriptLspStatus,
 } from '@singapore-editor/typescript-lsp'
@@ -68,6 +70,8 @@ export type CodeEditorPaneProps = {
   readonly onOpenFilePath?: (path: string, line?: number) => void
 }
 
+const LSP_ERROR: TypeScriptLspStatus = 'error'
+
 const MONO_FONT =
   '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 
@@ -107,6 +111,8 @@ export function CodeEditorPane({
   const isLargeFile = path === LARGE_FILE_PATH
   const languageId = languageIdForDemoPath(path)
   const lspEligible = isLspEligiblePath(path)
+  const version = useSubscribable(workspace.typeScriptVersion)
+  const [languageError, setLanguageError] = useState<string | null>(null)
   const measuredOpenRef = useRef<string | null>(null)
   const handledJumpSeqRef = useRef<number>(0)
 
@@ -134,9 +140,10 @@ export function CodeEditorPane({
     let latestDiagnostics: TypeScriptLspDiagnosticSummary | null = null
     return createTypeScriptLspPlugin({
       clientInfo: { name: 'singapore-workbench-demo' },
-      diagnosticDelayMs: 180,
+      ...(version === undefined ? {} : { version }),
       onStatusChange: (status) => {
         latestStatus = status
+        if (status !== LSP_ERROR) setLanguageError(null)
         emitTypeScript(status, latestDiagnostics)
       },
       onDiagnostics: (summary) => {
@@ -149,10 +156,11 @@ export function CodeEditorPane({
         return true
       },
       onError: (error) => {
-        console.warn('[singapore-demo:ts-lsp]', error)
+        if (latestStatus !== LSP_ERROR) return console.warn('[singapore-demo:ts-lsp]', error)
+        setLanguageError(error instanceof Error ? error.message : String(error))
       },
     })
-  }, [lspEligible, emitTypeScript, emitOpenDefinition])
+  }, [lspEligible, version, emitTypeScript, emitOpenDefinition])
 
   useEffect(() => {
     if (!lspPlugin) return
@@ -280,6 +288,20 @@ export function CodeEditorPane({
       data-demo-path={path}
       data-demo-large={isLargeFile ? 'true' : undefined}
     >
+      {languageError && (
+        <div className='demo-language-error' role='alert'>
+          {languageError}
+          {version !== TypeScriptVersion.Six && (
+            <button
+              type='button'
+              className='wb-button'
+              onClick={() => workspace.typeScriptVersion.set(TypeScriptVersion.Six)}
+            >
+              Use TypeScript 6
+            </button>
+          )}
+        </div>
+      )}
       <div ref={editorRef} className='demo-editor-host' data-testid='demo-code-editor' />
     </div>
   )

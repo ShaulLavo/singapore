@@ -5,6 +5,7 @@ import type {
   TreeEditResult,
 } from '@shaulavo/workbench/core'
 import { createEditorTextBuffer, type EditorTextBuffer } from '@singapore-editor/core'
+import type { TypeScriptVersion } from '@singapore-editor/typescript-lsp'
 
 export type DemoFileKind = 'code' | 'markdown' | 'diff' | 'composer' | 'large' | 'collab'
 
@@ -478,7 +479,9 @@ export function fileLabel(path: string): string {
   return slash >= 0 ? path.slice(slash + 1) : path
 }
 
-export function createCell<T>(initial: T): Subscribable<T> & { set(next: T): void } {
+type Cell<T> = Subscribable<T> & { set(next: T): void }
+
+export function createCell<T>(initial: T): Cell<T> {
   let value = initial
   const listeners = new Set<() => void>()
   return {
@@ -506,6 +509,7 @@ export interface DemoWorkspaceStore {
   updateText(path: string, text: string): void
   markClean(path: string): void
   resetText(path: string): string
+  readonly typeScriptVersion: Cell<TypeScriptVersion | undefined>
   getTypeScriptFiles(): readonly { readonly path: string; readonly text: string }[]
   subscribeText(path: string, listener: () => void): () => void
   subscribeAnyText(listener: (path: string) => void): () => void
@@ -642,6 +646,7 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
       emitTextChange(path)
       return baseline
     },
+    typeScriptVersion: createCell<TypeScriptVersion | undefined>(undefined),
     getTypeScriptFiles() {
       const result: { readonly path: string; readonly text: string }[] = [
         { path: 'src/jsx-ambient.d.ts', text: WORKSPACE_JSX_AMBIENT },

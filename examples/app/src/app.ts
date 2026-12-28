@@ -23,6 +23,7 @@ import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
 import {
   createTypeScriptLspPlugin,
+  TypeScriptVersion,
   type TypeScriptLspDiagnosticSummary,
   type TypeScriptLspStatus,
 } from '@singapore-editor/typescript-lsp'
@@ -61,6 +62,8 @@ export function mountApp(): void {
     statusBar.updateTypeScriptLsp(typeScriptLspStatus, typeScriptDiagnostics)
   }
   const typeScriptLsp = createTypeScriptLspPlugin({
+    // The source browser demonstrates the preferred spelling fix, available in TypeScript 6.
+    version: TypeScriptVersion.Six,
     capabilities: { textDocument: { documentSymbol: { hierarchicalDocumentSymbolSupport: true } } },
     // The connection starts while the editor mounts its plugins, before the outline exists.
     onConnectionCreated: (context) => {

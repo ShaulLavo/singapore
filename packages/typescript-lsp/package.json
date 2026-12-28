@@ -21,6 +21,7 @@
   },
   "files": [
     "README.md",
+    "THIRD_PARTY_NOTICES",
     "dist"
   ],
   "type": "module",
@@ -60,6 +61,7 @@
   "dependencies": {
     "@singapore-editor/lsp": "workspace:*",
     "typescript-api": "npm:typescript@6.0.3",
+    "uwasi": "1.6.0",
     "vscode-languageserver-protocol": "^3.18.4"
   },
   "devDependencies": {

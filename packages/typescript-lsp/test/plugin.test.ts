@@ -46,6 +46,7 @@ import type * as lsp from 'vscode-languageserver-protocol'
 import {
   createTypeScriptLspPlugin as createBaseTypeScriptLspPlugin,
   TypeScriptLspWorkspace,
+  TypeScriptVersion,
   type TypeScriptLspDiagnosticSummary,
   type TypeScriptLspPluginOptions,
 } from '../src'
@@ -129,6 +130,44 @@ describe('createTypeScriptLspPlugin', () => {
       contribution?.dispose()
     },
   )
+
+  it('delivers the current seed when a view rejoins an already initialized version 7 worker', async () => {
+    const pool = new LspConnectionPool({ idleGraceMs: 60_000 })
+    const worker = new FakeWorker()
+    const workspace = new TypeScriptLspWorkspace()
+    const workerFactory = vi.fn(() => worker)
+    const options = {
+      workerFactory,
+      workspace,
+      connectionProvider: pool.provider('seven'),
+    }
+    const attach = () =>
+      activatePlugin(createTypeScriptLspPlugin(options)).createContribution(
+        viewContributionContext(editorSnapshot({ documentId: 'main.ts' })),
+      )
+    const first = attach()
+    try {
+      expect(workerFactory).toHaveBeenCalledExactlyOnceWith(TypeScriptVersion.Seven)
+      expect(message(worker.sent[0]).params).toMatchObject({
+        initializationOptions: { expectWorkspace: true },
+      })
+      first?.dispose()
+      await initializeWorker(worker)
+      expect(worker.terminated).toBe(false)
+      const text = 'export const v = 1'
+      workspace.setWorkspaceFiles([{ path: 'lib.ts', text }])
+      const second = attach()
+      await expect.poll(() => sentMethods(worker)).toContain('editor/typescript/setWorkspaceFiles')
+      expect(latestMessage(worker.sent, 'editor/typescript/setWorkspaceFiles').params).toEqual({
+        files: [{ path: '/lib.ts', text }],
+      })
+      expect(workerFactory).toHaveBeenCalledTimes(1)
+      second?.dispose()
+    } finally {
+      pool.dispose()
+    }
+    expect(worker.terminated).toBe(true)
+  })
 
   it('replaces an idle connection’s backing files before its first reopened document', async () => {
     const pool = new LspConnectionPool({ idleGraceMs: 60_000 })
@@ -255,6 +294,7 @@ describe('createTypeScriptLspPlugin', () => {
     const diagnostics: TypeScriptLspDiagnosticSummary[] = []
     const context = viewContributionContext(editorSnapshot())
     const plugin = createTypeScriptLspPlugin({
+      version: TypeScriptVersion.Six,
       diagnosticDelayMs: 0,
       workerFactory: () => worker,
       onDiagnostics: (summary) => diagnostics.push(summary),
@@ -325,6 +365,7 @@ describe('createTypeScriptLspPlugin', () => {
       layer: null,
     }
     const plugin = createTypeScriptLspPlugin({
+      version: TypeScriptVersion.Six,
       diagnosticDelayMs: 0,
       workerFactory: () => worker,
       capabilities: semanticTokensClientCapability({ requests: { full: true, range: true } }),
@@ -450,6 +491,7 @@ describe('createTypeScriptLspPlugin', () => {
       { features: new Map([[EDITOR_MINIMAP_FEATURE, minimap]]) },
     )
     const plugin = createTypeScriptLspPlugin({
+      version: TypeScriptVersion.Six,
       diagnosticDelayMs: 0,
       workerFactory: () => worker,
     })
@@ -632,6 +674,7 @@ describe('createTypeScriptLspPlugin', () => {
       editorSnapshot({ text: 'export const value = 1;' }),
     )
     const workerPlugin = createTypeScriptLspPlugin({
+      version: TypeScriptVersion.Six,
       compilerOptions: { strict: true },
       diagnosticDelayMs: 7,
       workerFactory: () => worker,
@@ -645,6 +688,7 @@ describe('createTypeScriptLspPlugin', () => {
       editorSnapshot({ text: 'export const value = 1;' }),
     )
     const socketPlugin = createTypeScriptLspPlugin({
+      version: TypeScriptVersion.Six,
       compilerOptions: { strict: true },
       diagnosticDelayMs: 7,
       webSocketRoute: 'ws://localhost/lsp/typescript',

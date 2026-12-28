@@ -245,6 +245,18 @@ Disposal and restart:
 
 Owner: `TypeScriptLspWorkerOwner`.
 
+The plugin and direct server session choose one module worker with `version`. The default is 7.
+A pool key belongs to one version. To switch, release the old connection and create a new one.
+The page uses the same LSP client and worker transport for both versions.
+
+Version 7 runs the single-threaded tsrs WASI command in the worker. Singapore's existing stdio
+transport frames its input and output. The worker suspends while the command waits for input
+or a timer. It uses a private in-memory filesystem populated from workspace messages. It waits
+for the plugin's first complete file set before forwarding open documents. Clients using the
+worker directly can initialize without that promise. Subsequent file changes generate watched
+file notifications. Open buffers use ordinary LSP synchronization. Only the worker fetches
+the Wasm asset. The standard library is part of that asset.
+
 Inspection:
 
 - `lifecycle`
@@ -256,7 +268,7 @@ Inspection:
 Caches:
 
 - The owner has no document cache and no language-service cache.
-- The worker keeps one versioned file store and one TypeScript document registry for the
+- Version 6 keeps one versioned file store and one TypeScript document registry for the
   workspace. Each configured project gets its own compiler options and roots. The worker
   starts services on demand and shares identical standard library requests. Files outside
   configured projects can be served by the inferred project.

@@ -34,13 +34,22 @@ Use `onOpenDefinition` and `onOpenReferences` to open files in your application.
 
 ## 3. Run TypeScript in a worker
 
-`@singapore-editor/typescript-lsp` runs the TypeScript language service in the browser and supplies its standard-library declarations. Pass the other virtual files so imports resolve.
+`@singapore-editor/typescript-lsp` runs TypeScript 7 by default. Its worker loads a WebAssembly module with the standard library built in. Pass the other virtual files so imports resolve.
+
+TypeScript 7 needs WebAssembly JavaScript Promise Integration (JSPI). If the browser lacks JSPI, `onError` receives the startup error. You can keep editing. To run TypeScript 6, create the plugin with `version: 6`.
+
+Add an element with `id="status"` and `role="status"` next to the editor to show startup errors.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
 import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
 
-const typescript = createTypeScriptLspPlugin()
+const status = document.querySelector<HTMLElement>('#status')!
+const typescript = createTypeScriptLspPlugin({
+  onError(error) {
+    status.textContent = error instanceof Error ? error.message : String(error)
+  },
+})
 typescript.setWorkspaceFiles([{ path: '/src/math.ts', text: 'export const answer = 42\n' }])
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
   plugins: [typescript],
@@ -52,7 +61,9 @@ editor.openDocument({
 })
 ```
 
-`upsertWorkspaceFiles` and `deleteWorkspaceFiles` update that file set. Types for external imports must be available to the worker's project.
+Use `upsertWorkspaceFiles` and `deleteWorkspaceFiles` to update the project. Supply declarations for external imports and include the project's `tsconfig.json` or `jsconfig.json` with its sources.
+
+Choose TypeScript 6 for `compilerOptions`, `diagnosticDelayMs`, CDN or host libraries, preferred spelling fixes and extract refactors. Use 6 for renames across projects, where 7 can miss callers.
 
 ## 4. Connect a server process over its standard streams
 

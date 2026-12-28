@@ -13,7 +13,7 @@ import step6 from '../../../../examples/playground/6-minimap.ts?raw'
 import sample from '../../../../examples/playground/sample.ts?raw'
 import Code from '../../../../components/Code.astro'
 
-This page builds a TypeScript editor in six steps. It starts as plain text and ends with syntax highlighting, line numbers, search, type errors from a TypeScript language service in a worker, and a minimap. Every step shows the whole file so far, and below it an editor running exactly that file.
+This page builds a TypeScript editor in six steps. It starts as plain text and ends with syntax highlighting, line numbers, search, type errors from a TypeScript language service in a worker, and a minimap. Each code sample runs in the editor below it.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ The editor opens a small TypeScript file. Save it as `sample.ts` next to your co
 
 ## 1. Mount an editor
 
-Create an `Editor` in the container and open `main.ts`. The document id is a path because the TypeScript step later resolves imports from it.
+Create an `Editor` in the container and open `main.ts`. Step 5 will give the TypeScript worker a URI for resolving imports.
 
 <PlaygroundStep step='1-editor' source={step1} label='Step 1: plain editor' />
 
@@ -57,11 +57,13 @@ Click into the editor and press Ctrl+F, or Cmd+F on a Mac, to search the file.
 
 ## 5. Add the TypeScript language service
 
-`createTypeScriptLspPlugin` runs TypeScript in a worker inside the page, with no server. `setWorkspaceFiles` gives it the files the document imports, so `./math` resolves.
+`createTypeScriptLspPlugin` runs TypeScript 7 in a browser worker by default. The plugin's `uri` locates `main.ts`. Calling `setWorkspaceFiles` supplies `math.ts` so the import resolves.
+
+Steps 5 and 6 pass a callback to `mountPlayground` to show worker errors below the editor. If your browser lacks WebAssembly JavaScript Promise Integration (JSPI), add `version: 6` to the plugin options in your copy. The [language server guide](/docs/guides/lsp/) covers both versions.
 
 <PlaygroundStep step='5-typescript' source={step5} label='Step 5: TypeScript language service' />
 
-The worker downloads TypeScript and its standard library on first use, so diagnostics appear a few seconds after the text. Then try it:
+The editor accepts input while the worker loads. Once diagnostics appear, try these edits.
 
 - Line 4 is underlined, because `twice` takes a number. Change `'two'` to `2` and the error goes away.
 - Hover over `twice` to see its type.
@@ -69,7 +71,7 @@ The worker downloads TypeScript and its standard library on first use, so diagno
 
 ## 6. Add a minimap
 
-The minimap draws the whole document beside the text. Drag it to scroll.
+Save step 5 as `5-typescript.ts`. Import it in a new file and pass the minimap as an extra plugin. Drag the minimap to scroll.
 
 <PlaygroundStep step='6-minimap' source={step6} label='Step 6: minimap' />
 

@@ -217,6 +217,18 @@
     overflow: hidden;
   }
 
+  .demo-language-error {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    overflow-wrap: anywhere;
+    background: var(--wb-bg-chrome);
+    color: var(--wb-fg);
+    font-size: var(--wb-text-sm);
+  }
+
   .demo-editor-host {
     display: flex;
     flex: 1 1 auto;

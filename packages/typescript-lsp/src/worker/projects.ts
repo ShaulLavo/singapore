@@ -3,12 +3,8 @@ import { documentUriToFileName } from '../paths'
 import { projectLayout, type ProjectLayout } from './configFiles'
 import type { WorkerDocument } from './context'
 import { libraryLoader, type LibraryFileReader } from './libraries'
-import {
-  mirrorPaths,
-  workspacePackages,
-  resolvedCompilerOptions,
-  type WorkspaceFiles,
-} from './project'
+import { mirrorPaths, workspacePackages, type WorkspaceFiles } from '../workspacePackages'
+import { resolvedCompilerOptions } from './project'
 import { ProjectHost, type WorkspaceProgram } from './projectHost'
 
 type ProjectKey = WorkspaceProgram['key']
@@ -18,6 +14,7 @@ export class WorkspaceProjects {
   readonly host: ProjectHost
   readonly #programs = new Map<ProjectKey, Promise<WorkspaceProgram | undefined>>()
   readonly #packages
+  readonly #packageInputs: ReadonlySet<string>
   readonly #paths: Record<string, string>
   readonly #libraries
   #layout: ProjectLayout
@@ -32,7 +29,9 @@ export class WorkspaceProjects {
     readLibraries: LibraryFileReader,
   ) {
     this.#paths = { ...canonicalPaths }
-    this.#packages = workspacePackages(workspace)
+    const { packages, inputs } = workspacePackages(workspace, (name) => canonicalPaths[name])
+    this.#packages = packages
+    this.#packageInputs = inputs
     this.host = new ProjectHost(workspace, this.#paths)
     if (this.#packages.length) {
       for (const [path, text] of workspace) this.#updateMirrors(path, text)
@@ -76,7 +75,7 @@ export class WorkspaceProjects {
   }
 
   invalidatesLayout(fileName: string, membershipChanged: boolean): boolean {
-    if (this.#layout.inputs.has(fileName)) return true
+    if (this.#layout.inputs.has(fileName) || this.#packageInputs.has(fileName)) return true
     // A real dependency appearing or disappearing can change which logical
     // names refer to one source. Rebuild aliases before changing any text.
     return membershipChanged && this.#packages.some(({ mount }) => fileName.startsWith(mount))

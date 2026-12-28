@@ -87,18 +87,13 @@ function isPosition(value: unknown): value is lsp.Position {
 
 export function diagnosticsFromReport(result: unknown): readonly ParityDiagnostic[] {
   if (!isRecord(result) || result.kind !== 'full') return []
-  return records(result.items).flatMap((item) => {
-    if (!isRange(item.range) || typeof item.message !== 'string') return []
-    if (item.code !== undefined && typeof item.code !== 'string' && typeof item.code !== 'number')
-      return []
-    return [
-      {
-        range: item.range,
-        message: item.message,
-        code: item.code,
-      },
-    ]
-  })
+  // A code-action request must round-trip the server's source, data and related information.
+  return records(result.items).filter(
+    (item): item is Record<string, unknown> & ParityDiagnostic =>
+      isRange(item.range) &&
+      typeof item.message === 'string' &&
+      (item.code === undefined || typeof item.code === 'string' || typeof item.code === 'number'),
+  )
 }
 
 export function hasSemanticTokens(result: unknown): boolean {
