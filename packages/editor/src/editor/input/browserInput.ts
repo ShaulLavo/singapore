@@ -751,17 +751,23 @@ export class BrowserInput {
     (event: CompositionEvent): void => {
       const session = this.session
       if (!session || !canTypeText(this.options)) return this.#discardComposition()
+      const input = this.options.view.inputElement
+      // An interrupted composition can restart directly, without a keydown.
+      // A reset textarea no longer maps offsets into the previous window.
+      const reset =
+        isTextareaElement(input) &&
+        (this.#nativeCompositionActive || input.value !== this.#hiddenInputContent.value)
       this.#discardedComposition = null
-      const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
+      const selectionChange =
+        !reset && this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
       this.#compositionTarget?.dispose()
       this.#compositionTarget = trackCompositionTarget(session, this.options, () =>
         this.#compositionReach(),
       )
       this.#clearLazyHiddenInput()
-      const input = this.options.view.inputElement
       // Keep the browser's window intact as composition begins, but measure its replacement
       // against the mapped native selection so omitted display text cannot enter the document.
-      if (selectionChange && isTextareaElement(input)) {
+      if ((selectionChange || reset) && isTextareaElement(input)) {
         this.#hiddenInputContent = readHiddenInputState(input)
       }
       this.transitionInputState({ type: 'composition-start' })

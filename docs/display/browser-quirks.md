@@ -1205,6 +1205,14 @@ composing keys and IME processing keys (229) cannot release that guard. The
 check a load, a load while read-only and a clear. Each test types two new
 characters and verifies that one undo removes them without restoring the candidate.
 
+The next operation can also be a new composition with no intervening key.
+After composing over `ab`, clearing the document and resetting the form, a
+fresh commit of `日本` could incorrectly produce `日本ab`. The old input
+window made an insertion at zero look like a correction behind the caret.
+Read the reset textarea's current window on `compositionstart` and apply the
+candidate at the live session selection. Writing into the textarea at this
+point could interrupt the new composition.
+
 ## Moving a composing editor between panels can skip compositionend
 
 In Chromium on macOS, start a native textarea composition and move the

@@ -77,18 +77,21 @@ async function typeAfterMovingHost(host: HTMLDivElement, editor: Editor, action:
 
 const silentInterruptionCases = [
   { method: 'form reset', action: 'load', expected: 'new' },
+  { method: 'form reset', action: 'selection', expected: 'new' },
   { method: 'range rewrite', action: 'load', expected: 'new' },
   { method: 'value rewrite', action: 'load', expected: 'new' },
   { method: 'form reset', action: 'clear', expected: '' },
   { method: 'form reset', action: 'locked', expected: 'ab' },
   { method: 'form reset', action: 'unchanged', expected: 'ab' },
   { method: 'form reset', action: 'draft', expected: '' },
+  { method: 'form reset', action: 'idle', expected: 'ab' },
 ] as const
 
 async function typeAfterSilentInterruption(
   editor: Editor,
   host: HTMLDivElement,
   { method, action, expected }: (typeof silentInterruptionCases)[number],
+  resume: 'typing' | 'composition',
 ) {
   const form = document.createElement('form')
   host.replaceWith(form)
@@ -98,9 +101,10 @@ async function typeAfterSilentInterruption(
     editor.focus()
     const input = editor.getInputElement()
     if (!(input instanceof HTMLTextAreaElement)) throw new Error('Expected textarea input')
-    await commands.proofImeComposition('にほ')
+    if (action !== 'idle') await commands.proofImeComposition('にほ')
     if (action === 'locked') editor.setEditability('readonly')
-    if (action === 'load') editor.setText('new')
+    if (action === 'load' || action === 'selection') editor.setText('new')
+    if (action === 'selection') editor.setSelection(1, 2)
     if (action === 'clear') editor.clear()
     if (method === 'form reset') form.reset()
     if (method === 'value rewrite') input.value = 'outside'
@@ -109,9 +113,16 @@ async function typeAfterSilentInterruption(
     expect(document.activeElement).toBe(input)
     expect(editor.materializeFullText()).toBe(expected)
     expect(editor.getState().canUndo).toBe(false)
-    await commands.proofType('yz')
-    expect(editor.materializeFullText()).toBe(expected + 'yz')
+    if (resume === 'composition') {
+      await commands.proofImeComposition('に')
+      expect(editor.materializeFullText()).toBe(expected)
+      await commands.proofInsertText('日本')
+    } else await commands.proofType('yz')
+    const inserted = resume === 'composition' ? '日本' : 'yz'
+    const result = action === 'selection' ? 'n' + inserted + 'w' : expected + inserted
+    expect(editor.materializeFullText()).toBe(result)
     expect(editor.dispatchCommand('undo')).toBe(true)
+    if (action === 'selection' && resume === 'typing') editor.dispatchCommand('undo')
     expect(editor.materializeFullText()).toBe(expected)
     expect(editor.getState().canUndo).toBe(false)
   } finally {
@@ -674,7 +685,15 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
       'resumes focused typing after silent $method during composition ($action)',
       async (scenario) => {
         editor = new Editor(host, { inputRoute: route })
-        await typeAfterSilentInterruption(editor, host, scenario)
+        await typeAfterSilentInterruption(editor, host, scenario, 'typing')
+      },
+    )
+
+    it.each(silentInterruptionCases)(
+      'starts a fresh composition after silent $method ($action)',
+      async (scenario) => {
+        editor = new Editor(host, { inputRoute: route })
+        await typeAfterSilentInterruption(editor, host, scenario, 'composition')
       },
     )
 
