@@ -109,16 +109,19 @@ describe('the surfaces the plugin puts on screen', () => {
   })
 
   it('moves the signature help when the view scrolls and when it is laid out again', async () => {
+    vi.useFakeTimers()
     const editor = await connectedEditor('call', 4)
 
     editor.type('(')
-    // The signature surface loads on the first '(' of a session, so the request follows its import.
+    // Publish the edit. Waiting for the lazy controller must leave the next scroll pending.
+    await vi.advanceTimersByTimeAsync(0)
+    setTimeout(() => editor.scroll(30), 1)
     await editor.awaitRequest('textDocument/signatureHelp')
     editor.answerSignatureHelp({ signatures: [{ label: 'call(a: number)' }] })
-    await vi.waitUntil(() => openTooltips().length > 0, { interval: 1, timeout: 1000 })
-    await flushPromises()
+    await vi.advanceTimersByTimeAsync(0)
+    expectAnchoredAt(visibleTooltip(), 20)
 
-    editor.scroll(30)
+    vi.advanceTimersToNextTimer()
     expectAnchoredAt(visibleTooltip(), -10)
 
     editor.relayout(30)
