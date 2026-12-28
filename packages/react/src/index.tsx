@@ -490,6 +490,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       theme,
       plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
       onChange: (state, change) => {
+        this.documentState.noteChange(change)
         this.syncChange(state, change)
         this.reportTextChange(change)
         this.options.onChange?.(state, change)
@@ -502,7 +503,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   private reportTextChange(change: Parameters<EditorChangeHandler>[1]): void {
     if (this.documentState.applyingDocumentText()) return
     if (change && change.edits.length === 0) return
-    if (change) this.documentState.noteEdit()
 
     const editor = this.getEditor()
     if (!editor || this.documentState.hasKnownSource(editor)) return

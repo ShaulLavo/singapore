@@ -99,6 +99,27 @@ describe('Solid Editor', () => {
     expect(mounted.text()).toBe('日本語x')
   })
 
+  it('respects keyboard navigation while a controlled selection is out of range', async () => {
+    const [value, setValue] = createSignal('alpha')
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onChange: setValue,
+    })
+    await expect.poll(mounted.text).toBe('alpha')
+    setValue('a')
+    await expect.poll(mounted.text).toBe('a')
+    mounted.editor().querySelector('textarea')!.focus()
+    await userEvent.keyboard('{End}{Home}')
+    setValue('abcde')
+    await expect.poll(mounted.text).toBe('abcde')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('xabcde')
+  })
+
   it('dispatches edits to the current controlled callback', async () => {
     const [value, setValue] = createSignal('alpha')
     const first = vi.fn((text: string) => setValue(text))

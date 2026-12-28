@@ -334,6 +334,7 @@ function createConstructorOptions(
     ...configuration(),
     rangeDecorations: readReactive(rangeDecorations),
     onChange: (state, change) => {
+      documentState.noteChange(change)
       syncChange(runtime, state, change)
       reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
       untrack(() => options.onChange)?.(state, change)
@@ -500,7 +501,6 @@ function reportTextChange(
 ): void {
   if (state.applyingDocumentText()) return
   if (change && change.edits.length === 0) return
-  if (change) state.noteEdit()
 
   const editor = runtime.getEditor()
   if (!editor || state.hasKnownSource(editor)) return

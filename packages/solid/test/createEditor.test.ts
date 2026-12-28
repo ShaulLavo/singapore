@@ -696,6 +696,61 @@ describe('createEditor', () => {
     }
   })
 
+  it.each(['before', 'during', 'after'])(
+    'honors a caret move %s controlled text contracts',
+    async (when) => {
+      let target: Editor | undefined
+      const [text, setText] = createSignal('alpha')
+      const mounted = mountInRoot({
+        document: () => ({ text: text() }),
+        inputRoute: 'textarea',
+        selection: { anchor: 1, head: 3 },
+        onTextChange: vi.fn(),
+        onChange(state: { length: number }) {
+          if (!target || state.length !== 1) return
+          const editor = target
+          target = undefined
+          moveToStart(editor)
+        },
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        if (when === 'before') editor.setSelection(0)
+        if (when === 'during') target = editor
+        setText('a')
+        await flushEffects()
+        if (when === 'after') moveToStart(editor)
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+        setText('abcde')
+        await flushEffects()
+        await typeKeys(editor.getInputElement(), 'x')
+        expect(editor.materializeFullText()).toBe('xabcde')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('respects a caret move made after the parent queued a different selection', async () => {
+    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+    const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+    const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+      setSelection({ anchor: 1, head: 2 })
+      mounted.controller.commands.setSelection(4)
+      input.dispatchEvent(createCompositionEvent('compositionend'))
+      await flushEffects()
+      await typeKeys(input, 'x')
+      expect(editor.materializeFullText()).toBe('alphxa')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('waits for the controlled text to contain the requested range', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
     const mounted = mountInRoot(() =>
@@ -868,6 +923,11 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 function viewText(controller: SolidEditorController): string | undefined {
   const source = controller.snapshot()?.textSnapshot
   return source?.readRange(0, source.length)
+}
+
+function moveToStart(editor: Editor): void {
+  editor.setSelection(1)
+  editor.setSelection(0)
 }
 
 async function typeKeys(input: HTMLElement, keys: string): Promise<void> {

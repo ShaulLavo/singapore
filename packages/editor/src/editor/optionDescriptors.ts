@@ -19,11 +19,10 @@ import type {
   EditorRangeDecoration,
   EditorScrollPosition,
 } from './types'
-import type { EditorTheme } from '@singapore-editor/core'
+import { SelectionAffinity, type EditorTheme } from '@singapore-editor/core'
 import type { HiddenCharactersMode } from '../virtualization/virtualizedTextViewTypes'
 import { RevealBlock } from '../virtualization/revealBlock'
 import { GutterScrollMode } from '../virtualization/virtualizedTextViewTypes'
-import { SelectionAffinity } from '@singapore-editor/core'
 
 /** Selection driven from outside the editor, in the shape `setSelection` consumes. */
 export type EditorControlledSelection = EditorSetSelectionOptions & {
@@ -408,6 +407,22 @@ export function createEditorOptionSync(): EditorOptionSync {
 export function createEditorOptionTracker() {
   const latest: (OptionRequest | undefined)[] = []
   const selectionOption = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === 'selection')
+  let settingSelection = false
+
+  function write(
+    editor: EditorOptionTarget,
+    descriptor: EditorOptionDescriptor,
+    value: EditorControlledOptionValue,
+  ) {
+    if (descriptor !== selectionOption) return descriptor.applyTo(editor, value)
+    const previous = settingSelection
+    settingSelection = true
+    try {
+      return descriptor.applyTo(editor, value)
+    } finally {
+      settingSelection = previous
+    }
+  }
 
   function prepare(descriptor: EditorOptionDescriptor, input: unknown) {
     const value = descriptor.validate(input)
@@ -422,7 +437,7 @@ export function createEditorOptionTracker() {
       if (request !== latest[descriptor.id]) return
       const before = request.state
       if (before === 'applied' || before === 'consumed') return
-      const accepted = descriptor.applyTo(editor, value)
+      const accepted = write(editor, descriptor, value)
       if (request.state === before) request.state = accepted ? 'applied' : 'unresolved'
     }
   }
@@ -443,13 +458,22 @@ export function createEditorOptionTracker() {
     return selectionOption && latest[selectionOption.id]
   }
 
-  // A host can supply an empty value while waiting for a file. Once the user
-  // edits it, growing the text must never select the newly typed characters.
-  function consumeSelection(composing: boolean) {
+  function caretMoved() {
+    // The binding receives its own selection event before the setter returns.
+    // A further move from the change listener belongs to the caller.
+    if (settingSelection) {
+      settingSelection = false
+      return
+    }
+    consumeSelection(false)
+  }
+
+  function consumeSelection(deferred: boolean) {
     const request = selectionRequest()
-    // Only a new range queued for the incoming value can outlive this commit.
-    // Rendering an old, unresolved range again does not make it a new request.
-    if (!request || (composing && request.state === 'queued')) return
+    if (!request) return
+    // Only a fresh range for incoming text survives the IME commit. A later
+    // caret move always supersedes the queued range.
+    if (deferred && request.state === 'queued') return
     request.state = 'consumed'
   }
 
@@ -460,7 +484,7 @@ export function createEditorOptionTracker() {
     if (selection && !selectionFits(selection, length)) request.state = 'unresolved'
   }
 
-  return { apply, prepare, reset, consumeSelection, invalidateMissingRange }
+  return { apply, prepare, reset, caretMoved, consumeSelection, invalidateMissingRange }
 }
 
 function selectionFits(selection: EditorControlledSelection, length: number): boolean {

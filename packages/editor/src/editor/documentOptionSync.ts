@@ -1,6 +1,8 @@
 import {
   createEditorBufferSession,
+  DocumentSessionChangeKind,
   type DocumentSession,
+  type DocumentSessionChange,
   type EditorBufferSession,
   type EditorTextBuffer,
   type EditorViewSession,
@@ -182,8 +184,12 @@ export function createEditorDocumentOptionSync() {
 
   return {
     generation: () => generation,
-    // During an IME commit a new selection can already belong to the waiting text.
-    noteEdit: () => controls.consumeSelection(deferred !== null),
+    noteChange(change: DocumentSessionChange | null) {
+      if (!change) return
+      // A change listener can move the caret even while the host is supplying text.
+      if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
+      if (!applying && change.edits.length) controls.consumeSelection(deferred !== null)
+    },
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) {

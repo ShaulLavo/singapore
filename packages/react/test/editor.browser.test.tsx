@@ -74,6 +74,24 @@ describe('React Editor', () => {
     expect(mounted.text()).toBe('日本語x')
   })
 
+  it('respects keyboard navigation while a controlled selection is out of range', async () => {
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onChange: vi.fn(),
+    } as const
+    const mounted = mount({ ...options, value: 'alpha' })
+    await expect.poll(mounted.text).toBe('alpha')
+    mounted.render({ ...options, value: 'a' })
+    await expect.poll(mounted.text).toBe('a')
+    mounted.editor().querySelector('textarea')!.focus()
+    await userEvent.keyboard('{End}{Home}')
+    mounted.render({ ...options, value: 'abcde' })
+    await expect.poll(mounted.text).toBe('abcde')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('xabcde')
+  })
+
   it('edits and switches live sessions with storeSync disabled', async () => {
     const first = createDocumentSession('alpha')
     const second = createDocumentSession('beta')

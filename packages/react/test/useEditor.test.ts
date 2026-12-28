@@ -450,6 +450,58 @@ describe('useEditor', () => {
     }
   })
 
+  it.each(['before', 'during', 'after'])(
+    'honors a caret move %s controlled text contracts',
+    (when) => {
+      let target: Editor | undefined
+      const options = {
+        selection: { anchor: 1, head: 3 },
+        inputRoute: 'textarea',
+        onTextChange: vi.fn(),
+        onChange(state: { length: number }) {
+          if (!target || state.length !== 1) return
+          const editor = target
+          target = undefined
+          moveToStart(editor)
+        },
+      } as const
+      const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+      try {
+        const editor = mounted.controller.getEditor()!
+        if (when === 'before') editor.setSelection(0)
+        if (when === 'during') target = editor
+        mounted.render({ ...options, document: { text: 'a' } })
+        if (when === 'after') moveToStart(editor)
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+        mounted.render({ ...options, document: { text: 'abcde' } })
+        editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe('xabcde')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('respects a caret move made after the parent queued a different selection', async () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      mounted.render({
+        document: { defaultText: 'alpha', languageId: 'plaintext' },
+        selection: { anchor: 1, head: 2 },
+      })
+      mounted.controller.commands.setSelection(4)
+      input.dispatchEvent(createCompositionEvent('compositionend'))
+      await Promise.resolve()
+      input.dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('alphxa')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('restores an unchanged controlled range after text temporarily contracts', () => {
     const selection = { anchor: 1, head: 3 }
     const scrollPosition = { top: 0, left: 0 }
@@ -1900,6 +1952,11 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 
 function textSnapshotReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
   return diagnostics.filter((diagnostic) => diagnostic.name === 'textSnapshot.materializeFullText')
+}
+
+function moveToStart(editor: Editor): void {
+  editor.setSelection(1)
+  editor.setSelection(0)
 }
 
 function typeAndEcho(mounted: MountedEditor, options: ReactEditorOptions, keys: string): void {
