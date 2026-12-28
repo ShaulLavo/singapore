@@ -418,6 +418,42 @@ test.each(['insertLineBreak', 'insertText', 'deleteContentBackward'])(
   },
 )
 
+test.each(['draft', 'loaded'])(
+  'keeps unflagged textarea input with the canceled IME after a read-only toggle (%s)',
+  async (kind) => {
+    editor = new Editor(host, { inputRoute: 'textarea' })
+    if (kind === 'loaded') editor.setText('ab')
+    const text = editor.materializeFullText()
+    editor.focus()
+    const input = editor.getInputElement()
+    if (!(input instanceof HTMLTextAreaElement)) throw new Error('Expected textarea input')
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    input.value = text + 'にほ'
+    input.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'にほ' }))
+    editor.setEditability('readonly')
+    editor.setEditability('editable')
+    const deletion = new InputEvent('beforeinput', {
+      inputType: 'deleteContentBackward',
+      bubbles: true,
+      cancelable: true,
+    })
+    input.dispatchEvent(deletion)
+    expect(deletion.defaultPrevented).toBe(true)
+    input.value = text + 'に'
+    input.dispatchEvent(
+      new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }),
+    )
+    expect(editor.materializeFullText()).toBe(text)
+    expect(editor.getState().canUndo).toBe(false)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }))
+    expect(input.value).toBe(text)
+    await userEvent.keyboard('x')
+    expect(editor.materializeFullText()).toBe(text + 'x')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe(text)
+  },
+)
+
 test.each(['x', '{Enter}', '{Shift>}{Enter}{/Shift}'])(
   'a trusted %s checks the gate only on the path that will insert it',
   async (key) => {

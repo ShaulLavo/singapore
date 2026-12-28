@@ -1167,6 +1167,28 @@ When the textarea becomes read-only for a preview, Chromium can omit the
 end event. Re-enable window synchronization when editing resumes in that case,
 and still reject a late commit from the outgoing gesture.
 
+## A read-only toggle can leave a native textarea composition active
+
+Verified in Chromium on macOS and Linux on 2026-12-28. Start with `ab` and
+compose `にほ` at its end. Make the editor read-only and editable again without
+moving focus. Backspace produces `deleteContentBackward` with `isComposing`
+false even though the textarea still contains `abに`. Importing that change
+leaks `に` to the document and transaction listeners. Canceling the composition
+can hide the mistake by deleting the leaked character again.
+
+Keep the canceled candidate separate from the document until the native
+gesture ends. Restoring the textarea immediately on unlock made Backspace
+delete the real `b`. For a new plain text insertion on the same document,
+restore the input window and use only the new text, even if the browser
+delivers `input` without `beforeinput`. A replacement document cannot accept
+any part of the old gesture. Chromium ends EditContext composition on
+detach, so Backspace after reattachment edits the document normally.
+
+The [native input tests](../../packages/editor/test/editContextInput.browser.test.ts)
+check the text and transaction history immediately after Backspace and again
+after cancellation. The [public tests](../../packages/singapore/test/firstInput.browser.test.ts)
+exercise a draft and a loaded document across all three browsers.
+
 ## A rejected edit can be delivered again
 
 In Chromium, a text gate that edited the first draft while an IME candidate was

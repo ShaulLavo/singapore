@@ -123,7 +123,7 @@ export class BrowserInput {
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
   #compositionTarget: CompositionTarget | null = null
-  #discardedComposition: 'attached' | 'detached' | null = null
+  #discardedComposition: 'attached' | 'paused' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
     readonly rangeStart: number
@@ -215,10 +215,11 @@ export class BrowserInput {
       return
     }
 
-    if (this.#inputState.compositionActive) this.#discardComposition()
-    // A read-only textarea may never receive compositionend. Reset its window when it
-    // becomes editable again, while still ignoring any late commit from the old gesture.
-    if (this.#discardedComposition) this.#discardedComposition = 'detached'
+    // A read-only textarea can keep its native candidate. Only a detached
+    // view or EditContext needs to resume without seeing compositionend.
+    if (this.#inputState.compositionActive) this.#discardComposition('paused')
+    if (this.#discardedComposition && (this.options.view.editContext || !this.session))
+      this.#discardedComposition = 'detached'
     this.#uninstallNativeInputHandlers()
   }
 
@@ -284,13 +285,17 @@ export class BrowserInput {
 
   // Discarding the edit does not end the native gesture. Its keys still belong to the IME.
   get #nativeCompositionActive(): boolean {
-    return this.#inputState.compositionActive || this.#discardedComposition === 'attached'
+    return (
+      this.#inputState.compositionActive ||
+      this.#discardedComposition === 'attached' ||
+      this.#discardedComposition === 'paused'
+    )
   }
 
-  #discardComposition(): void {
+  #discardComposition(mode: 'attached' | 'paused' = 'attached'): void {
     this.#compositionTarget?.dispose()
     this.#compositionTarget = null
-    this.#discardedComposition = this.#nativeInputHandlersInstalled ? 'attached' : 'detached'
+    this.#discardedComposition = this.#nativeInputHandlersInstalled ? mode : 'detached'
     this.#compositionRange = null
     this.#editContextComposition = null
     this.transitionInputState({ type: 'composition-end' })
@@ -498,6 +503,7 @@ export class BrowserInput {
   }
 
   releaseDocument(): void {
+    if (this.#discardedComposition === 'paused') this.#discardedComposition = 'attached'
     const pending = this.#pendingDocumentSync
     this.#pendingDocumentSync = null
     this.#clearLazyHiddenInput()
@@ -716,7 +722,7 @@ export class BrowserInput {
     (event: Event): void => {
       // Rewriting a native candidate here restarts composition in Chromium, losing the
       // cancellation. The end handler restores the current session's input window.
-      if (this.#discardInput(event as InputEvent)) return
+      if (this.#consumeCanceledInput(event as InputEvent)) return
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
@@ -901,16 +907,34 @@ export class BrowserInput {
     this.flushHiddenInputIfStale()
   }
 
-  #discardInput(event: InputEvent): boolean {
-    if (this.#discardedComposition === 'attached') return true
-    return this.#discardedComposition === 'detached' && isCompositionInput(event)
+  #consumeCanceledInput(event: InputEvent): boolean {
+    const canceled = this.#discardedComposition
+    if (!canceled) return false
+    if (canceled === 'attached' || isCompositionInput(event)) return true
+    if (canceled === 'detached') return false
+    // Chromium can mark a deletion inside the old candidate as non-composing.
+    // Only a distinct text insertion can resume this same document early.
+    if (!this.#nativeInputHandlersInstalled || event.inputType !== 'insertText' || !event.data)
+      return true
+    const session = this.session
+    this.#discardedComposition = 'detached'
+    this.#refreshHiddenInputContent({ force: true })
+    if (!session || session !== this.session) return true
+    if (event.type === 'beforeinput') return false
+    // Input without beforeinput has already changed the textarea. Use just
+    // the new text, never a diff that also includes the canceled preedit.
+    this.transitionInputState({ type: 'native-input-observed' })
+    if (!this.#acceptNativeText()) return true
+    const edit = { text: event.data, replacePrevCharCnt: 0, replaceNextCharCnt: 0 }
+    this.#applyDeducedInput(session, edit, eventStartMs(event))
+    return true
   }
 
   #handleBeforeInput = traceInput(
     (run) => this.options.runInOperation(run),
     'input.beforeinput',
     (event: InputEvent): void => {
-      if (this.#discardInput(event)) {
+      if (this.#consumeCanceledInput(event)) {
         event.preventDefault()
         return
       }
@@ -1183,6 +1207,7 @@ export class BrowserInput {
 
   #flushHiddenInputOnBlur = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    if (this.#discardedComposition === 'paused') this.#discardedComposition = 'detached'
     this.flushHiddenInputIfStale()
   }
 

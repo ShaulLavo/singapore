@@ -534,6 +534,74 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     expect(editor.materializeFullText()).toBe('')
   })
 
+  it('keeps a canceled candidate out of text and undo during a read-only toggle', async () => {
+    await open('ab', 2)
+    const changes: string[] = []
+    editor.onDidTransaction(() => changes.push(editor.materializeFullText()))
+    const context = route === 'edit-context' ? editContextInput(editor) : editor.getInputElement()
+    let ended = false
+    context.addEventListener(
+      'compositionend',
+      () => {
+        ended = true
+      },
+      { once: true },
+    )
+    await commands.proofImeComposition('にほ')
+    editor.setEditability('readonly')
+    editor.setEditability('editable')
+    expect(ended).toBe(route === 'edit-context')
+    expect(changes).toEqual([])
+    await commands.proofKeyPress('Backspace')
+    // Detaching EditContext already ended composition. Backspace is a real
+    // document edit there. The focused textarea is still editing its candidate.
+    if (route === 'edit-context') {
+      expect(editor.materializeFullText()).toBe('a')
+      expect(changes).toEqual(['a'])
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('ab')
+      return
+    }
+    expect(editor.materializeFullText()).toBe('ab')
+    expect(editor.getState().canUndo).toBe(false)
+    expect(changes).toEqual([])
+    await commands.proofImeComposition('')
+    expect(editor.materializeFullText()).toBe('ab')
+    expect(editor.getState().canUndo).toBe(false)
+    await commands.proofType('x')
+    expect(editor.materializeFullText()).toBe('abx')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe('ab')
+    expect(editor.getState().canUndo).toBe(false)
+    expect(changes).toEqual(['abx', 'ab'])
+  })
+
+  if (route === 'textarea') {
+    it.each([
+      ['key', 'axbc', 'axzbc'],
+      ['direct', 'axbc', 'axzbc'],
+      ['late commit', 'abc', 'azbc'],
+      ['replaced', 'new', 'newz'],
+    ] as const)(
+      'resumes textarea input without copying preedit after a read-only toggle (%s)',
+      async (action, expected, typed) => {
+        await open('abc', 1)
+        await commands.proofImeComposition('に')
+        editor.setEditability('readonly')
+        if (action === 'replaced') editor.setText('new')
+        editor.setEditability('editable')
+        if (action === 'key') await commands.proofKeyPress('x')
+        if (action === 'direct') document.execCommand('insertText', false, 'x')
+        const commit = action === 'late commit' || action === 'replaced'
+        if (commit) await commands.proofInsertText('日本')
+        expect(editor.materializeFullText()).toBe(expected)
+        expect(editor.getState().canUndo).toBe(!commit)
+        await commands.proofType('z')
+        expect(editor.materializeFullText()).toBe(typed)
+      },
+    )
+  }
+
   it('mounts the element the route names', async () => {
     await open('hello world', 5)
     const input = editor.getInputElement()
