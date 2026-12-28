@@ -131,6 +131,10 @@ dense index. Neither operation limits which lines the editor can reach.
 - Why. One UTF-16 string at the boundary has roughly 512 MiB of character storage before copies and other allocations. Routine editing should leave the piece table in chunks.
 - Outlook. Explicit extraction and the `check:full-text` gate are described in the [full-text boundary report](https://github.com/ShaulLavo/singapore/blob/main/docs/performance/e033-full-text-boundary.md). They do not establish a universal editable-file size guarantee. No change is planned for this advisory value.
 
+### Controlled text in React and Solid
+
+The [framework bindings](../packages/editor/src/editor/documentOptionSync.ts) keep one snapshot per local value awaiting a reply. Snapshots share immutable buffer storage. There is no fixed queue limit, so memory can grow if a controlled parent never returns values. A reply releases the oldest matching proposal and its predecessors. A new parent value outside the pending sequence, a document switch or disposal clears the queue. For autosave without replies, use `defaultText` with `onTextChange`.
+
 ### Fregat's large-file feature cutoffs
 
 - Thresholds. The Fregat host defaults to syntax and language-server analysis through **10,485,760 code units**, and a minimap through **52,428,800 code units**. Larger documents lose the corresponding feature. Equality stays allowed. These are configurable host defaults; Singapore's plain core and analysis packages have no matching automatic document-size cutoff.

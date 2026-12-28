@@ -1306,6 +1306,75 @@ describe('useEditor', () => {
     },
   )
 
+  it('matches the first outstanding reply when typing returns to the same text', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string) => ({ document: { text }, onTextChange })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.edit({ from: 3, to: 4, text: '' }))
+      act(() => void editor.insertText('!'))
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+      act(() => appendOutsideBinding(editor, 'peer'))
+
+      mounted.render(options('one!'))
+      mounted.render(options('one!'))
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('clears skipped replies when a parent accepts a later distinct value', () => {
+    const options = (text: string) => ({ document: { text }, onTextChange: vi.fn() })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.undo())
+      act(() => void editor.redo())
+      mounted.render(options('one!'))
+      act(() => void editor.insertText('?'))
+      mounted.render(options('one!?'))
+      expect(editor.getText()).toBe('one!?')
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('keeps an already pending edit through an unrelated render between replies', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string, fontSize = 14) => ({
+      document: { text },
+      fontSize,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('a'))
+      act(() => void editor.insertText('b'))
+      mounted.render(options('onea'))
+      expect(editor.getText()).toBe('oneab')
+      mounted.render(options('onea', 18))
+      expect(editor.getText()).toBe('oneab')
+      act(() => appendOutsideBinding(editor, 'peer'))
+      mounted.render(options('oneab', 18))
+      expect(editor.getText()).toBe('oneab shared')
+      expect(onTextChange.mock.calls).toEqual([['onea'], ['oneab']])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it.each(['replace', 'switch'])('forgets outstanding proposals after a document %s', (action) => {
     const onTextChange = vi.fn()
     const options = (text: string, documentId = 'a') => ({

@@ -157,6 +157,7 @@ export function createEditorDocumentOptionSync() {
   let knownSource: TextSnapshot | null = null
   let appliedText: string | undefined
   const proposals: TextProposal[] = []
+  let pendingAtLastReply = false
   let peerRevision = 0
   let appliedRevision = 0
   let applying: DocumentWrite | null = null
@@ -222,6 +223,7 @@ export function createEditorDocumentOptionSync() {
 
   function resetProposals() {
     proposals.length = 0
+    pendingAtLastReply = false
     peerRevision = 0
     appliedRevision = 0
   }
@@ -289,13 +291,17 @@ export function createEditorDocumentOptionSync() {
     text: string | undefined,
   ): TextProposal | 'unchanged' | undefined {
     if (text === undefined || !hasKnownSource(editor)) return
-    if (text === knownText) return proposals.at(-1) ?? 'unchanged'
-    if (text === appliedText && peerRevision !== appliedRevision) return 'unchanged'
-    // knownText already checked the latest proposal.
-    for (let i = proposals.length - 2; i >= 0; i--) {
+    // A rerender between replies must neither reject a later edit nor consume
+    // a second proposal with the same text.
+    if (text === appliedText && (pendingAtLastReply || peerRevision !== appliedRevision))
+      return 'unchanged'
+    // Typing, undo and redo can propose A, B, A. Match the first A before
+    // comparing the latest proposal, whose string we already have.
+    for (let i = 0; i < proposals.length - 1; i++) {
       const proposal = proposals[i]!
       if (matchesProposal(proposal.snapshot, text)) return proposal
     }
+    if (text === knownText) return proposals.at(-1) ?? 'unchanged'
   }
 
   function acceptProposal(proposal: TextProposal | 'unchanged' | undefined) {
@@ -307,6 +313,7 @@ export function createEditorDocumentOptionSync() {
     // Edits from peers after that point still need protection on rerenders.
     appliedRevision = proposal.peerRevision
     proposals.splice(0, index + 1)
+    pendingAtLastReply = proposals.length > 0
   }
 
   function syncDocumentValue(

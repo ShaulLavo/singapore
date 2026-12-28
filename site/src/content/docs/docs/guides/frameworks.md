@@ -119,7 +119,11 @@ export function ConfigField() {
 
 `onTextChange` also works with `defaultText`. It fires once for a batch whose last text change was local, including undo and redo. Loading through `setText`, applying props, moving a caret and receiving a peer edit stay out of that callback. If a transaction listener synchronously applies a peer edit after your own, use `editor.onDidTransaction` to observe both edits or `onStateChange(state, change)` to follow the final state.
 
-In React and Solid, repeating the previous value after a peer edit preserves the shared text. The binding keeps a snapshot for each local value awaiting a reply. Echoing a value acknowledges it and earlier proposals, even if the local user has typed again. Later edits stay in the buffer. A new parent value or document clears the pending snapshots.
+In React and Solid, return local values in order. You can skip intermediate values. Returning a proposed value acknowledges it and earlier edits. Later edits stay in the buffer, even if you render that same value again while waiting for the next reply. Repeating the previous value after a peer edit also preserves the shared text. Once replies have caught up, you can decline a new local edit by repeating the current value.
+
+If typing, undo and redo propose `A`, `B`, then `A`, the first reply of `A` matches the oldest outstanding `A`. Rendering `A` again leaves `B` and the last `A` pending. A later distinct reply can acknowledge both. To replace the text, pass a value outside the pending sequence. To start over with a pending value, change `documentId`.
+
+The binding retains a snapshot per outstanding proposal. If you only save changes to a ref or a server and never return them to the editor, use `defaultText` with `onTextChange`.
 
 If you pass `text` without `onTextChange` to an editable editor, the adapter warns on the first edit. The next **different** `text` value replaces those edits.
 

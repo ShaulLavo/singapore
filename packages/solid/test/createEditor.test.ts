@@ -353,6 +353,53 @@ describe('createEditor', () => {
     },
   )
 
+  it('keeps peer text when insert, undo and redo send identical proposals', async () => {
+    const [document, setDocument] = createSignal({ text: 'one' })
+    const onTextChange = vi.fn()
+    const mounted = mountInRoot({ document, onTextChange })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.insertText('!')
+      editor.undo()
+      editor.redo()
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+      appendOutsideBinding(editor, 'peer')
+      setDocument({ text: 'one!' })
+      await flushEffects()
+      setDocument({ text: 'one' })
+      await flushEffects()
+      expect(editor.getText()).toBe('one! shared')
+      setDocument({ text: 'one!' })
+      await flushEffects()
+      expect(editor.getText()).toBe('one! shared')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('lets a parent decline a new edit only after the outstanding replies catch up', async () => {
+    const [document, setDocument] = createSignal({ text: 'one' })
+    const mounted = mountInRoot({ document, onTextChange: vi.fn() })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.insertText('a')
+      editor.insertText('b')
+      setDocument({ text: 'onea' })
+      await flushEffects()
+      setDocument({ ...document() })
+      await flushEffects()
+      expect(editor.getText()).toBe('oneab')
+      setDocument({ text: 'oneab' })
+      await flushEffects()
+      editor.insertText('c')
+      setDocument({ ...document() })
+      await flushEffects()
+      expect(editor.getText()).toBe('oneab')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('applies controlled text as an edit and reports only user edits', async () => {
     const onTextChange = vi.fn()
     let setText!: (text: string) => void
