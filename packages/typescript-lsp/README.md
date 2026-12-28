@@ -57,7 +57,7 @@ Use 6 to find references or rename symbols across projects. Version 7 can miss c
 
 Version 7 reads compiler options from project files and uses its embedded standard library. Choose 6 if you need `compilerOptions`, `diagnosticDelayMs` or a custom library loader. A custom worker factory receives the selected major. A socket route connects to the server you supply.
 
-The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.4) built from [b0453289](https://github.com/ShaulLavo/tsrs/commit/b04532896d2df5250e7be02a6e2a5dbec8435c09). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
+The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.5) built from [ffbac460](https://github.com/ShaulLavo/tsrs/commit/ffbac460d584c7c60cd84f5e89d062f6404a6b91). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
 
 ## API highlights
 
