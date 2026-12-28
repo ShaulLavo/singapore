@@ -157,6 +157,17 @@ export class TextStorageMaintenance {
   }
 
   private schedule(delayMs: number): void {
+    // The scheduler can call a host clock or event handler. A failure here
+    // must not interrupt delivery of an already committed buffer change.
+    try {
+      this.schedulePass(delayMs)
+    } catch (error) {
+      this.#scheduled = false
+      this.#fail(error)
+    }
+  }
+
+  private schedulePass(delayMs: number): void {
     if (!maintainer) {
       this.#awaitMaintainer()
       return

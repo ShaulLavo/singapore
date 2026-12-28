@@ -392,10 +392,17 @@ export type RotateDocumentSyncSegmentResult =
   | { readonly status: 'rotated'; readonly syncPoint: DocumentSyncPoint }
   | { readonly status: 'stale' }
 
-type OwnedDocumentMode = 'session' | 'static'
+const OwnedDocumentMode = { session: 'session', static: 'static' } as const
+type OwnedDocumentMode = (typeof OwnedDocumentMode)[keyof typeof OwnedDocumentMode]
 
 class DocumentModeTextBuffer extends PieceTableEditorTextBuffer {
-  public mode: OwnedDocumentMode = 'static'
+  public mode: OwnedDocumentMode = OwnedDocumentMode.static
+
+  public override get groupHistory() {
+    if (this.mode === OwnedDocumentMode.static)
+      throw new TypeError('A static buffer cannot join an edit group')
+    return super.groupHistory
+  }
 
   public override applyEdits(
     selections: SelectionSet<PieceTableAnchor>,
@@ -403,7 +410,8 @@ class DocumentModeTextBuffer extends PieceTableEditorTextBuffer {
     options: DocumentSessionApplyEditsOptions = {},
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
-    if (this.mode === 'session') return super.applyEdits(selections, edits, options, sourceView)
+    if (this.mode === OwnedDocumentMode.session)
+      return super.applyEdits(selections, edits, options, sourceView)
 
     const clean = !super.isDirty()
     const change = super.applyEdits(selections, edits, { ...options, history: 'skip' }, sourceView)
@@ -412,15 +420,15 @@ class DocumentModeTextBuffer extends PieceTableEditorTextBuffer {
   }
 
   public override canUndo(): boolean {
-    return this.mode === 'session' && super.canUndo()
+    return this.mode === OwnedDocumentMode.session && super.canUndo()
   }
 
   public override canRedo(): boolean {
-    return this.mode === 'session' && super.canRedo()
+    return this.mode === OwnedDocumentMode.session && super.canRedo()
   }
 
   public override isDirty(): boolean {
-    return this.mode === 'session' && super.isDirty()
+    return this.mode === OwnedDocumentMode.session && super.isDirty()
   }
 }
 
@@ -468,7 +476,7 @@ class OwnedDocumentSession extends EditorBufferDocumentSession {
   }
 
   private get isStatic(): boolean {
-    return this.ownedBuffer.mode === 'static'
+    return this.ownedBuffer.mode === OwnedDocumentMode.static
   }
 
   private unchanged(): DocumentSessionChange {
@@ -523,7 +531,9 @@ export function createDocumentSession(text: string): DocumentSession {
 }
 
 export function createStaticDocumentSession(text: string): DocumentSession {
-  return new OwnedDocumentSession(initialBufferSource(text), 'static', { retainedHistoryStates: 0 })
+  return new OwnedDocumentSession(initialBufferSource(text), OwnedDocumentMode.static, {
+    retainedHistoryStates: 0,
+  })
 }
 
 export function createEditorDocumentSession(
