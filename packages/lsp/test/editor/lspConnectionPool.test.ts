@@ -529,6 +529,53 @@ describe('LspConnectionPool', () => {
     expect(restarted).toBe(1)
   })
 
+  it('reports a synchronous worker startup error to the first borrower and allows retry', async () => {
+    const provider = pool.provider(KEY)
+    const failure = new Error('Worker could not start')
+    const listener = callbacks()
+    const createTransport = createWorkerLspTransportFactory(() => {
+      throw failure
+    })
+
+    const first = provider.acquire(connectionOptions({ createTransport }), listener)
+    expect(listener.onStatusChange).not.toHaveBeenCalled()
+    expect(listener.onUnavailable).not.toHaveBeenCalled()
+    expect(listener.onError).not.toHaveBeenCalled()
+    await flush()
+
+    expect(listener.onStatusChange).toHaveBeenCalledWith('error')
+    expect(listener.onUnavailable).toHaveBeenCalledTimes(1)
+    expect(listener.onError).toHaveBeenCalledExactlyOnceWith(failure)
+
+    const next = callbacks()
+    const retry = provider.acquire(connectionOptions(), next)
+    expect(retry.connection).not.toBe(first.connection)
+    completeHandshake(FakeTransport.created[0]!)
+    await flush()
+    expect(next.onConnected).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replay loading to a borrower that joins just before a worker startup failure', async () => {
+    const provider = pool.provider(KEY)
+    const failure = new Error('Worker could not start')
+    const createTransport = createWorkerLspTransportFactory(() => {
+      throw failure
+    })
+    const options = connectionOptions({ createTransport })
+    const first = provider.acquire(options, callbacks())
+    await Promise.resolve()
+
+    const late = callbacks()
+    const second = provider.acquire(options, late)
+    expect(second.connection).toBe(first.connection)
+    await flush()
+
+    expect(late.onStatusChange.mock.calls).toEqual([['error'], ['idle']])
+    expect(late.onUnavailable).toHaveBeenCalledTimes(1)
+    expect(late.onError).toHaveBeenCalledExactlyOnceWith(failure)
+    expect(late.onConnected).not.toHaveBeenCalled()
+  })
+
   it('gives a borrower that retries on a failed connection a new one', async () => {
     let starts = 0
     let retry: LspConnectionLease | null = null
@@ -744,6 +791,39 @@ describe('LspConnectionPool', () => {
 
     expect(late.onConnected).toHaveBeenCalledTimes(1)
     expect(late.onStatusChange).toHaveBeenCalledWith('ready')
+  })
+
+  it('skips a queued loading replay after the connection becomes ready and starts reconnecting', async () => {
+    vi.useFakeTimers()
+    const provider = pool.provider(KEY)
+    const options = connectionOptions({ reconnect: { delaysMs: [0] } })
+    provider.acquire(options, callbacks())
+    const transport = FakeTransport.created[0]!
+    completeHandshake(transport)
+    await Promise.resolve()
+
+    const late = callbacks()
+    late.onConnected.mockImplementationOnce(() => transport.fail())
+    provider.acquire(options, late)
+    await flush()
+
+    expect(late.onStatusChange.mock.calls).toEqual([['ready'], ['loading']])
+    expect(late.onConnected).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips onConnected when a borrower releases during the ready replay', async () => {
+    const provider = pool.provider(KEY)
+    provider.acquire(connectionOptions(), callbacks())
+    completeHandshake(FakeTransport.created[0]!)
+    await flush()
+
+    const late = callbacks()
+    const lease = provider.acquire(connectionOptions(), late)
+    late.onStatusChange.mockImplementationOnce(lease.release)
+    await flush()
+
+    expect(late.onStatusChange).toHaveBeenCalledExactlyOnceWith('ready')
+    expect(late.onConnected).not.toHaveBeenCalled()
   })
 
   it('delivers diagnostics to every borrower', async () => {

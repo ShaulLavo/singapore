@@ -14,9 +14,10 @@ const { step, source, label } = Astro.props
 <script>
   // Each step is its own chunk, so a reader downloads a plugin (the TypeScript worker included)
   // only when its step comes near the viewport.
-  const steps = import.meta.glob<{ mountPlayground(element: HTMLElement): { dispose(): void } }>(
-    '../examples/playground/[0-9]-*.ts',
-  )
+  type Step = {
+    mountPlayground(element: HTMLElement, onError: (error: unknown) => void): { dispose(): void }
+  }
+  const steps = import.meta.glob<Step>('../examples/playground/[0-9]-*.ts')
 
   const mounted: { dispose(): void }[] = []
   const run = async (figure: HTMLElement) => {
@@ -30,9 +31,12 @@ const { step, source, label } = Astro.props
     status.textContent = 'Loading this step…'
     try {
       const { mountPlayground } = await load()
-      mounted.push(mountPlayground(host))
-      figure.dataset.playgroundReady = ''
+      const onError = (error: unknown) => {
+        status.textContent = error instanceof Error ? error.message : String(error)
+      }
       status.textContent = 'This editor runs the code above. Edit it.'
+      mounted.push(mountPlayground(host, onError))
+      figure.dataset.playgroundReady = ''
     } catch (error) {
       status.textContent = `This step failed to load: ${String(error)}`
     }

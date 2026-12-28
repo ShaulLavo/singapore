@@ -65,10 +65,12 @@ export class LatestAsyncRequest<T> {
     return this.handle?.isActive() ?? false
   }
 
-  /** A queued request can satisfy new demand only if it won't delay dispatch. */
+  /** Even an overdue timer needs another turn. Immediate demand can only reuse running work. */
   public isActiveBy(delayMs: number): boolean {
     if (!this.isActive()) return false
-    return this.dueAt === null || this.dueAt <= nowMs() + normalizeDelay(delayMs)
+    if (this.dueAt === null) return true
+    const delay = normalizeDelay(delayMs)
+    return delay > 0 && this.dueAt <= nowMs() + delay
   }
 
   public schedule(options: LatestAsyncRequestOptions<T>): void {
@@ -79,7 +81,8 @@ export class LatestAsyncRequest<T> {
     // maxDelayMs relies on.
     const generation = ++this.#scheduleGeneration
     const delayMs = normalizeDelay(options.delayMs)
-    this.dueAt = delayMs > 0 ? nowMs() + delayMs : null
+    const defer = delayMs === 0 && options.defer === true
+    this.dueAt = delayMs > 0 || defer ? nowMs() + delayMs : null
     const handle = this.scheduler.schedule({
       key: this.key,
       taskClass: options.taskClass ?? this.#taskClass,
@@ -87,7 +90,7 @@ export class LatestAsyncRequest<T> {
       delayMs,
       maxDelayMs: normalizeDelay(options.maxDelayMs),
       budgetMs: options.budgetMs,
-      defer: delayMs === 0 && options.defer === true,
+      defer,
       tags: options.tags,
       isCurrent: () => !this.disposed && this.#scheduleGeneration === generation,
       run: (context) => {

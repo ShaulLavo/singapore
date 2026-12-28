@@ -215,6 +215,119 @@ describe('TypeScript worker session', () => {
     })
     expect(await diagnosticCodes(session, 'file:///repo/main.ts')).toContain(2322)
   })
+  it('retains writes through an alias when changing configuration rebuilds the service', async () => {
+    const session = rawSession()
+    const path = '/src/value.ts'
+    const alias = '/link.ts'
+    const text = 'export const value = 1'
+    const changed = 'export const value = "now a string"'
+    await initialize(session, { canonicalPaths: { [alias]: path } })
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [
+        { path, text },
+        { path: alias, text },
+        { path: '/main.ts', text: 'import {value} from "./src/value"; const n: number = value' },
+      ],
+    })
+    const uri = 'file:///main.ts'
+    expect(await diagnosticCodes(session, uri)).not.toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [{ path: alias, text: changed }] })
+    expect(await diagnosticCodes(session, uri)).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [{ path: '/tsconfig.json', text: '{}' }] })
+    expect(await diagnosticCodes(session, uri)).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, {
+      files: [
+        { path, text },
+        { path: alias, text: changed },
+      ],
+    })
+    expect(await diagnosticCodes(session, uri)).not.toContain(2322)
+  })
+  it.each(['source', 'alias'])(
+    'keeps explicit source text when adding a new alias with the %s first',
+    async (first) => {
+      const session = rawSession()
+      const source = { path: '/src/value.ts', text: 'export const value = 1' }
+      const alias = { path: '/link.ts', text: 'export const value = "other"' }
+      const main = {
+        path: '/main.ts',
+        text: 'import {value} from "./src/value"; export const n: number = value',
+      }
+      const uri = 'file:///main.ts'
+      await initialize(session, { canonicalPaths: { [alias.path]: source.path } })
+      session.notify(SET_WORKSPACE_FILES, { files: [source, main] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      const files = first === 'source' ? [source, alias] : [alias, source]
+      session.notify(UPSERT_WORKSPACE_FILES, { files })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      const config = { path: '/tsconfig.json', text: '{}' }
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+
+      session.notify(SET_WORKSPACE_FILES, { files: [main] })
+      expect(await diagnosticCodes(session, uri)).toContain(2307)
+      session.notify(UPSERT_WORKSPACE_FILES, { files })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+    },
+  )
+  it.each(['/src/package.json', '/src/metadata.json'])(
+    'indexes a linked manifest by the current name of its canonical source %s',
+    async (path) => {
+      const session = rawSession()
+      const source = { path, text: '{"name":"old"}' }
+      const alias = { path: '/link/package.json', text: source.text }
+      const main = {
+        path: '/main.ts',
+        text: 'import { value } from "old"; export const n = value',
+      }
+      const uri = 'file:///main.ts'
+      await initialize(session, { canonicalPaths: { [alias.path]: source.path } })
+      session.notify(SET_WORKSPACE_FILES, {
+        files: [source, alias, main, { path: '/link/index.ts', text: 'export const value = 1' }],
+      })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      const renamed = { ...source, text: '{"name":"new"}' }
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [renamed] })
+      expect(await diagnosticCodes(session, uri)).toContain(2307)
+      const updated = { ...main, text: main.text.replace('"old"', '"new"') }
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [updated] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+    },
+  )
+  it('keeps canonical text when a linked manifest adds package mirrors', async () => {
+    const session = rawSession()
+    const manifest = { path: '/src/metadata.json', text: '{"name":"pkg"}' }
+    const link = { path: '/link/package.json', text: '{}' }
+    const source = { path: '/src/index.ts', text: 'export const value = 1' }
+    const alias = { path: '/link/index.ts', text: 'export const value = "stale"' }
+    const direct = {
+      path: '/main.ts',
+      text: 'import {value} from "./src/index"; export const n: number = value',
+    }
+    const viaPackage = { path: '/other.ts', text: direct.text.replace('./src/index', 'pkg') }
+    await initialize(session, {
+      canonicalPaths: { [link.path]: manifest.path, [alias.path]: source.path },
+    })
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [manifest, link, source, alias, direct, viaPackage],
+    })
+    const check = async () => {
+      expect(await diagnosticCodes(session, 'file:///main.ts')).toEqual([])
+      expect(await diagnosticCodes(session, 'file:///other.ts')).toEqual([])
+    }
+    await check()
+    // Rebuild with logical package paths so deleting the source exercises the link's own bytes.
+    const config = { path: '/tsconfig.json', text: '{"compilerOptions":{"preserveSymlinks":true}}' }
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+    await check()
+    session.notify(DELETE_WORKSPACE_FILES, { paths: [source.path] })
+    expect(await diagnosticCodes(session, 'file:///main.ts')).toContain(2307)
+    expect(await diagnosticCodes(session, 'file:///other.ts')).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [source] })
+    await check()
+  })
   it('pushes diagnostics to a client that does not pull', async () => {
     const session = rawSession()
     await initialize(session)
@@ -714,7 +827,11 @@ function themeCaller(specifier: string): string {
   return `import * as theme from '${specifier}'; export const color = theme.base`
 }
 
-async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+async function themeRequest(
+  files: Record<string, string>,
+  origin: string,
+  peers: readonly string[],
+) {
   const session = rawSession()
   await initialize(session)
   const workspace = Object.entries(files).map(([path, text]) => ({ path, text }))
@@ -741,13 +858,24 @@ async function checkThemeRename(files: Record<string, string>, origin: string, .
     ...params,
     context: { includeDeclaration: true },
   })
-  const newName = 'primary'
-  const rename = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
-    ...params,
-    newName,
-  })
   expect(refs).toHaveLength(targets.length)
   expect(refs).toEqual(expect.arrayContaining(targets))
+  const newName = 'primary'
+  const request = () =>
+    session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+      ...params,
+      newName,
+    })
+  return { session, targets, workspace, expectClean, newName, request }
+}
+
+async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+  const { session, targets, workspace, expectClean, newName, request } = await themeRequest(
+    files,
+    origin,
+    peers,
+  )
+  const rename = await request()
   expect(rename).toEqual({
     changes: Object.fromEntries(
       targets.map(({ uri, range }) => [uri, [{ range, newText: newName }]]),
@@ -765,20 +893,66 @@ async function checkThemeRename(files: Record<string, string>, origin: string, .
   await expectClean()
 }
 
-it.each([
-  ['/app/use.ts', '/app/theme.ts'],
-  ['/other.ts', '/theme.ts'],
-])('limits references and rename to the @theme selected by %s', async (caller, declaration) => {
-  const compilerOptions = { paths: { '@theme': ['./theme.ts'] } }
-  const files = {
-    '/tsconfig.json': JSON.stringify({ compilerOptions, include: ['*.ts', 'app/use.ts'] }),
-    '/app/tsconfig.json': JSON.stringify({ compilerOptions }),
+function mappedThemes(include: readonly string[], appTheme = './theme.ts') {
+  const options = (path: string) => ({ paths: { '@theme': [path] } })
+  return {
+    '/tsconfig.json': JSON.stringify({ compilerOptions: options('./theme.ts'), include }),
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions: options(appTheme) }),
     '/theme.ts': 'export const base = 1',
     '/app/theme.ts': 'export const base = 2',
     '/other.ts': themeCaller('@theme'),
     '/app/use.ts': themeCaller('@theme'),
   }
-  await checkThemeRename(files, caller, declaration)
+}
+
+const themePairs = [
+  ['/app/use.ts', '/app/theme.ts'],
+  ['/other.ts', '/theme.ts'],
+] as const
+
+it.each(themePairs)('renames the disjoint @theme selected by %s', async (caller, declaration) => {
+  await checkThemeRename(mappedThemes(['*.ts']), caller, declaration)
+})
+
+it.each(
+  themePairs.flatMap(
+    ([caller, declaration]) =>
+      [
+        [caller, declaration],
+        [declaration, caller],
+      ] as const,
+  ),
+)('keeps references but refuses an ambiguous @theme rename from %s', async (origin, peer) => {
+  const files = mappedThemes(['*.ts', 'app/use.ts'])
+  const { request } = await themeRequest(files, origin, [peer])
+  await expect(request()).rejects.toThrow(/Cannot rename.*app\/use.ts/)
+})
+
+it('renames a shared use once when both projects resolve it to the same export', async () => {
+  const files = mappedThemes(['*.ts', 'app/use.ts'], '../theme.ts')
+  await checkThemeRename(files, '/app/use.ts', '/theme.ts', '/other.ts')
+})
+
+it('keeps a local import alias editable even when the two projects import different exports', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const files = mappedThemes(['*.ts', 'app/use.ts'])
+  const text = "import { base as shade } from '@theme'; export const color = shade"
+  files['/app/use.ts'] = text
+  session.notify(SET_WORKSPACE_FILES, {
+    files: Object.entries(files).map(([path, text]) => ({ path, text })),
+  })
+  const uri = 'file:///app/use.ts'
+  const edit = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    textDocument: { uri },
+    position: { line: 0, character: text.lastIndexOf('shade') },
+    newName: 'tone',
+  })
+  expect(Object.keys(edit.changes!)).toEqual([uri])
+  expect(edit.changes![uri]!.map(({ range }) => range.start.character)).toEqual([
+    text.indexOf('shade'),
+    text.lastIndexOf('shade'),
+  ])
 })
 
 function themeWorkspace(preserveSymlinks = false) {

@@ -104,8 +104,10 @@ export class ProjectHost {
     this.#logicalFiles.set(canonical, logical)
     this.#addDirectories(fileName)
     if (added) this.#clearResolutions()
-    if (!added && this.#files.get(canonical) === text) return
-    this.#files.set(canonical, text)
+    // A generated package name keeps its fallback, but cannot replace a supplied source.
+    const current = logical.get(canonical) ?? text
+    if (!added && this.#files.get(canonical) === current) return
+    this.#files.set(canonical, current)
     this.#changed(canonical)
   }
 

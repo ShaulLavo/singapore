@@ -22,6 +22,13 @@ import { isTypeScriptLspLanguage, isTypeScriptLspSourceFileName, protocolLanguag
 import { LIBRARY_FILES_REQUEST } from './worker/customMethods'
 import type { TypeScriptLspPlugin, TypeScriptLspPluginOptions } from './types'
 
+import {
+  assertTypeScript7Options,
+  LibrarySource,
+  resolveVersion,
+  TypeScriptVersion,
+} from './version'
+
 const DEFAULT_DIAGNOSTIC_DELAY_MS = 150
 const DEFAULT_TIMEOUT_MS = 15000
 const TYPESCRIPT_LSP_COMPLETION_EDIT_FEATURE_ID = 'editor.typescript-lsp.completion-edit'
@@ -31,6 +38,7 @@ const TYPESCRIPT_LSP_COMPLETION_EDIT_FEATURE =
   )
 
 export type TypeScriptLspResolvedOptions = {
+  readonly version: TypeScriptVersion
   readonly uri: TypeScriptLspPluginOptions['uri']
   readonly connectionProvider: TypeScriptLspPluginOptions['connectionProvider']
   readonly documentSync: TypeScriptLspPluginOptions['documentSync']
@@ -60,8 +68,8 @@ export type TypeScriptLspResolvedOptions = {
 export function createTypeScriptLspPlugin(
   options: TypeScriptLspPluginOptions = {},
 ): TypeScriptLspPlugin {
-  const resolved = resolveOptions(options)
   const workspaceFiles = options.workspace ?? new TypeScriptLspWorkspace()
+  const resolved = resolveOptions(options, workspaceFiles)
   const plugin = createLanguageServerAdapterPlugin({
     name: 'editor.typescript-lsp',
     uri: resolved.uri,
@@ -129,6 +137,8 @@ function registerTypeScriptConnection(
   options: TypeScriptLspResolvedOptions,
 ): EditorDisposable {
   const registration = workspaceFiles.registerClient(context.client, options.onError)
+  // An idle pooled client is already initialized. Seed before its first reopened document pull.
+  workspaceFiles.syncClient(context.client)
   const hostRegistration = options.onConnectionCreated?.(context) ?? null
 
   return {
@@ -158,6 +168,8 @@ function missingWorkerTransportFactory(): never {
 }
 
 function typeScriptInitializationOptions(options: TypeScriptLspResolvedOptions): unknown {
+  if (options.version === TypeScriptVersion.Seven)
+    return { canonicalPaths: options.canonicalPaths, expectWorkspace: true }
   return {
     canonicalPaths: options.canonicalPaths,
     compilerOptions: options.compilerOptions,
@@ -167,8 +179,8 @@ function typeScriptInitializationOptions(options: TypeScriptLspResolvedOptions):
 }
 
 function librarySource(libraryFiles: TypeScriptLspPluginOptions['libraryFiles']): string {
-  if (typeof libraryFiles === 'function') return 'host'
-  return libraryFiles ?? 'bundled'
+  if (typeof libraryFiles === 'function') return LibrarySource.Host
+  return libraryFiles ?? LibrarySource.Bundled
 }
 
 /** A host loader answers the worker's request for library files by name. */
@@ -189,13 +201,20 @@ function libraryNames(params: unknown): readonly string[] {
   return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : []
 }
 
-function resolveOptions(options: TypeScriptLspPluginOptions): TypeScriptLspResolvedOptions {
+function resolveOptions(
+  options: TypeScriptLspPluginOptions,
+  workspace: TypeScriptLspWorkspace,
+): TypeScriptLspResolvedOptions {
+  const version = resolveVersion(options.version)
+  const { workerFactory } = options
+  if (version === TypeScriptVersion.Seven) assertTypeScript7Options(options)
   return {
+    version,
     uri: options.uri,
     documentSync: options.documentSync,
     connectionProvider: options.connectionProvider,
     rootUri: options.rootUri ?? 'file:///',
-    canonicalPaths: options.canonicalPaths,
+    canonicalPaths: workspace.bindCanonicalPaths(options.canonicalPaths),
     compilerOptions: options.compilerOptions,
     diagnosticDelayMs: options.diagnosticDelayMs ?? DEFAULT_DIAGNOSTIC_DELAY_MS,
     libraryFiles: options.libraryFiles,
@@ -204,7 +223,7 @@ function resolveOptions(options: TypeScriptLspPluginOptions): TypeScriptLspResol
     clientInfo: options.clientInfo,
     semanticTokens: options.semanticTokens,
     onConnectionCreated: options.onConnectionCreated,
-    workerFactory: options.workerFactory,
+    workerFactory: workerFactory ? () => workerFactory(version) : undefined,
     webSocketRoute: options.webSocketRoute,
     webSocketTransportOptions: options.webSocketTransportOptions,
     onStatusChange: options.onStatusChange,

@@ -64,6 +64,7 @@ type PooledConnection = {
   readonly notificationMethods: ReadonlySet<string>
   connection: LspConnection
   status: LanguageServerStatus
+  statusVersion: number
   connected: boolean
   readyAt: number | null
   idleTimer: ReturnType<typeof setTimeout> | null
@@ -207,6 +208,7 @@ export class LspConnectionPool {
       notificationMethods,
       readyAt: null,
       status: 'idle',
+      statusVersion: 0,
       withdrawn: false,
     }
     // Assigned after the record exists because the callbacks close over it: the
@@ -215,7 +217,15 @@ export class LspConnectionPool {
     entry.connection = new LspConnection(
       {
         ...options,
-        createTransport: this.#gatedFactory(entry, (signal) => options.createTransport(signal)),
+        createTransport: this.#gatedFactory(entry, (signal) => {
+          // The first lease joins after connect() returns. Defer only thrown errors
+          // so that lease hears them and successful transports still attach immediately.
+          try {
+            return options.createTransport(signal)
+          } catch (error) {
+            return Promise.reject(error)
+          }
+        }),
         notificationHandlers: this.#dispatchers(entry, notificationMethods),
         serverRequestHandlers: requestDispatchers(entry, options.serverRequestHandlers ?? {}),
       },
@@ -286,6 +296,7 @@ export class LspConnectionPool {
       },
       onStatusChange: (status) => {
         entry.status = status
+        entry.statusVersion += 1
         // A connection that gave up leaves the pool before anyone hears so: a borrower that retries
         // gets a new one. `onUnavailable`, which follows, disposes it.
         if (status === 'error') this.#withdraw(entry)
@@ -306,14 +317,19 @@ export class LspConnectionPool {
   #replayTo(entry: PooledConnection, lease: ConnectionLease): void {
     if (entry.status === 'idle') return
 
-    const status = entry.status
-    const connected = entry.connected
-    // @justification Replays state after acquire returns. A released lease ignores the replay.
-    queueMicrotask(() => {
-      if (!entry.leases.has(lease)) return
+    // A live update supersedes the replay even if a reconnect returns to the same status.
+    const { connected, statusVersion } = entry
+    const canReplay = (): boolean =>
+      entry.statusVersion === statusVersion &&
+      entry.leases.has(lease) &&
+      this.#entries.get(entry.key) === entry
 
-      lease.callbacks.onStatusChange?.(status)
-      if (connected) lease.callbacks.onConnected()
+    // @justification Replays state after acquire returns. The status callback can release the lease.
+    queueMicrotask(() => {
+      if (!canReplay()) return
+
+      lease.callbacks.onStatusChange?.(entry.status)
+      if (connected && entry.connected && canReplay()) lease.callbacks.onConnected()
     })
   }
 

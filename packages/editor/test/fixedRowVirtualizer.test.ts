@@ -787,6 +787,64 @@ describe('fixed row virtualizer', () => {
     virtualizer.dispose()
   })
 
+  it('keeps both offsets when a scroll frame sees a hidden host before ResizeObserver', () => {
+    const resize = installResizeObservers()
+    const frames = installFrameScheduler()
+    const virtualizer = new FixedRowVirtualizer({ count: 100, rowHeight: 20 })
+    const element = document.createElement('div')
+    let height = 100
+    Object.defineProperty(element, 'clientHeight', { get: () => height })
+    const onScroll = vi.fn()
+
+    try {
+      virtualizer.attachScrollElement(element, undefined, {
+        readInitialScrollPosition: false,
+        onScroll,
+      })
+      resize.resize(element, 320, height)
+      frames.flush()
+      virtualizer.setLogicalScrollPosition({ top: 90, left: 30 }, 640)
+      const visible = virtualizer.getSnapshot()
+      expect(visible).toMatchObject({ scrollTop: 90, scrollLeft: 30 })
+      onScroll.mockClear()
+
+      element.dispatchEvent(new Event('scroll'))
+      expect(frames.pendingCount()).toBe(1)
+      height = 0
+      element.scrollTop = 0
+      element.scrollLeft = 0
+      frames.flush()
+      expect(virtualizer.getSnapshot()).toEqual(visible)
+      expect(onScroll).not.toHaveBeenCalled()
+
+      resize.resize(element, 0, height)
+      frames.flush()
+      expect(virtualizer.getSnapshot()).toMatchObject({
+        scrollTop: 90,
+        scrollLeft: 30,
+        virtualItems: [],
+      })
+      height = 100
+      resize.resize(element, 320, height)
+      frames.flush()
+      expect(virtualizer.getSnapshot()).toEqual(visible)
+      expect(element.scrollTop).toBe(90)
+      expect(element.scrollLeft).toBe(30)
+      expect(onScroll).not.toHaveBeenCalled()
+
+      element.scrollTop = 0
+      element.scrollLeft = 0
+      element.dispatchEvent(new Event('scroll'))
+      frames.flush()
+      expect(virtualizer.getSnapshot()).toMatchObject({ scrollTop: 0, scrollLeft: 0 })
+      expect(onScroll).toHaveBeenCalledTimes(1)
+    } finally {
+      virtualizer.dispose()
+      frames.restore()
+      resize.restore()
+    }
+  })
+
   it('preserves scrolling when a hide and reveal coalesce before the next frame', () => {
     const resize = installResizeObservers()
     const frames = installFrameScheduler()

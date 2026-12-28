@@ -1,5 +1,10 @@
+import { EditorWorkScheduler, type EditorScheduledWorkHandle } from '@singapore-editor/core'
 import type { LspClient } from '../index'
 import type * as lsp from 'vscode-languageserver-protocol'
+
+const DEPENDENCY_DEBOUNCE_MS = 250
+const DEPENDENCY_TASK = 'lsp.dependentDiagnostics'
+const BACKGROUND = 'background-derived'
 
 export type PullDiagnosticsDocument = {
   readonly uri: lsp.DocumentUri
@@ -11,7 +16,7 @@ export type PullDiagnosticsControllerOptions = {
   getDocument(): PullDiagnosticsDocument | null
   publish(document: PullDiagnosticsDocument, diagnostics: readonly lsp.Diagnostic[]): void
   onRequestError(error: unknown): void
-  /** A request started or settled; called after any result it brought was published. */
+  /** A pull was scheduled or settled; called after any result it brought was published. */
   onPendingChange?(pending: boolean): void
 }
 
@@ -19,6 +24,8 @@ export type PullDiagnosticsControllerOptions = {
 export class PullDiagnosticsController {
   #abort: AbortController | null = null
   #disposed = false
+  #scheduler?: EditorWorkScheduler
+  #dependency?: EditorScheduledWorkHandle
   #pending = false
   #resultId: string | null = null
   #uri: lsp.DocumentUri | null = null
@@ -28,6 +35,7 @@ export class PullDiagnosticsController {
   public synchronize(): void {
     if (this.#disposed) return
 
+    this.cancelDependency()
     const document = this.options.getDocument()
     const provider = diagnosticProvider(this.options.client.serverCapabilities)
     if (!document || !provider) {
@@ -64,9 +72,30 @@ export class PullDiagnosticsController {
     this.synchronize()
   }
 
-  public cancel(): void {
+  public invalidateDependency(uri: lsp.DocumentUri): void {
+    if (this.#disposed || this.#uri === null || this.#uri === uri) return
+
     this.#abort?.abort()
     this.#abort = null
+    this.#scheduler ??= new EditorWorkScheduler()
+    this.#dependency = this.#scheduler.schedule({
+      key: DEPENDENCY_TASK,
+      taskClass: BACKGROUND,
+      delayMs: DEPENDENCY_DEBOUNCE_MS,
+      run: () => {
+        this.#dependency = undefined
+        this.synchronize()
+      },
+    })
+    this.notifyPending()
+  }
+
+  public reset(): void {
+    this.cancelDependency()
+    this.#abort?.abort()
+    this.#abort = null
+    this.#resultId = null
+    this.#uri = null
     this.notifyPending()
   }
 
@@ -75,6 +104,7 @@ export class PullDiagnosticsController {
 
     this.#disposed = true
     this.reset()
+    this.#scheduler?.dispose()
   }
 
   private accept(
@@ -105,16 +135,15 @@ export class PullDiagnosticsController {
   }
 
   private notifyPending(): void {
-    const pending = this.#abort !== null
+    const pending = this.#abort !== null || this.#dependency !== undefined
     if (pending === this.#pending) return
     this.#pending = pending
     this.options.onPendingChange?.(pending)
   }
 
-  private reset(): void {
-    this.cancel()
-    this.#resultId = null
-    this.#uri = null
+  private cancelDependency(): void {
+    this.#dependency?.cancel()
+    this.#dependency = undefined
   }
 }
 

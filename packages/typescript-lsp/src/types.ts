@@ -2,7 +2,8 @@ import type { TypeScriptLspWorkspace, TypeScriptLspSourceFile } from './workspac
 export type { TypeScriptLspSourceFile } from './workspace'
 import type { EditorDisposable } from '@singapore-editor/core'
 import type { EditorPlugin } from '@singapore-editor/dom'
-import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
+import type { TypeScriptLspWorkerOwnerOptions } from './workerOwner'
+import type { LibrarySource, TypeScriptVersion } from './version'
 import type {
   LanguageServerConnectionContext,
   LspConnectionProvider,
@@ -30,7 +31,7 @@ import type * as lsp from 'vscode-languageserver-protocol'
  * and needs no network; `cdn` fetches TypeScript's playground copy; `host` asks the plugin's
  * `libraryFiles` loader.
  */
-export type TypeScriptLspLibrarySource = 'bundled' | 'cdn' | 'host'
+export type TypeScriptLspLibrarySource = (typeof LibrarySource)[keyof typeof LibrarySource]
 
 /** Reads library files by name (`lib.es5.d.ts`); a name left out of the answer does not exist. */
 export type TypeScriptLspLibraryLoader = (
@@ -53,7 +54,26 @@ export type TypeScriptLspNavigationOptions = LanguageServerNavigationOptions
 
 export type TypeScriptLspReferencesResult = LanguageServerReferencesResult
 
-export type TypeScriptLspPluginOptions = {
+type CompilerSettings =
+  | {
+      readonly version: typeof TypeScriptVersion.Six
+      readonly compilerOptions?: ts.CompilerOptions
+      readonly diagnosticDelayMs?: number
+      /** The standard library is bundled unless the host opts into the CDN or supplies its own. */
+      readonly libraryFiles?:
+        | typeof LibrarySource.Bundled
+        | typeof LibrarySource.Cdn
+        | TypeScriptLspLibraryLoader
+    }
+  | {
+      /** The default, TypeScript 7, reads the project's settings and uses its bundled libraries. */
+      readonly version?: typeof TypeScriptVersion.Seven
+      readonly compilerOptions?: never
+      readonly diagnosticDelayMs?: never
+      readonly libraryFiles?: typeof LibrarySource.Bundled
+    }
+
+export type TypeScriptLspPluginOptions = CompilerSettings & {
   readonly workspace?: TypeScriptLspWorkspace
   readonly connectionProvider?: LspConnectionProvider
   readonly documentSync?: LanguageServerDocumentSyncOptions
@@ -62,10 +82,6 @@ export type TypeScriptLspPluginOptions = {
   readonly rootUri?: lsp.DocumentUri | null
   /** Logical filesystem names mapped to their canonical source identity. */
   readonly canonicalPaths?: Readonly<Record<string, string>>
-  readonly compilerOptions?: ts.CompilerOptions
-  readonly diagnosticDelayMs?: number
-  /** The standard library: bundled with this package unless the host opts into the CDN or its own. */
-  readonly libraryFiles?: 'bundled' | 'cdn' | TypeScriptLspLibraryLoader
   readonly timeoutMs?: number
   /**
    * Merged over `defaultClientCapabilities()`. Build a semantic-tokens block with
@@ -85,7 +101,7 @@ export type TypeScriptLspPluginOptions = {
    * alongside this plugin's own registration rather than replacing it.
    */
   onConnectionCreated?(context: LanguageServerConnectionContext): EditorDisposable | void
-  readonly workerFactory?: () => LspWorkerLike
+  readonly workerFactory?: TypeScriptLspWorkerOwnerOptions['workerFactory']
   readonly webSocketRoute?: string | URL
   readonly webSocketTransportOptions?: LspWebSocketFactoryOptions
   readonly onStatusChange?: (status: TypeScriptLspStatus) => void

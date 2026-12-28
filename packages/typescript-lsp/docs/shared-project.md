@@ -11,6 +11,7 @@ const workspace = new TypeScriptLspWorkspace()
 workspace.setWorkspaceFiles(projectFiles)
 const connectionProvider = pool.provider(projectIdentity)
 const plugin = createTypeScriptLspPlugin({
+  version: 6,
   workspace,
   connectionProvider,
   rootUri,

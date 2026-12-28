@@ -1,6 +1,8 @@
 import { LSP_SERVER_EXITED, type LspServerExitedParams } from '@singapore-editor/lsp'
 import { type LspWorkerLike } from '@singapore-editor/lsp/worker'
 
+import { resolveVersion, TypeScriptVersion } from './version'
+
 export type TypeScriptLspWorkerLifecycleState = 'ready' | 'disposed' | 'crashed'
 
 export type TypeScriptLspWorkerOwnerSnapshot = {
@@ -12,7 +14,8 @@ export type TypeScriptLspWorkerOwnerSnapshot = {
 }
 
 export type TypeScriptLspWorkerOwnerOptions = {
-  readonly workerFactory?: () => LspWorkerLike
+  readonly version?: TypeScriptVersion
+  readonly workerFactory?: (version: TypeScriptVersion) => LspWorkerLike
   readonly onError?: (error: Error) => void
 }
 
@@ -76,7 +79,8 @@ export class TypeScriptLspWorkerOwner implements LspWorkerLike {
   }
 
   private createWorker(): LspWorkerLike {
-    const handle = (this.options.workerFactory ?? defaultWorkerFactory)()
+    const factory = this.options.workerFactory ?? defaultWorkerFactory
+    const handle = factory(resolveVersion(this.options.version))
     handle.addEventListener('message', this.handleMessage)
     handle.addEventListener('error', this.handleError)
     return handle
@@ -142,7 +146,9 @@ export function createTypeScriptLspWorkerOwner(
   return new TypeScriptLspWorkerOwner(options)
 }
 
-function defaultWorkerFactory(): Worker {
+function defaultWorkerFactory(version: TypeScriptVersion): Worker {
+  if (version === TypeScriptVersion.Seven)
+    return new Worker(new URL('./typescript7.worker.ts', import.meta.url), { type: 'module' })
   return new Worker(new URL('./typescriptLsp.worker.ts', import.meta.url), {
     type: 'module',
   })

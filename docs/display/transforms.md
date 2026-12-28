@@ -258,6 +258,13 @@ the map it made is carried to the current text by its anchors and merged with wh
 edit-triggered providers derive, until fresh captures land. A new document drops it and derives the
 edit-triggered part from the new text at once.
 
+An edit-triggered provider that sets `requiresSyntax` is carried the same way between parses, with
+one check: a replacement whose source text changed drops its group, so the reader sees what was
+typed. Text beside a replacement can change its meaning too. Typing `*` after `**@App*` turns a
+literal `*` and an emphasis into one bold span without touching either emphasis fence. A replacement
+marked `delimiter` therefore also drops when the run of its character gets longer or shorter. The
+Markdown provider marks its emphasis, strong, strikethrough and code fences.
+
 ### InlineMap Invalidation Analysis
 
 | Edit location                        | Output invalidation                                  |

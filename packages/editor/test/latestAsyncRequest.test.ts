@@ -30,6 +30,31 @@ describe('LatestAsyncRequest', () => {
     }
   })
 
+  it.each([{ delayMs: 48 }, { delayMs: 0, defer: true }])(
+    'starts immediate work while a $delayMs ms callback is overdue but still queued',
+    (options) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+      const request = new LatestAsyncRequest<void>()
+      const run = vi.fn(() => Promise.resolve())
+      const work = { run, apply: () => undefined }
+      try {
+        request.schedule({ ...work, ...options })
+        now.mockReturnValue(options.delayMs + 1)
+        expect(run).not.toHaveBeenCalled()
+        expect(request.isActiveBy(16)).toBe(true)
+        expect(request.isActiveBy(0)).toBe(false)
+        request.schedule(work)
+        expect(run).toHaveBeenCalledTimes(1)
+        vi.runAllTimers()
+        expect(run).toHaveBeenCalledTimes(1)
+      } finally {
+        request.dispose()
+        now.mockRestore()
+      }
+    },
+  )
+
   it('forwards independent scheduler cancellation to each started request', async () => {
     vi.useFakeTimers()
     const first = Promise.withResolvers<string>()

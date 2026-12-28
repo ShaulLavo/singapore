@@ -26,6 +26,7 @@ export function createTypeScriptLspPlugin(
   return createBaseTypeScriptLspPlugin({
     ...options,
     // The owner's own onError stays unset: the connection reports the crash, with its reason.
-    workerFactory: () => createTypeScriptLspWorkerOwner({ workerFactory: options.workerFactory }),
+    workerFactory: (version) =>
+      createTypeScriptLspWorkerOwner({ version, workerFactory: options.workerFactory }),
   })
 }

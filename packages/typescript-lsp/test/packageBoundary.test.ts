@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -17,6 +18,9 @@ const TYPE_SCRIPT_SPECIALIZATION_FILES = [
   'tsDiagnostics.ts',
   'types.ts',
   'typescriptLsp.worker.ts',
+  'typescript7.worker.ts',
+  'version.ts',
+  'workspacePackages.ts',
   'workerOwner.ts',
   'workspace.ts',
 ] as const
@@ -37,6 +41,13 @@ const SHARED_LSP_PLUGIN_FILES = [
 ] as const
 
 describe('@singapore-editor/typescript-lsp package boundary', () => {
+  it('keeps the browser command byte-identical to its release checksum', () => {
+    const file = 'tsrs-lsp.wasm'
+    const path = join(process.cwd(), 'assets', file)
+    const hash = createHash('sha256').update(readFileSync(path)).digest('hex')
+    expect(readFileSync(path + '.sha256', 'utf8')).toBe(`${hash}  ${file}\n`)
+  })
+
   it('keeps generic LSP implementation files owned by @singapore-editor/lsp', () => {
     const files = sourceFiles()
 

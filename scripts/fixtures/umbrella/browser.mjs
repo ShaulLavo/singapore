@@ -112,6 +112,7 @@ async function typescript(page) {
   await canvas.waitFor()
   await page.waitForFunction(() => {
     const state = window.umbrellaFixture.typescript
+    if (state.errors.length) throw new Error(state.errors.join('\n'))
     return state.syntax === 'ready' && state.freshness === 'current' && state.codes.includes(2322)
   })
   const initial = await page.evaluate(() => window.umbrellaFixture.typescript)
@@ -127,6 +128,7 @@ async function typescript(page) {
   await visibleText(page, 'const answer: number = 42')
   await page.waitForFunction(() => {
     const state = window.umbrellaFixture.typescript
+    if (state.errors.length) throw new Error(state.errors.join('\n'))
     return state.freshness === 'current' && state.codes.length === 0
   })
   const corrected = await page.evaluate(() => window.umbrellaFixture.typescript)

@@ -61,6 +61,12 @@ export type InlineReplacementSpec = {
   /** Deletes take the whole span, and caret motion never rests strictly inside it. */
   readonly atomic?: boolean
   /**
+   * The span is all or part of a run of one character whose length gives it its meaning, as a `*`
+   * fence is. An edit that changes the length of the run drops the group until its provider runs
+   * again.
+   */
+  readonly delimiter?: boolean
+  /**
    * Identity of a rendered node across maps. A replacement whose key a live mount already holds keeps
    * that node, so an id derived from an offset does not remount the widget on every edit before it.
    */
@@ -96,6 +102,7 @@ export type InlineReplacementRange = {
     readonly offsets: TextOffsetRange
   }
   readonly atomic?: boolean
+  readonly delimiter?: boolean
   readonly key?: string
   readonly metadata?: unknown
 }
@@ -181,9 +188,9 @@ const REWRITE_SEARCH_CHARS = 16_384
 /**
  * {@link inlineSpecsAtSnapshot}, plus the replacements an edit rewrote away: one on a line the edit
  * put back word for word nearby, as moving lines does, follows that line. A replacement whose text
- * the edit changed is dropped, so typed text shows until the next parse. Groups stay whole: all
- * carried, all moved with their lines, or gone. `source` is the text the map was built on and
- * `text` the text at `snapshot`.
+ * or {@link InlineReplacementSpec.delimiter} run the edit changed is dropped, so typed text shows
+ * until the next parse. Groups stay whole: all carried, all moved with their lines, or gone.
+ * `source` is the text the map was built on and `text` the text at `snapshot`.
  */
 export const inlineSpecsAfterRewrite = (
   map: Pick<InlineMap, 'snapshot' | 'candidates'>,
@@ -192,7 +199,9 @@ export const inlineSpecsAfterRewrite = (
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] => {
   const carried = unchangedSpecs(map, source, inlineSpecsAtSnapshot(map, snapshot), text)
-  const kept = new Set(carried.map((spec) => spec.id))
+  const kept = new Set<string>()
+  for (const spec of carried) kept.add(spec.id)
+  if (map.candidates.every((range) => kept.has(range.id))) return carried
   const lost = map.candidates.filter((range) => !kept.has(range.id) && range.insertion !== true)
   if (lost.length === 0) return wholeGroups(map, carried)
 
@@ -225,13 +234,57 @@ function unchangedSpecs(
   carried: readonly InlineReplacementSpec[],
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] {
-  const before = new Map(map.candidates.map((range) => [range.id, range]))
+  const before = new Map<string, InlineReplacementRange>()
+  for (const range of map.candidates) before.set(range.id, range)
+  const previousRun = new DelimiterRun(source)
+  const currentRun = new DelimiterRun(text)
   return carried.filter((spec) => {
     if (spec.passthrough) return true
     const old = before.get(spec.id)
-    const was = old ? source.readRange(old.startOffset, old.endOffset) : null
-    return was === text.readRange(spec.startIndex, spec.endIndex)
+    if (!old) return false
+    if (spec.delimiter && old.endOffset - old.startOffset !== spec.endIndex - spec.startIndex)
+      return false
+    const length = spec.delimiter ? previousRun.measure(old.startOffset, old.endOffset) : null
+    if (length !== null) {
+      const next = currentRun.measure(spec.startIndex, spec.endIndex)
+      return length === next && previousRun.character === currentRun.character
+    }
+    // A provider can report a span that isn't a run. Compare its literal text as usual.
+    return (
+      source.readRange(old.startOffset, old.endOffset) ===
+      text.readRange(spec.startIndex, spec.endIndex)
+    )
   })
+}
+
+/** Neighboring nested markers share a run. Only the first needs to find its edges. */
+class DelimiterRun {
+  private left = 0
+  private right = 0
+  character: string | undefined
+
+  constructor(private readonly text: TextReadSnapshot) {}
+
+  measure(start: number, end: number): number | null {
+    if (start >= this.left && end <= this.right) return this.right - this.left
+    for (let reach = 1; ; reach *= 2) {
+      const from = Math.max(0, start - reach)
+      const to = Math.min(this.text.length, end + reach)
+      const around = this.text.readRange(from, to)
+      const character = around[start - from]
+      let first = start - from
+      while (first > 0 && around[first - 1] === character) first -= 1
+      let last = start - from
+      while (last < around.length && around[last] === character) last += 1
+      // An edit can break the run inside the hidden span, even if its width stays the same.
+      if (from + last < end) return null
+      if ((first === 0 && from > 0) || (last === around.length && to < this.text.length)) continue
+      this.left = from + first
+      this.right = from + last
+      this.character = character
+      return last - first
+    }
+  }
 }
 
 /** `specs` without any group that lost a member the map had, which would paint half a pair. */
@@ -307,6 +360,7 @@ const inlineSpecFromRange = (range: InlineReplacementRange): InlineReplacementSp
   ...(range.reveal === undefined ? {} : { reveal: range.reveal }),
   ...(range.revealRange === undefined ? {} : { revealRange: range.revealRange.offsets }),
   ...(range.atomic === undefined ? {} : { atomic: range.atomic }),
+  ...(range.delimiter === undefined ? {} : { delimiter: range.delimiter }),
   ...(range.key === undefined ? {} : { key: range.key }),
   ...(range.metadata === undefined ? {} : { metadata: range.metadata }),
 })
@@ -738,6 +792,7 @@ const inlineRangeFromSpec = (
       ? { revealRange: { ...revealAnchors, offsets: spec.revealRange } }
       : {}),
     ...(spec.atomic === true ? { atomic: true } : {}),
+    ...(spec.delimiter === true ? { delimiter: true } : {}),
     ...(spec.key === undefined ? {} : { key: scope?.(spec.key) ?? spec.key }),
     ...(spec.metadata === undefined ? {} : { metadata: spec.metadata }),
   }

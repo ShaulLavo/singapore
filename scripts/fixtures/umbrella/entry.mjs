@@ -69,12 +69,11 @@ async function mountTypeScript() {
   const language = typescript()
   const service = typescriptLsp({
     uri: 'file:///src/main.ts',
-    diagnosticDelayMs: 0,
     onConnectionCreated() {
       state.connections++
     },
     onDiagnostics(summary) {
-      state.codes = summary.diagnostics.map((diagnostic) => diagnostic.code)
+      state.codes = summary.diagnostics.map((diagnostic) => Number(diagnostic.code))
       state.freshness = summary.freshness
     },
     onError: (error) => state.errors.push(String(error)),

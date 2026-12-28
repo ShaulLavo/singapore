@@ -60,6 +60,7 @@ export function projectSpans<T extends TypeScriptSpanItem>(
   projects: readonly WorkspaceProgram[],
   offset: number,
   query: (service: ts.LanguageService, path: string, position: number) => readonly T[] | undefined,
+  observeShared?: (project: WorkspaceProgram, item: T, span: string) => void,
 ): readonly T[] {
   const file = ctx.document.fileName
   const service = ctx.env.languageService
@@ -86,7 +87,9 @@ export function projectSpans<T extends TypeScriptSpanItem>(
   // differently. Only its owning program can identify the occurrences in it.
   function collect(project: WorkspaceProgram, items: readonly T[]) {
     for (const item of items) {
-      if (project.owns(item.fileName)) spans.set(key(item), item)
+      const span = key(item)
+      if (shared.length) observeShared?.(project, item, span)
+      if (project.owns(item.fileName)) spans.set(span, item)
     }
   }
   for (const project of projects) {

@@ -4,7 +4,12 @@ import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import type { LanguageServerConnectionContext } from '@singapore-editor/lsp/editor'
-import { createTypeScriptLspPlugin, typescriptLsp, type TypeScriptLspPluginOptions } from '../src'
+import {
+  createTypeScriptLspPlugin,
+  typescriptLsp,
+  TypeScriptVersion,
+  type TypeScriptLspPluginOptions,
+} from '../src'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -24,6 +29,7 @@ function fixture(fileName = 'main.ts', useDocumentMetadata = false) {
     ready: number
   } = { context: null, terminated: 0, sent: [], errors: [], ready: 0 }
   const plugin = createTypeScriptLspPlugin({
+    version: TypeScriptVersion.Six,
     diagnosticDelayMs: 0,
     uri: useDocumentMetadata ? undefined : uri,
     documentSync: {
@@ -86,6 +92,7 @@ test('a TypeScript plugin reports a real error and survives equivalent option up
   let errors: number | undefined
   let codes: readonly (number | string | undefined)[] = []
   const options: TypeScriptLspPluginOptions = {
+    version: TypeScriptVersion.Six,
     uri: 'file:///src/main.ts',
     diagnosticDelayMs: 0,
     onConnectionCreated(context) {
@@ -99,7 +106,10 @@ test('a TypeScript plugin reports a real error and survives equivalent option up
       codes = summary.diagnostics.map((diagnostic) => diagnostic.code)
     },
   }
-  const request = (strict = true, overrides: TypeScriptLspPluginOptions = {}) =>
+  const request = (
+    strict = true,
+    overrides: Pick<TypeScriptLspPluginOptions, 'onConnectionCreated' | 'onDiagnostics'> = {},
+  ) =>
     typescriptLsp({
       ...options,
       compilerOptions: { strict, paths: { '@lib/*': ['src/lib/*'] } },
@@ -163,6 +173,7 @@ test('a document URI overrides the fallback and changing the language reparses t
     plugins: [
       typescriptLsp({
         uri: fallback,
+        version: TypeScriptVersion.Six,
         compilerOptions: { jsx: 1 },
         onConnectionCreated: (context) => {
           connection = context
