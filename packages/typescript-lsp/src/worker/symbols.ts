@@ -102,7 +102,22 @@ function flattenSymbols(
   })
 }
 
-export function workspaceSymbol(ctx: ServiceContext, params: unknown): lsp.SymbolInformation[] {
+export function workspaceSymbols(
+  contexts: readonly ServiceContext[],
+  params: unknown,
+): lsp.SymbolInformation[] {
+  const unique = new Map<string, lsp.SymbolInformation>()
+  for (const ctx of contexts) {
+    for (const symbol of workspaceSymbol(ctx, params)) {
+      const { uri, range } = symbol.location
+      unique.set(JSON.stringify([uri, range.start, symbol.name, symbol.kind]), symbol)
+      if (unique.size === MAX_WORKSPACE_SYMBOLS) return Array.from(unique.values())
+    }
+  }
+  return Array.from(unique.values())
+}
+
+function workspaceSymbol(ctx: ServiceContext, params: unknown): lsp.SymbolInformation[] {
   const query = stringParam(params, 'query') ?? ''
   const program = ctx.env.languageService.getProgram()
   const items = ctx.env.languageService.getNavigateToItems(query, MAX_WORKSPACE_SYMBOLS)

@@ -14,7 +14,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { resolvedCompilerOptions } from '../src/worker/project'
-import { ProjectHost } from '../src/worker/projectHost'
+import { ProjectHost, type ProjectService } from '../src/worker/projectHost'
 
 // Reading a hundred-odd lib files is a few megabytes of I/O, and every suite in this file's orbit
 // wants the same bytes. Read them once per process.
@@ -52,11 +52,14 @@ export const libraryFilesFromDisk = (names: readonly string[]): ReadonlyMap<stri
 /** Builds a language service whose only source files are the ones handed in, plus the libs. */
 export const createRealTypeScriptService = (
   sourceFiles: ReadonlyMap<string, string>,
-): ProjectHost => {
+): ProjectService => {
   const files = new Map(typeScriptLibraryFilesFromDisk())
   for (const [fileName, text] of sourceFiles) files.set(fileName, text)
 
-  return new ProjectHost(files, Array.from(sourceFiles.keys()), resolvedCompilerOptions(null, {}))
+  return new ProjectHost(files).createProject(
+    () => Array.from(sourceFiles.keys()),
+    resolvedCompilerOptions(null, {}),
+  )
 }
 
 const isLibraryFileName = (entry: string): boolean =>

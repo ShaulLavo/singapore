@@ -1,6 +1,7 @@
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
-import { locationsOf, type DocumentContext } from './context'
+import { locationsOf, projectSpans, type DocumentContext } from './context'
+import type { WorkspaceProgram } from './projectHost'
 import { isRecord, positionParam } from './protocol'
 
 const DOCUMENT_HIGHLIGHT_TEXT = 1
@@ -18,13 +19,18 @@ export function definition(ctx: DocumentContext, params: unknown): lsp.Location[
   return locationsOf(ctx, definitions ?? [])
 }
 
-export function references(ctx: DocumentContext, params: unknown): lsp.Location[] {
+export function references(
+  ctx: DocumentContext,
+  params: unknown,
+  projects: readonly WorkspaceProgram[],
+): lsp.Location[] {
   const offset = requestOffset(ctx, params)
   if (offset === null) return []
 
   const includeDeclaration = referencesIncludeDeclaration(params)
-  const entries =
-    ctx.env.languageService.getReferencesAtPosition(ctx.document.fileName, offset) ?? []
+  const entries = projectSpans(ctx, projects, offset, (service, file, position) =>
+    service.getReferencesAtPosition(file, position),
+  )
   return locationsOf(
     ctx,
     entries.filter((entry) => includeDeclaration || !referenceIsDefinition(entry)),

@@ -10,6 +10,20 @@ const LIBRARY_ALIASES = new Map([
 /** Reads library files by name (`lib.es5.d.ts`); a name it does not know is left out. */
 export type LibraryFileReader = (names: readonly string[]) => Promise<ReadonlyMap<string, string>>
 
+// Sibling programs often ask for exactly the same reference closure.
+export function libraryLoader(read: LibraryFileReader) {
+  const requests = new Map<string, Promise<Map<string, string>>>()
+  return (options: ts.CompilerOptions) => {
+    const key = JSON.stringify(entryLibraries(options))
+    const existing = requests.get(key)
+    if (existing) return existing
+    const pending = loadLibraryFiles(options, read)
+    requests.set(key, pending)
+    void pending.catch(() => requests.delete(key))
+    return pending
+  }
+}
+
 /**
  * The standard library a program with these options reads, keyed as the project host serves it
  * (`/lib.es5.d.ts`). Only the reference closure is loaded: a default lib names the libs it needs

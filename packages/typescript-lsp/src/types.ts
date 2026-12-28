@@ -106,9 +106,9 @@ export type TypeScriptLspPluginOptions = {
 }
 
 export type TypeScriptLspPlugin = EditorPlugin & {
-  /** Replaces every workspace file; the worker rebuilds its program from them. */
+  /** Replaces the workspace, including project configuration and package metadata. */
   setWorkspaceFiles(files: readonly TypeScriptLspSourceFile[]): void
-  /** Adds or changes files in place; only a tsconfig or package.json rebuilds the program. */
+  /** Updates sources in place. Configuration and package changes rebuild the affected workspace. */
   upsertWorkspaceFiles(files: readonly TypeScriptLspSourceFile[]): void
   deleteWorkspaceFiles(paths: readonly string[]): void
   clearWorkspaceFiles(): void

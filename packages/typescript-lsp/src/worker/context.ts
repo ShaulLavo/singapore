@@ -1,7 +1,7 @@
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 import type { LineIndex } from './lineIndex'
-import type { ProjectService } from './projectHost'
+import type { ProjectService, WorkspaceProgram } from './projectHost'
 
 export type WorkerDocument = {
   readonly uri: lsp.DocumentUri
@@ -51,4 +51,55 @@ export function locationsOf(
   items: readonly TypeScriptSpanItem[],
 ): lsp.Location[] {
   return items.flatMap((item) => locationOf(ctx, item) ?? [])
+}
+
+// Follow a declaration into another program only when TypeScript included
+// it in the first result. Renaming a local import alias must stay local.
+export function projectSpans<T extends TypeScriptSpanItem>(
+  ctx: DocumentContext,
+  projects: readonly WorkspaceProgram[],
+  offset: number,
+  query: (service: ts.LanguageService, path: string, position: number) => readonly T[] | undefined,
+): readonly T[] {
+  const file = ctx.document.fileName
+  const service = ctx.env.languageService
+  const initial = query(service, file, offset) ?? []
+  if (!initial.length) return initial
+
+  const key = (item: TypeScriptSpanItem) =>
+    JSON.stringify([ctx.uriOf(item.fileName), item.textSpan.start, item.textSpan.length])
+  const matches = new Set(initial.map(key))
+  const definitions = service.getDefinitionAtPosition(file, offset) ?? []
+  // With preserveSymlinks one program may use the package path and another
+  // its workspace source. Ask each at the declaration under its own spelling.
+  const shared = definitions
+    .filter((item) => matches.has(key(item)))
+    .flatMap((item) =>
+      ctx.env.sourcePaths(item.fileName).map((name) => ({
+        name,
+        original: item.fileName,
+        position: item.textSpan.start,
+      })),
+    )
+  const spans = new Map<string, T>()
+  // A file can be included by two configs and resolve the very same import
+  // differently. Only its owning program can identify the occurrences in it.
+  function collect(project: WorkspaceProgram, items: readonly T[]) {
+    for (const item of items) {
+      if (project.owns(item.fileName)) spans.set(key(item), item)
+    }
+  }
+  for (const project of projects) {
+    const primary = project === ctx.env
+    if (primary) collect(project, initial)
+    if (!shared.length) continue
+    const program = project.languageService.getProgram()
+    for (const target of shared) {
+      if (primary && target.name === target.original) continue
+      if (!program?.getSourceFile(target.name)) continue
+      const found = query(project.languageService, target.name, target.position)
+      if (found) collect(project, found)
+    }
+  }
+  return Array.from(spans.values())
 }
