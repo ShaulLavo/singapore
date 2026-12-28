@@ -52,3 +52,35 @@ export function locationsOf(
 ): lsp.Location[] {
   return items.flatMap((item) => locationOf(ctx, item) ?? [])
 }
+
+// Follow a declaration into another program only when TypeScript included
+// it in the first result. Renaming a local import alias must stay local.
+export function projectSpans<T extends TypeScriptSpanItem>(
+  ctx: DocumentContext,
+  projects: readonly ProjectService[],
+  offset: number,
+  query: (service: ts.LanguageService, path: string, position: number) => readonly T[] | undefined,
+): readonly T[] {
+  const file = ctx.document.fileName
+  const service = ctx.env.languageService
+  const initial = query(service, file, offset) ?? []
+  if (projects.length < 2 || !initial.length) return initial
+
+  const key = (item: TypeScriptSpanItem) =>
+    JSON.stringify([ctx.uriOf(item.fileName), item.textSpan.start, item.textSpan.length])
+  const spans = new Map(initial.map((item) => [key(item), item]))
+  const definitions = service.getDefinitionAtPosition(file, offset) ?? []
+  const shared = definitions.filter((item) => spans.has(key(item)))
+  for (const project of projects) {
+    if (project === ctx.env) continue
+    const target = shared.find((item) => project.getSourceFile(item.fileName))
+    if (!target && !project.getSourceFile(file)) continue
+    const found = query(
+      project.languageService,
+      target?.fileName ?? file,
+      target?.textSpan.start ?? offset,
+    )
+    for (const item of found ?? []) spans.set(key(item), item)
+  }
+  return Array.from(spans.values())
+}

@@ -34,12 +34,7 @@ import {
   rangeFormatting,
 } from './formatting'
 import { hover } from './hover'
-import {
-  loadLibraryFiles,
-  readBundledLibraryFiles,
-  readCdnLibraryFiles,
-  type LibraryFileReader,
-} from './libraries'
+import { readBundledLibraryFiles, readCdnLibraryFiles, type LibraryFileReader } from './libraries'
 import { LineIndex } from './lineIndex'
 import {
   definition,
@@ -51,16 +46,12 @@ import {
 import {
   isProjectShapeFile,
   mirrorPaths,
-  projectFileMap,
-  readProjectConfig,
-  resolvedCompilerOptions,
-  rootFileNames,
   workspaceFileNameForResult,
   workspacePackages,
-  type ProjectConfig,
   type WorkspacePackage,
 } from './project'
-import { ProjectHost, type ProjectService } from './projectHost'
+import type { ProjectHost, ProjectService } from './projectHost'
+import { WorkspaceProjects } from './projects'
 import {
   didChangeParams,
   errorMessage,
@@ -85,7 +76,7 @@ import {
   SIGNATURE_HELP_TRIGGER_CHARACTERS,
   signatureHelp,
 } from './signatureHelp'
-import { documentSymbol, workspaceSymbol } from './symbols'
+import { documentSymbol, workspaceSymbols } from './symbols'
 
 const TEXT_DOCUMENT_SYNC_INCREMENTAL = 2
 const DEFAULT_DIAGNOSTIC_DELAY_MS = 150
@@ -129,11 +120,6 @@ export type TypeScriptLanguageSession = {
   dispose(): void
 }
 
-type ServiceState = {
-  readonly project: ProjectHost
-  readonly config: ProjectConfig | null
-}
-
 type InitializationOptions = {
   readonly canonicalPaths?: Readonly<Record<string, string>>
   readonly compilerOptions?: ts.CompilerOptions
@@ -161,7 +147,7 @@ export function createTypeScriptLanguageSession(
   let librarySource: TypeScriptLspLibrarySource = 'bundled'
   let clientCapabilities: lsp.ClientCapabilities = {}
   let workspaceFiles = new Map<string, string>()
-  let servicePromise: Promise<ServiceState> | null = null
+  let projects: WorkspaceProjects | null = null
   /** Changes only with a package.json, and every such change goes through `invalidateService`. */
   let packagesCache: readonly WorkspacePackage[] | null = null
   /** Bumped by every change that can change any file's diagnostics; pull reports carry it. */
@@ -195,7 +181,7 @@ export function createTypeScriptLanguageSession(
     ],
     [
       'completionItem/resolve',
-      (params, id) => withService(id, (ctx) => resolveCompletionItem(ctx, params)),
+      (params, id) => withOrigin(params, id, (ctx) => resolveCompletionItem(ctx, params)),
     ],
     [
       'textDocument/definition',
@@ -203,7 +189,8 @@ export function createTypeScriptLanguageSession(
     ],
     [
       'textDocument/references',
-      (params, id) => withDocument(params, id, [], (ctx) => references(ctx, params)),
+      (params, id) =>
+        withDocument(params, id, [], (ctx, programs) => references(ctx, params, programs), true),
     ],
     [
       'textDocument/implementation',
@@ -229,14 +216,15 @@ export function createTypeScriptLanguageSession(
       (params, id) =>
         withDocument(params, id, [], (ctx) => documentSymbol(ctx, hierarchicalSymbols())),
     ],
-    ['workspace/symbol', (params, id) => withService(id, (ctx) => workspaceSymbol(ctx, params))],
+    ['workspace/symbol', (params, id) => searchSymbols(params, id)],
     [
       'textDocument/prepareRename',
       (params, id) => withDocument(params, id, null, (ctx) => prepareRename(ctx, params)),
     ],
     [
       'textDocument/rename',
-      (params, id) => withDocument(params, id, null, (ctx) => rename(ctx, params)),
+      (params, id) =>
+        withDocument(params, id, null, (ctx, programs) => rename(ctx, params, programs), true),
     ],
     [
       'textDocument/codeAction',
@@ -244,7 +232,7 @@ export function createTypeScriptLanguageSession(
     ],
     [
       'codeAction/resolve',
-      (params, id) => withService(id, (ctx) => resolveCodeAction(ctx, params)),
+      (params, id) => withOrigin(params, id, (ctx) => resolveCodeAction(ctx, params)),
     ],
     [
       'textDocument/formatting',
@@ -436,13 +424,7 @@ export function createTypeScriptLanguageSession(
       text: textDocument.text,
     }
     documents.set(document.uri, document)
-    void withProject((project) =>
-      project.setOpen(
-        documentUriToFileName(document.uri) ?? document.fileName,
-        document.text,
-        document.uri,
-      ),
-    )
+    projects?.open(document)
     documentChanged(document.uri)
   }
 
@@ -459,13 +441,7 @@ export function createTypeScriptLanguageSession(
       text: applyContentChanges(current.text, change.contentChanges),
     }
     documents.set(document.uri, document)
-    void withProject((project) =>
-      project.setOpen(
-        documentUriToFileName(document.uri) ?? document.fileName,
-        document.text,
-        document.uri,
-      ),
-    )
+    projects?.open(document)
     documentChanged(document.uri)
   }
 
@@ -478,10 +454,7 @@ export function createTypeScriptLanguageSession(
     clearScheduledDiagnostics(uri)
     projectRevision += 1
     if (pushesDiagnostics()) postDiagnostics(uri, document?.version ?? null, [])
-    if (document)
-      void withProject((project) =>
-        project.closeOpen(documentUriToFileName(document.uri) ?? document.fileName, document.uri),
-      )
+    if (document) projects?.close(document)
   }
 
   function handleSetWorkspaceFiles(params: unknown): void {
@@ -512,23 +485,14 @@ export function createTypeScriptLanguageSession(
     applyWorkspaceChange(fileNames, true)
   }
 
-  /**
-   * Applies changed workspace files to the running program, one file at a time. A file that decides
-   * the project's shape — a tsconfig, a package.json — rebuilds it instead, and so does anything
-   * that arrives before the program exists, which then simply starts from the new files.
-   */
   function applyWorkspaceChange(fileNames: readonly string[], membershipChanged: boolean): void {
     if (fileNames.length === 0) return
-    if (fileNames.some(isProjectShapeFile)) {
+    if (fileNames.some((name) => isProjectShapeFile(name) || projects?.dependsOn(name))) {
       invalidateService()
-      workspaceChanged()
-      return
+    } else if (projects) {
+      for (const fileName of fileNames) updateProjectFile(projects.host, fileName)
+      if (membershipChanged) projects.refreshRoots()
     }
-
-    void withProject((project, state) => {
-      for (const fileName of fileNames) updateProjectFile(project, fileName)
-      if (membershipChanged) project.setRoots(projectRoots(state.config !== null))
-    })
     workspaceChanged()
   }
 
@@ -538,12 +502,6 @@ export function createTypeScriptLanguageSession(
       if (text === undefined) project.deleteFile(target)
       else project.setFile(target, text)
     }
-  }
-
-  /** Once per batch that adds or removes files: the tsconfig's patterns decide whether they count. */
-  function projectRoots(hasConfig: boolean): string[] {
-    const current = hasConfig ? readProjectConfig(workspaceFiles, reportConfigDiagnostic) : null
-    return rootFileNames(workspaceFiles, current)
   }
 
   function workspacePackageList(): readonly WorkspacePackage[] {
@@ -568,20 +526,6 @@ export function createTypeScriptLanguageSession(
     }
     // The client pulls for the document it just changed; any other open one may have changed too.
     if (documents.size > 1) scheduleDiagnosticRefresh()
-  }
-
-  /** Runs against the program once it exists; before then the next build starts from current state. */
-  async function withProject(
-    run: (project: ProjectHost, state: ServiceState) => void,
-  ): Promise<void> {
-    if (!servicePromise) return
-
-    try {
-      const state = await ensureService()
-      run(state.project, state)
-    } catch (error) {
-      postLogMessage(errorMessage(error))
-    }
   }
 
   /** Clients that pull are never pushed to: the same diagnostics would be computed twice per edit. */
@@ -613,11 +557,13 @@ export function createTypeScriptLanguageSession(
     if (!scheduledDocument) return
 
     try {
-      const state = await ensureService()
+      const state = workspaceProjects()
+      const [project] = await state.forFile(scheduledDocument.fileName)
+      if (state !== projects || !project) return
       const currentDocument = documents.get(uri)
       if (!isCurrentDocument(scheduledDocument, currentDocument)) return
 
-      const diagnostics = collectDiagnostics(state.project, currentDocument.fileName)
+      const diagnostics = collectDiagnostics(project, currentDocument.fileName)
       postDiagnostics(currentDocument.uri, currentDocument.version, diagnostics)
     } catch (error) {
       postLogMessage(errorMessage(error))
@@ -655,7 +601,7 @@ export function createTypeScriptLanguageSession(
    * Runs a document request against the service and the document together, once both have settled —
    * or answers `empty` if the document moved out from under the request while we waited.
    *
-   * `ensureService()` can suspend for a long time — the first call loads the lib set, and a
+   * Selecting a service can suspend for a long time — the first call loads the lib set, and a
    * workspace reset invalidates the service so that recurs — and notifications are routed the
    * moment they arrive, with nothing serialising them behind an in-flight request. So a `didChange`
    * lands freely inside that window, and a handler still holding the document it captured before
@@ -666,24 +612,24 @@ export function createTypeScriptLanguageSession(
     params: unknown,
     id: JsonRpcRequestId | null,
     empty: R,
-    run: (ctx: DocumentContext) => R,
+    run: (ctx: DocumentContext, programs: readonly ProjectService[]) => R,
+    related = false,
   ): Promise<R> {
     const uri = textDocumentUri(params)
     const requested = uri ? documentForUri(uri) : null
     if (!requested) return empty
 
-    const state = await ensureService()
+    const state = workspaceProjects()
+    const programs = await state.forFile(requested.fileName, related)
+    const project = programs[0]
+    if (state !== projects || !project) return empty
     const current = documentForUri(requested.uri)
     if (!current || !isCurrentDocument(requested, current)) return empty
     if (isCancelled(id)) return empty
 
     return run(
-      documentContext(
-        state.project,
-        current,
-        id,
-        formatSettingsFor(formatBase, null, current.text),
-      ),
+      documentContext(project, current, id, formatSettingsFor(formatBase, null, current.text)),
+      programs,
     )
   }
 
@@ -697,12 +643,29 @@ export function createTypeScriptLanguageSession(
     return withDocument(params, id, [], run)
   }
 
-  async function withService<R>(
+  async function withOrigin(
+    params: unknown,
     id: JsonRpcRequestId | null,
-    run: (ctx: ServiceContext) => R,
-  ): Promise<R> {
-    const state = await ensureService()
-    return run(serviceContext(state.project, id, formatBase))
+    run: (ctx: ServiceContext) => unknown,
+  ): Promise<unknown> {
+    if (!isRecord(params) || !isRecord(params.data) || typeof params.data.uri !== 'string')
+      return params
+    const document = documentForUri(params.data.uri)
+    if (!document) return params
+    const state = workspaceProjects()
+    const [project] = await state.forFile(document.fileName)
+    if (state !== projects || !project || isCancelled(id)) return params
+    return run(serviceContext(project, id, formatBase))
+  }
+
+  async function searchSymbols(params: unknown, id: JsonRpcRequestId | null) {
+    const state = workspaceProjects()
+    const programs = await state.all()
+    if (state !== projects || isCancelled(id)) return []
+    return workspaceSymbols(
+      programs.map((env) => serviceContext(env, id, formatBase)),
+      params,
+    )
   }
 
   function serviceContext(
@@ -800,33 +763,16 @@ export function createTypeScriptLanguageSession(
     return null
   }
 
-  function ensureService(): Promise<ServiceState> {
-    if (servicePromise) return servicePromise
-
-    servicePromise = createService().catch((error: unknown) => {
-      servicePromise = null
-      throw error
-    })
-    return servicePromise
-  }
-
-  async function createService(): Promise<ServiceState> {
-    const config = readProjectConfig(workspaceFiles, reportConfigDiagnostic)
-    const compilerOptions = resolvedCompilerOptions(config, compilerOptionsOverride)
-    const libraryFiles = await loadLibraryFiles(compilerOptions, libraryReader())
-    const project = new ProjectHost(
-      projectFileMap(libraryFiles, workspaceFiles),
-      rootFileNames(workspaceFiles, config),
-      compilerOptions,
+  function workspaceProjects(): WorkspaceProjects {
+    projects ??= new WorkspaceProjects(
+      workspaceFiles,
+      documents,
+      compilerOptionsOverride,
+      reportConfigDiagnostic,
       canonicalPaths,
+      libraryReader(),
     )
-    for (const document of documents.values())
-      project.setOpen(
-        documentUriToFileName(document.uri) ?? document.fileName,
-        document.text,
-        document.uri,
-      )
-    return { project, config }
+    return projects
   }
 
   function libraryReader(): LibraryFileReader {
@@ -886,7 +832,8 @@ export function createTypeScriptLanguageSession(
   }
 
   function invalidateService(): void {
-    servicePromise = null
+    projects?.dispose()
+    projects = null
     packagesCache = null
     lineIndexes.clear()
   }
@@ -938,7 +885,11 @@ function isCurrentDocument(
   current: WorkerDocument | undefined | null,
 ): current is WorkerDocument {
   if (!current) return false
-  return current.uri === scheduled.uri && current.version === scheduled.version
+  return (
+    current.uri === scheduled.uri &&
+    current.version === scheduled.version &&
+    current.text === scheduled.text
+  )
 }
 
 function applyContentChanges(

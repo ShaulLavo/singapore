@@ -9,12 +9,12 @@ it('renames one symbol through its package alias and canonical source', () => {
     ['/repo/node_modules/pkg/package.json', '{"types":"index.ts"}'],
     ['/repo/main.ts', 'import { value } from "pkg"; value'],
   ])
-  const project = new ProjectHost(
-    files,
-    ['/repo/src/lib.ts', '/repo/main.ts'],
-    { noLib: true, moduleResolution: ts.ModuleResolutionKind.Node10 },
-    { '/repo/node_modules/pkg/index.ts': '/repo/src/lib.ts' },
-  )
+  const project = new ProjectHost(files, {
+    '/repo/node_modules/pkg/index.ts': '/repo/src/lib.ts',
+  }).createProject(() => ['/repo/src/lib.ts', '/repo/main.ts'], {
+    noLib: true,
+    moduleResolution: ts.ModuleResolutionKind.Node10,
+  })
   const locations = project.languageService.findRenameLocations(
     '/repo/src/lib.ts',
     13,
@@ -31,31 +31,35 @@ it('renames one symbol through its package alias and canonical source', () => {
 const canonical = '/repo/src/lib.ts'
 const alias = '/repo/node_modules/pkg/index.ts'
 function aliasProject() {
-  return new ProjectHost(
+  const host = new ProjectHost(
     new Map([
       [canonical, 'export const value = 1'],
       [alias, 'export const value = 1'],
       ['/repo/node_modules/pkg/package.json', '{"types":"index.ts"}'],
       ['/repo/main.ts', 'import { value } from "./src/lib"; const n: number = value'],
     ]),
-    ['/repo/main.ts'],
-    { noLib: true, moduleResolution: ts.ModuleResolutionKind.Node10 },
     { [alias]: canonical },
   )
+  const roots = ['/repo/main.ts']
+  const service = host.createProject(() => roots, {
+    noLib: true,
+    moduleResolution: ts.ModuleResolutionKind.Node10,
+  })
+  return { ...service, host, roots }
 }
 
 it.each([canonical, alias])('retains the other open alias when %s closes', (closed) => {
   const project = aliasProject()
-  project.setOpen(canonical, 'export const value: string = "dirty"', 'canonical-editor')
-  project.setOpen(alias, 'export const value: string = "dirty"', 'alias-editor')
+  project.host.setOpen(canonical, 'export const value: string = "dirty"', 'canonical-editor')
+  project.host.setOpen(alias, 'export const value: string = "dirty"', 'alias-editor')
   expect(
     project.languageService.getSemanticDiagnostics('/repo/main.ts').map((item) => item.code),
   ).toContain(2322)
-  project.closeOpen(closed, closed === canonical ? 'canonical-editor' : 'alias-editor')
+  project.host.closeOpen(closed, closed === canonical ? 'canonical-editor' : 'alias-editor')
   expect(
     project.languageService.getSemanticDiagnostics('/repo/main.ts').map((item) => item.code),
   ).toContain(2322)
-  project.closeOpen(
+  project.host.closeOpen(
     closed === canonical ? alias : canonical,
     closed === canonical ? 'alias-editor' : 'canonical-editor',
   )
@@ -68,7 +72,7 @@ it.each([canonical, alias])('retains the other open alias when %s closes', (clos
 it('removes an alias after program creation without deleting its surviving canonical source', () => {
   const project = aliasProject()
   expect(project.languageService.getSemanticDiagnostics('/repo/main.ts')).toHaveLength(0)
-  project.deleteFile(alias)
+  project.host.deleteFile(alias)
   expect(project.languageService.getSemanticDiagnostics('/repo/main.ts')).toHaveLength(0)
   expect(project.getSourceFile(canonical)?.text).toBe('export const value = 1')
   project.languageService.dispose()
@@ -77,26 +81,26 @@ it('removes an alias after program creation without deleting its surviving canon
 it('stops resolving a deleted canonical source while its alias survives', () => {
   const project = aliasProject()
   expect(project.languageService.getSemanticDiagnostics('/repo/main.ts')).toHaveLength(0)
-  project.deleteFile(canonical)
+  project.host.deleteFile(canonical)
   expect(
     project.languageService.getSemanticDiagnostics('/repo/main.ts').map((item) => item.code),
   ).toContain(2307)
-  project.setFile(canonical, 'export const value = 1')
+  project.host.setFile(canonical, 'export const value = 1')
   expect(project.languageService.getSemanticDiagnostics('/repo/main.ts')).toHaveLength(0)
   project.languageService.dispose()
 })
 
 it('invalidates cached package imports when their logical alias disappears', () => {
   const project = aliasProject()
-  project.setFile('/repo/aliased.ts', 'import { value } from "pkg"; value')
-  project.setRoots(['/repo/main.ts', '/repo/aliased.ts'])
+  project.host.setFile('/repo/aliased.ts', 'import { value } from "pkg"; value')
+  project.roots.push('/repo/aliased.ts')
   expect(project.languageService.getSemanticDiagnostics('/repo/aliased.ts')).toHaveLength(0)
-  project.deleteFile(alias)
+  project.host.deleteFile(alias)
   expect(
     project.languageService.getSemanticDiagnostics('/repo/aliased.ts').map((item) => item.code),
   ).toContain(2307)
   expect(project.languageService.getSemanticDiagnostics('/repo/main.ts')).toHaveLength(0)
-  project.setFile(alias, 'export const value = 1')
+  project.host.setFile(alias, 'export const value = 1')
   expect(project.languageService.getSemanticDiagnostics('/repo/aliased.ts')).toHaveLength(0)
   project.languageService.dispose()
 })

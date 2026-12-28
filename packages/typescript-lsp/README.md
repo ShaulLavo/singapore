@@ -36,6 +36,11 @@ editor.openDocument({
 })
 ```
 
+Supply each project's `tsconfig.json` or `jsconfig.json` alongside its sources, including any
+configuration files it extends. The worker uses the nearest matching project and prefers
+`tsconfig.json` when both match in one directory. TypeScript applies its usual rules for
+`files`, `include` and `exclude`. An excluded file can still enter a project through an import.
+
 ## API highlights
 
 - `createTypeScriptLspPlugin()` connects the worker language service.

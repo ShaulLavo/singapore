@@ -1,11 +1,11 @@
 import ts from 'typescript-api'
-import { isTypeScriptLspSourceFileName, sourcePathToFileName } from '../paths'
+import { sourcePathToFileName } from '../paths'
 import { libraryFileName } from './libraries'
 import { isRecord } from './protocol'
 
 export type ProjectConfig = {
   readonly compilerOptions: ts.CompilerOptions
-  readonly fileNames: readonly string[]
+  readonly fileNames: string[]
 }
 
 export type WorkspacePackage = {
@@ -46,13 +46,9 @@ export function resolvedCompilerOptions(
   return { ...options, lib: options.lib.map(libraryFileName) }
 }
 
-/** Every file the program can read: libs, workspace files and their package mirrors. */
-export function projectFileMap(
-  libraryFiles: ReadonlyMap<string, string>,
-  workspaceFiles: WorkspaceFiles,
-): Map<string, string> {
-  const fsMap = new Map(libraryFiles)
-  for (const [fileName, text] of workspaceFiles) fsMap.set(fileName, text)
+/** The source files and package mirrors shared by all the programs. */
+export function projectFileMap(workspaceFiles: WorkspaceFiles): Map<string, string> {
+  const fsMap = new Map(workspaceFiles)
   for (const workspacePackage of workspacePackages(workspaceFiles)) {
     addWorkspacePackageMirror(fsMap, workspaceFiles, workspacePackage)
   }
@@ -149,91 +145,7 @@ function workspaceFileNameFromNodeModulesMirror(
   return null
 }
 
-/** The tsconfig's files, or without one every workspace source file; open documents join later. */
-export function rootFileNames(
-  workspaceFiles: WorkspaceFiles,
-  projectConfig: ProjectConfig | null,
-): string[] {
-  const roots = projectConfig?.fileNames ?? Array.from(workspaceFiles.keys())
-  return roots.filter(isTypeScriptLspSourceFileName)
-}
-
-export function readProjectConfig(
-  workspaceFiles: WorkspaceFiles,
-  report: (diagnostic: ts.Diagnostic) => void,
-): ProjectConfig | null {
-  const configFileName = projectConfigFileName(workspaceFiles)
-  if (!configFileName) return null
-
-  const text = workspaceFiles.get(configFileName)
-  if (text === undefined) return null
-
-  const parsed = ts.parseConfigFileTextToJson(configFileName, text)
-  if (parsed.error) {
-    report(parsed.error)
-    return null
-  }
-
-  const config = ts.parseJsonConfigFileContent(
-    parsed.config as object,
-    parseConfigHost(workspaceFiles),
-    directoryName(configFileName),
-    undefined,
-    configFileName,
-  )
-  for (const error of config.errors) report(error)
-  return {
-    compilerOptions: config.options,
-    fileNames: config.fileNames.map(sourcePathToFileName),
-  }
-}
-
-function projectConfigFileName(workspaceFiles: WorkspaceFiles): string | null {
-  if (workspaceFiles.has('/tsconfig.json')) return '/tsconfig.json'
-  const configs = Array.from(workspaceFiles.keys()).filter((fileName) =>
-    fileName.endsWith('/tsconfig.json'),
-  )
-  configs.sort((left, right) => left.length - right.length || left.localeCompare(right))
-  return configs[0] ?? null
-}
-
-function parseConfigHost(workspaceFiles: WorkspaceFiles): ts.ParseConfigHost {
-  return {
-    useCaseSensitiveFileNames: true,
-    fileExists: (fileName) => workspaceFiles.has(sourcePathToFileName(fileName)),
-    readFile: (fileName) => workspaceFiles.get(sourcePathToFileName(fileName)),
-    readDirectory: (rootDir, extensions) =>
-      readWorkspaceDirectory(workspaceFiles, rootDir, extensions ?? []),
-  }
-}
-
-function readWorkspaceDirectory(
-  workspaceFiles: WorkspaceFiles,
-  rootDir: string,
-  extensions: readonly string[],
-): string[] {
-  const root = sourcePathToFileName(rootDir)
-  return Array.from(workspaceFiles.keys()).filter((fileName) =>
-    isConfigDirectoryMatch(fileName, root, extensions),
-  )
-}
-
-function isConfigDirectoryMatch(
-  fileName: string,
-  root: string,
-  extensions: readonly string[],
-): boolean {
-  if (!isWithinConfigRoot(fileName, root)) return false
-  if (extensions.length === 0) return true
-  return extensions.some((extension) => fileName.endsWith(extension))
-}
-
-function isWithinConfigRoot(fileName: string, root: string): boolean {
-  if (root === '/') return true
-  return fileName === root || fileName.startsWith(`${root}/`)
-}
-
-function directoryName(fileName: string): string {
+export function directoryName(fileName: string): string {
   const index = fileName.lastIndexOf('/')
   if (index <= 0) return '/'
   return fileName.slice(0, index)
