@@ -3,7 +3,7 @@ import { Editor } from '@singapore-editor/dom'
 import { find } from '@singapore-editor/find'
 import { expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { markdownEditor } from '../src/markdown'
+import { markdown, markdownEditor } from '../src/markdown'
 
 function container() {
   const host = document.createElement('div')
@@ -11,6 +11,26 @@ function container() {
   document.body.append(host)
   return host
 }
+
+test('a requested preview stays read-only before loading and during an ownership conflict', () => {
+  const host = container()
+  const editor = new Editor(host, markdownEditor({ mode: 'preview' }))
+  try {
+    expect(editor.inspect('readOnly').effective).toBe(true)
+    editor.setText('# Original')
+    const conflict = editor.add(markdown({ mode: 'source' }))
+    expect(editor.inspect().diagnostics.map((issue) => issue.code)).toContain('PLUGIN_CONFLICT')
+    expect(editor.insertText('x')).toBe(false)
+    expect(editor.getText()).toBe('# Original')
+    editor.update({ plugins: [] })
+    expect(editor.inspect('readOnly').effective).toBe(false)
+    expect(editor.insertText('y')).toBe(true)
+    conflict.dispose()
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 test('uses plain setText and releases the hold, focus and Find on mode switches', async () => {
   const host = container()

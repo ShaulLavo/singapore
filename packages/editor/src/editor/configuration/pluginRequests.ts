@@ -7,7 +7,8 @@ export type PluginFactory<Options extends object> = (
 
 type Factory<Options extends object> = {
   readonly name: string
-  readonly create: (options: Options) => EditorPlugin
+  readonly requiresReadOnly?: boolean | ((options: Readonly<Options>) => boolean)
+  readonly create: (options: Options, onSetupFailure: () => void) => EditorPlugin
   readonly equals?: (left: Options, right: Options) => boolean
   readonly reconfigure?: (plugin: EditorPlugin, next: Options, previous: Options) => boolean
 }
@@ -15,8 +16,9 @@ type Factory<Options extends object> = {
 export type PluginRequest = {
   readonly definition: object
   readonly options: object
+  readonly requiresReadOnly: boolean
   readonly name: string
-  create(): EditorPlugin
+  create(onSetupFailure: () => void): EditorPlugin
   reconfigure(plugin: EditorPlugin, previous: PluginRequest): boolean
   readonly configured: boolean
   matches(other: PluginRequest): boolean
@@ -37,20 +39,24 @@ function shallowEqual(left: object, right: object): boolean {
 export function createPluginFactory<Options extends object>(
   definition: Factory<Options>,
 ): PluginFactory<Options> {
-  const { name, equals = shallowEqual, reconfigure } = definition
+  const { name, equals = shallowEqual, reconfigure, requiresReadOnly } = definition
   return (...[input]) => {
     const options = input ?? ({} as Options)
-    const create = () => definition.create(options)
+    const create = (onSetupFailure: () => void) => definition.create(options, onSetupFailure)
     const plugin: EditorPlugin = {
       name,
       // A dependency installed through the low-level context has just one owner here.
       activate(context) {
-        return (context as EditorInternalPluginContext).usePlugin(create())
+        return (context as EditorInternalPluginContext).usePlugin(create(() => {}))
       },
     }
     requests.set(plugin, {
       definition,
       name,
+      requiresReadOnly:
+        typeof requiresReadOnly === 'function'
+          ? requiresReadOnly(options)
+          : requiresReadOnly === true,
       create,
       reconfigure(plugin, previous) {
         if (previous.definition !== definition) return false
@@ -76,6 +82,7 @@ type Choice = {
 export class PluginRequests {
   readonly order: (EditorPlugin | string)[] = []
   readonly plain = new Set<EditorPlugin>()
+  readonly readOnly = new Set<string>()
   private readonly choices = new Map<string, Choice>()
 
   add(plugins: readonly EditorPlugin[], owner: string): void {
@@ -91,6 +98,7 @@ export class PluginRequests {
 
   private choose(request: PluginRequest, owner: string): void {
     const name = request.name
+    if (request.requiresReadOnly) this.readOnly.add(name)
     const choice = this.choices.get(name)
     if (!choice) {
       this.order.push(name)

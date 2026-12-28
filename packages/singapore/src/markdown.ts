@@ -17,6 +17,7 @@ export type { MarkdownMode, MarkdownPluginOptions } from '@singapore-editor/mark
 /** Markdown projection and commands without changing the caller's view settings. */
 export const markdown = createPluginFactory<MarkdownPluginOptions>({
   name: MARKDOWN_PLUGIN_NAME,
+  requiresReadOnly: ({ mode }) => mode === 'preview',
   create: createMarkdownPlugin,
   reconfigure: reconfigureMarkdownPlugin,
 })

@@ -216,6 +216,8 @@ In JSX, `onChange(text)` remains the controlled value callback. The browser cons
 | `ZERO_HOST_HEIGHT`          | Give the visible container a CSS height or choose `height: 'content'`.                                              |
 | `READ_ONLY_EDIT`            | A write through the API was blocked. `editor.inspect('readOnly')` distinguishes your preference from a plugin hold. |
 | `PLUGIN_CONFLICT`           | Check `issue.owners` for competing plugin requests and keep one set of options.                                     |
+| `PLUGIN_FAILED`             | Check `issue.plugin` and `issue.phase`. Change its options or remove and add the plugin again to retry.             |
+| `SHORTCUT_CONFLICT`         | Bind one of the competing commands explicitly or change its default shortcut.                                       |
 
 `setLanguage` applies to the current document. Before the first load, it sets the default. `undefined` restores inference when no explicit default is set.
 
@@ -287,3 +289,5 @@ Prefix each command ID with the plugin name and a dot. Set `mutates: false` for 
 If two plugins claim the same shortcut, `editor.inspect().diagnostics` lists both command IDs under `SHORTCUT_CONFLICT`. Neither shortcut runs until the conflict clears. You can still run either command or bind one explicitly through `editor.update({ keymap: { bindings: [{ keys: 'Mod+Shift+I', command: 'notes.stamp.insert' }] } })`.
 
 Independent requests for `lineNumbers()` share one gutter. A bare request accepts another owner's explicit options. If two owners request different widths, the editor disables the disputed gutter and reports `PLUGIN_CONFLICT` through `onDiagnostic`. Inspect the owners with `editor.inspect().diagnostics`. Removing the conflicting request restores the remaining one.
+
+A failed `setup` or options watcher releases that plugin's commands, capabilities and subscriptions. Other plugins stay active. To protect source text even if rendering fails, declare `requiresReadOnly: true` on the definition. For a plugin with an optional preview, use `requiresReadOnly: options => options.mode === 'preview'`. The hold begins before setup and lasts while the preview is requested.

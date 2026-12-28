@@ -147,10 +147,18 @@ export type PluginConflictDiagnostic = {
   readonly fix: string
 }
 
+export type PluginFailureDiagnostic = {
+  readonly code: 'PLUGIN_FAILED'
+  readonly plugin: string
+  readonly phase: 'create' | 'setup' | 'update'
+  readonly fix: string
+}
+
 export type EditorWriteOperation = 'edit' | 'insertText' | 'replaceText'
 
 export type EditorDiagnostic =
   | PluginConflictDiagnostic
+  | PluginFailureDiagnostic
   | ShortcutConflictDiagnostic
   | {
       readonly code: 'MISSING_LANGUAGE_PROVIDER'

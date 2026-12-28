@@ -8,6 +8,7 @@ import {
   type EditorPlugin,
   type EditorViewSnapshot,
 } from '../src'
+import { createPluginFactory } from '../src/editor/configuration/pluginRequests'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -32,6 +33,40 @@ afterEach(() => {
   editor?.dispose()
   editor = undefined
   host.remove()
+})
+
+it('keeps successful siblings active when a factory fails and retries a changed request', () => {
+  let attempts = 0
+  let installs = 0
+  const icon = createPluginFactory<{ shape: string }>({
+    name: 'test.icon',
+    create({ shape }) {
+      attempts++
+      if (shape === 'unsupported') throw new Error('unsupported shape')
+      return { name: 'test.icon', activate() {} }
+    },
+  })
+  const sibling = definePlugin({
+    name: 'test.sibling',
+    setup() {
+      installs++
+    },
+  })
+  const request = (shape: string) => [icon({ shape }), sibling()]
+  editor = new Editor(host, { plugins: request('unsupported'), defaultText: 'text' })
+  expect(editor.inspect().diagnostics).toMatchObject([
+    { code: 'PLUGIN_FAILED', plugin: 'test.icon', phase: 'create' },
+  ])
+  expect(editor.inspect().plugins).toContain('test.sibling')
+  editor.update({ plugins: request('unsupported'), wordWrap: true })
+  expect(attempts).toBe(1)
+  expect(editor.isWordWrapEnabled()).toBe(true)
+  editor.update({ plugins: request('circle') })
+  expect(attempts).toBe(2)
+  expect(installs).toBe(1)
+  expect(editor.inspect().plugins).toContain('test.icon')
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(editor.getText()).toBe('text')
 })
 
 it('reconciles a shared plugin independently per editor and preserves the owned document', () => {

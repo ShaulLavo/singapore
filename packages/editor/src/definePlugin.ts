@@ -20,6 +20,8 @@ export type PluginDefinition<Options extends object> = {
   readonly equals?: Comparators<Options>
   readonly restartOn?: readonly (keyof Options)[]
   readonly requiresRows?: boolean
+  /** Hold this view read-only while requested, including during setup failure or conflict. */
+  readonly requiresReadOnly?: boolean | ((options: Readonly<Options>) => boolean)
   setup(scope: PluginScope, options: PluginOptions<Options>): void | (() => void)
 }
 
@@ -70,6 +72,7 @@ export function definePlugin<Options extends object = Record<never, never>>(
   const instances = new WeakMap<EditorPlugin, LiveOptions<Options>>()
   return createPluginFactory<Options>({
     name,
+    requiresReadOnly: definition.requiresReadOnly,
     equals(left, right) {
       const keys = Object.keys(left) as (keyof Options)[]
       return (
@@ -77,16 +80,12 @@ export function definePlugin<Options extends object = Record<never, never>>(
         keys.every((key) => Object.hasOwn(right, key) && equalField(equals, key, left, right))
       )
     },
-    create(initial) {
+    create(initial, onSetupFailure) {
       const options = new LiveOptions(initial)
       const plugin = createPlugin({
         name,
         requiresRows,
-        view({ editor: _editor, ...scope }) {
-          scope.onDispose(() => options.clear())
-          const cleanup = setup(scope, options)
-          if (cleanup) scope.onDispose(cleanup)
-        },
+        view: (scope) => mount(scope, options, setup, onSetupFailure),
       })
       instances.set(plugin, options)
       return plugin
@@ -99,4 +98,21 @@ export function definePlugin<Options extends object = Record<never, never>>(
       return true
     },
   })
+}
+
+// Initial views can start after the host has already activated the plugin.
+function mount<T extends object>(
+  { editor: _editor, ...scope }: EditorViewScope,
+  options: LiveOptions<T>,
+  setup: PluginDefinition<T>['setup'],
+  onSetupFailure: () => void,
+) {
+  scope.onDispose(() => options.clear())
+  try {
+    const cleanup = setup(scope, options)
+    if (cleanup) scope.onDispose(cleanup)
+  } catch (error) {
+    onSetupFailure()
+    throw error
+  }
 }

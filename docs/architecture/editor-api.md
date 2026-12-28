@@ -63,11 +63,13 @@ exercise wrapping, IME input, directional selection, copy, resizing and row recy
 The same [Find import](../../packages/find/README.md#api-highlights) installs the
 plugin with `find()` and retrieves its controls with `editor.get(find)`. Custom
 plugins can provide typed controls, [register commands](#writing-a-plugin) with
-default shortcuts and insert text through the scope.
+default shortcuts and insert text through the scope. A failed setup or live
+option watcher [reports the plugin and phase](#what-survives-a-failed-update).
+Read-only projections can protect the source before setup begins.
 
 **Still proposed.** Additional commands and their default bindings still ship with
-the root. A separate `shortcuts()` group remains an open design choice. Full failure
-isolation, richer inspection and further reductions to the editor's method list
+the root. A separate `shortcuts()` group remains an open design choice. Dependency
+failure handling, richer inspection and further reductions to the editor's method list
 also remain open.
 
 - [Published package review](#fresh-install-review) and [runtime feedback](#runtime-feedback)
@@ -342,7 +344,7 @@ behavior list instead of treating both as interchangeable entries.
 
 The plugin scope has no global option setters. A minimap owns its side and scale.
 The Markdown preset puts wrapping and prose input in the returned options. Markdown
-Preview holds the view read-only for as long as the article is mounted. A hold is a
+Preview holds the view read-only while the application requests the preview. A hold is a
 constraint on editing, independent of the user's preference. Releasing the last hold
 restores the **latest** preference. A sibling view can still edit the buffer.
 
@@ -965,24 +967,32 @@ Turning it on again starts a new instance. Neither change should restart TypeScr
 
 ### What survives a failed update
 
-These are acceptance criteria for failure handling. The current implementation
-already detects malformed lists and conflicting definitions. A malformed list
-throws before the settings patch runs.
+A malformed or cyclic plugin list throws before the editor applies the patch.
+Conflicting definitions produce `PLUGIN_CONFLICT` and disable only that name.
 
-Validate input shape and dependency cycles before mutation. Reject malformed requests
-with a diagnostic and retain the prior configuration. For valid requests, commit the
-settings and isolate setup failures. Dispose partial resources once, mark that
-installation and its dependents unavailable and report the plugin and phase
-through `onDiagnostic`. Keep other successful changes. Do not resurrect a disposed
-instance or throw through a framework render. Retry only on a changed request or
-explicit removal and re-addition.
+If a factory throws, a `definePlugin` setup fails or a live option watcher
+throws during reconfiguration, the editor releases that installation. Other
+settings and plugins still take effect. `onDiagnostic` and `editor.inspect()`
+identify the plugin and phase under `PLUGIN_FAILED`. The report omits raw
+exception text, which can include document content. A host logger can record the
+underlying failure. A render with equivalent options leaves the failed plugin
+alone. Change its options or remove the last request and add it again to retry.
+The [factory test](../../packages/editor/test/configuration.browser.test.ts)
+and [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
+exercise recovery, including a diagnostic callback that supplies a replacement.
 
-Declare a projection's read-only requirement before running setup. For example,
-`definePlugin` can specify `requiresReadOnly: options => options.mode === 'preview'`.
-A Markdown preview then requests a read-only hold even if rendering fails.
-The host owns that hold until the request leaves, including during a conflict or
-replacement. The hold can restrict writes, never grant them. No failed projection
-may expose editable source.
+When a projection must prevent edits, specify `requiresReadOnly: true` on
+`definePlugin` or use a predicate such as `requiresReadOnly: options => options.mode === 'preview'`.
+The editor takes the hold before running setup or option watchers. A failed setup
+or a conflict keeps that protection. Removing the last request for protection
+restores the application's latest preference. `scope.requireReadOnly()` is useful
+for a shorter hold that ends with the live scope. The
+[Markdown preset](../../packages/singapore/src/markdown.ts) declares its preview
+requirement before the first document loads.
+
+Automatic propagation to dependent plugins and a diagnostic for malformed
+requests remain proposals. Low-level contribution hooks have their own
+[lifetime rules](extension-hooks.md#scopes).
 
 ## One editor implementation
 
@@ -1177,7 +1187,7 @@ The examples below are target spellings. Keep one canonical spelling in the new 
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `@singapore-editor/singapore/base` or `@singapore-editor/dom/base`                                  | Import `Editor` from the corresponding root. Both roots share the constructor.                                                            |
 | `kit: codeEditor()` and `plugins`                                                                   | Spread `codeEditor()` into options and group its list with additions in `plugins: [code.plugins, extras]`.                                |
-| `onPluginError`                                                                                     | Handle plugin ID, phase and cause through `onDiagnostic`.                                                                                 |
+| `onPluginError`                                                                                     | Read the plugin name and phase from `onDiagnostic`. Use the editor logger for details.                                                    |
 | `TypeScriptLspPlugin.setWorkspaceFiles`                                                             | Pass an application-owned `TypeScriptLspWorkspace` and call `workspace.setWorkspaceFiles(files)`.                                         |
 | `editor.getFeature(token)`, `scope.view.getFeature(token)`                                          | Use `editor.get(token)` or `scope.get(token)`.                                                                                            |
 | `editor.openFind()`, `controller.commands.openFind()`                                               | Look up the mounted editor and call `editor.get(find)?.open()`. Use the `find` command to toggle.                                         |

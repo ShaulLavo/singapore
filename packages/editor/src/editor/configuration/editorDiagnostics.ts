@@ -3,7 +3,10 @@ import type { EditorDocumentController } from '../documentController'
 import type { EditorPluginHost } from '../../plugins'
 import type { EditorSecondaryWorkScheduler } from '../secondaryWorkScheduler'
 
-type SetupIssue = Exclude<EditorDiagnostic, { code: 'PLUGIN_CONFLICT' | 'SHORTCUT_CONFLICT' }>
+type SetupIssue = Exclude<
+  EditorDiagnostic,
+  { code: 'PLUGIN_CONFLICT' | 'PLUGIN_FAILED' | 'SHORTCUT_CONFLICT' }
+>
 
 /** Retain only problems the host can still act on. Reports never contain document text. */
 export class EditorDiagnostics {

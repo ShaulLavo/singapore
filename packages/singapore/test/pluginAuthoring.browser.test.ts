@@ -26,6 +26,195 @@ afterEach(() => {
   host.remove()
 })
 
+test('a failed first watch releases its local subscription and all partial registrations', () => {
+  const reports: EditorDiagnostic[] = []
+  const calls: number[] = []
+  const control = createEditorCapabilityToken<{ label: string }>('example.counter')
+  let publish: () => void = () => {}
+  let stops = 0
+  const counter = definePlugin({
+    name: 'example.counter',
+    setup(scope) {
+      scope.onDispose(() => stops++)
+      scope.provideCapability(control, { label: 'count' })
+      scope.command({ id: 'example.counter.add', title: 'Increment', run: () => true })
+      const state = scope.state(1)
+      publish = () => state.set(2)
+      scope.watch(state.input, (value) => {
+        calls.push(value)
+        if (value === 1) throw new Error('private contents')
+      })
+    },
+  })
+  editor = new Editor(host, {
+    plugins: [counter(), find()],
+    onDiagnostic: (report) => reports.push(report),
+  })
+  publish()
+  expect(calls).toEqual([1])
+  expect(stops).toBe(1)
+  expect(editor.get(control)).toBeNull()
+  expect(editor.getCommandIds()).not.toContain('example.counter.add')
+  expect(editor.get(find)).not.toBeNull()
+  expect(editor.inspect().plugins).not.toContain('example.counter')
+  expect(reports).toMatchObject([
+    { code: 'PLUGIN_FAILED', plugin: 'example.counter', phase: 'setup' },
+  ])
+  expect(editor.inspect().diagnostics).toEqual(reports)
+  expect(JSON.stringify(reports)).not.toContain('private contents')
+  editor.update({ plugins: [counter(), find()] })
+  expect(stops).toBe(1)
+  expect(reports).toHaveLength(1)
+  editor.update({ plugins: [] })
+  expect(editor.inspect().diagnostics).toEqual([])
+  editor.add(counter())
+  expect(stops).toBe(2)
+  expect(reports).toHaveLength(2)
+})
+
+test('a failed options watcher only removes its own plugin until its options change', () => {
+  const reports: EditorDiagnostic[] = []
+  const events: string[] = []
+  const label = definePlugin<{ text: string }>({
+    name: 'example.label',
+    setup(scope, options) {
+      scope.onDispose(() => events.push('stop'))
+      options.watch('text', (value) => {
+        events.push(value)
+        if (value === 'bad') throw new Error('failed to draw label')
+      })
+    },
+  })
+  editor = new Editor(host, {
+    defaultText: 'hello',
+    onDiagnostic: (report) => reports.push(report),
+  })
+  const tools = editor.add([label({ text: 'one' }), find()])
+  const controls = editor.get(find)
+  expect(controls).not.toBeNull()
+  tools.replace([label({ text: 'bad' }), find(), lineNumbers()])
+  expect(editor.get(find)).toBe(controls)
+  expect(gutterWidth()).toBeGreaterThan(0)
+  expect(editor.inspect().plugins).not.toContain('example.label')
+  expect(editor.inspect().diagnostics).toMatchObject([
+    { code: 'PLUGIN_FAILED', plugin: 'example.label', phase: 'update' },
+  ])
+  editor.update({ fontSize: 18, plugins: [label({ text: 'bad' })] })
+  expect(editor.inspect('fontSize').effective).toBe(18)
+  expect(reports).toHaveLength(1)
+  expect(events).toEqual(['one', 'bad', 'stop'])
+  tools.dispose()
+  expect(events).toEqual(['one', 'bad', 'stop'])
+  editor.update({ plugins: [label({ text: 'two' })] })
+  expect(editor.inspect().plugins).toContain('example.label')
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(events).toEqual(['one', 'bad', 'stop', 'two'])
+  expect(editor.getText()).toBe('hello')
+})
+
+test('a requested read-only projection protects the source through failure and conflict', () => {
+  const reports: EditorDiagnostic[] = []
+  const writes: boolean[] = []
+  const article = definePlugin<{ mode: 'preview' | 'edit'; broken?: boolean }>({
+    name: 'example.article',
+    requiresReadOnly: ({ mode }) => mode === 'preview',
+    setup(scope, options) {
+      if (options.get('mode') !== 'preview') return
+      writes.push(scope.insertText('must not enter the source'))
+      if (options.get('broken')) throw new Error('failed to render')
+    },
+  })
+  const broken = article({ mode: 'preview', broken: true })
+  editor = new Editor(host, {
+    defaultText: 'draft',
+    plugins: [broken],
+    onDiagnostic: (report) => reports.push(report),
+  })
+  expect(writes).toEqual([false])
+  expect(editor.inspect().diagnostics).toMatchObject([{ code: 'PLUGIN_FAILED', phase: 'setup' }])
+  expect(editor.inspect('readOnly')).toEqual({ requested: false, effective: true, holds: 1 })
+  expect(editor.insertText('!')).toBe(false)
+  const peer = editor.add(article({ mode: 'edit' }))
+  expect(editor.inspect().diagnostics.map((issue) => issue.code)).toContain('PLUGIN_CONFLICT')
+  editor.update({ readOnly: false })
+  expect(editor.replaceText('wrong')).toBe(false)
+  expect(editor.getText()).toBe('draft')
+  editor.update({ plugins: [] })
+  expect(editor.inspect('readOnly')).toEqual({ requested: false, effective: false, holds: 0 })
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(editor.insertText('!')).toBe(true)
+  peer.replace(article({ mode: 'preview' }))
+  expect(editor.insertText('x')).toBe(false)
+  editor.update({ readOnly: true })
+  peer.dispose()
+  expect(editor.inspect('readOnly')).toEqual({ requested: true, effective: true, holds: 0 })
+  expect(editor.getText()).toBe('draft!')
+  expect(reports.filter((issue) => issue.code === 'PLUGIN_FAILED')).toHaveLength(1)
+})
+
+test('all requested protections apply before a live update and survive a failed watcher', () => {
+  const writes: boolean[] = []
+  const projected = definePlugin<{ locked: boolean }>({
+    name: 'example.projection',
+    requiresReadOnly: ({ locked }) => locked,
+    setup(scope, options) {
+      options.watch('locked', (locked) => {
+        if (!locked) return
+        writes.push(scope.insertText('corruption'))
+        throw new Error('lost renderer')
+      })
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft', plugins: [projected({ locked: false })] })
+  const group = editor.add(find())
+  const lock = projected({ locked: true })
+  editor.update({ plugins: [lock] })
+  expect(writes).toEqual([false])
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  expect(editor.inspect().plugins).not.toContain('example.projection')
+  group.replace(lock)
+  editor.update({ plugins: [] })
+  expect(editor.insertText('x')).toBe(false)
+  expect(writes).toEqual([false])
+  group.dispose()
+  expect(editor.insertText('y')).toBe(true)
+  expect(editor.getText()).toBe('drafty')
+})
+
+test('a failed installation belongs to one editor and a replacement can recover in the same update', () => {
+  const attempts: string[] = []
+  const shared = definePlugin<{ label: string }>({
+    name: 'example.title',
+    setup(scope, options) {
+      const label = options.get('label')
+      attempts.push(label)
+      if (scope.read(textInput).length === 0 && label === 'broken') throw new Error('missing text')
+    },
+  })
+  const request = shared({ label: 'broken' })
+  const second = document.createElement('div')
+  second.style.cssText = host.style.cssText
+  host.after(second)
+  const other = new Editor(second, { defaultText: 'other', plugins: [request] })
+  try {
+    editor = new Editor(host, {
+      onDiagnostic: (report) => {
+        if (report.code === 'PLUGIN_FAILED')
+          editor.update({ plugins: [shared({ label: 'working' })] })
+      },
+    })
+    editor.update({ plugins: [request] })
+    expect(attempts).toEqual(['broken', 'broken', 'working'])
+    expect(editor.inspect().plugins).toContain('example.title')
+    expect(editor.inspect().diagnostics).toEqual([])
+    expect(other.inspect().plugins).toContain('example.title')
+    expect(other.inspect().diagnostics).toEqual([])
+  } finally {
+    other.dispose()
+    second.remove()
+  }
+})
+
 test('a named command reads live options and leaves the command list with its plugin', () => {
   const stamp = definePlugin<{ label: string }>({
     name: 'example.stamp',

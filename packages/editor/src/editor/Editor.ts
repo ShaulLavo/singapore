@@ -245,9 +245,17 @@ export class Editor {
       this.pluginHost,
       this.secondaryWork,
     )
-    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, (issue) =>
-      this.diagnostics.report(issue),
-    )
+    this.pluginReconciler = new EditorPluginReconciler(this.pluginHost, {
+      requireReadOnly: () => this.requireReadOnly(),
+      report: (issue) => this.diagnostics.report(issue),
+      logFailure: (name, phase, error) =>
+        this.telemetry.pluginFailure(
+          phase === 'create' ? 'editor.plugin.install_failed' : 'editor.plugin.update_failed',
+          name,
+          error,
+          0,
+        ),
+    })
     this.anchors = new EditorDocumentAnchors(this.document)
     this.transactions = new EditorDocumentTransactions(this.document, () => this.disposed)
     this.bufferBinding = new EditorDocumentBufferBinding(
@@ -1272,7 +1280,9 @@ export class Editor {
   }
 
   private notifyEditabilityChanged(): void {
-    if (this.disposed) return
+    // Constructor plugins can claim read-only before the input view exists.
+    // initializeDefaultText applies the resulting editability on first mount.
+    if (this.disposed || !this.lifecycle) return
     this.diagnostics.readOnlyChanged()
     this.lifecycle.syncViewEditability()
     this.operations.notifyChange(null)

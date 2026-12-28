@@ -426,6 +426,7 @@ function createScopeContribution(
     view: context,
     read: (input) => input.read(context.getSnapshot(), editor),
     watch: (input, listener) => {
+      if (!active) return { dispose() {} }
       const watcher: Watcher = {
         input: input as EditorInput<unknown>,
         listener: listener as Watcher['listener'],
@@ -434,15 +435,15 @@ function createScopeContribution(
       }
       const local = input.subscribe?.(() => deliver(watcher, context.getSnapshot(), false), editor)
       watchers.add(watcher)
-      if (!settingUp) context.refreshInputs()
-      deliver(watcher, context.getSnapshot(), true)
-      const registration = owned.add({
+      // Own the subscription before the first synchronous delivery can fail.
+      const registration = ownRegistration({
         dispose: () => {
-          local?.dispose()
           watchers.delete(watcher)
-          owned.delete(registration)
+          local?.dispose()
         },
       })
+      if (!settingUp) context.refreshInputs()
+      notifyRegistrationAdded(registration, () => deliver(watcher, context.getSnapshot(), true))
       return registration
     },
     state: (initial) => createState(initial),

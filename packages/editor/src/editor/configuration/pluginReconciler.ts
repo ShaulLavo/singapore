@@ -1,12 +1,25 @@
+import type { EditorDisposable } from '@singapore-editor/core'
 import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
 import { PluginRequests, type PluginRequest } from './pluginRequests'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
-import type { PluginConflictDiagnostic, PluginInput } from '../types'
+import type { PluginConflictDiagnostic, PluginFailureDiagnostic, PluginInput } from '../types'
 import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActivePlugin = {
   readonly descriptor: PluginRequest
   readonly plugin: EditorPlugin
+}
+
+type PluginDiagnostic = PluginConflictDiagnostic | PluginFailureDiagnostic
+type PluginHooks = {
+  requireReadOnly(): EditorDisposable
+  report(issue: PluginDiagnostic): void
+  logFailure(name: string, phase: 'create' | 'update', error: unknown): void
+}
+
+type FailedPlugin = {
+  readonly request: PluginRequest
+  readonly issue: PluginFailureDiagnostic
 }
 
 type ApplyConfiguration = (
@@ -34,15 +47,17 @@ export class EditorPluginReconciler {
 
   private nextGroup = 1
   private installed: readonly EditorPlugin[] = []
-  private conflicts: readonly PluginConflictDiagnostic[] = []
+  private readonly failures = new Map<string, FailedPlugin>()
+  private readonly holds = new Map<string, EditorDisposable>()
+  private issues: readonly PluginDiagnostic[] = []
 
   constructor(
     private readonly host: EditorPluginHost,
-    private readonly onDiagnostic: (report: PluginConflictDiagnostic) => void,
+    private readonly hooks: PluginHooks,
   ) {}
 
-  get diagnostics(): readonly PluginConflictDiagnostic[] {
-    return this.conflicts
+  get diagnostics(): readonly PluginDiagnostic[] {
+    return this.issues
   }
 
   add(input: PluginInput, changed: () => void): PluginRegistration {
@@ -96,18 +111,13 @@ export class EditorPluginReconciler {
     requests.add(explicit, 'plugins')
     for (const group of this.groups) requests.add(group.plugins, group.name)
     const { selected: next, diagnostics, order } = requests.resolve()
-    const retained = new Map<string, ActivePlugin>()
-    for (const [name, descriptor] of next) {
-      const prior = this.active.get(name)
-      if (!prior) continue
-      if (
-        descriptor !== prior.descriptor &&
-        !descriptor.reconfigure(prior.plugin, prior.descriptor)
-      )
-        continue
-      retained.set(name, { descriptor, plugin: prior.plugin })
+    // Take constraints before any setup or options watcher runs. Even a
+    // conflict leaves the source protected until the last request is gone.
+    for (const name of requests.readOnly) {
+      if (!this.holds.has(name)) this.holds.set(name, this.hooks.requireReadOnly())
     }
-
+    this.skipFailedRequests(next)
+    const retained = this.reconfigure(next)
     this.options = { plugins: explicit }
     this.active = retained
     if (retained.size !== next.size) {
@@ -115,25 +125,99 @@ export class EditorPluginReconciler {
       const kept = this.installed.filter((plugin) => keep.has(plugin) || requests.plain.has(plugin))
       if (kept.length !== this.installed.length) this.host.setPlugins(kept)
     }
-    try {
-      for (const [name, descriptor] of next) {
-        if (retained.has(name)) continue
-        retained.set(name, { descriptor, plugin: descriptor.create() })
-      }
-    } finally {
-      this.dirty ||= retained.size !== next.size
-      this.installed = resolvedPlugins(retained, order)
-      this.host.setPlugins(this.installed)
+    for (const [name, descriptor] of next) {
+      if (retained.has(name) || this.failures.has(name)) continue
+      this.create(descriptor)
     }
-    this.reportConflicts(diagnostics)
+    this.installed = resolvedPlugins(retained, order)
+    this.host.setPlugins(this.installed)
+    this.releaseHolds(requests.readOnly)
+    this.reportIssues(diagnostics)
   }
 
-  private reportConflicts(diagnostics: PluginConflictDiagnostic[]): void {
-    const previous = this.conflicts
-    this.conflicts = diagnostics
-    for (const issue of diagnostics) {
-      if (previous.some((report) => report.plugin === issue.plugin)) continue
-      this.onDiagnostic(issue)
+  private releaseHolds(keep?: ReadonlySet<string>) {
+    for (const [name, hold] of this.holds) {
+      if (keep?.has(name)) continue
+      this.holds.delete(name)
+      hold.dispose()
+    }
+  }
+
+  private reconfigure(next: ReadonlyMap<string, PluginRequest>) {
+    const retained = new Map<string, ActivePlugin>()
+    for (const [name, descriptor] of next) {
+      const prior = this.active.get(name)
+      if (!prior) continue
+      try {
+        if (
+          descriptor !== prior.descriptor &&
+          !descriptor.reconfigure(prior.plugin, prior.descriptor)
+        )
+          continue
+        retained.set(name, { descriptor, plugin: prior.plugin })
+      } catch (error) {
+        this.fail(descriptor, 'update')
+        this.hooks.logFailure(name, 'update', error)
+      }
+    }
+    return retained
+  }
+
+  private create(descriptor: PluginRequest) {
+    const name = descriptor.name
+    try {
+      const plugin = descriptor.create(() => this.setupFailed(name))
+      this.active.set(name, { descriptor, plugin })
+    } catch (error) {
+      this.fail(descriptor, 'create')
+      this.hooks.logFailure(name, 'create', error)
+    }
+  }
+
+  private setupFailed(name: string) {
+    const entry = this.active.get(name)
+    if (!entry || this.disposed) return
+    this.fail(entry.descriptor, 'setup')
+    // Let the host finish rolling back registrations before removing the plugin.
+    this.dirty = true
+    if (!this.pending) this.reconcile(this.applying ?? this.options)
+  }
+
+  private fail(request: PluginRequest, phase: PluginFailureDiagnostic['phase']) {
+    this.failures.set(request.name, {
+      request,
+      issue: {
+        code: 'PLUGIN_FAILED',
+        plugin: request.name,
+        phase,
+        fix: 'Check the plugin and its options. Change the request or remove and add it again to retry.',
+      },
+    })
+  }
+
+  private skipFailedRequests(next: Map<string, PluginRequest>) {
+    for (const [name, { request }] of this.failures) {
+      const incoming = next.get(name)
+      if (incoming === request || incoming?.matches(request)) next.delete(name)
+      else this.failures.delete(name)
+    }
+  }
+
+  private reportIssues(conflicts: PluginConflictDiagnostic[]): void {
+    const previous = this.issues
+    const issues: PluginDiagnostic[] = conflicts.slice()
+    for (const [name, failure] of this.failures) {
+      if (!this.active.has(name)) issues.push(failure.issue)
+    }
+    this.issues = issues
+    for (const issue of issues) {
+      if (issue.code === 'PLUGIN_FAILED' && previous.includes(issue)) continue
+      if (
+        issue.code === 'PLUGIN_CONFLICT' &&
+        previous.some((report) => report.code === issue.code && report.plugin === issue.plugin)
+      )
+        continue
+      this.hooks.report(issue)
     }
   }
 
@@ -141,12 +225,17 @@ export class EditorPluginReconciler {
     this.disposed = true
     this.pending = null
     this.options = {}
-    this.conflicts = []
+    this.issues = []
+    this.failures.clear()
     this.installed = []
     this.active.clear()
     for (const group of this.groups) group.detach()
     this.groups.clear()
-    this.host.dispose()
+    try {
+      this.host.dispose()
+    } finally {
+      this.releaseHolds()
+    }
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
