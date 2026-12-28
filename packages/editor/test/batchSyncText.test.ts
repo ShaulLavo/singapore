@@ -19,6 +19,17 @@ function sharedEditors(text: string) {
   return [first, second] as const
 }
 
+test('a repeated change before both carets moves each past the whole change', () => {
+  const [editor, other] = sharedEditors('ßßABCD')
+  editor.setSelections([{ anchor: 4 }, { anchor: 5 }])
+  other.setSelection(5, 3)
+  editor.syncText('SSSSABCD')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([6, 7])
+  expect(other.getSelections()).toMatchObject([{ anchorOffset: 7, headOffset: 5 }])
+  editor.insertText('!')
+  expect(editor.getText()).toBe('SSSSAB!C!D')
+})
+
 test('sync applies changes between repeated replacements and keeps the middle caret active', () => {
   const editor = createVisibleEditor(document.body.appendChild(document.createElement('div')))
   editors.push(editor)

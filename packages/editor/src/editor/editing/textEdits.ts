@@ -44,7 +44,10 @@ export function repeatedCaretEdits(
     const to = headOffset - suffix
     const from = to - width
     const shift = edits.length * delta - edit.from
-    if (from < previous || !edit.text.startsWith(text, from + shift)) return
+    // Each caret must follow its own replacement and precede the next one.
+    // Otherwise the edit may be an unrelated rewrite before all the carets.
+    if (edits.length > 0 && from < previous + suffix) return
+    if (!edit.text.startsWith(text, from + shift)) return
     if (from !== edit.from && !sameInput(current, edit.from, from, to)) return
     let matches = true
     forEachTextWindow(current, previous, from, (part, offset) => {
