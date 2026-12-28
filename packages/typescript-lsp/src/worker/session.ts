@@ -43,14 +43,8 @@ import {
   references,
   typeDefinition,
 } from './navigation'
-import {
-  isProjectShapeFile,
-  mirrorPaths,
-  workspaceFileNameForResult,
-  workspacePackages,
-  type WorkspacePackage,
-} from './project'
-import type { ProjectHost, ProjectService } from './projectHost'
+import { isProjectShapeFile } from './project'
+import type { ProjectService, WorkspaceProgram } from './projectHost'
 import { WorkspaceProjects } from './projects'
 import {
   didChangeParams,
@@ -149,7 +143,6 @@ export function createTypeScriptLanguageSession(
   let workspaceFiles = new Map<string, string>()
   let projects: WorkspaceProjects | null = null
   /** Changes only with a package.json, and every such change goes through `invalidateService`. */
-  let packagesCache: readonly WorkspacePackage[] | null = null
   /** Bumped by every change that can change any file's diagnostics; pull reports carry it. */
   let projectRevision = 0
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -490,23 +483,10 @@ export function createTypeScriptLanguageSession(
     if (fileNames.some((name) => isProjectShapeFile(name) || projects?.dependsOn(name))) {
       invalidateService()
     } else if (projects) {
-      for (const fileName of fileNames) updateProjectFile(projects.host, fileName)
+      for (const fileName of fileNames) projects.updateFile(fileName)
       if (membershipChanged) projects.refreshRoots()
     }
     workspaceChanged()
-  }
-
-  function updateProjectFile(project: ProjectHost, fileName: string): void {
-    const text = workspaceFiles.get(fileName)
-    for (const target of [fileName].concat(mirrorPaths(workspacePackageList(), fileName))) {
-      if (text === undefined) project.deleteFile(target)
-      else project.setFile(target, text)
-    }
-  }
-
-  function workspacePackageList(): readonly WorkspacePackage[] {
-    packagesCache ??= workspacePackages(workspaceFiles)
-    return packagesCache
   }
 
   function workspaceChanged(): void {
@@ -612,7 +592,7 @@ export function createTypeScriptLanguageSession(
     params: unknown,
     id: JsonRpcRequestId | null,
     empty: R,
-    run: (ctx: DocumentContext, programs: readonly ProjectService[]) => R,
+    run: (ctx: DocumentContext, programs: readonly WorkspaceProgram[]) => R,
     related = false,
   ): Promise<R> {
     const uri = textDocumentUri(params)
@@ -706,9 +686,7 @@ export function createTypeScriptLanguageSession(
   }
 
   function textOf(project: ProjectService, fileName: string): string | null {
-    const workspaceName = canonicalName(
-      workspaceFileNameForResult(workspaceFiles, workspacePackageList(), fileName),
-    )!
+    const workspaceName = canonicalName(sourcePathToFileName(fileName))!
     const openDocument = documentForFileName(workspaceName)
     if (openDocument) return openDocument.text
 
@@ -733,9 +711,7 @@ export function createTypeScriptLanguageSession(
   }
 
   function uriOf(fileName: string): lsp.DocumentUri {
-    const workspaceName = canonicalName(
-      workspaceFileNameForResult(workspaceFiles, workspacePackageList(), fileName),
-    )!
+    const workspaceName = canonicalName(sourcePathToFileName(fileName))!
     return documentForFileName(workspaceName)?.uri ?? fileNameToDocumentUri(workspaceName)
   }
 
@@ -753,7 +729,8 @@ export function createTypeScriptLanguageSession(
   }
 
   function canonicalName(fileName: string | null): string | null {
-    return fileName === null ? null : (canonicalPaths[fileName] ?? fileName)
+    if (fileName === null) return null
+    return projects?.host.canonical(fileName) ?? canonicalPaths[fileName] ?? fileName
   }
 
   function documentForFileName(fileName: string): WorkerDocument | null {
@@ -834,7 +811,6 @@ export function createTypeScriptLanguageSession(
   function invalidateService(): void {
     projects?.dispose()
     projects = null
-    packagesCache = null
     lineIndexes.clear()
   }
 

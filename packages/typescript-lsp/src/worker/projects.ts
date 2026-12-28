@@ -3,16 +3,22 @@ import { documentUriToFileName } from '../paths'
 import { projectLayout, type ProjectLayout } from './configFiles'
 import type { WorkerDocument } from './context'
 import { libraryLoader, type LibraryFileReader } from './libraries'
-import { projectFileMap, resolvedCompilerOptions, type WorkspaceFiles } from './project'
-import { ProjectHost, type ProjectService } from './projectHost'
+import {
+  mirrorPaths,
+  workspacePackages,
+  resolvedCompilerOptions,
+  type WorkspaceFiles,
+} from './project'
+import { ProjectHost, type WorkspaceProgram } from './projectHost'
 
-type ProjectKey = string | null
-type Program = ProjectService & { readonly key: ProjectKey }
+type ProjectKey = WorkspaceProgram['key']
 
 /** One file store and registry, with a lazy language service per selected configuration. */
 export class WorkspaceProjects {
   readonly host: ProjectHost
-  readonly #programs = new Map<ProjectKey, Promise<Program | undefined>>()
+  readonly #programs = new Map<ProjectKey, Promise<WorkspaceProgram | undefined>>()
+  readonly #packages
+  readonly #paths: Record<string, string>
   readonly #libraries
   #layout: ProjectLayout
   #disposed = false
@@ -25,10 +31,37 @@ export class WorkspaceProjects {
     canonicalPaths: Readonly<Record<string, string>>,
     readLibraries: LibraryFileReader,
   ) {
-    this.host = new ProjectHost(projectFileMap(workspace), canonicalPaths)
+    this.#paths = { ...canonicalPaths }
+    this.#packages = workspacePackages(workspace)
+    this.host = new ProjectHost(workspace, this.#paths)
+    if (this.#packages.length) {
+      for (const [path, text] of workspace) this.#updateMirrors(path, text)
+    }
     this.#libraries = libraryLoader(readLibraries)
     this.#layout = this.#readLayout()
     for (const document of documents.values()) this.open(document)
+  }
+
+  updateFile(path: string) {
+    const text = this.workspace.get(path)
+    if (text === undefined) this.host.deleteFile(path)
+    else this.host.setFile(path, text)
+    this.#updateMirrors(path, text)
+  }
+
+  // Package imports and relative imports resolve to one source, including its
+  // open overlay. Do not shadow a dependency actually present at that path.
+  #updateMirrors(path: string, text: string | undefined) {
+    for (const alias of mirrorPaths(this.#packages, path)) {
+      if (this.workspace.has(alias)) continue
+      if (text === undefined) {
+        this.host.deleteFile(alias)
+        delete this.#paths[alias]
+        continue
+      }
+      this.#paths[alias] = this.host.canonical(path)
+      this.host.setFile(alias, text)
+    }
   }
 
   #readLayout() {
@@ -68,7 +101,7 @@ export class WorkspaceProjects {
       this.refreshRoots()
   }
 
-  async forFile(fileName: string, related = false): Promise<ProjectService[]> {
+  async forFile(fileName: string, related = false): Promise<WorkspaceProgram[]> {
     const layout = this.#layout
     const key = layout.owners.get(fileName)
     const configured = key !== null && key !== undefined
@@ -111,7 +144,11 @@ export class WorkspaceProjects {
         options,
         libraries,
       )
-      return { key, ...service }
+      const owns = (fileName: string) => {
+        const owner = this.#layout.owners.get(this.host.canonical(fileName))
+        return owner === undefined || owner === null || owner === key
+      }
+      return { key, ...service, owns }
     })
     this.#programs.set(key, pending)
     void pending.catch(() => this.#programs.delete(key))

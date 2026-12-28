@@ -1,7 +1,7 @@
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { projectSpans, type DocumentContext } from './context'
-import type { ProjectService } from './projectHost'
+import type { WorkspaceProgram } from './projectHost'
 import { workspaceEdit } from './edits'
 import { positionParam, REQUEST_FAILED, rpcError, stringParam } from './protocol'
 
@@ -19,7 +19,7 @@ export function prepareRename(
 export function rename(
   ctx: DocumentContext,
   params: unknown,
-  projects: readonly ProjectService[],
+  projects: readonly WorkspaceProgram[],
 ): lsp.WorkspaceEdit | null {
   const position = positionParam(params)
   const newName = stringParam(params, 'newName')

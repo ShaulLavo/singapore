@@ -709,3 +709,90 @@ it('publishes both documents when a second file opens during library loading', a
     )
   }
 })
+
+function themeCaller(specifier: string): string {
+  return `import * as theme from '${specifier}'; export const color = theme.base`
+}
+
+async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+  const session = rawSession()
+  await initialize(session)
+  const workspace = Object.entries(files).map(([path, text]) => ({ path, text }))
+  session.notify(SET_WORKSPACE_FILES, { files: workspace })
+
+  async function expectClean() {
+    for (const { path } of workspace) {
+      if (!path.endsWith('.ts')) continue
+      expect(await diagnosticCodes(session, `file://${path}`), path).toEqual([])
+    }
+  }
+
+  function location(path: string): lsp.Location {
+    const start = { line: 0, character: files[path]!.indexOf('base') }
+    const end = { line: 0, character: start.character + 'base'.length }
+    return { uri: `file://${path}`, range: { start, end } }
+  }
+
+  await expectClean()
+  const source = location(origin)
+  const targets = [source].concat(peers.map(location))
+  const params = { textDocument: { uri: source.uri }, position: source.range.start }
+  const refs = await session.request<lsp.Location[]>('textDocument/references', {
+    ...params,
+    context: { includeDeclaration: true },
+  })
+  const newName = 'primary'
+  const rename = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    ...params,
+    newName,
+  })
+  expect(refs).toHaveLength(targets.length)
+  expect(refs).toEqual(expect.arrayContaining(targets))
+  expect(rename).toEqual({
+    changes: Object.fromEntries(
+      targets.map(({ uri, range }) => [uri, [{ range, newText: newName }]]),
+    ),
+  })
+
+  const updates = workspace.flatMap(({ path, text }) => {
+    const edit = rename.changes?.[`file://${path}`]?.[0]
+    if (!edit) return []
+    const { start, end } = edit.range
+    const updated = text.slice(0, start.character) + edit.newText + text.slice(end.character)
+    return [{ path, text: updated }]
+  })
+  session.notify(UPSERT_WORKSPACE_FILES, { files: updates })
+  await expectClean()
+}
+
+it.each([
+  ['/app/use.ts', '/app/theme.ts'],
+  ['/other.ts', '/theme.ts'],
+])('limits references and rename to the @theme selected by %s', async (caller, declaration) => {
+  const compilerOptions = { paths: { '@theme': ['./theme.ts'] } }
+  const files = {
+    '/tsconfig.json': JSON.stringify({ compilerOptions, include: ['*.ts', 'app/use.ts'] }),
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions }),
+    '/theme.ts': 'export const base = 1',
+    '/app/theme.ts': 'export const base = 2',
+    '/other.ts': themeCaller('@theme'),
+    '/app/use.ts': themeCaller('@theme'),
+  }
+  await checkThemeRename(files, caller, declaration)
+})
+
+it.each([false, true])(
+  'finds both package and relative uses with preserveSymlinks=%s',
+  async (preserveSymlinks) => {
+    const files = {
+      '/core/tsconfig.json': '{}',
+      '/app/tsconfig.json': JSON.stringify({ compilerOptions: { preserveSymlinks } }),
+      '/other/tsconfig.json': '{}',
+      '/core/package.json': '{"name":"theme","types":"theme.ts"}',
+      '/core/theme.ts': 'export const base = 1',
+      '/app/use.ts': themeCaller('theme'),
+      '/other/use.ts': themeCaller('../core/theme'),
+    }
+    await checkThemeRename(files, '/core/theme.ts', '/app/use.ts', '/other/use.ts')
+  },
+)

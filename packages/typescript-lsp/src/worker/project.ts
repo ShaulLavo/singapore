@@ -1,5 +1,4 @@
 import ts from 'typescript-api'
-import { sourcePathToFileName } from '../paths'
 import { libraryFileName } from './libraries'
 import { isRecord } from './protocol'
 
@@ -46,15 +45,6 @@ export function resolvedCompilerOptions(
   return { ...options, lib: options.lib.map(libraryFileName) }
 }
 
-/** The source files and package mirrors shared by all the programs. */
-export function projectFileMap(workspaceFiles: WorkspaceFiles): Map<string, string> {
-  const fsMap = new Map(workspaceFiles)
-  for (const workspacePackage of workspacePackages(workspaceFiles)) {
-    addWorkspacePackageMirror(fsMap, workspaceFiles, workspacePackage)
-  }
-  return fsMap
-}
-
 /** Where a workspace file also appears as `node_modules/<package>/…`, so a change reaches both. */
 export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: string): string[] {
   return packages.flatMap((workspacePackage) => {
@@ -68,22 +58,6 @@ export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: str
 export function isProjectShapeFile(fileName: string): boolean {
   const base = fileName.slice(fileName.lastIndexOf('/') + 1)
   return base === 'package.json' || /^[tj]sconfig(\..*)?\.json$/.test(base)
-}
-
-function addWorkspacePackageMirror(
-  fsMap: Map<string, string>,
-  workspaceFiles: WorkspaceFiles,
-  workspacePackage: WorkspacePackage,
-): void {
-  const rootPrefix = `${workspacePackage.root}/`
-  const nodeModuleRoot = `/node_modules/${workspacePackage.name}`
-
-  for (const [fileName, text] of workspaceFiles) {
-    if (!isPackageFile(fileName, workspacePackage.root, rootPrefix)) continue
-
-    const relativePath = fileName.slice(rootPrefix.length)
-    fsMap.set(`${nodeModuleRoot}/${relativePath}`, text)
-  }
 }
 
 function isPackageFile(fileName: string, root: string, rootPrefix: string): boolean {
@@ -114,35 +88,6 @@ function packageJsonName(text: string): string | null {
   } catch {
     return null
   }
-}
-
-/** The workspace path a result names, where TypeScript reached it through a package mirror. */
-export function workspaceFileNameForResult(
-  workspaceFiles: WorkspaceFiles,
-  packages: readonly WorkspacePackage[],
-  fileName: string,
-): string {
-  const normalized = sourcePathToFileName(fileName)
-  if (workspaceFiles.has(normalized)) return normalized
-  return workspaceFileNameFromNodeModulesMirror(workspaceFiles, packages, normalized) ?? normalized
-}
-
-function workspaceFileNameFromNodeModulesMirror(
-  workspaceFiles: WorkspaceFiles,
-  packages: readonly WorkspacePackage[],
-  fileName: string,
-): string | null {
-  if (!fileName.startsWith('/node_modules/')) return null
-
-  for (const workspacePackage of packages) {
-    const prefix = `/node_modules/${workspacePackage.name}/`
-    if (!fileName.startsWith(prefix)) continue
-
-    const candidate = `${workspacePackage.root}/${fileName.slice(prefix.length)}`
-    if (workspaceFiles.has(candidate)) return candidate
-  }
-
-  return null
 }
 
 export function directoryName(fileName: string): string {

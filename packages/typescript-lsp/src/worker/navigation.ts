@@ -1,7 +1,7 @@
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { locationsOf, projectSpans, type DocumentContext } from './context'
-import type { ProjectService } from './projectHost'
+import type { WorkspaceProgram } from './projectHost'
 import { isRecord, positionParam } from './protocol'
 
 const DOCUMENT_HIGHLIGHT_TEXT = 1
@@ -22,7 +22,7 @@ export function definition(ctx: DocumentContext, params: unknown): lsp.Location[
 export function references(
   ctx: DocumentContext,
   params: unknown,
-  projects: readonly ProjectService[],
+  projects: readonly WorkspaceProgram[],
 ): lsp.Location[] {
   const offset = requestOffset(ctx, params)
   if (offset === null) return []

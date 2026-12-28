@@ -6,6 +6,12 @@ const ROOT = '/'
 export type ProjectService = {
   readonly languageService: ts.LanguageService
   getSourceFile(fileName: string): ts.SourceFile | undefined
+  sourcePaths(fileName: string): readonly string[]
+}
+
+export type WorkspaceProgram = ProjectService & {
+  readonly key: string | null
+  owns(fileName: string): boolean
 }
 
 /**
@@ -28,7 +34,7 @@ export class ProjectHost {
   #projectVersion = 0
 
   public constructor(
-    files: Map<string, string>,
+    files: ReadonlyMap<string, string>,
     private readonly canonicalPaths: Readonly<Record<string, string>> = {},
   ) {
     this.#files = new Map()
@@ -54,6 +60,14 @@ export class ProjectHost {
     this.#services.add(languageService)
     return {
       languageService,
+      sourcePaths: (name) => {
+        const canonical = this.canonical(name)
+        const names = this.#logicalFiles.get(canonical)
+        if (!names) return [canonical]
+        const paths = Array.from(names.keys())
+        if (!names.has(canonical)) paths.push(canonical)
+        return paths
+      },
       getSourceFile: (name) => languageService.getProgram()?.getSourceFile(this.canonical(name)),
     }
   }
