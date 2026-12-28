@@ -1451,6 +1451,7 @@ export class VirtualizedTextView {
       this.refreshNativeScrollHeightLimit()
     )
       return
+    view.viewport.scroll.setPaintWindow(this.isPageScrolled ? undefined : snapshot)
     this.synchronizeScrollPaint(snapshot)
     this.reportContentHeight(snapshot.totalSize)
     if (view.disposed) return

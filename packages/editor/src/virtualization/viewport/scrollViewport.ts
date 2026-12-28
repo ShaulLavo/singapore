@@ -1,7 +1,8 @@
-import { DEFAULT_MAX_SCROLL_HEIGHT } from './fixedRowVirtualizer'
+import { DEFAULT_MAX_SCROLL_HEIGHT, type FixedRowVirtualizerSnapshot } from './fixedRowVirtualizer'
 import type { VirtualizedTextViewOptions } from '../virtualizedTextViewTypes'
 import { invalidateScrollElementPadding, scrollElementPadding } from '../virtualizedTextViewHelpers'
 import { GutterScrollMode } from '../virtualizedTextViewTypes'
+import { clamp } from '../../style-utils'
 import { HorizontalDirection } from '../../text/horizontalDirection'
 
 type ScrollLayer = ReturnType<typeof createScrollLayer>
@@ -15,6 +16,9 @@ export class ScrollViewport {
   public readonly gutterSpacer: HTMLDivElement
   public readonly overlay: HTMLDivElement
   readonly #extent: HTMLDivElement
+  readonly #lead: HTMLDivElement
+  #windowStart = 0
+  #travel = 0
   private readonly frame: HTMLDivElement
   private readonly layers: readonly [ScrollLayer, ScrollLayer]
   #gutterScroll: GutterScroll
@@ -41,6 +45,7 @@ export class ScrollViewport {
       this.#extent.inert = true
       this.#extent.setAttribute('aria-hidden', 'true')
     }
+    this.#lead = document.createElement('div')
     this.frame = document.createElement('div')
     this.frame.className = 'editor-virtualized-viewport'
     this.overlay = document.createElement('div')
@@ -51,8 +56,8 @@ export class ScrollViewport {
     this.textContent = text.content
     this.textSpacer = text.spacer
     this.gutterSpacer = gutter.spacer
-    this.frame.append(text.clip, gutter.clip, this.overlay)
-    this.#extent.append(this.frame)
+    this.frame.append(text.clip, gutter.clip)
+    this.#extent.append(this.overlay, this.#lead, this.frame)
     scrollElement.append(this.#extent)
     // The origin waits for the first viewport size: reading padding here would force a style pass
     // on every editor built, before the open that lays it out anyway.
@@ -91,6 +96,10 @@ export class ScrollViewport {
     // A host stylesheet that changes the padding also changes the content box, which lands here.
     invalidateScrollElementPadding(this.scrollElement)
     this.#synchronizeOrigin()
+    this.overlay.style.width = nextWidth
+    this.overlay.style.height = nextHeight
+    // The pinned overlay shares the scrollport with the rows without taking up flow space.
+    this.overlay.style.marginBottom = `-${nextHeight}`
     this.frame.style.width = nextWidth
     this.frame.style.height = nextHeight
     for (const layer of this.layers) {
@@ -125,6 +134,46 @@ export class ScrollViewport {
     return true
   }
 
+  /** A pointer can arrive before the virtualizer observes the native offset. */
+  public paintedScrollTop(logicalTop: number): number {
+    if (!this.#travel) return logicalTop
+    return clamp(this.scrollElement.scrollTop, this.#windowStart, this.#windowStart + this.#travel)
+  }
+
+  /** Native travel is safe only while the mounted rows cover a whole screen. */
+  public setPaintWindow(snapshot?: FixedRowVirtualizerSnapshot): void {
+    const first = snapshot?.virtualItems[0]
+    const last = snapshot?.virtualItems.at(-1)
+    if (!snapshot || !first || !last || snapshot.nativeScrollHeight !== snapshot.scrollHeight) {
+      this.#setTravel(0, 0)
+      return
+    }
+    // A vertically padded scrollport needs a stationary clip inside its padding.
+    const padding = scrollElementPadding(this.scrollElement)
+    if (padding.top || padding.bottom) return this.#setTravel(0, 0)
+    const start = first.start
+    const end = last.start + last.size
+    const limit = end >= snapshot.totalSize ? snapshot.scrollHeight : end
+    const travel = limit - snapshot.viewportHeight - start
+    if (travel <= 0 || snapshot.scrollTop < start || snapshot.scrollTop > start + travel) {
+      this.#setTravel(0, 0)
+      return
+    }
+    this.#setTravel(start, travel)
+  }
+
+  #setTravel(start: number, travel: number): void {
+    if (start === this.#windowStart && travel === this.#travel) return
+    // A separate block puts the sticky frame at the first mounted row. A margin on
+    // the frame would also constrain its sticky position when scrolling back up.
+    this.#windowStart = start
+    this.#lead.style.height = `${start}px`
+    if (travel === this.#travel) return
+    this.#travel = travel
+    this.#synchronizeOrigin()
+    for (const layer of this.layers) layer.clip.style.bottom = `${-travel}px`
+  }
+
   public setScrollPosition(
     left: number,
     top: number,
@@ -139,6 +188,7 @@ export class ScrollViewport {
     const overlayTransform = overlayTop ? `translateY(${overlayTop}px)` : ''
     if (this.overlay.style.transform !== overlayTransform)
       this.overlay.style.transform = overlayTransform
+    if (this.#travel) top = this.#windowStart
     if (pageScrolled) top = 0
     const textTransform = `translate(${-left}px, ${-top}px)`
     const gutterLeft = this.#gutterScroll === GutterScrollMode.content ? left : 0
@@ -193,7 +243,13 @@ export class ScrollViewport {
   #synchronizeOrigin(): void {
     const padding = scrollElementPadding(this.scrollElement)
     this.frame.style.left = this.#pageScrolled ? '0px' : `${padding.left}px`
-    this.frame.style.top = this.#pageScrolled ? '0px' : `${padding.top}px`
+    this.overlay.style.left = this.frame.style.left
+    this.overlay.style.top = '0px'
+    // Pin the first and last prepared screens. The sticky bottom percentage
+    // follows the live scrollport, so even before ResizeObserver runs a shrink
+    // cannot pull the old, taller frame above the first prepared position.
+    this.frame.style.top = `${-this.#travel}px`
+    this.frame.style.bottom = this.#travel ? `calc(100% - ${this.viewportHeight}px)` : ''
   }
 }
 

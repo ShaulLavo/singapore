@@ -13,7 +13,6 @@ for (const select of form.querySelectorAll<HTMLSelectElement>('select')) {
 }
 const settings = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
 const host = document.querySelector<HTMLElement>('#editor')!
-host.dataset.paint = settings.paint
 host.dataset.gutter = settings.gutter
 host.dataset.anchor = settings.anchor
 const editor = new Editor(host, {
@@ -328,7 +327,7 @@ document.querySelector('#download')!.addEventListener('click', () => {
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 })
-status.textContent = `Ready · ${settings.overscan} overscan rows · ${settings.paint} paint · ${__PROBE_COMMIT__.slice(0, 9)}`
+status.textContent = `Ready · ${settings.overscan} overscan rows · ${__PROBE_COMMIT__.slice(0, 9)}`
 if (params.get('auto') === '1') window.setTimeout(() => start('scripted'), 3000)
 // Browser verification can read completed runs without depending on the on-screen summary.
 Object.assign(window, {

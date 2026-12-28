@@ -57,22 +57,22 @@ try {
   assert.deepEqual(scrollObservation, { shadowed: [], offset: 120, probeOffset: 120 })
   await page.evaluate(async () => {
     const probe = window.scrollProbe
-    probe.start()
     probe.scroller.scrollTop = 2000
     for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame)
+    probe.start()
     const content = document.querySelector(
       '.editor-virtualized-text-clip .editor-virtualized-content',
     )
-    content.style.setProperty('transform', 'translateY(-1900px)', 'important')
+    content.style.translate = '0 100px'
     for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
-    content.style.removeProperty('transform')
+    content.style.removeProperty('translate')
     probe.scroller.scrollTop = 2020
     for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
     await probe.stop()
   })
   const measured = await page.evaluate(() => window.scrollProbe.getRuns().at(-1))
   assert(
-    measured.frames.some((frame) => Math.abs(frame.lagPx ?? 0) >= 99),
+    measured.frames.some((frame) => Math.abs((frame.lagPx ?? 0) + 100) < 1),
     'Known 100 px paint shift must register',
   )
   assert(
@@ -84,7 +84,7 @@ try {
   assert(
     collected.some((run) => run.id === measured.id && run.frames.length === measured.frames.length),
   )
-  await page.goto(`${origin}/?overscan=48&position=top&paint=native&gutter=absolute&anchor=none`)
+  await page.goto(`${origin}/?overscan=48&position=top&gutter=absolute&anchor=none`)
   await page.waitForFunction(
     () => document.querySelectorAll('[data-editor-virtual-row]').length > 40,
   )
@@ -95,24 +95,28 @@ try {
     probe.scroller.scrollTop = 2000
     for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame)
     probe.start()
-    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    for (const top of [2040, 1980, 2000, 2020]) {
+      probe.scroller.scrollTop = top
+      await new Promise(requestAnimationFrame)
+    }
     await probe.stop()
   })
-  const native = await page.evaluate(() => window.scrollProbe.getRuns().at(-1))
+  const moving = await page.evaluate(() => window.scrollProbe.getRuns().at(-1))
+  assert(moving.frames.some((frame) => frame.delta !== 0))
   assert(
-    native.frames.every((frame) => Math.abs(frame.lagPx ?? 1) < 1),
-    'Native document coordinates must align at rest',
+    moving.frames.every((frame) => Math.abs(frame.lagPx ?? 1) < 1),
+    'Prepared rows must follow native scrolling',
   )
   assert(
-    native.frames.every((frame) => Math.abs(frame.gutterErrorPx ?? 1) < 1),
+    moving.frames.every((frame) => Math.abs(frame.gutterErrorPx ?? 1) < 1),
     'Gutter and text must align',
   )
-  assert(native.frames.every((frame) => frame.blankPx === 0))
+  assert(moving.frames.every((frame) => frame.blankPx === 0))
   const css = await page.evaluate(() => ({
     anchor: getComputedStyle(window.scrollProbe.scroller).overflowAnchor,
     viewport: getComputedStyle(document.querySelector('.editor-virtualized-viewport')).position,
   }))
-  assert.deepEqual(css, { anchor: 'none', viewport: 'absolute' })
+  assert.deepEqual(css, { anchor: 'none', viewport: 'sticky' })
   await page.goto(`${origin}/?overscan=120&geometry=off`)
   await page.waitForFunction(
     () => document.querySelectorAll('[data-editor-virtual-row]').length > 100,
@@ -142,7 +146,7 @@ try {
     widestCount,
     geometryOffCoverageIsNull: true,
     injectedLagMaxPx: Math.max(...measured.frames.map((frame) => Math.abs(frame.lagPx ?? 0))),
-    baselineAndNativeCollectorSaved: true,
+    alignedMovingFrames: moving.frames.length,
     pageErrors: errors,
   }
   await writeFile(resolve(directory, 'verification.json'), JSON.stringify(report, null, 2))
