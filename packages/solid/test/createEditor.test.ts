@@ -641,6 +641,39 @@ describe('createEditor', () => {
     }
   })
 
+  it.each(['clear', 'append'])(
+    'keeps an old range from replacing newly typed text after a parent %s',
+    async (action) => {
+      const [text, setText] = createSignal(action === 'clear' ? 'alpha' : 'abcd')
+      const [selection, setSelection] = createSignal({
+        anchor: 1,
+        head: action === 'clear' ? 3 : 4,
+      })
+      const mounted = mountInRoot({
+        document: () => ({ text: text() }),
+        selection,
+        inputRoute: 'textarea',
+        onTextChange: (next) => setText(next === 'ax' ? 'ax!' : next),
+      })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        if (action === 'clear') setText('')
+        await flushEffects()
+        for (const key of action === 'clear' ? 'abcd' : 'xyz') {
+          input.dispatchEvent(insertTextEvent(key))
+          await flushEffects()
+        }
+        expect(editor.materializeFullText()).toBe(action === 'clear' ? 'abcd' : 'axyz!')
+        setSelection({ anchor: 0, head: 1 })
+        await flushEffects()
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
   it('waits for the controlled text to contain the requested range', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
     const mounted = mountInRoot(() =>

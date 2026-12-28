@@ -182,6 +182,8 @@ export function createEditorDocumentOptionSync() {
 
   return {
     generation: () => generation,
+    // During an IME commit a new selection can already belong to the waiting text.
+    noteEdit: () => controls.consumeSelection(deferred !== null),
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) {

@@ -124,7 +124,7 @@ export type EditorOptionSync = {
 
 type OptionRequest = {
   readonly value: EditorControlledOptionValue
-  applied: boolean
+  state: 'pending' | 'applied' | 'consumed'
 }
 
 /**
@@ -407,20 +407,22 @@ export function createEditorOptionSync(): EditorOptionSync {
 /** A delayed write remains valid only until the host requests that option again. */
 export function createEditorOptionTracker() {
   const latest: (OptionRequest | undefined)[] = []
+  const selectionOption = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === 'selection')
 
   function prepare(descriptor: EditorOptionDescriptor, input: unknown) {
     const value = descriptor.validate(input)
     const previous = latest[descriptor.id]
-    const request = {
+    const request: OptionRequest = {
       value,
-      applied: previous?.applied === true && descriptor.equals(previous.value, value),
+      state: previous && descriptor.equals(previous.value, value) ? previous.state : 'pending',
     }
     latest[descriptor.id] = request
 
     return (editor: EditorOptionTarget) => {
-      if (request.applied || request !== latest[descriptor.id]) return
+      if (request.state !== 'pending' || request !== latest[descriptor.id]) return
       // A rejected or canceled value must remain eligible on the next render.
-      request.applied = descriptor.applyTo(editor, value)
+      if (descriptor.applyTo(editor, value) && request.state === 'pending')
+        request.state = 'applied'
     }
   }
 
@@ -436,17 +438,26 @@ export function createEditorOptionTracker() {
     latest.length = 0
   }
 
-  // A text echo must leave the user's caret alone. Only retry a range that
-  // became impossible to represent while a parent supplied shorter text.
-  function invalidateMissingRange(length: number) {
-    const option = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === 'selection')
-    const request = option && latest[option.id]
-    if (!request?.applied) return
-    const selection = validateSelection(request.value)
-    if (selection && !selectionFits(selection, length)) request.applied = false
+  function selectionRequest() {
+    return selectionOption && latest[selectionOption.id]
   }
 
-  return { apply, prepare, reset, invalidateMissingRange }
+  // A host can supply an empty value while waiting for a file. Once the user
+  // edits it, growing the text must never select the newly typed characters.
+  function consumeSelection(keepPending: boolean) {
+    const request = selectionRequest()
+    if (!request || (keepPending && request.state === 'pending')) return
+    request.state = 'consumed'
+  }
+
+  function invalidateMissingRange(length: number) {
+    const request = selectionRequest()
+    if (request?.state !== 'applied') return
+    const selection = validateSelection(request.value)
+    if (selection && !selectionFits(selection, length)) request.state = 'pending'
+  }
+
+  return { apply, prepare, reset, consumeSelection, invalidateMissingRange }
 }
 
 function selectionFits(selection: EditorControlledSelection, length: number): boolean {

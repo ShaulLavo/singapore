@@ -500,6 +500,7 @@ function reportTextChange(
 ): void {
   if (state.applyingDocumentText()) return
   if (change && change.edits.length === 0) return
+  if (change) state.noteEdit()
 
   const editor = runtime.getEditor()
   if (!editor || state.hasKnownSource(editor)) return

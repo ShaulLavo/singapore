@@ -401,6 +401,36 @@ describe('useEditor', () => {
     }
   })
 
+  it.each(['clear', 'append'])(
+    'keeps an old range from replacing newly typed text after a parent %s',
+    (action) => {
+      const selection = { anchor: 1, head: action === 'clear' ? 3 : 4 }
+      const options = { selection, inputRoute: 'textarea', onTextChange: vi.fn() } as const
+      const text = action === 'clear' ? 'alpha' : 'abcd'
+      const mounted = mountReactEditor({ ...options, document: { text } })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        if (action === 'clear') mounted.render({ ...options, document: { text: '' } })
+        for (const key of action === 'clear' ? 'abcd' : 'xyz') {
+          input.dispatchEvent(insertTextEvent(key))
+          const suffix = key === 'x' ? '!' : ''
+          mounted.render({ ...options, document: { text: editor.materializeFullText() + suffix } })
+        }
+        const expected = action === 'clear' ? 'abcd' : 'axyz!'
+        expect(editor.materializeFullText()).toBe(expected)
+        mounted.render({
+          ...options,
+          document: { text: expected },
+          selection: { anchor: 0, head: 1 },
+        })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
   it('restores an unchanged controlled range after text temporarily contracts', () => {
     const selection = { anchor: 1, head: 3 }
     const scrollPosition = { top: 0, left: 0 }
