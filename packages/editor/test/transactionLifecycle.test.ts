@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin, type EditorViewScope } from '../src/createPlugin'
+import { subscribeDocumentTransactions } from '@singapore-editor/core/internals'
 import {
+  applyTextBufferEditGroup,
   createDocumentSession,
   createEditorTextBuffer,
   createEditorBufferSession,
@@ -81,6 +83,37 @@ test('original reproduction: both nested setText transitions retain their snapsh
     ['abc', 'first'],
     ['first', 'second'],
   ])
+})
+
+test('a nested sibling edit cannot detach a third view before it captures the group', () => {
+  const first = createEditorBufferSession(createEditorTextBuffer('a'))
+  const second = createEditorBufferSession(createEditorTextBuffer('b'))
+  const third = createEditorBufferSession(createEditorTextBuffer('c'))
+  const { editor, events } = mount()
+  editor.attachSession(third)
+  const revisions: number[] = []
+  subscribeDocumentTransactions(first.buffer, () => second.applyText('!'))
+  second.buffer.subscribe(({ revisionAfter }) => {
+    revisions.push(revisionAfter)
+    if (revisionAfter === 1) editor.detachSession()
+  })
+
+  applyTextBufferEditGroup(
+    [first, second, third].map(({ buffer, view }) => ({
+      buffer,
+      sourceView: view,
+      expectedSnapshot: buffer.getSnapshot(),
+      expectedRevision: buffer.getRevision(),
+      expectedSyncPoint: buffer.getDocumentSyncPoint(),
+      edits: [{ from: 0, to: 1, text: 'renamed' }],
+      logicalRevisionCount: 1,
+      logicalRevisionScope: null,
+    })),
+  )
+
+  expect(revisions).toEqual([1, 2])
+  expect(third.materializeFullText()).toBe('renamed')
+  expect(transitions(events)).toEqual([['c', 'renamed']])
 })
 
 test('a pre-view buffer observer swaps sessions without stranding the captured commit', () => {

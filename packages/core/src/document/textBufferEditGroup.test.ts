@@ -363,6 +363,22 @@ it('delivers nested groups to every transaction and change listener in revision 
   expect(second.materializeFullText()).toBe('2bc')
 })
 
+it('keeps a nested group behind the capture of the group it overlaps', () => {
+  const first = open()
+  const shared = open()
+  const last = open()
+  const extra = open()
+  const order: string[] = []
+  subscribeDocumentTransactions(first.buffer, () => {
+    applyTextBufferEditGroup([target(shared, 'second'), target(extra)])
+  })
+  subscribeDocumentTransactions(last.buffer, () => order.push('last capture'))
+  extra.buffer.subscribe(() => order.push('extra change'))
+  applyTextBufferEditGroup([target(first), target(shared), target(last)])
+  extra.applyText('!')
+  expect(order).toEqual(['last capture', 'extra change', 'extra change'])
+})
+
 it('isolates failing observers and delivers every committed change', () => {
   const first = open()
   const second = open()

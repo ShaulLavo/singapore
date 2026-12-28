@@ -21,9 +21,28 @@ export class EditorBufferChangeQueue<Change extends object> {
     return true
   }
 
+  // Hold every idle queue before capturing the first transaction. A capture
+  // can edit a sibling, whose change listeners could detach a third view.
+  static drainGroup<T extends object>(queues: readonly EditorBufferChangeQueue<T>[]): void {
+    const outer = queues.find((queue) => queue.publishing || queue.capturing)
+    const idle = queues.filter((queue) => !queue.publishing && !queue.capturing)
+    for (const queue of idle) queue.publishing = true
+    const release = () => {
+      for (const queue of idle) queue.publishing = false
+      for (const queue of idle) queue.drain()
+    }
+    try {
+      for (const queue of queues) queue.captureTransactions()
+    } finally {
+      // A nested group sharing an active queue cannot finish its capture
+      // until the listener that invoked it has returned.
+      if (!outer?.afterPending(release)) release()
+    }
+  }
+
   // Capture transactions before change listeners can detach a view. A nested
   // edit can find an earlier group event still waiting on this same buffer.
-  captureTransactions(): void {
+  private captureTransactions(): void {
     if (this.capturing) return
     this.capturing = true
     try {

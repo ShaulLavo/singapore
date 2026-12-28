@@ -6,6 +6,7 @@ import {
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import type { TextEdit } from '../tokens'
+import { EditorBufferChangeQueue } from './bufferChangeQueue'
 import { createDocumentTransaction, recordDocumentEdit, type DocumentHistory } from './historyEdits'
 import type {
   DocumentSessionEditSelection,
@@ -50,8 +51,7 @@ export function applyTextBufferEditGroup(targets: readonly TextBufferEditTarget[
     if (!edit.transaction.metadata.logicalRevisionCount) continue
     queues.push(edit.buffer.recordGroupEdit(history, edit.transaction, edit.sourceView))
   }
-  for (const queue of queues) queue.captureTransactions()
-  for (const queue of queues) queue.drain()
+  EditorBufferChangeQueue.drainGroup(queues)
 }
 
 function prepareEdit(target: TextBufferEditTarget, seen: Set<EditorTextBuffer>): PendingEdit {
