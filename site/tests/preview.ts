@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout } from 'node:timers/promises'
 import { expect } from 'vitest'
+import { browserPollTimeout, browserTestTimeout } from '../../scripts/browser-test-timeouts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -74,7 +75,8 @@ export async function startPreview(mode: 'preview' | 'dev' = 'preview'): Promise
     },
   )
   let ready = false
-  for (let attempt = 0; attempt < (mode === 'dev' ? 1200 : 100); attempt++) {
+  const deadline = performance.now() + (mode === 'dev' ? browserTestTimeout : browserPollTimeout)
+  while (performance.now() < deadline) {
     ready = await fetch(`${base}/`)
       .then((response) => response.ok)
       .catch(() => false)

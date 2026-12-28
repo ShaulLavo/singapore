@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
-    "@shaulavo/workbench": "0.1.26",
+    "@shaulavo/workbench": "0.1.33",
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/collaboration": "workspace:*",
     "@singapore-editor/core": "workspace:*",

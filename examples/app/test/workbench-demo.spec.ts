@@ -203,7 +203,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     const primary = page.getByTestId('demo-editor-group-primary')
     const secondary = page.getByTestId('demo-editor-group-secondary')
     const split = page.getByTestId('demo-split-pane')
-    const divider = page.getByRole('separator', { name: 'Resize preview' })
+    const divider = page.getByRole('separator', { name: 'Resize split editor' })
     const width = () => secondary.evaluate((element) => element.clientWidth)
 
     await split.click()
