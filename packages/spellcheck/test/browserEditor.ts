@@ -35,7 +35,7 @@ export function mountEditor(plugins: readonly EditorPlugin[]) {
   document.body.append(host)
   const editor = new Editor(host, { plugins })
   mounted.push({ host, editor })
-  const feature = () => editor.getFeature(EDITOR_SPELLCHECK_FEATURE) as EditorSpellcheckFeature
+  const feature = () => editor.get(EDITOR_SPELLCHECK_FEATURE) as EditorSpellcheckFeature
   return { host, editor, feature }
 }
 

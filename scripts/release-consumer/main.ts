@@ -79,7 +79,7 @@ async function qualifyEditor(
   document.body.append(host)
   const editor = new Editor(host, { tokenPainting: 'spans' })
   try {
-    editor.addPlugin(plugin)
+    editor.add(plugin)
     editor.setText(entry.sample, { languageId: entry.language, filename: entry.filename })
     await waitForEditorPaint(editor, host, entry)
   } finally {

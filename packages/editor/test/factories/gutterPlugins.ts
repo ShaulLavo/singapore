@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../../src/foldingPlugin'
 import {
   createFoldGutterContribution,
   createLineGutterContribution,
@@ -21,9 +22,5 @@ export function lineGutterPlugin(): EditorPlugin {
 }
 
 export function foldGutterPlugin(): EditorPlugin {
-  const contribution = createFoldGutterContribution()
-  return {
-    name: 'fold-gutter',
-    activate: (context) => context.registerGutterContribution(contribution),
-  }
+  return createFoldingPlugin(createFoldGutterContribution())
 }

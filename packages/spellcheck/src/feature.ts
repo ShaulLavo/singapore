@@ -6,7 +6,7 @@ export type SpellIssue = {
   readonly word: string
 }
 
-/** What a host reaches through `editor.getFeature(EDITOR_SPELLCHECK_FEATURE)`. */
+/** What a host reaches through `editor.get(EDITOR_SPELLCHECK_FEATURE)`. */
 export type EditorSpellcheckFeature = {
   /** The marked word at `offset`, edges included; only words on or near the screen are marked. */
   issueAt(offset: number): SpellIssue | null

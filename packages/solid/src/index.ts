@@ -10,23 +10,22 @@ import {
   type EditorControlledSelection,
   Editor,
   type EditorChangeHandler,
-  type EditorCommandContext,
-  type EditorEditInput,
-  type EditorEditOptions,
-  type EditorOpenDocumentOptions,
   type EditorOptions,
   type EditorRangeDecoration,
   type EditorScrollPosition,
-  type EditorSetSelectionOptions,
-  type EditorSetTextOptions,
   type EditorState,
   type EditorContributionChange,
   type EditorPlugin,
   type EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
+import {
+  APPLY_BINDING_OPTIONS,
+  createEditorBindingCommands,
+  type EditorBindingCommands,
+} from '@singapore-editor/dom/internals'
 
-import type { EditorCommandId, TextReadSnapshot } from '@singapore-editor/core'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 import {
   batch,
@@ -95,30 +94,9 @@ export type SolidEditorOptions = Omit<
     readonly selection?: SolidEditorReactiveValue<SolidEditorSelection | null | undefined>
     readonly scrollPosition?: SolidEditorReactiveValue<EditorScrollPosition | null | undefined>
     readonly onChange?: EditorChangeHandler
-    /**
-     * Receives the whole text after each change that did not come from `document.text` or
-     * `document.defaultText`. Copies the document every time: O(document length) per change.
-     */
-    readonly onTextChange?: (text: string) => void
   }
 
-export type SolidEditorCommands = {
-  focus(): void
-  openDocument(document: EditorOpenDocumentOptions): void
-  setText(text: string, options?: EditorSetTextOptions): void
-  edit(editOrEdits: EditorEditInput, options?: EditorEditOptions): void
-  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
-  setScrollPosition(scrollPosition: EditorScrollPosition): void
-  dispatchCommand(command: EditorCommandId, context?: EditorCommandContext): boolean
-  openFind(): boolean
-  openFindReplace(): boolean
-  closeFind(): boolean
-  findNext(): boolean
-  findPrevious(): boolean
-  replaceOne(): boolean
-  replaceAll(): boolean
-  selectAllMatches(): boolean
-}
+export type SolidEditorCommands = EditorBindingCommands
 
 export type SolidEditorController = {
   /** Pass as a JSX ref; creates the editor after Solid mounts and disposes it with its owner. */
@@ -128,6 +106,8 @@ export type SolidEditorController = {
   snapshot: Accessor<EditorViewSnapshot | null>
   textSnapshot: Accessor<TextReadSnapshot | null>
   /** The whole text of the current revision: O(document length) on the first read of each one. */
+  /** Read the full string, cached until the next revision. */
+  getText: Accessor<string>
   materializeFullText: Accessor<string>
   lastChange: Accessor<EditorContributionChange | null>
   updateKind: Accessor<EditorViewContributionUpdateKind | null>
@@ -171,7 +151,7 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     setLastChange,
     setUpdateKind,
   } satisfies SolidEditorRuntime
-  const configuration = bindConfigurationOptions(options, createSolidSyncPlugin(runtime))
+  const configuration = bindConfigurationOptions(options)
   const documentState = createEditorDocumentOptionSync()
   let warnedUnheardTextEdit = false
 
@@ -215,11 +195,12 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     state,
     snapshot,
     textSnapshot,
+    getText: fullText.read,
     materializeFullText: fullText.read,
     lastChange,
     updateKind,
     dispose,
-    commands: createCommands(editor, documentState),
+    commands: createEditorBindingCommands(editor, documentState),
   }
 }
 
@@ -267,6 +248,7 @@ function mountEditor(
     element,
     createConstructorOptions(options, runtime, documentState, configuration, warnUnheardEdit),
   )
+  instance.add(createSolidSyncPlugin(runtime))
 
   batch(() => {
     runtime.setEditor(instance)
@@ -297,11 +279,14 @@ function createConstructorOptions(
 ): EditorOptions {
   const {
     document: _document,
+    ariaLabel: _ariaLabel,
+    inputLabel: _inputLabel,
     detectIndentation: _detectIndentation,
     documentMode: _documentMode,
     folding: _folding,
     languageId: _languageId,
     editability: _editability,
+    readOnly: _readOnly,
     fontFamily: _fontFamily,
     fontSize: _fontSize,
     gutterLeadingInset: _gutterLeadingInset,
@@ -312,9 +297,10 @@ function createConstructorOptions(
     lineHeight: _lineHeight,
     maxHeight: _maxHeight,
     onChange: _onChange,
+    onStateChange: _onStateChange,
     onTextChange: _onTextChange,
-    kit: _kit,
-    features: _features,
+    inputKind: _inputKind,
+    wordWrapBreak: _wordWrapBreak,
     plugins: _plugins,
     rangeDecorations,
     rowGap: _rowGap,
@@ -329,26 +315,36 @@ function createConstructorOptions(
     ...constructorOptions
   } = options
 
+  const text = documentState.bindTextChanges(
+    runtime.getEditor,
+    () => untrack(() => options.onTextChange),
+    warnUnheardEdit,
+  )
   return untrack((): EditorOptions => ({
     ...constructorOptions,
     ...configuration(),
     rangeDecorations: readReactive(rangeDecorations),
-    onChange: (state, change) => {
-      documentState.noteChange(change)
+    get onTextChange() {
+      return text.listener
+    },
+    onStateChange: (state, change) => {
+      text.observeChange(change)
       syncChange(runtime, state, change)
-      reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
-      untrack(() => options.onChange)?.(state, change)
+      untrack(() => options.onStateChange ?? options.onChange)?.(state, change)
     },
   }))
 }
 
 const CONFIGURATION_KEYS = [
-  'kit',
-  'features',
+  'ariaLabel',
+  'inputLabel',
+  'inputKind',
+  'wordWrapBreak',
   'plugins',
   'detectIndentation',
   'documentMode',
   'editability',
+  'readOnly',
   'folding',
   'fontFamily',
   'fontSize',
@@ -373,7 +369,7 @@ type ResolvedConfiguration = {
   -readonly [Name in keyof EditorConfigurationOptions]: EditorConfigurationOptions[Name]
 }
 
-function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin: EditorPlugin) {
+function bindConfigurationOptions(options: SolidEditorConfiguration) {
   function bind<Name extends keyof EditorConfigurationOptions>(name: Name) {
     const input = () => readReactive<EditorConfigurationOptions[Name]>(options[name])
     let read = input
@@ -395,7 +391,6 @@ function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin:
     read(): EditorConfigurationOptions {
       const resolved: ResolvedConfiguration = {}
       for (const binding of bindings) binding.read(resolved)
-      resolved.plugins = [syncPlugin].concat(resolved.plugins ?? [])
       return resolved
     },
   }
@@ -413,7 +408,7 @@ function createReactiveEffects(
     const next = settings()
     if (applied === next) return
     applied = next
-    untrack(() => instance.reconfigure(next))
+    untrack(() => instance[APPLY_BINDING_OPTIONS](next))
   }
   createRenderEffect(() => {
     const instance = runtime.getEditor()
@@ -492,39 +487,13 @@ function syncChange(
   })
 }
 
-function reportTextChange(
-  runtime: SolidEditorRuntime,
-  options: Pick<SolidEditorOptions, 'onTextChange'>,
-  state: EditorDocumentOptionSync,
-  change: Parameters<EditorChangeHandler>[1],
-  warnUnheardEdit: () => void,
-): void {
-  if (state.applyingDocumentText()) return
-  if (change && change.edits.length === 0) return
-
-  const editor = runtime.getEditor()
-  if (!editor || state.hasKnownSource(editor)) return
-
-  const onTextChange = untrack(() => options.onTextChange)
-  if (!onTextChange) {
-    state.setKnownText(null)
-    if (change) warnUnheardEdit()
-    return
-  }
-
-  const text = editor.materializeFullText()
-  const previous = state.knownText()
-  state.setKnownText(text, editor.getTextSnapshot())
-  if (text !== previous) onTextChange(text)
-}
-
 function warnUnheardControlledEdit(options: SolidEditorOptions): boolean {
   if (untrack(() => readReactive(options.document))?.text === undefined) return false
 
   console.warn(
     '[singapore-editor/solid] The editor was edited while `document.text` controls it and no ' +
-      '`onTextChange` is set. The next `text` will replace those edits. Pass `onTextChange`, ' +
-      "use `defaultText`, or set `editability: 'readonly'`.",
+      '`onTextChange` is set. The next different `text` value will replace those edits. Pass `onTextChange`, ' +
+      'use `defaultText`, or set `readOnly: true`.',
   )
   return true
 }
@@ -542,32 +511,6 @@ function disposeEditor(runtime: SolidEditorRuntime): void {
     runtime.setLastChange(null)
     runtime.setUpdateKind(null)
   })
-}
-
-function createCommands(
-  editor: Accessor<Editor | null>,
-  documentState: EditorDocumentOptionSync,
-): SolidEditorCommands {
-  return {
-    focus: () => editor()?.focus(),
-    openDocument: (document) => {
-      documentState.openImperatively(document)
-      editor()?.openDocument(document)
-    },
-    setText: (text, options) => editor()?.setText(text, options),
-    edit: (editOrEdits, options) => editor()?.edit(editOrEdits, options),
-    setSelection: (anchor, head, options) => editor()?.setSelection(anchor, head, options),
-    setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
-    dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
-    openFind: () => editor()?.openFind() ?? false,
-    openFindReplace: () => editor()?.openFindReplace() ?? false,
-    closeFind: () => editor()?.closeFind() ?? false,
-    findNext: () => editor()?.findNext() ?? false,
-    findPrevious: () => editor()?.findPrevious() ?? false,
-    replaceOne: () => editor()?.replaceOne() ?? false,
-    replaceAll: () => editor()?.replaceAll() ?? false,
-    selectAllMatches: () => editor()?.selectAllMatches() ?? false,
-  }
 }
 
 function readReactive<T>(value: SolidEditorReactiveValue<T> | undefined): T | undefined {

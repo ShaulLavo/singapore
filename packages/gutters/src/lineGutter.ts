@@ -1,3 +1,4 @@
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import type {
   EditorGutterContribution,
   EditorGutterRowContext,
@@ -23,6 +24,12 @@ const DEFAULT_LINE_GUTTER_MIN_WIDTH = 26
 const DEFAULT_START_LINE = 1
 // The label's 2px left and 8px right padding, plus 2px so the widest number never touches either.
 const LINE_GUTTER_PADDING_PX = 12
+
+/** A one-based label on each source line. Wrapped continuations have no label. */
+export const lineNumbers = createPluginFactory<LineGutterPluginOptions>({
+  name: 'line-gutter',
+  create: createLineGutterPlugin,
+})
 
 export function createLineGutterPlugin(options: LineGutterPluginOptions = {}): EditorPlugin {
   const contribution = createLineGutterContribution(options)

@@ -1,4 +1,5 @@
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   waitForDocumentWork,
   createEditorHighlighterOperation,
@@ -41,6 +42,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+test('plain edits do not schedule or build indentation folds', async () => {
+  vi.useFakeTimers()
+  const editor = mountEditor({ wordWrap: true })
+  editor.setText('first\n  indented\nlast')
+  editor.edit({ from: 0, to: 0, text: 'a' })
+  editor.undo()
+  await vi.runAllTimersAsync()
+  const names = records.map((record) => record.name)
+  expect(names).toContain('editor.document.committed')
+  expect(names).not.toContain('editor.secondary.folds')
+  expect(names).not.toContain('editor.fallbackFoldRanges')
+})
+
 test.each([
   { commands: ['undo'] as const, text: 'abc' },
   { commands: ['undo', 'redo'] as const, text: 'aXbc' },
@@ -48,7 +62,7 @@ test.each([
   'batched commands $commands share their owning flush and deferred origin',
   async ({ commands, text }) => {
     vi.useFakeTimers()
-    const editor = mountEditor()
+    const editor = mountEditor({ plugins: [createFoldingPlugin()] })
     editor.openDocument({ documentId: 'batch.txt', text: 'abc' })
     editor.edit({ from: 1, to: 1, text: 'X' })
     // Keep the fold index cold so the batch schedules deferred work.
@@ -122,8 +136,9 @@ test.each([false, true])(
   async (reentrantPeer) => {
     vi.useFakeTimers()
     const buffer = createEditorTextBuffer('abc')
-    const first = mountEditor()
+    const first = mountEditor({ plugins: [createFoldingPlugin()] })
     const second = mountEditor({
+      plugins: [createFoldingPlugin()],
       onChange: (_state, change) => {
         if (reentrantPeer && change?.kind === 'undo') second.dispatchCommand('redo')
       },

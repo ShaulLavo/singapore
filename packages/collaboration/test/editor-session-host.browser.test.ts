@@ -5,7 +5,79 @@ import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import { InMemoryTransport } from '@singapore-editor/collaboration/transports'
 import { createEditorBufferSession } from '@singapore-editor/core'
-import { Editor } from '@singapore-editor/dom'
+import { createEditorDocumentOptionSync, Editor } from '@singapore-editor/dom'
+
+test.each([true, false])(
+  'delayed replies cannot revert a peer (echo before next edit: %s)',
+  async (early) => {
+    const transport = new InMemoryTransport<Envelope>()
+    const connect = (peer: string) =>
+      new CollaborationSession({
+        peer,
+        room: 'controlled',
+        document: 'draft',
+        epoch: '1',
+        text: 'one',
+        transport: (router) => transport.connect(router),
+      })
+    const host = connect('local')
+    const remote = connect('remote')
+    const container = document.body.appendChild(document.createElement('section'))
+    const sync = createEditorDocumentOptionSync()
+    const localChanges: string[] = []
+    const text = sync.bindTextChanges(
+      () => local,
+      () => (next) => localChanges.push(next),
+      () => {},
+    )
+    const local: Editor = new Editor(container.appendChild(document.createElement('div')), {
+      get onTextChange() {
+        return text.listener
+      },
+      onStateChange: (_state, change) => text.observeChange(change),
+    })
+    const other = new Editor(container.appendChild(document.createElement('div')), {
+      defaultText: 'one',
+    })
+    try {
+      const render = (value = 'one') => sync.sync(local, { documentId: 'draft', text: value })
+      render()
+      local.add(createCollaborationPlugin({ host }))
+      other.add(createCollaborationPlugin({ host: remote }))
+      other.insertText(' shared')
+      await expect.poll(() => local.getText()).toBe('one shared')
+      render()
+      expect(local.getText()).toBe('one shared')
+      expect(localChanges).toEqual([])
+      local.setSelection(local.getTextSnapshot().length)
+      local.insertText('!')
+      render()
+      expect(local.getText()).toBe('one shared!')
+      await expect.poll(() => other.getText()).toBe('one shared!')
+      expect(localChanges).toEqual(['one shared!'])
+      other.setSelection(other.getTextSnapshot().length)
+      other.insertText(' again')
+      await expect.poll(() => local.getText()).toBe('one shared! again')
+      if (early) render('one shared!')
+      local.setSelection(11)
+      local.insertText('?')
+      render('one shared!')
+      expect(local.getText()).toBe('one shared!? again')
+      await expect.poll(() => other.getText()).toBe('one shared!? again')
+      local.insertText('#')
+      render('one shared!? again')
+      expect(local.getText()).toBe('one shared!?# again')
+      render('one shared!?# again')
+      await expect.poll(() => other.getText()).toBe('one shared!?# again')
+      expect(localChanges).toEqual(['one shared!', 'one shared!? again', 'one shared!?# again'])
+    } finally {
+      local.dispose()
+      other.dispose()
+      container.remove()
+      await Promise.all([host.dispose(), remote.dispose()])
+    }
+  },
+)
 
 test('one session projects to independent views and stays live after they detach', async () => {
   const transport = new InMemoryTransport<Envelope>()
@@ -47,8 +119,8 @@ test('one session projects to independent views and stays live after they detach
     const editor = new Editor(element)
     editors.push(editor)
     editor.setText('seed')
-    editor.addPlugin(plugin)
-    return { editor, element }
+    const participation = editor.add(plugin)
+    return { editor, element, participation }
   }
 
   try {
@@ -76,8 +148,8 @@ test('one session projects to independent views and stays live after they detach
     expect(second.editor.materializeFullText()).toBe('seed two')
     await expect.poll(() => other.editor.materializeFullText()).toBe('seed two')
 
-    first.editor.removePlugin(localPlugin)
-    second.editor.removePlugin(localPlugin)
+    first.participation.dispose()
+    second.participation.dispose()
     expect(closes).toBe(0)
     other.editor.edit({ from: 8, to: 8, text: ' remote' })
     await expect.poll(() => host.document.confirmedSnapshot().buffer.length).toBe(15)
@@ -86,7 +158,7 @@ test('one session projects to independent views and stays live after they detach
     expect(second.editor.materializeFullText()).toBe('seed two')
     expect(host.session.status).toBe('stable')
 
-    second.editor.addPlugin(localPlugin)
+    second.editor.add(localPlugin)
     expect(second.editor.materializeFullText()).toBe('seed two remote')
     second.editor.edit({ from: 15, to: 15, text: ' reattached' })
     await expect.poll(() => other.editor.materializeFullText()).toBe('seed two remote reattached')
@@ -147,9 +219,9 @@ test.for(['first', 'second'] as const)(
       first.setText('seed')
       const buffer = first.getBufferSession()!.buffer
       second.attachSession(createEditorBufferSession(buffer))
-      first.addPlugin(firstPlugin)
-      second.addPlugin(secondPlugin)
-      other.addPlugin(
+      const firstParticipation = first.add(firstPlugin)
+      const secondParticipation = second.add(secondPlugin)
+      other.add(
         createCollaborationPlugin({
           host: remote,
           presence: { displayName: 'remote', colour: '#c57537' },
@@ -159,7 +231,7 @@ test.for(['first', 'second'] as const)(
       const closing = closeFirst === 'first' ? first : second
       const survivor = closeFirst === 'first' ? second : first
       const survivorName = closeFirst === 'first' ? 'second' : 'first'
-      const survivorPlugin = closeFirst === 'first' ? secondPlugin : firstPlugin
+      const participation = closeFirst === 'first' ? secondParticipation : firstParticipation
       closing.focus()
       closing.setSelection(4)
       await commands.editorType('!')
@@ -188,7 +260,7 @@ test.for(['first', 'second'] as const)(
 
       other.edit({ from: 0, to: 0, text: 'remote ' })
       await expect.poll(() => survivor.materializeFullText()).toBe('remote seed!?')
-      survivor.removePlugin(survivorPlugin)
+      participation.dispose()
       expect(released).toEqual(new Set(['first', 'second']))
       expect(buffer.getSnapshot().charIds).toBeNull()
       await expect.poll(() => remote.presence.states).toEqual([])

@@ -108,7 +108,7 @@ test('review: native undo after detachment publishes matching inverse and preser
     clock: 'manual',
   })
   const plugin = createCollaborationPlugin({ host })
-  editor.addPlugin(plugin)
+  const participation = editor.add(plugin)
   const remote = new CollaborationDocument({
     peer: 'b',
     document: 'd',
@@ -119,7 +119,7 @@ test('review: native undo after detachment publishes matching inverse and preser
     remote.sequence(remote.participant.local({ offset: 7, deleteCount: 0, text: 'remote' })),
   )
   expect(text(editor)).toBe('seedownremote')
-  editor.removePlugin(plugin)
+  participation.dispose()
   const before = editor.getBufferSession()!.getSnapshot()
   let edits: readonly import('@singapore-editor/textbuffer').PieceTableEdit[] | undefined
   editor.getBufferSession()!.buffer.subscribe((event) => {
@@ -186,7 +186,7 @@ test('failed competing binding leaves the existing author and shared buffer unch
   const second = mount('seed')
   second.attachSession(createEditorBufferSession(room.editors[0]!.getBufferSession()!.buffer))
   let ready = false
-  second.addPlugin(
+  second.add(
     createCollaborationPlugin({
       host: new CollaborationSession({
         peer: 'fresh-peer',
@@ -258,7 +258,7 @@ test('detached native Undo and Redo use the merged text as their fresh base', ()
   room.editors[1]!.edit({ from: 7, to: 7, text: 'remote' })
   room.flush()
   const editor = room.editors[0]!
-  editor.setPlugins([])
+  editor.update({ plugins: [] })
   editor.edit({ from: 13, to: 13, text: 'native' })
   editor.dispatchCommand('undo')
   expect(text(editor)).toBe('seedownremote')

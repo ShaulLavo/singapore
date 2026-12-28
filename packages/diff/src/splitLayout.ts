@@ -1,7 +1,17 @@
-import { Editor, type EditorViewScope } from '@singapore-editor/dom'
+import {
+  Editor,
+  type EditorInput,
+  type EditorOptions,
+  type EditorViewScope,
+} from '@singapore-editor/dom'
 import type { EditorDisposable } from '@singapore-editor/core'
 
-import type { DiffPaneElements, DiffPaneState, DiffSplitLayout } from './browserTypes'
+import type {
+  DiffPaneElements,
+  DiffPaneOptions,
+  DiffPaneState,
+  DiffSplitLayout,
+} from './browserTypes'
 import { createDiffEditorOptions } from './editorOptions'
 import type { DiffPane } from './diffPane'
 
@@ -24,7 +34,7 @@ export function mountDiffSplit(
   let wrapper: HTMLElement | undefined
   let original: Editor | undefined
   let scroll: EditorDisposable | undefined
-  let appearance: EditorDisposable | undefined
+  let typography: EditorDisposable | undefined
   let wrapping: EditorDisposable | undefined
   let mounted = false
   const canMount = () => isCurrent() && scrollElement.parentNode !== null
@@ -33,9 +43,9 @@ export function mountDiffSplit(
       elements.original.contains(document.activeElement) ||
       scrollElement.contains(document.activeElement)
     scroll?.dispose()
+    typography?.dispose()
     original?.dispose()
     if (scrollElement.parentNode) {
-      appearance?.dispose()
       placeholder.replaceWith(scrollElement)
     } else {
       placeholder.remove()
@@ -62,24 +72,32 @@ export function mountDiffSplit(
     if (!canMount()) return null
 
     const originalAppearance = layout?.paneOptions?.original
-    const snapshot = scope.view.getSnapshot()
+    let initial: PaneTypography = {}
+    typography = scope.watch(
+      paneTypography(scrollElement.style, originalAppearance),
+      (settings) => {
+        if (original) return original.update(settings)
+        initial = settings
+      },
+    )
+    if (!canMount()) return null
     const diffOptions = createDiffEditorOptions()
     original = new Editor(elements.original, {
       ...diffOptions,
-      theme: snapshot.theme ?? undefined,
-      lineHeight: snapshot.metrics.rowHeight,
-      tabSize: snapshot.tabSize,
-      inputLabel: 'Original',
+      theme: scope.view.getSnapshot().theme,
       ...originalAppearance,
+      ...initial,
+      ariaLabel: originalAppearance?.ariaLabel ?? originalAppearance?.inputLabel ?? 'Original',
       keymap: originalAppearance?.keymap ?? diffOptions.keymap,
       keymapContext: originalAppearance?.keymapContext ?? diffOptions.keymapContext,
-      plugins: (originalAppearance?.plugins ?? []).concat(pane.plugin('singapore.diff.original')),
     })
     if (!canMount()) return null
 
+    // Replacing the caller's syntax plugins must leave the pane attached.
+    original.add(pane.plugin('singapore.diff.original'))
+    if (!canMount()) return null
+
     scroll = linkScroll(original, scope.editor)
-    const modified = layout?.paneOptions?.modified
-    if (modified) appearance = applyModifiedAppearance(scope, modified)
     if (hadFocus && canMount()) scope.editor.focus()
     if (!canMount()) return null
 
@@ -117,34 +135,30 @@ function createPaneElement(document: Document, side: keyof DiffPaneElements): HT
   return element
 }
 
-function applyModifiedAppearance(
-  scope: EditorViewScope,
-  appearance: NonNullable<NonNullable<DiffSplitLayout['paneOptions']>['modified']>,
-): EditorDisposable {
-  const editor = scope.editor
-  const getTheme = () => scope.view.getSnapshot().theme
-  const { style } = scope.view.scrollElement
-  const size = () => style.getPropertyValue('--editor-font-size')
-  const family = () => style.getPropertyValue('--editor-font-family')
-  const previousTheme = getTheme()
-  const previousSize = size()
-  const previousFamily = family()
-  if (appearance.theme !== undefined) editor.setTheme(appearance.theme)
-  if (appearance.fontSize !== undefined) editor.setFontSize(appearance.fontSize)
-  if (appearance.fontFamily !== undefined) editor.setFontFamily(appearance.fontFamily)
-  const appliedTheme = getTheme()
-  const appliedSize = size()
-  const appliedFamily = family()
+type PaneTypography = Pick<EditorOptions, 'fontSize' | 'fontFamily' | 'lineHeight' | 'tabSize'>
 
+function paneTypography(
+  style: CSSStyleDeclaration,
+  original?: DiffPaneOptions,
+): EditorInput<PaneTypography> {
   return {
-    dispose() {
-      if (appearance.theme !== undefined && getTheme() === appliedTheme)
-        editor.setTheme(previousTheme)
-      if (appearance.fontSize !== undefined && size() === appliedSize)
-        editor.setFontSize(previousSize ? Number.parseFloat(previousSize) : undefined)
-      if (appearance.fontFamily !== undefined && family() === appliedFamily)
-        editor.setFontFamily(previousFamily || undefined)
+    id: 'diff.typography',
+    kinds: ['layout'],
+    read(snapshot) {
+      const size = Number.parseFloat(style.getPropertyValue('--editor-font-size'))
+      const family = style.getPropertyValue('--editor-font-family')
+      return {
+        fontSize: original?.fontSize ?? (Number.isFinite(size) ? size : undefined),
+        fontFamily: original?.fontFamily ?? (family || undefined),
+        lineHeight: snapshot.metrics.rowHeight,
+        tabSize: snapshot.tabSize,
+      }
     },
+    equals: (left, right) =>
+      left.fontSize === right.fontSize &&
+      left.fontFamily === right.fontFamily &&
+      left.lineHeight === right.lineHeight &&
+      left.tabSize === right.tabSize,
   }
 }
 

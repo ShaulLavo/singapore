@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import {
   type PortableAbortSignal,
   type DocumentChangesSinceSyncPoint,
@@ -100,7 +101,7 @@ async function syntaxEditor() {
   }
   const container = document.createElement('div')
   document.body.append(container)
-  const editor = createVisibleEditor(container, { plugins: [plugin] })
+  const editor = createVisibleEditor(container, { plugins: [createFoldingPlugin(), plugin] })
   editors.push(editor)
   editor['view'].setScrollMetrics(0, 240, 640)
   editor.openDocument({
@@ -137,7 +138,7 @@ test('older batch syntax and highlighting cannot repaint a newer document versio
   highlights[1]!.resolve({ tokens })
   await vi.advanceTimersByTimeAsync(0)
   expect(editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
-  expect(editor['folds']['syntaxFoldProjection']()).toEqual(folds)
+  expect(editor['folds']!['syntaxFoldProjection']()).toEqual(folds)
 
   structural[0]!.resolve(createEmptySyntaxResult())
   highlights[0]!.resolve({
@@ -149,7 +150,7 @@ test('older batch syntax and highlighting cannot repaint a newer document versio
 
   expect(editor.materializeFullText()).toBe('BAhead\nbody\ntailAB')
   expect(editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
-  expect(editor['folds']['syntaxFoldProjection']()).toEqual(folds)
+  expect(editor['folds']!['syntaxFoldProjection']()).toEqual(folds)
   expect(editor['view'].getState().mountedRows[0]?.text).toBe('BAhead')
 })
 

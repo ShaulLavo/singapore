@@ -12,6 +12,7 @@ const TYPE_SCRIPT_SPECIALIZATION_FILES = [
   'index.ts',
   'paths.ts',
   'plugin.ts',
+  'pluginOptions.ts',
   'pluginWithWorker.ts',
   'server.ts',
   'tsDiagnostics.ts',

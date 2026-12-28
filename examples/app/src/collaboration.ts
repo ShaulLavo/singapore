@@ -224,7 +224,7 @@ async function mountPeer(
       if (session.status !== 'left') return
       clearInterval(timer)
       clearFailures()
-      editor.setPlugins([])
+      editor.update({ plugins: [] })
       leave.disabled = true
       void host.dispose().catch(report)
     }, 100)

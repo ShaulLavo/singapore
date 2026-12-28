@@ -4,35 +4,29 @@ import {
   type EditorBindingDocument,
   type EditorBindingLiveDocument,
   type EditorBindingUncontrolledDocument,
-  type EditorDocumentOptionSync,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionDescriptor,
   Editor,
   type EditorChangeHandler,
-  type EditorCommandContext,
-  type EditorEditInput,
-  type EditorEditOptions,
-  type EditorOpenDocumentOptions,
   type EditorOptions,
   type EditorScrollPosition,
-  type EditorSetSelectionOptions,
-  type EditorSetTextOptions,
   type EditorState,
   type HiddenCharactersMode,
   type EditorContributionChange,
   type EditorInitialPaintEvent,
   type EditorPlugin,
+  type PluginRegistration,
   EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
-
 import {
-  type EditorCommandId,
-  type TextReadSnapshot,
-  type TextSnapshot,
-  type EditorTheme,
-} from '@singapore-editor/core'
+  APPLY_BINDING_OPTIONS,
+  createEditorBindingCommands,
+  type EditorBindingCommands,
+} from '@singapore-editor/dom/internals'
+
+import { type TextReadSnapshot, type TextSnapshot, type EditorTheme } from '@singapore-editor/core'
 
 import {
   useCallback,
@@ -75,33 +69,12 @@ export type ReactEditorOptions = Omit<
   readonly scrollPosition?: EditorScrollPosition | null | undefined
   readonly storeSync?: ReactEditorStoreSyncMode
   readonly onChange?: EditorChangeHandler
-  /**
-   * Receives the whole text after each change that did not come from `document.text` or
-   * `document.defaultText`. Copies the document every time: O(document length) per change.
-   */
-  readonly onTextChange?: (text: string) => void
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
 }
 
 export type ReactEditorStoreSyncMode = 'full' | 'none'
 
-export type ReactEditorCommands = {
-  focus(): void
-  openDocument(document: EditorOpenDocumentOptions): void
-  setText(text: string, options?: EditorSetTextOptions): void
-  edit(editOrEdits: EditorEditInput, options?: EditorEditOptions): void
-  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
-  setScrollPosition(scrollPosition: EditorScrollPosition): void
-  dispatchCommand(command: EditorCommandId, context?: EditorCommandContext): boolean
-  openFind(): boolean
-  openFindReplace(): boolean
-  closeFind(): boolean
-  findNext(): boolean
-  findPrevious(): boolean
-  replaceOne(): boolean
-  replaceAll(): boolean
-  selectAllMatches(): boolean
-}
+export type ReactEditorCommands = EditorBindingCommands
 
 export type ReactEditorStoreSnapshot = {
   readonly editor: Editor | null
@@ -131,6 +104,8 @@ export type ReactEditorController = {
   getState(): EditorState | null
   getSnapshot(): EditorViewSnapshot | null
   getTextSnapshot(): TextSnapshot | null
+  /** Copy all text for saving. */
+  getText(): string
   materializeFullText(): string
   getLastChange(): EditorContributionChange | null
   getUpdateKind(): EditorViewContributionUpdateKind | null
@@ -252,6 +227,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   public readonly store = new ReactEditorStore()
   public readonly commands: ReactEditorCommands
   private readonly reactSyncPlugin: EditorPlugin
+  private storeRegistration: PluginRegistration | null = null
   private readonly documentState = createEditorDocumentOptionSync()
   private syncedSnapshotEligibility: ReactEditorSnapshotEligibility | null = null
   private requestedDocumentGeneration = 0
@@ -266,7 +242,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   public constructor(options: ReactEditorOptions) {
     this.options = options
     this.reactSyncPlugin = createReactSyncPlugin(this)
-    this.commands = createCommands(() => this.getEditor(), this.documentState)
+    this.commands = createEditorBindingCommands(() => this.getEditor(), this.documentState)
   }
 
   // An arrow property so the identity stays fixed: a new ref callback would make React detach and
@@ -325,6 +301,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       this.suspendedStoreFields?.editor?.dispose()
       this.suspendedStoreFields = null
       disposeEditor(this.store)
+      this.storeRegistration = null
       this.mountedElement = null
       this.documentState.clear()
       this.syncedSnapshotEligibility = null
@@ -365,6 +342,10 @@ class ReactEditorControllerImplementation implements ReactEditorController {
 
   public getTextSnapshot(): TextSnapshot | null {
     return this.getEditor()?.getTextSnapshot() ?? null
+  }
+
+  public getText(): string {
+    return this.materializeFullText()
   }
 
   public materializeFullText(): string {
@@ -408,10 +389,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     const editor = this.getEditor()
     if (!editor) return
 
-    editor.reconfigure({
-      ...this.options,
-      plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
-    })
+    this.syncStorePlugin(editor)
+    editor[APPLY_BINDING_OPTIONS](this.options)
     // A saved paint can become eligible when its plugin is added.
     const pending = this.syncedSnapshotEligibility
     if (pending?.snapshot) editor.setSnapshot(pending.snapshot, pending.documentKey)
@@ -456,6 +435,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     this.editorIncarnation += 1
     const editorIncarnation = this.editorIncarnation
     const instance = new Editor(element, this.createConstructorOptions(editorIncarnation))
+    this.syncStorePlugin(instance)
     this.syncedSnapshotEligibility = snapshotEligibility(this.options)
 
     this.store.update({
@@ -472,10 +452,10 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       document: _document,
       hiddenCharacters,
       onChange: _onChange,
+      onStateChange: _onStateChange,
       onInitialPaint: _onInitialPaint,
       onPresentationChange: _onPresentationChange,
       onTextChange: _onTextChange,
-      plugins: _plugins,
       scrollPosition: _scrollPosition,
       selection: _selection,
       storeSync: _storeSync,
@@ -483,41 +463,28 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       ...constructorOptions
     } = this.options
 
+    const text = this.documentState.bindTextChanges(
+      () => this.getEditor(),
+      () => this.options.onTextChange,
+      () => this.warnUncontrolledEditOfControlledText(),
+    )
     return {
       ...constructorOptions,
       snapshot: snapshotEligibility(this.options).snapshot,
       hiddenCharacters,
       theme,
-      plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
-      onChange: (state, change) => {
-        this.documentState.noteChange(change)
+      get onTextChange() {
+        return text.listener
+      },
+      onStateChange: (state, change) => {
+        text.observeChange(change)
         this.syncChange(state, change)
-        this.reportTextChange(change)
-        this.options.onChange?.(state, change)
+        const listener = this.options.onStateChange ?? this.options.onChange
+        listener?.(state, change)
       },
       onInitialPaint: (event) => this.forwardInitialPaint(event, editorIncarnation),
       onPresentationChange: (state) => this.forwardPresentationChange(state, editorIncarnation),
     }
-  }
-
-  private reportTextChange(change: Parameters<EditorChangeHandler>[1]): void {
-    if (this.documentState.applyingDocumentText()) return
-    if (change && change.edits.length === 0) return
-
-    const editor = this.getEditor()
-    if (!editor || this.documentState.hasKnownSource(editor)) return
-
-    const onTextChange = this.options.onTextChange
-    if (!onTextChange) {
-      this.documentState.setKnownText(null)
-      if (change) this.warnUncontrolledEditOfControlledText()
-      return
-    }
-
-    const text = editor.materializeFullText()
-    const previous = this.documentState.knownText()
-    this.documentState.setKnownText(text, editor.getTextSnapshot())
-    if (text !== previous) onTextChange(text)
   }
 
   private warnUncontrolledEditOfControlledText(): void {
@@ -527,8 +494,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     this.warnedUnheardTextEdit = true
     console.warn(
       '[singapore-editor/react] The editor was edited while `document.text` controls it and no ' +
-        '`onTextChange` is set. The next `text` will replace those edits. Pass `onTextChange`, ' +
-        "use `defaultText`, or set `editability: 'readonly'`.",
+        '`onTextChange` is set. The next different `text` value will replace those edits. Pass `onTextChange`, ' +
+        'use `defaultText`, or set `readOnly: true`.',
     )
   }
 
@@ -607,8 +574,17 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     }
   }
 
+  private syncStorePlugin(editor: Editor): void {
+    if (this.shouldSyncStore()) {
+      this.storeRegistration ??= editor.add(this.reactSyncPlugin)
+      return
+    }
+    this.storeRegistration?.dispose()
+    this.storeRegistration = null
+  }
+
   private shouldSyncStore(): boolean {
-    return reactEditorStoreSyncMode(this.options) === 'full'
+    return this.options.storeSync !== 'none'
   }
 }
 
@@ -762,49 +738,10 @@ function createReactSyncPlugin(controller: ReactEditorControllerImplementation):
   }
 }
 
-function editorPluginsForOptions(
-  reactSyncPlugin: EditorPlugin,
-  options: ReactEditorOptions,
-): readonly EditorPlugin[] {
-  if (reactEditorStoreSyncMode(options) === 'none') return options.plugins ?? []
-
-  return [reactSyncPlugin].concat(options.plugins ?? [])
-}
-
-function reactEditorStoreSyncMode(options: ReactEditorOptions): ReactEditorStoreSyncMode {
-  return options.storeSync ?? 'full'
-}
-
 function disposeEditor(store: ReactEditorStore): void {
   const editor = store.read().editor
   editor?.dispose()
   store.update(createEmptyStoreSnapshot())
-}
-
-function createCommands(
-  editor: () => Editor | null,
-  documentState: EditorDocumentOptionSync,
-): ReactEditorCommands {
-  return {
-    focus: () => editor()?.focus(),
-    openDocument: (document) => {
-      documentState.openImperatively(document)
-      editor()?.openDocument(document)
-    },
-    setText: (text, options) => editor()?.setText(text, options),
-    edit: (editOrEdits, options) => editor()?.edit(editOrEdits, options),
-    setSelection: (anchor, head, options) => editor()?.setSelection(anchor, head, options),
-    setScrollPosition: (scrollPosition) => editor()?.setScrollPosition(scrollPosition),
-    dispatchCommand: (command, context) => editor()?.dispatchCommand(command, context) ?? false,
-    openFind: () => editor()?.openFind() ?? false,
-    openFindReplace: () => editor()?.openFindReplace() ?? false,
-    closeFind: () => editor()?.closeFind() ?? false,
-    findNext: () => editor()?.findNext() ?? false,
-    findPrevious: () => editor()?.findPrevious() ?? false,
-    replaceOne: () => editor()?.replaceOne() ?? false,
-    replaceAll: () => editor()?.replaceAll() ?? false,
-    selectAllMatches: () => editor()?.selectAllMatches() ?? false,
-  }
 }
 
 function createEmptyStoreSnapshot(): ReactEditorStoreSnapshot {

@@ -1,7 +1,11 @@
-import type { Node, ParseCallback, Parser, Tree } from 'web-tree-sitter'
+import type { Edit, Node, ParseCallback, ParseOptions, Tree } from 'web-tree-sitter'
 import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { TreeSitterInputEdit, TreeSitterSyntaxRange } from './types'
 import { editReusableTree } from './reuse'
+
+type ProjectionParser = {
+  parse(input: ParseCallback, base: Tree | null, options: ParseOptions): Tree | null
+}
 
 export type ProjectedTree = {
   readonly tree: Tree
@@ -10,12 +14,14 @@ export type ProjectedTree = {
 
 /** Projection trees are temporary; the retained highlighting tree is never edited. */
 export function parseProjectedTree(
-  parser: Parser,
+  parser: ProjectionParser,
   base: Tree,
   input: ParseCallback,
   text: TextReadSnapshot,
   edits: readonly TreeSitterInputEdit[],
   options: {
+    /** Use the caller's parser runtime so importing the helpers never loads a second one. */
+    readonly Edit: typeof Edit
     readonly ranges: readonly TreeSitterSyntaxRange[]
     readonly cancelled?: () => boolean
     readonly bounded?: boolean
@@ -48,7 +54,7 @@ export function parseProjectedTree(
     bounded.delete()
     if (options.cancelled?.()) return null
   }
-  const reusable = editReusableTree(base, edits)
+  const reusable = editReusableTree(base, edits, options.Edit)
   try {
     const tree = parser.parse(input, reusable, {
       includedRanges: [],
@@ -61,7 +67,7 @@ export function parseProjectedTree(
 }
 
 function parseContext(
-  parser: Parser,
+  parser: ProjectionParser,
   input: ParseCallback,
   text: TextReadSnapshot,
   range: TreeSitterSyntaxRange,

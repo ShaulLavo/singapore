@@ -6,7 +6,7 @@ import {
   type TextEdit,
 } from '@singapore-editor/core'
 
-import { Editor } from '@singapore-editor/dom'
+import { createFoldingPlugin, Editor } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
@@ -187,7 +187,10 @@ browserTest('keeps the folds on screen while an edit is answered from a prefix',
   host.style.cssText = 'width:1000px;height:600px;display:flex;flex-direction:column'
   globalThis.document.body.append(host)
   const editor = new Editor(host, {
-    plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
+    plugins: [
+      createFoldingPlugin(),
+      createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS),
+    ],
   })
   const prototype = TreeSitterWorkerClient.prototype as unknown as {
     parse: (...args: unknown[]) => Promise<unknown>
@@ -206,9 +209,9 @@ browserTest('keeps the folds on screen while an edit is answered from a prefix',
     const folded = 'function folded() {\n  return 1\n}\n'
     editor.setText(folded + FLIPPED, { languageId: 'typescript' })
     await expect.poll(analysis).toBe('full')
-    await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
+    await expect.poll(() => editor['folds']!.syntaxFoldProjection().length).toBeGreaterThan(0)
     expect(editor.fold(0)).toBe(true)
-    const folds = editor['folds'].syntaxFoldProjection()
+    const folds = editor['folds']!.syntaxFoldProjection()
 
     holding = true
     const at = folded.length + HEAD.length
@@ -217,16 +220,16 @@ browserTest('keeps the folds on screen while an edit is answered from a prefix',
     await expect.poll(() => held.length).toBeGreaterThan(0)
     await nextFrame()
     await nextFrame()
-    expect(editor['folds'].syntaxFoldProjection()).toEqual(folds)
+    expect(editor['folds']!.syntaxFoldProjection()).toEqual(folds)
 
     holding = false
     for (const parked of held) parked.release()
     await expect.poll(analysis).toBe('full')
     // The text below the function is code again, with folds of its own.
     await expect
-      .poll(() => editor['folds'].syntaxFoldProjection().length)
+      .poll(() => editor['folds']!.syntaxFoldProjection().length)
       .toBeGreaterThan(folds.length)
-    expect(editor['folds'].syntaxFoldProjection()).toEqual(expect.arrayContaining(folds))
+    expect(editor['folds']!.syntaxFoldProjection()).toEqual(expect.arrayContaining(folds))
   } finally {
     prototype.parse = parse
     for (const parked of held) parked.release()

@@ -2,7 +2,7 @@ import { detectPlatform } from '@shaulavo/hotkeys'
 import { expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createEditorFindPlugin } from '../../find/src/plugin'
+import { find } from '../../find/src/plugin'
 import '../src/style.css'
 
 declare module 'vitest/browser' {
@@ -55,13 +55,13 @@ it('records Find navigation on the simple editor path', async () => {
   document.body.append(host)
   const editor = new Editor(host, {
     defaultText: 'alpha beta alpha',
-    plugins: [createEditorFindPlugin()],
+    plugins: [find()],
   })
   try {
     editor.setSelection(0, 5)
-    editor.openFind()
-    expect(editor.findNext()).toBe(true)
-    editor.closeFind()
+    editor.get(find)?.open()
+    expect(editor.get(find)?.next()).toBe(true)
+    editor.get(find)?.close()
     expect(editor.jumpBack()).toBe(true)
     expect(editor.getState().cursor.column).toBe(5)
   } finally {
@@ -163,15 +163,15 @@ it('records committed Find navigation without retaining query prefixes', async (
   document.body.append(host)
   const editor = new Editor(host, {
     defaultText: 'origin alphabet alphabet',
-    plugins: [createEditorFindPlugin({ seedSearchStringFromSelection: 'never' })],
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
   })
   try {
-    editor.openFind()
+    editor.get(find)?.open()
     await commands.proofType('alphabet')
     expect(editor.jumpBack()).toBe(false)
     const preview = editor.getState().cursor.column
     await commands.proofKeyPress('Enter')
-    editor.closeFind()
+    editor.get(find)?.close()
     expect(editor.jumpBack()).toBe(true)
     expect(editor.getState().cursor.column).toBe(preview)
     expect(editor.jumpBack()).toBe(false)

@@ -8,9 +8,7 @@ test.each([false, true])(
     const host = document.createElement('div')
     host.style.cssText = 'width:600px;height:220px'
     document.body.append(host)
-    const editor = new Editor(host, {
-      kit: diff({ source: { kind: 'snapshot', original: 'before\n', modified: 'after\n' } }),
-    })
+    const editor = new Editor(host, diff({ original: 'before\n', modified: 'after\n' }))
     try {
       if (bind) createEditorDocumentOptionSync().sync(editor, { defaultText: '' })
       expect(editor.materializeFullText()).toBe('before\nafter')

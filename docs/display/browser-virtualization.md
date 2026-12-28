@@ -19,7 +19,8 @@ CSS Highlight API, selection APIs, and measured browser boxes for geometry.
 An editor with `height: 'container'` takes its host's height and owns its scroll container.
 With `height: 'content'`, the editor sets its height from the document and lets the page or a
 scrolling ancestor move it. Set `maxHeight` in CSS pixels to switch to internal scrolling when
-the document exceeds that height. `setHeight(height, maxHeight?)` changes both settings.
+the document exceeds that height. Use `editor.update({ height, maxHeight })` to change both settings.
+Pass `{ maxHeight: undefined }` to remove a cap without changing the height mode.
 
 Inside it:
 
@@ -47,7 +48,7 @@ small batches. The live editor keeps its current mounted rows and scroll positio
 restoring paint needs `createPaintSnapshotPlugin()` from `@singapore-editor/dom`; without
 it, capture returns nothing and an offered snapshot is ignored.
 
-`scrollMode` and `setScrollMode` are deprecated for one release. In an editor, legacy `content`
+The constructor still accepts the deprecated `scrollMode` option. In an editor, legacy `content`
 maps to `height: 'content'`, and both `virtualized` and `static` map to `height: 'container'`.
 Explicit `height` wins when both options are present. A secondary view can use `scroll: false` to
 show all of its rows without scrolling. Legacy `scrollMode: 'static'` on a secondary view still

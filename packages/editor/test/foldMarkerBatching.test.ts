@@ -1,3 +1,4 @@
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serializeEditorViewSnapshot } from '../src/editor/view/viewSnapshot'
 import { createFoldGutterContribution } from '../../gutters/src/foldGutter'
@@ -59,7 +60,7 @@ describe('visible fold marker batches', () => {
     expect(container.querySelector('.editor-virtualized-fold-placeholder')).toBeNull()
 
     headers.mockClear()
-    editor.addPlugin({
+    editor.add({
       activate: (context) => context.registerGutterContribution(createFoldGutterContribution()),
     })
     expect(headers).toHaveBeenCalled()
@@ -81,7 +82,7 @@ describe('visible fold marker batches', () => {
     })
     await vi.runAllTimersAsync()
     const original = snapshots.at(-1)!
-    const index = editor['folds']['fallbackFolds'].index!
+    const index = editor['folds']!['fallbackFolds'].index!
     const source = editor['view']['view'].rows.foldMarkerSource!
     const headers = vi.spyOn(index, 'headers')
     const readRows = vi.spyOn(source, 'readRows')
@@ -253,7 +254,10 @@ function createEditorFixture() {
   const container = document.createElement('div')
   document.body.append(container)
   const { plugin, snapshots } = snapshotRecorder()
-  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [plugin] })
+  const editor = createVisibleEditor(container, {
+    tabSize: 2,
+    plugins: [createFoldingPlugin(), plugin],
+  })
   editor['view'].setScrollMetrics(0, 240, 640)
   editors.push(editor)
   return { editor, container, snapshots }

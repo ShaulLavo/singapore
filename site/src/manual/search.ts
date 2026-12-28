@@ -3,6 +3,7 @@ type PagefindResult = {
   readonly url: string
   readonly excerpt: string
   readonly meta: { readonly title?: string }
+  readonly anchors: readonly { readonly element: string; readonly text?: string }[]
 }
 type Pagefind = {
   options(options: { ranking: { pageLength: number } }): Promise<void>
@@ -24,6 +25,15 @@ async function loadPagefind(): Promise<Pagefind> {
   return index
 }
 
+function headingMatch(page: PagefindResult, query: string): number {
+  if (page.meta.title?.trim().toLowerCase() === query) return 2
+  return Number(
+    page.anchors.some(
+      (anchor) => /^h[1-6]$/i.test(anchor.element) && anchor.text?.trim().toLowerCase() === query,
+    ),
+  )
+}
+
 function createDialog() {
   const element = document.createElement('dialog')
   element.className = 'search'
@@ -43,6 +53,9 @@ function createDialog() {
     if (!search) return
     const results = await Promise.all(search.results.slice(0, 8).map((result) => result.data()))
     if (input.value.trim() !== query) return
+    // Keep exact section matches ahead of passing mentions as guides grow.
+    const term = query.toLowerCase()
+    results.sort((left, right) => headingMatch(right, term) - headingMatch(left, term))
     list.replaceChildren(
       ...results.map((data) => {
         const item = document.createElement('li')

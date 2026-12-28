@@ -1,5 +1,6 @@
 import { decodeSnapshot } from './paint/documentPaint'
 import { encodePaintSnapshot } from './paint/paintSnapshot'
+import { EditorPaintCapture, appearanceDifference } from './editor/view/paintCapture'
 import {
   EDITOR_PAINT_SNAPSHOT_FEATURE,
   EDITOR_PAINT_SNAPSHOT_FEATURE_ID,
@@ -15,6 +16,8 @@ import {
 
 /** What the plugin registers; tests that drive a bare view pass it to `restorePaint`. */
 export const paintSnapshotSupport: EditorPaintSnapshotSupport = {
+  Capture: EditorPaintCapture,
+  appearanceDifference,
   decode: decodeSnapshot,
   encodeViewport: encodePaintSnapshot,
   captureDocument: captureDocumentPaint,

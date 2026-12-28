@@ -1,7 +1,7 @@
 {
   "name": "@singapore-editor/singapore",
   "version": "0.0.7",
-  "description": "Singapore editor with code, Markdown, composer and diff kits.",
+  "description": "Singapore browser editor with composable plugins and code, Markdown, composer and diff presets.",
   "homepage": "https://singapore.shaulavo.dev/",
   "license": "MIT",
   "repository": {
@@ -22,11 +22,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    },
-    "./base": {
-      "types": "./dist/base.d.ts",
-      "import": "./dist/base.js",
-      "default": "./dist/base.js"
     },
     "./code": {
       "types": "./dist/code.d.ts",
@@ -86,6 +81,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@singapore-editor/tree-sitter-languages": "workspace:*",
     "@vitest/browser-playwright": "5.0.2",
     "typescript": "7.0.2",
     "vitest": "5.0.2"

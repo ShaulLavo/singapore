@@ -5,12 +5,6 @@ import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 
-/**
- * The wrap machinery (WrapMap, setWrapEnabledLayout) was already built and covered; what was
- * missing was any way for a host to turn it on. These cover that seam: the option, the setter, and
- * the command.
- */
-
 const LONG_LINE = `${'word '.repeat(60)}\nsecond line\n`
 
 const highlightsMap = new Map<string, unknown>()
@@ -56,13 +50,13 @@ describe('word wrap', () => {
     expect(editor.isWordWrapEnabled()).toBe(true)
   })
 
-  it('turns on and off through the setter', () => {
+  it('turns on and off through update', () => {
     editor = new Editor(container, { defaultText: LONG_LINE })
 
-    expect(editor.setWordWrap(true)).toBe(true)
+    editor.update({ wordWrap: true })
     expect(editor.isWordWrapEnabled()).toBe(true)
 
-    expect(editor.setWordWrap(false)).toBe(false)
+    editor.update({ wordWrap: false })
     expect(editor.isWordWrapEnabled()).toBe(false)
   })
 
@@ -76,9 +70,6 @@ describe('word wrap', () => {
     expect(editor.isWordWrapEnabled()).toBe(false)
   })
 
-  // A framework binding never names an option; it walks the registry. A setter with no entry
-  // beside it is one a host can only reach by holding the editor and calling it, which is exactly
-  // what binding through props exists to avoid.
   it('is in the registry a host binding drives options through', () => {
     editor = new Editor(container, { defaultText: LONG_LINE, wordWrap: true })
     const descriptor = EDITOR_OPTION_DESCRIPTORS.find((entry) => entry.name === 'wordWrap')
@@ -96,7 +87,7 @@ describe('word wrap', () => {
   it('keeps the document text unchanged when wrapping', () => {
     editor = new Editor(container, { defaultText: LONG_LINE })
 
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
 
     expect(editor.materializeFullText()).toBe(LONG_LINE)
   })
@@ -134,14 +125,14 @@ describe('word wrap', () => {
       const session = createEditorBufferSession(createEditorTextBuffer(LONG_LINE))
       editor = new Editor(container)
       editor.attachSession(session)
-      editor.setWordWrap(!wordWrap)
+      editor.update({ wordWrap: !wordWrap })
       editor.dispose()
 
       editor = new Editor(container, { defaultText: '', wordWrap })
       editor.clearDocument()
       editor.attachSession(session)
       expect(editor.isWordWrapEnabled()).toBe(wordWrap)
-      editor.setWordWrap(!wordWrap)
+      editor.update({ wordWrap: !wordWrap })
       editor.detachSession()
       editor.attachSession(session)
       expect(editor.isWordWrapEnabled()).toBe(!wordWrap)
@@ -149,16 +140,16 @@ describe('word wrap', () => {
   )
 
   it.each([undefined, false])(
-    'takes a host setter before external attachment with constructor wrap %s',
+    'accepts a host update before external attachment with constructor wrap %s',
     (wordWrap) => {
       const session = createEditorBufferSession(createEditorTextBuffer(LONG_LINE))
       editor = new Editor(container)
       editor.attachSession(session)
-      editor.setWordWrap(false)
+      editor.update({ wordWrap: false })
       editor.dispose()
 
       editor = new Editor(container, { defaultText: '', wordWrap })
-      editor.setWordWrap(true)
+      editor.update({ wordWrap: true })
       editor.attachSession(session)
       expect(editor.isWordWrapEnabled()).toBe(true)
     },
@@ -169,10 +160,10 @@ describe('word wrap', () => {
     const second = createEditorBufferSession(createEditorTextBuffer('second'))
     editor = new Editor(container)
     editor.attachSession(first)
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     editor.attachSession(second)
     expect(editor.isWordWrapEnabled()).toBe(true)
-    editor.setWordWrap(false)
+    editor.update({ wordWrap: false })
     editor.attachSession(first)
     expect(editor.isWordWrapEnabled()).toBe(true)
     editor.attachSession(second)
@@ -190,7 +181,7 @@ describe('word wrap', () => {
     try {
       editor.attachSession(first)
       other.attachSession(second)
-      editor.setWordWrap(true)
+      editor.update({ wordWrap: true })
       expect(other.isWordWrapEnabled()).toBe(false)
       editor.dispose()
       editor = new Editor(container)

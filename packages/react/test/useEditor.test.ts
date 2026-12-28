@@ -1,7 +1,7 @@
 import {
   type Editor,
   createEditorSyntaxController,
-  defineEditorFeature,
+  definePlugin,
   observeEditorMountTiming,
   createPaintSnapshotPlugin,
   type EditorInitialPaintEvent,
@@ -11,6 +11,7 @@ import {
 import {
   EditorTokenStore,
   type EditorHighlightResult,
+  createPieceTableSnapshot,
   createDocumentSession,
   createEditorTextBuffer,
   createEditorViewSession,
@@ -24,6 +25,7 @@ import {
 
 import { act, createElement, StrictMode, useLayoutEffect, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useEditor,
@@ -33,6 +35,7 @@ import {
   type ReactEditorStoreSnapshot,
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
+import { appendOutsideBinding, externalChanges } from '../../editor/test/factories/externalText'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
   beforeCompositionEnds,
@@ -111,6 +114,21 @@ function replaceOnLanguageChange(
 }
 
 describe('useEditor', () => {
+  it('publishes fresh snapshots after the app replaces its plugin list', () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'abc' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      editor.update({ plugins: [] })
+      editor.setSelection(1)
+      editor.insertText('!')
+      const snapshot = mounted.controller.getSnapshot()
+      expect(viewText(mounted.controller)).toBe('a!bc')
+      expect(snapshot?.selections[0]?.headOffset).toBe(2)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('moves selector subscriptions to a replacement controller', () => {
     const first = mountReactEditor({ document: { text: 'alpha', documentId: 'a.ts' } })
     const second = mountReactEditor({ document: { text: 'beta', documentId: 'b.ts' } })
@@ -392,6 +410,40 @@ describe('useEditor', () => {
       mounted.dispose()
     }
   })
+
+  it.each([false, true])(
+    'applies queued text after a peer edit during composition (repeat render: %s)',
+    async (repeat) => {
+      const onTextChange = vi.fn()
+      const options = (text: string, fontSize = 14) => ({
+        document: { text },
+        inputRoute: 'textarea' as const,
+        fontSize,
+        onTextChange,
+      })
+      const mounted = mountReactEditor(options('one'))
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        startComposition(input)
+        mounted.render(options('two'))
+        act(() => appendOutsideBinding(editor, 'peer'))
+        if (repeat) mounted.render(options('two', 18))
+        expect(editor.getText()).toBe('one shared')
+        await endComposition(input, '')
+        expect(editor.getText()).toBe('two')
+        act(() => {
+          editor.setSelection(3)
+          input.dispatchEvent(insertTextEvent('!'))
+        })
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('two!')
+        mounted.render(options('two', 20))
+        expect(editor.getText()).toBe('two')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('applies the latest pending range after composition accepts longer controlled text', async () => {
     const mounted = mountReactEditor({ document: { text: 'a' }, inputRoute: 'textarea' })
@@ -850,12 +902,63 @@ describe('useEditor', () => {
     }
   })
 
+  it('uses the same text and history commands as the browser editor', () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' } })
+    const { commands } = mounted.controller
+    act(() => {
+      commands.setSelection(1, 4)
+      expect(commands.insertText('!')).toBe(true)
+      expect(commands.replaceText('draft')).toBe(true)
+      expect(commands.undo()).toBe(true)
+    })
+    expect(mounted.controller.getText()).toBe('a!a')
+    act(() => {
+      expect(commands.redo()).toBe(true)
+    })
+    expect(mounted.controller.getText()).toBe('draft')
+    mounted.dispose()
+    expect(commands.insertText('stale')).toBe(false)
+    expect(commands.undo()).toBe(false)
+  })
+
+  it('uses current text and state listeners without reopening the editor', () => {
+    const document = { defaultText: 'alpha' }
+    const texts: string[] = []
+    const lengths: number[] = []
+    const mounted = mountReactEditor({ document })
+    const initial = mounted.controller.getEditor()
+    const { commands } = mounted.controller
+    mounted.render({
+      document,
+      onTextChange: (next) => texts.push(next),
+      onStateChange: (state) => lengths.push(state.length),
+    })
+    act(() => commands.setSelection(1, 4))
+    expect(texts).toEqual([])
+    expect(lengths.at(-1)).toBe(5)
+    act(() => {
+      commands.insertText('!')
+    })
+    expect(texts).toEqual(['a!a'])
+    expect(lengths.at(-1)).toBe(3)
+    mounted.render({ document })
+    act(() => {
+      commands.undo()
+    })
+    expect(texts).toEqual(['a!a'])
+    expect(lengths.at(-1)).toBe(3)
+    expect(mounted.controller.getEditor()).toBe(initial)
+    mounted.dispose()
+  })
+
   it('syncs state and last change after editor commands', () => {
     const mounted = mountReactEditor({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(mounted.controller.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.length).toBe(6)
@@ -872,7 +975,9 @@ describe('useEditor', () => {
     })
     diagnostics.length = 0
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(textSnapshotReads(diagnostics)).toHaveLength(0)
     expect(mounted.controller.getTextSnapshot()?.length).toBe(6)
@@ -930,13 +1035,17 @@ describe('useEditor', () => {
     expect(texts.at(-1)).toBe('alpha')
 
     diagnostics.length = 0
-    act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     expect(texts.at(-1)).toBe('alpha!')
     expect(fullTextReads(diagnostics)).toHaveLength(1)
 
     render(false)
     diagnostics.length = 0
-    act(() => controller.commands.edit({ from: 6, to: 6, text: '?' }))
+    act(() => {
+      controller.commands.edit({ from: 6, to: 6, text: '?' })
+    })
     expect(controller.materializeFullText()).toBe('alpha!?')
     expect(fullTextReads(diagnostics)).toHaveLength(1)
 
@@ -1054,7 +1163,9 @@ describe('useEditor', () => {
     expect(mounted.controller.getSnapshot()).toBeNull()
 
     act(() => mounted.controller.commands.setSelection(1, 4))
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(mounted.controller.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.length).toBe(6)
@@ -1064,12 +1175,36 @@ describe('useEditor', () => {
     mounted.dispose()
   })
 
+  it('can suspend and resume the store independently of the app plugin list', () => {
+    const document = { defaultText: 'a' }
+    const mounted = mountReactEditor({ document, storeSync: 'none' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      editor.update({ plugins: [] })
+      mounted.render({ document, storeSync: 'full' })
+      editor.insertText('b')
+      expect(viewText(mounted.controller)).toBe('ab')
+      mounted.render({ document, storeSync: 'none' })
+      const paused = mounted.controller.getSnapshot()
+      editor.insertText('c')
+      expect(mounted.controller.getSnapshot()).toBe(paused)
+      mounted.render({ document, storeSync: 'full' })
+      editor.insertText('d')
+      expect(mounted.controller.getEditor()).toBe(editor)
+      expect(viewText(mounted.controller)).toBe('abcd')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('keeps local edits when defaultText changes and opens a new documentId', () => {
     const mounted = mountReactEditor({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     mounted.render({
       document: { defaultText: 'server alpha', documentId: 'a.ts' },
     })
@@ -1091,12 +1226,315 @@ describe('useEditor', () => {
       document: { defaultText: 'alpha', documentId: 'a.ts' },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     act(() => mounted.controller.commands.setText('reloaded'))
 
     expect(mounted.controller.materializeFullText()).toBe('reloaded')
 
     mounted.dispose()
+  })
+
+  it.each(externalChanges)(
+    'preserves edits from %s across unrelated controlled renders',
+    (source) => {
+      const onTextChange = vi.fn()
+      const document = { documentId: 'a.ts', text: 'one' }
+      const mounted = mountReactEditor({ document, onTextChange })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const sync = vi.spyOn(editor, 'syncText')
+        act(() => appendOutsideBinding(editor, source))
+        expect(editor.getText()).toBe('one shared')
+        mounted.render({ document: { ...document }, fontSize: 19, onTextChange })
+        expect(editor.getText()).toBe('one shared')
+        expect(sync).not.toHaveBeenCalled()
+        expect(onTextChange).not.toHaveBeenCalled()
+        mounted.render({ document: { ...document, text: 'parent' }, onTextChange })
+        expect(editor.getText()).toBe('parent')
+        expect(onTextChange).not.toHaveBeenCalled()
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it.each([true, false])(
+    'preserves peer input across delayed replies (echo before next edit: %s)',
+    (early) => {
+      const onTextChange = vi.fn()
+      const options = (text: string) => ({ document: { text, documentId: 'a' }, onTextChange })
+      const mounted = mountReactEditor(options('one'))
+      try {
+        const editor = mounted.controller.getEditor()!
+        act(() => {
+          editor.insertText('!')
+        })
+        expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+        act(() => appendOutsideBinding(editor, 'peer'))
+        mounted.render(options('one'))
+        expect(editor.getText()).toBe('one! shared')
+        if (early) mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one! shared')
+        act(() => {
+          editor.setSelection(4)
+          editor.insertText('?')
+        })
+        expect(onTextChange).toHaveBeenLastCalledWith('one!? shared')
+        mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one!? shared')
+        act(() => {
+          editor.insertText('#')
+        })
+        expect(onTextChange).toHaveBeenLastCalledWith('one!?# shared')
+        mounted.render(options('one!? shared'))
+        expect(editor.getText()).toBe('one!?# shared')
+        mounted.render(options('one!?# shared'))
+        act(() => {
+          editor.insertText('x')
+        })
+        mounted.render(options('one!?# shared'))
+        expect(editor.getText()).toBe('one!?# shared')
+        mounted.render(options('one!'))
+        expect(editor.getText()).toBe('one!')
+        mounted.render(options('parent'))
+        expect(editor.getText()).toBe('parent')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('matches the first outstanding reply when typing returns to the same text', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string) => ({ document: { text }, onTextChange })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.edit({ from: 3, to: 4, text: '' }))
+      act(() => void editor.insertText('!'))
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+      act(() => appendOutsideBinding(editor, 'peer'))
+
+      mounted.render(options('one!'))
+      mounted.render(options('one!'))
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('can reset to a still pending value by changing the document id', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string, documentId = 'draft') => ({
+      document: { text, documentId },
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.undo())
+      act(() => void editor.redo())
+      mounted.render(options('one!'))
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one!')
+      mounted.render(options('one', 'reset'))
+      expect(editor.getText()).toBe('one')
+      expect(onTextChange.mock.calls).toEqual([['one!'], ['one'], ['one!']])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('clears skipped replies when a parent accepts a later distinct value', () => {
+    const options = (text: string) => ({ document: { text }, onTextChange: vi.fn() })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('!'))
+      act(() => void editor.undo())
+      act(() => void editor.redo())
+      mounted.render(options('one!'))
+      act(() => void editor.insertText('?'))
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one!?')
+      mounted.render(options('one!?'))
+      expect(editor.getText()).toBe('one!?')
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('keeps an already pending edit through an unrelated render between replies', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string, fontSize = 14) => ({
+      document: { text },
+      fontSize,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => void editor.insertText('a'))
+      act(() => void editor.insertText('b'))
+      mounted.render(options('onea'))
+      expect(editor.getText()).toBe('oneab')
+      mounted.render(options('onea', 18))
+      expect(editor.getText()).toBe('oneab')
+      act(() => appendOutsideBinding(editor, 'peer'))
+      mounted.render(options('oneab', 18))
+      expect(editor.getText()).toBe('oneab shared')
+      expect(onTextChange.mock.calls).toEqual([['onea'], ['oneab']])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['replace', 'switch'])('forgets outstanding proposals after a document %s', (action) => {
+    const onTextChange = vi.fn()
+    const options = (text: string, documentId = 'a') => ({
+      document: { text, documentId },
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => {
+        editor.insertText('!')
+      })
+      act(() => appendOutsideBinding(editor, 'peer'))
+      act(() => {
+        editor.insertText('?')
+      })
+      const id = action === 'switch' ? 'b' : 'a'
+      mounted.render(options('one.', id))
+      expect(editor.getText()).toBe('one.')
+      act(() => {
+        editor.insertText('x')
+      })
+      mounted.render(options('one!', id))
+      expect(editor.getText()).toBe('one!')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('retains remote text after a content-equivalent reconciliation', () => {
+    const options = { document: { text: 'one', documentId: 'a' }, onTextChange: vi.fn() }
+    const mounted = mountReactEditor(options)
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => appendOutsideBinding(editor, 'remote'))
+      act(() => editor.reconcile(createPieceTableSnapshot('one shared'), [], { edits: [] }))
+      mounted.render({ ...options, document: { ...options.document }, fontSize: 22 })
+      expect(editor.getText()).toBe('one shared')
+      expect(options.onTextChange).not.toHaveBeenCalled()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('a queued echo acknowledges only the peer edits included before composition', async () => {
+    const onTextChange = vi.fn()
+    const options = (text: string) => ({
+      document: { text },
+      inputRoute: 'textarea' as const,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => {
+        editor.insertText('!')
+        editor.setSelection(1)
+      })
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render(options('one!'))
+      act(() => appendOutsideBinding(editor, 'peer'))
+      await endComposition(input, '語')
+      expect(onTextChange).toHaveBeenLastCalledWith('o語ne! shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('o語ne! shared')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('retains a peer change when a queued value matches the composition commit', async () => {
+    let editor!: Editor
+    const onTextChange = (text: string) => {
+      if (text === 'one!') appendOutsideBinding(editor, 'peer')
+    }
+    const options = (text: string) => ({
+      document: { text },
+      inputRoute: 'textarea' as const,
+      onTextChange,
+    })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render(options('one!'))
+      await endComposition(input, '!')
+      expect(editor.getText()).toBe('one! shared')
+      act(() => {
+        editor.setSelection(4)
+        editor.insertText('?')
+      })
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one!? shared')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('does not roll back a peer while the next local proposal is waiting for React', () => {
+    const onTextChange = vi.fn()
+    const render = (text: string) => ({ document: { text }, onTextChange })
+    const mounted = mountReactEditor(render('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => appendOutsideBinding(editor, 'peer'))
+      act(() => {
+        editor.setSelection(10)
+        editor.insertText('!')
+      })
+      expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one shared!')
+      mounted.render(render('one'))
+      expect(editor.getText()).toBe('one shared!')
+      mounted.render(render('one shared!'))
+      mounted.render(render('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('allows a controlled parent to decline a local edit before any external change', () => {
+    const options = { document: { text: 'one' }, onTextChange: vi.fn() }
+    const mounted = mountReactEditor(options)
+    try {
+      act(() => {
+        mounted.controller.commands.insertText('!')
+      })
+      mounted.render({ ...options, document: { ...options.document }, fontSize: 18 })
+      expect(mounted.controller.materializeFullText()).toBe('one')
+      expect(options.onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('applies a new controlled text as an edit without reopening', () => {
@@ -1140,7 +1578,7 @@ describe('useEditor', () => {
     mounted.dispose()
   })
 
-  it('reports user edits through onTextChange but not text applied from props', () => {
+  it('reports local edits through onTextChange and keeps document loads out of autosave', () => {
     const onTextChange = vi.fn()
     const mounted = mountReactEditor({
       document: { documentId: 'a.ts', text: 'alpha' },
@@ -1151,12 +1589,18 @@ describe('useEditor', () => {
     mounted.render({ document: { documentId: 'b.ts', defaultText: 'gamma' }, onTextChange })
     expect(onTextChange).not.toHaveBeenCalled()
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     expect(onTextChange).toHaveBeenCalledTimes(1)
     expect(onTextChange).toHaveBeenLastCalledWith('gamma!')
 
     act(() => mounted.controller.commands.setText('reloaded'))
-    expect(onTextChange).toHaveBeenLastCalledWith('reloaded')
+    expect(onTextChange.mock.calls).toEqual([['gamma!']])
+    act(() => {
+      mounted.controller.commands.replaceText('revised')
+    })
+    expect(onTextChange.mock.calls).toEqual([['gamma!'], ['revised']])
 
     mounted.dispose()
   })
@@ -1183,7 +1627,7 @@ describe('useEditor', () => {
 
     try {
       const syncSpy = vi.spyOn(controller.getEditor() as Editor, 'syncText')
-      act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+      act(() => void controller.commands.edit({ from: 5, to: 5, text: '!' }))
 
       expect(parentText).toBe('alpha!')
       expect(controller.materializeFullText()).toBe('alpha!')
@@ -1212,9 +1656,14 @@ describe('useEditor', () => {
     )
 
     try {
-      act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+      act(() => void controller.commands.edit({ from: 5, to: 5, text: '!' }))
 
       expect(controller.materializeFullText()).toBe('ALPHA!')
+      act(() => controller.commands.setSelection(1))
+      act(() => void controller.commands.insertText('x'))
+      expect(controller.materializeFullText()).toBe('AXLPHA!')
+      act(() => void controller.commands.insertText('y'))
+      expect(controller.materializeFullText()).toBe('AXYLPHA!')
     } finally {
       act(() => root.unmount())
       host.remove()
@@ -1225,11 +1674,20 @@ describe('useEditor', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const mounted = mountReactEditor({ document: { documentId: 'a.ts', text: 'alpha' } })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
-    act(() => mounted.controller.commands.edit({ from: 6, to: 6, text: '?' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
+    act(() => {
+      mounted.controller.commands.edit({ from: 6, to: 6, text: '?' })
+    })
 
+    mounted.render({ document: { documentId: 'a.ts', text: 'alpha' } })
+    expect(mounted.controller.materializeFullText()).toBe('alpha!?')
+    mounted.render({ document: { documentId: 'a.ts', text: 'new' } })
+    expect(mounted.controller.materializeFullText()).toBe('new')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('onTextChange')
+    expect(warn.mock.calls[0]?.[0]).toContain('next different `text` value')
 
     mounted.dispose()
   })
@@ -1238,7 +1696,9 @@ describe('useEditor', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const mounted = mountReactEditor({ document: { documentId: 'a.ts', defaultText: 'alpha' } })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(warn).not.toHaveBeenCalled()
     mounted.dispose()
@@ -1254,7 +1714,9 @@ describe('useEditor', () => {
       },
     })
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(alphaSession.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.isDirty).toBe(true)
@@ -1324,7 +1786,9 @@ describe('useEditor', () => {
     expect(instance).not.toBeNull()
     const attachSpy = vi.spyOn(instance as Editor, 'attachSession')
 
-    act(() => mounted.controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      mounted.controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
     mounted.render({
       document: {
         buffer,
@@ -1391,7 +1855,7 @@ describe('useEditor', () => {
 
     expect(instance).not.toBeNull()
 
-    const setHiddenSpy = vi.spyOn(instance as Editor, 'setHiddenCharacters')
+    const hidden = vi.spyOn(descriptorFor('hiddenCharacters'), 'applyTo')
     mounted.render({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
       hiddenCharacters: 'show',
@@ -1404,7 +1868,7 @@ describe('useEditor', () => {
     expect(editorElement(mounted.host)?.style.getPropertyValue('--editor-background')).toBe(
       '#222222',
     )
-    expect(setHiddenSpy).toHaveBeenCalledWith('show')
+    expect(hidden).toHaveBeenCalledWith(instance, 'show')
     expect(mounted.controller.getSnapshot()?.selections[0]).toMatchObject({
       affinity: 'before',
       anchorOffset: 1,
@@ -1522,48 +1986,45 @@ describe('useEditor', () => {
     }
   })
 
-  it('reconciles inline kits and equal-value document configuration in place', () => {
+  it('reconciles inline plugin settings and equal-value document configuration in place', () => {
     const activate = vi.fn()
     const dispose = vi.fn()
-    const create = (mode: 'source' | 'preview'): EditorPlugin => ({
+    const reconfigure = vi.fn()
+    const presentation = definePlugin<{ mode: 'source' | 'preview' }>({
       name: 'presentation',
-      activate: () => {
-        activate(mode)
+      setup(scope, options) {
+        activate()
+        options.watch('mode', reconfigure)
+        scope.onDispose(dispose)
       },
-      dispose,
-    })
-    const reconfigure = vi.fn(() => true)
-    const kit = (mode: 'source' | 'preview') => ({
-      name: 'markdown',
-      features: [defineEditorFeature({ name: 'presentation', options: mode, create, reconfigure })],
     })
     const onTextChange = vi.fn()
     const mounted = mountReactEditor({
       document: { text: 'alpha' },
-      kit: kit('source'),
+      plugins: [presentation({ mode: 'source' })],
       onTextChange,
     })
 
     try {
       const instance = mounted.controller.getEditor()!
       const session = instance.getBufferSession()
-      act(() => instance.edit({ from: 5, to: 5, text: '!' }))
+      act(() => void instance.edit({ from: 5, to: 5, text: '!' }))
       act(() => instance.setSelection(2, 4, { reveal: false }))
       const selection = instance.getSelections()
       mounted.render({
         document: { text: 'alpha!', languageId: 'markdown' },
-        kit: kit('preview'),
+        plugins: [presentation({ mode: 'preview' })],
         onTextChange,
       })
       expect(instance.getBufferSession()).toBe(session)
       expect(instance.getSelections()).toEqual(selection)
       expect(instance.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
       expect(activate).toHaveBeenCalledTimes(1)
-      expect(reconfigure).toHaveBeenCalledWith(expect.anything(), 'preview', 'source')
+      expect(reconfigure.mock.calls).toEqual([['source'], ['preview']])
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 
-      act(() => instance.edit({ from: 6, to: 6, text: '?' }))
+      act(() => void instance.edit({ from: 6, to: 6, text: '?' }))
       mounted.render({ document: { text: 'alpha!', languageId: 'typescript' }, onTextChange })
       expect(instance.getBufferSession()).toBe(session)
       expect(instance.materializeFullText()).toBe('alpha!')
@@ -1582,7 +2043,7 @@ describe('useEditor', () => {
     mounted.dispose()
 
     expect(controller.commands.dispatchCommand('selectAll')).toBe(false)
-    expect(controller.commands.openFind()).toBe(false)
+    expect(controller.commands.dispatchCommand('find')).toBe(false)
     expect(() => controller.commands.focus()).not.toThrow()
   })
 
@@ -1618,7 +2079,9 @@ describe('useEditor', () => {
 
     const selectionRenders = { ...renders }
 
-    act(() => controller.commands.edit({ from: 5, to: 5, text: '!' }))
+    act(() => {
+      controller.commands.edit({ from: 5, to: 5, text: '!' })
+    })
 
     expect(renders.text).toBe(selectionRenders.text + 1)
     expect(renders.length).toBe(selectionRenders.length + 1)

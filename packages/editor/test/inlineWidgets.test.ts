@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
@@ -375,7 +376,7 @@ describe('inline replacements that render their own DOM, through the editor', ()
     const mount = createMount()
     editor.openDocument({ documentId: 'x.md', languageId: 'markdown', text })
     await flush()
-    editor.setInlineReplacementProvider(() => [imageSpec(mount)])
+    editor.add(inlineReplacements(() => [imageSpec(mount)]))
     await flush()
 
     const widget = container.querySelector('.editor-inline-widget')

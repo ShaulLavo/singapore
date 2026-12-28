@@ -30,6 +30,19 @@ it('ordinary installs exclude the native grammar compiler', async () => {
   expect(await readFile(resolve(directory, 'bun.lock'), 'utf8')).not.toContain('tree-sitter-cli')
 })
 
+it('keeps the packages used to build bundled grammars out of application installs', async () => {
+  const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
+  const catalog = JSON.parse(await readFile(resolve(root, 'languages.json'), 'utf8'))
+  const packages = Object.values(catalog.sources)
+    .map((source) => source.package)
+    .filter(Boolean)
+  expect(packages).toContain('tree-sitter-svelte')
+  for (const name of packages) {
+    expect(manifest.dependencies?.[name], name).toBeUndefined()
+    expect(manifest.devDependencies[name], name).toBeDefined()
+  }
+})
+
 it.skipIf(skipExecutableFixture)(
   'forwards compiler arguments, output and working directory',
   async () => {

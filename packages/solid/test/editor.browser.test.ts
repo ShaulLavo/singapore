@@ -7,7 +7,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
 } from '@singapore-editor/core'
-import { Editor as DOMEditor } from '@singapore-editor/dom'
+import { captureMaterializations } from '../../editor/test/factories/materializations'
 import {
   createEditor,
   Editor,
@@ -27,6 +27,7 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function composeAndChangeLanguage(
@@ -208,7 +209,7 @@ describe('Solid Editor', () => {
   )
 
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const [defaultValue, setDefaultValue] = createSignal('alpha')
     const dispose = vi.fn()
     const mounted = mount({
@@ -257,6 +258,26 @@ describe('Solid Editor', () => {
     await expect.poll(mounted.text).toBe('external')
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(mounted.editor()).toBe(editor)
+  })
+
+  it('types the next key after the text transformed by the parent', async () => {
+    const [value, setValue] = createSignal('ABC')
+    const changes: string[] = []
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      onChange(next) {
+        changes.push(next)
+        setValue(next.toUpperCase())
+      },
+    })
+    await expect.poll(mounted.text).toBe('ABC')
+    await typeAtEnd(mounted.editor(), '{Home}{ArrowRight}ß')
+    await expect.poll(mounted.text).toBe('ASSBC')
+    await userEvent.keyboard('y')
+    await expect.poll(mounted.text).toBe('ASSYBC')
+    expect(changes).toEqual(['AßBC', 'ASSyBC'])
   })
 
   it('keeps IME text after an unchanged selection arrives during composition', async () => {
@@ -326,7 +347,7 @@ describe('Solid Editor', () => {
   })
 
   it('materializes text only while a reactive callback is present', async () => {
-    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const materialize = captureMaterializations()
     const onTextChange = vi.fn<(text: string) => void>()
     const [active, setActive] = createSignal<(text: string) => void>()
     const mounted = mount({

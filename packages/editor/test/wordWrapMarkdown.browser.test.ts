@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { beforeAll, expect, test } from 'vitest'
 import { commands, page } from 'vitest/browser'
 
@@ -95,7 +96,7 @@ test.each([160, 320, 390])(
       )
       editor.setText(TEXT)
       editor.setSelection(TEXT.length)
-      editor.setInlineReplacementProvider(() => specs, { trigger: 'edit' })
+      const preview = editor.add(inlineReplacements(() => specs, { trigger: 'edit' }))
       await expect.poll(() => rowText(container)).toBe(`read ${LABEL} nowlast`)
       await expect.poll(() => container.querySelectorAll('a').length).toBeGreaterThan(1)
       expectContained(container)
@@ -109,7 +110,7 @@ test.each([160, 320, 390])(
       const initialMounts = mounted
       container.style.width = '120px'
       // Refresh the preview while ResizeObserver delivery is pending.
-      editor.setInlineReplacementProvider(() => specs, { trigger: 'edit' })
+      preview.replace(inlineReplacements(() => specs, { trigger: 'edit' }))
       await expect.poll(() => disposed).toBeGreaterThanOrEqual(initialMounts)
       await expect.poll(() => rowText(container)).toBe(`read ${LABEL} nowlast`)
       // Replacement disposal can finish before the resize frame updates the editor's extent.
@@ -162,7 +163,7 @@ test.each([
       )
       editor.setText(text)
       editor.setSelection(text.length)
-      editor.setInlineReplacementProvider(() => specs, { trigger: 'edit' })
+      editor.add(inlineReplacements(() => specs, { trigger: 'edit' }))
       await expect.poll(() => rowText(container)).toBe(`${preview}last`)
       expectContained(container)
       const target = line.includes('**') ? line.indexOf('averylongidentifier') : line.indexOf('@')
@@ -201,7 +202,7 @@ test('wraps padded Markdown table links without repeating the label', async () =
     )
     editor.setText(text)
     editor.setSelection(text.length)
-    editor.setInlineReplacementProvider(() => specs, { trigger: 'edit' })
+    editor.add(inlineReplacements(() => specs, { trigger: 'edit' }))
     await expect
       .poll(() =>
         Array.from(container.querySelectorAll('a'), (anchor) => anchor.textContent ?? '').join(''),
@@ -413,7 +414,7 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
       const beforeAdvance = glyphAdvancesFor(initialHeading)!.advance(87)
       const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
       const baseFont = getComputedStyle(scroller).font
-      if (change === 'theme') editor.setTheme({ type: 'dark' })
+      if (change === 'theme') editor.update({ theme: { type: 'dark' } })
       if (change === 'stylesheet')
         sheet.textContent = '.editor-virtualized-row.editor-markdown-heading-1 {font-size:24px}'
       if (change === 'font') {

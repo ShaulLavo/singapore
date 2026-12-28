@@ -7,6 +7,7 @@ import {
 } from '../../editor/src/public/testing'
 import {
   Editor,
+  createFoldingPlugin,
   resetEditorInstanceCount,
   setHighlightRegistry,
   type VirtualizedFoldMarker,
@@ -21,6 +22,7 @@ import { getTestTextView } from '../../editor/test/testTextView'
 import { EditorTokenStore, type EditorToken, type EditorTokenInput } from '@singapore-editor/core'
 
 import { createStickyScrollPlugin } from '../src/stickyScroll'
+import { createScopeLinesPlugin } from '../src/index'
 
 function observeSecondaryTokens() {
   const received: EditorTokenInput[] = []
@@ -390,6 +392,47 @@ describe('sticky scroll in a mounted editor', () => {
     editor.dispose()
     container.remove()
     setHighlightRegistry(undefined)
+  })
+
+  it('shares ranges without enabling commands or retaining collapsed rows', async () => {
+    const markers = () => getTestTextView(editor).getState().foldMarkers
+    const collapsed = () => markers().some((marker) => marker.collapsed)
+    await expect.poll(() => markers().length).toBeGreaterThan(0)
+    expect(editor.fold(0)).toBe(false)
+    expect(editor.dispatchCommand('editor.foldAll')).toBe(false)
+    expect(container.querySelector('.editor-virtualized-fold-toggle')).toBeNull()
+
+    const guides = editor.add(createScopeLinesPlugin())
+    const folding = editor.add(createFoldingPlugin())
+    expect(editor.fold(0)).toBe(true)
+    expect(collapsed()).toBe(true)
+    folding.dispose()
+    expect(collapsed()).toBe(false)
+    expect(editor.toggleFold(0)).toBe(false)
+
+    editor.update({ plugins: [] })
+    expect(markers().length).toBeGreaterThan(0)
+    const restored = editor.add(createFoldingPlugin())
+    expect(collapsed()).toBe(true)
+    restored.dispose()
+    guides.dispose()
+    expect(markers()).toHaveLength(0)
+  })
+
+  it('loads ranges on demand for plain text and ignores disabled readers', async () => {
+    editor.update({
+      plugins: [
+        createStickyScrollPlugin({ enabled: false }),
+        createScopeLinesPlugin({ enabled: false }),
+      ],
+    })
+    editor.setText(MOUNTED_LINES.join('\n'))
+    const markers = () => getTestTextView(editor).getState().foldMarkers
+    expect(markers()).toHaveLength(0)
+    const registration = editor.add(createScopeLinesPlugin())
+    await expect.poll(() => markers().length).toBeGreaterThan(0)
+    registration.dispose()
+    expect(markers()).toHaveLength(0)
   })
 
   it('holds the enclosing headers on screen while the document scrolls under them', async () => {

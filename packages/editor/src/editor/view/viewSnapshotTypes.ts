@@ -306,6 +306,7 @@ export type EditorViewSnapshot = {
   readonly viewportHighlightMode?: EditorViewportHighlighter['mode']
   /** Bracket positions from the last structural parse, sorted by offset; empty when unavailable. */
   readonly brackets: readonly BracketInfo[]
+  /** The primary selection first, then the other ranges in document order. */
   readonly selections: readonly EditorResolvedSelection[]
   readonly metrics: BrowserTextMetrics
   readonly lineCount: number

@@ -64,7 +64,7 @@ test('the editor’s own keys cannot be overridden by a plugin', () => {
 test('a key goes with the contribution that registered it', () => {
   const editor = mountEditor({ plugins: [widgetPlugin({ open: true }, () => true)] })
 
-  editor.setPlugins([])
+  editor.update({ plugins: [] })
 
   expect(editor.getKeymapContext()).not.toHaveProperty('suggestWidgetVisible')
 })

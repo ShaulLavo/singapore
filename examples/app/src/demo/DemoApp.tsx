@@ -1,3 +1,4 @@
+import { find } from '@singapore-editor/find'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   CommandPalette,
@@ -369,7 +370,7 @@ export function DemoApp() {
       effectiveGroupId === 'secondary' && secondaryGroup
         ? secondaryEditorRef.current
         : primaryEditorRef.current
-    editor?.openFind()
+    editor?.get(find)?.open()
     pendingFindRef.current = false
   }, [paletteOpen, isPhone, mobilePane, effectiveGroupId, secondaryGroup])
 
@@ -385,7 +386,7 @@ export function DemoApp() {
       effectiveGroupId === 'secondary' && secondaryGroup
         ? secondaryEditorRef.current
         : primaryEditorRef.current
-    editor?.openFind()
+    editor?.get(find)?.open()
   })
 
   const jumpToLargeLine = useStableCallback((line: number): void => {

@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { createSyntaxPlugin } from './factories/syntaxRuntime'
 import type { EditorStructuralOperationContext } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -77,10 +78,12 @@ describe('syntax captures for inline replacement providers', () => {
     await openDocument()
     expect(sessionOptions.at(-1)?.includeCaptures).toBe(false)
 
-    editor.setInlineReplacementProvider((context) => {
-      seen.push(context.captures)
-      return []
-    })
+    editor.add(
+      inlineReplacements((context) => {
+        seen.push(context.captures)
+        return []
+      }),
+    )
     await flushSyntaxDebounce()
 
     expect(sessionOptions.at(-1)?.includeCaptures).toBe(true)

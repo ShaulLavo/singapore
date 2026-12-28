@@ -643,7 +643,7 @@ async function standaloneCompletion(
       registerKeymapContextKey: keymap.registerKeymapContextKey,
       getSnapshot: () => snapshot,
       getRangeClientRect: () => new DOMRect(10, 20, 40, 18),
-      getFeature: (token) =>
+      get: (token) =>
         token === LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE ? { applyCompletion } : null,
     }),
     completionSources: {
@@ -697,7 +697,7 @@ function viewContributionContext(options: {
   element: HTMLDivElement
   getSnapshot(): EditorViewSnapshot
   getRangeClientRect(): DOMRect
-  getFeature(token: unknown): unknown
+  get(token: unknown): unknown
   registerKeymapContextKey: EditorViewContributionContext['registerKeymapContextKey']
 }): EditorViewContributionContext {
   return createTestViewContributionContext({
@@ -707,7 +707,7 @@ function viewContributionContext(options: {
     contentElement: options.element,
     highlightPrefix: 'editor-test',
     getSnapshot: options.getSnapshot,
-    getFeature: options.getFeature as EditorViewContributionContext['getFeature'],
+    get: options.get as EditorViewContributionContext['get'],
     textOffsetFromPoint: vi.fn(() => 0),
     getRangeClientRect: () => options.getRangeClientRect(),
   })

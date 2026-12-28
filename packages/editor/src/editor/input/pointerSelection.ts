@@ -19,7 +19,7 @@ import {
   type PieceTableSnapshot,
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
-import { ColumnSelection } from './columnSelection'
+import type { ColumnSelection } from './columnSelection'
 import {
   NO_MOUSE_SELECTION_AUTO_SCROLL,
   mouseSelectionAutoScrollDelta,
@@ -46,7 +46,6 @@ type PointerSelectionOptions = Pick<
   | 'getSession'
   | 'view'
   | 'getLanguageId'
-  | 'tabSize'
   | 'notifyViewContributions'
   | 'canEditDocument'
   | 'acceptsText'
@@ -63,7 +62,7 @@ export class PointerSelection {
   #mouseSelectionDrag: MouseSelectionDrag | null = null
   #mouseTextMoveDrag: MouseTextMoveDrag | null = null
   #mouseSelectionAnchor: MouseSelectionAnchor | null = null
-  readonly #columnSelection: ColumnSelection
+  #columnSelection: ColumnSelection | null = null
   #mouseSelectionAutoScrollFrame: ScheduledFrame | null = null
 
   constructor(
@@ -84,7 +83,6 @@ export class PointerSelection {
     private readonly editing: Pick<InputEditing, 'applyChange'>,
     onTouchGesture: (phase: TouchSelectionPhase, point?: TouchSelectionAnchor) => void,
   ) {
-    this.#columnSelection = new ColumnSelection(options.tabSize, options.view)
     this.touchSelection = new TouchSelectionController({
       element: options.el,
       scheduler,
@@ -112,6 +110,11 @@ export class PointerSelection {
     })
   }
 
+  useColumns(columns: ColumnSelection | null): void {
+    if (this.#mouseSelectionDrag?.granularity === 'column') this.#stopMouseSelectionDrag()
+    this.#columnSelection = columns
+  }
+
   install(): void {
     this.touchSelection.install()
     this.options.el.addEventListener('mousedown', this.handleMouseDown)
@@ -131,7 +134,7 @@ export class PointerSelection {
   /** A drag or Shift-click anchor holds offsets into the text where it started. */
   resetMouseSelection(): void {
     this.#mouseSelectionAnchor = null
-    this.#columnSelection.reset()
+    this.#columnSelection?.reset()
     if (this.#mouseSelectionDrag) this.#stopMouseSelectionDrag('cancel', false)
     if (this.#mouseTextMoveDrag) this.#stopMouseTextMoveDrag('cancel', false)
   }
@@ -240,7 +243,7 @@ export class PointerSelection {
     this.options.beginPointerJump?.()
 
     // Alt on its own already means "another cursor here", so the rectangle takes the pair.
-    if (event.altKey && event.shiftKey) {
+    if (this.#columnSelection && event.altKey && event.shiftKey) {
       this.#startMouseSelectionDrag(event, position, 'column')
       return
     }
@@ -255,7 +258,7 @@ export class PointerSelection {
       return
     }
 
-    if (event.altKey) {
+    if (this.#columnSelection && event.altKey) {
       this.#addCursorAtPosition(event, position)
       return
     }
@@ -416,12 +419,12 @@ export class PointerSelection {
   #startColumnSelection(session: DocumentSession, offset: number, start: number): void {
     // A press lays down a rectangle of its own rather than continuing the one the keyboard was
     // pushing around: it is anchored where the caret already is and spans out to the pointer.
-    this.#columnSelection.reset()
+    this.#columnSelection?.reset()
     this.#commitColumnSelection(session, offset, start)
   }
 
   #updateColumnSelection(session: DocumentSession, offset: number): void {
-    if (!this.#columnSelection.moveTo(session, offset)) return
+    if (!this.#columnSelection?.moveTo(session, offset)) return
 
     this.browser.syncSessionSelectionHighlight()
     this.browser.markSessionSelectionForNextInput()
@@ -429,7 +432,7 @@ export class PointerSelection {
   }
 
   #commitColumnSelection(session: DocumentSession, offset: number, start: number): void {
-    const applied = this.#columnSelection.moveTo(session, offset)
+    const applied = this.#columnSelection?.moveTo(session, offset)
     if (!applied) return
 
     this.browser.syncSessionSelectionHighlight()
@@ -445,7 +448,7 @@ export class PointerSelection {
     const session = this.session
     if (!session) return false
 
-    const applied = this.#columnSelection.moveByCommand(session, command)
+    const applied = this.#columnSelection?.moveByCommand(session, command)
     if (!applied) return false
 
     this.browser.syncSessionSelectionHighlight()

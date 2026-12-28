@@ -1,7 +1,7 @@
 # Extension hooks: the contract map
 
-For the smaller `@singapore-editor/dom/base` plugin interface, see the
-[base editor guide](../base-editor.md). This page covers the full editor.
+Both browser package roots expose the same plugin contract. Start with the
+[browser editor guide](../base-editor.md) for setup and plugin groups.
 
 This page records what the code does today, read from the `packages/editor` source. Every public type named here is exported from `@singapore-editor/dom`
 unless the row says otherwise.
@@ -14,13 +14,13 @@ Singapore indexes the text. This optional hook accepts no document text.
 The editor does not wait for it. A structural operation still owns analysis,
 error reporting and publication. A provider can ignore the hint entirely.
 
-| Scope          | Created by                                             | Lives until                                                                  |
-| -------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Plugin object  | The host (`plugins` option, `setPlugins`, `addPlugin`) | The host drops it. It is a definition: one object may go to many editors.    |
-| Plugin install | `EditorPluginHost`, one per `Editor`                   | `setPlugins` without it, `removePlugin`, or editor disposal.                 |
-| Contribution   | The editor, once per editor per registered provider    | Provider disposal, plugin deactivation, a thrown update, or editor disposal. |
-| Document       | `openDocument`, `attachSession`, `setText`             | The next document or `clear()`. Contributions survive it.                    |
-| Demand plugin  | A language-feature token with a factory loader         | The last provider for that token leaves or the editor is disposed.           |
+| Scope          | Created by                                                | Lives until                                                                             |
+| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Plugin object  | The host supplies a request to `plugins` or `editor.add`. | The host drops it. One request can serve several views.                                 |
+| Plugin install | One per `Editor` for each active definition.              | The final owner removes it with `update`, `replace` or `dispose`, or the editor closes. |
+| Contribution   | The editor, once per editor per registered provider       | Provider disposal, plugin deactivation, a thrown update, or editor disposal.            |
+| Document       | `openDocument`, `attachSession`, `setText`                | The next document or `clear()`. Contributions survive it.                               |
+| Demand plugin  | A language-feature token with a factory loader            | The last provider for that token leaves or the editor is disposed.                      |
 
 Every registry a contribution reaches is per editor: the plugin host
 ([Editor.ts:502](../../packages/editor/src/editor/Editor.ts)), language features
@@ -30,7 +30,14 @@ Two views of one document share an `EditorTextBuffer` (text and undo) through se
 `createEditorViewSession` sessions, so selections stay per view. There
 is no document-scoped contribution.
 
-Rules the code already implies:
+Plugins loaded on demand share ownership with direct requests and dependencies.
+The editor acquires declared read-only holds before setup, releases outgoing
+capabilities before retained option watchers run, and removes consumers before
+their dependencies. If a `definePlugin` input watcher fails after setup, the editor
+releases its installation and reports `PLUGIN_FAILED` for the update. Change the
+options or remove and add the request to retry.
+
+The following rules apply to registrations in each view.
 
 - `activate` runs once per editor for the same plugin object. State belongs in `activate` or in a
   contribution, never in the factory closure (`createBracketMatchPlugin` and
@@ -79,24 +86,25 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 ### Commands
 
-| Hook                                               | Scope, phase, rights                                                                    | Order, cancel, dispose                                                                                                                                        | Consumer                        | Status    |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------- |
-| `EditorCommandContributionContext.registerCommand` | Per editor. IDs are the closed `EditorCommandId` union. Handler gets `{ event? }` only. | One handler per ID; a duplicate throws. A registered handler runs before the built-in and a `false` does not fall through (`closeFind` is the one exception). | find, lsp, hover, bracket match | supported |
-| `Editor.dispatchCommand`                           | Host.                                                                                   | Runs in one editor operation.                                                                                                                                 | Platform command bus            | host      |
-| Command metadata, custom IDs, typed arguments      | —                                                                                       | —                                                                                                                                                             | —                               | Planned   |
+| Hook                                               | Scope, phase, rights                                                         | Order, cancel, dispose                                                                 | Consumer                        | Status    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------- | --------- |
+| `EditorCommandContributionContext.registerCommand` | Per editor. A built-in ID or namespaced ID with an optional keyboard event.  | One handler per ID. A duplicate throws. A registered handler runs before the built-in. | find, lsp, hover, bracket match | supported |
+| `Editor.dispatchCommand`                           | Host.                                                                        | Runs in one editor operation.                                                          | Platform command bus            | host      |
+| `scope.command`                                    | Namespaced ID, title, optional shortcut, mutation flag and handler per view. | Removed with the scope or the registration. Returning `false` declines the shortcut.   | user plugins                    | supported |
+| Typed command arguments                            | —                                                                            | —                                                                                      | —                               | planned   |
 
 ### Input
 
-| Hook                       | Scope, phase, rights                                                                           | Order, cancel, dispose                                                          | Consumer                         | Status       |
-| -------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------- | ------------ |
-| `registerPressParticipant` | View context. Asked before a press becomes a caret; `true` claims it.                          | Registration order; first claim wins; the editor prevents the default.          | diff, definition links           | supported    |
-| `registerNonCaretRows`     | View context. Caret moves step over the rows.                                                  | Claimed during creation only.                                                   | diff                             | supported    |
-| `registerKeymapContextKey` | View context. Read when a key is matched.                                                      | Unregistered keys read false.                                                   | find, completion, signature help | supported    |
-| `onDidType`                | View context. After the typed edit lands.                                                      | Not claimed by the editor; the contribution must dispose it.                    | auto-close consumers             | supported    |
-| `EDITOR_PASTE_HANDLER`     | Language feature token. First handler that answers takes the paste.                            | Selector score, then priority, then registration order.                         | built-in paste handlers          | supported    |
-| Keymap bindings            | Host only, through `EditorKeymapOptions.packs` and `.bindings`. A plugin cannot add a binding. | Shared dispatcher precedence and context predicates; handlers enforce readonly. | Hosted Editor binds nothing      | host         |
-| Text commit gate           | View context. Allow or reject text from every source before it commits.                        | See the input section below.                                                    | modal example                    | experimental |
-| Replace the input loop     | —                                                                                              | Rejected below.                                                                 | —                                | unsupported  |
+| Hook                       | Scope, phase, rights                                                                                    | Order, cancel, dispose                                                                           | Consumer                                   | Status       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ | ------------ |
+| `registerPressParticipant` | View context. Asked before a press becomes a caret; `true` claims it.                                   | Registration order; first claim wins; the editor prevents the default.                           | diff, definition links                     | supported    |
+| `registerNonCaretRows`     | View context. Caret moves step over the rows.                                                           | Claimed during creation only.                                                                    | diff                                       | supported    |
+| `registerKeymapContextKey` | View context. Read when a key is matched.                                                               | Unregistered keys read false.                                                                    | find, completion, signature help           | supported    |
+| `onDidType`                | View context. After the typed edit lands.                                                               | Not claimed by the editor; the contribution must dispose it.                                     | auto-close consumers                       | supported    |
+| `EDITOR_PASTE_HANDLER`     | Language feature token. First handler that answers takes the paste.                                     | Selector score, then priority, then registration order.                                          | built-in paste handlers                    | supported    |
+| Keymap bindings            | `scope.command` contributes a default. The host can supply `EditorKeymapOptions.packs` and `.bindings`. | A host binding wins in the same context. Conflicting plugin defaults report `SHORTCUT_CONFLICT`. | A hosted editor contributes commands only. | supported    |
+| Text commit gate           | View context. Allow or reject text from every source before it commits.                                 | See the input section below.                                                                     | modal example                              | experimental |
+| Replace the input loop     | —                                                                                                       | Rejected below.                                                                                  | —                                          | unsupported  |
 
 ### Syntax and language features
 
@@ -106,7 +114,20 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 | `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`.        | First provider returning a session wins.                              | shiki                          | supported |
 | `registerViewportHighlighter`                                          | Per editor. Reads bounded parts of the current text synchronously. | One provider. Explicit host tokens and accepted ranges take priority. | lexical                        | supported |
 | `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                   | Language match, then priority, then registration order.               | lsp/editor, hover              | supported |
-| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                             | A second owner throws. No change subscription.                        | find, minimap, merge conflicts | supported |
+| `createEditorCapabilityToken`, `scope.provideCapability`, `get`        | Library-defined, one owner per editor.                             | A second owner throws. No change subscription.                        | find, minimap, merge conflicts | supported |
+
+The low-level contribution context uses `registerFeature`. A plugin created with
+`definePlugin` uses `scope.provideCapability(token, controls)`. Read the controls
+with `editor.get(token)` from an application or `scope.get(token)` from another
+plugin. The registration ends with the scope. `scope.insertText` respects the
+view's text gates, composition and read-only state.
+
+Use `acquireFoldMarkers(context)` from `@singapore-editor/dom` in a low-level
+plugin's `activate` hook to read syntax or indentation ranges through
+`snapshot.foldMarkers`. The [sticky headers](../../packages/scope-lines/src/stickyScroll.ts)
+and [guides](../../packages/scope-lines/src/index.ts) share one range index in
+each view. A folding plugin adds commands. Removing the last command owner
+reveals the collapsed rows and keeps the index while a reader still needs it.
 
 A viewport highlighter returns an `EditorTokenStore` in document coordinates, clipped to
 the requested ranges, or `null` for an unsupported language. It runs during paint and must
@@ -143,14 +164,15 @@ should leave Mod+F unmatched for article focus to allow browser Find.
 
 ### Display projection
 
-| Hook                                | Scope, phase, rights                                          | Order, cancel, dispose                                       | Consumer                 | Status    |
-| ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------ | --------- |
-| `EditorInjectedTextRowProvider`     | Per editor. Rows derived from a `TextReadSnapshot`.           | `onDidChangeInjectedTextRows` invalidates.                   | diff, merge conflicts    | supported |
-| `EditorInlineReplacementProvider`   | Per editor. Called when the parse settles; providers compose. | Outermost span first.                                        | markdown                 | supported |
-| `EditorGutterContribution`          | Per editor. Cells created, updated, disposed by the gutter.   | Unique `id`; `interactive` cells take pointer events.        | line, fold, diff gutters | supported |
-| `getRowPresentation`                | View context. Element handle with an abort signal.            | Aborts before text replacement, recycling and view disposal. | decode                   | supported |
-| Fold map, word wrap, `setInlineMap` | Host methods.                                                 | —                                                            | Platform                 | host      |
-| `DisplayProjectionRegistry`         | Internal composition point.                                   | —                                                            | —                        | internal  |
+| Hook                              | Scope, phase, rights                                          | Order, cancel, dispose                                       | Consumer                 | Status    |
+| --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------ | --------- |
+| `EditorInjectedTextRowProvider`   | Per editor. Rows derived from a `TextReadSnapshot`.           | `onDidChangeInjectedTextRows` invalidates.                   | diff, merge conflicts    | supported |
+| `EditorInlineReplacementProvider` | Per editor. Called when the parse settles; providers compose. | Outermost span first.                                        | markdown                 | supported |
+| `EditorGutterContribution`        | Per editor. Cells created, updated, disposed by the gutter.   | Unique `id`; `interactive` cells take pointer events.        | line, fold, diff gutters | supported |
+| `getRowPresentation`              | View context. Element handle with an abort signal.            | Aborts before text replacement, recycling and view disposal. | decode                   | supported |
+| `scope.inlineReplacements`        | Per view. Contribute display ranges without changing text.    | Invalidate explicitly, or dispose with the view.             | composer                 | supported |
+| Fold map, word wrap               | Host methods.                                                 | —                                                            | Platform                 | host      |
+| `DisplayProjectionRegistry`       | Internal composition point.                                   | —                                                            | —                        | internal  |
 
 ### Decorations
 

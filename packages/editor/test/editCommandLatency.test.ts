@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor'
@@ -102,7 +103,7 @@ function open(): { editor: Editor; session: DocumentSession; text: string } {
   }
   const container = document.createElement('div')
   document.body.append(container)
-  const editor = createVisibleEditor(container, { tabSize: 2 })
+  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [multiCursor()] })
   editors.push(editor)
   editor.attachSession(session, { languageId: 'typescript' })
   editor.focus()

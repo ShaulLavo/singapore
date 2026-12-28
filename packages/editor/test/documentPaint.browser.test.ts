@@ -1,3 +1,5 @@
+import { inlineReplacements } from '../src/inlineReplacements'
+import { createFoldingPlugin } from '../src/foldingPlugin'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { init, MarkdownDocument } from 'tree-sitter-md'
@@ -645,37 +647,41 @@ it('captures and mounts every row in a document above 400 rows', async () => {
 
 it('refuses unsupported plugins and unsafe links without truncating the capture', async () => {
   const { editor } = mount('abc\nlast', false, 'Snapshot Mono', false)
-  editor.setInlineReplacementProvider(() => [
-    {
-      id: 'widget',
-      startIndex: 0,
-      endIndex: 3,
-      text: 'abc',
-      kind: 'foreign',
-      render(container) {
-        container.innerHTML = '<img src="data:,">'
+  const replacement = editor.add(
+    inlineReplacements(() => [
+      {
+        id: 'widget',
+        startIndex: 0,
+        endIndex: 3,
+        text: 'abc',
+        kind: 'foreign',
+        render(container) {
+          container.innerHTML = '<img src="data:,">'
+        },
       },
-    },
-  ])
+    ]),
+  )
   await frames()
   expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'unsupported' })
-  editor.setInlineReplacementProvider(() => [
-    {
-      id: 'unsafe',
-      startIndex: 0,
-      endIndex: 3,
-      text: 'abc',
-      kind: 'link',
-      className: 'editor-markdown-text',
-      render(container) {
-        const anchor = document.createElement('a')
-        anchor.className = 'editor-markdown-link'
-        anchor.textContent = 'abc'
-        anchor.href = 'javascript:alert(1)'
-        container.append(anchor)
+  replacement.replace(
+    inlineReplacements(() => [
+      {
+        id: 'unsafe',
+        startIndex: 0,
+        endIndex: 3,
+        text: 'abc',
+        kind: 'link',
+        className: 'editor-markdown-text',
+        render(container) {
+          const anchor = document.createElement('a')
+          anchor.className = 'editor-markdown-link'
+          anchor.textContent = 'abc'
+          anchor.href = 'javascript:alert(1)'
+          container.append(anchor)
+        },
       },
-    },
-  ])
+    ]),
+  )
   await frames()
   expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'unsupported' })
 })
@@ -1018,22 +1024,24 @@ it.each([
   'refuses supported-looking fragments with unrepresented %s paint',
   async (property, value) => {
     const { editor } = mount('abc\nlast', false, 'Snapshot Mono', false)
-    editor.setInlineReplacementProvider(() => [
-      {
-        id: 'styled-fragment',
-        startIndex: 0,
-        endIndex: 3,
-        text: 'abc',
-        kind: 'link',
-        className: 'editor-markdown-text',
-        render(container) {
-          container.style[property] = value
-          const text = document.createElement('span')
-          text.textContent = 'abc'
-          container.append(text)
+    editor.add(
+      inlineReplacements(() => [
+        {
+          id: 'styled-fragment',
+          startIndex: 0,
+          endIndex: 3,
+          text: 'abc',
+          kind: 'link',
+          className: 'editor-markdown-text',
+          render(container) {
+            container.style[property] = value
+            const text = document.createElement('span')
+            text.textContent = 'abc'
+            container.append(text)
+          },
         },
-      },
-    ])
+      ]),
+    )
     await frames()
     expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'unsupported' })
   },
@@ -1042,6 +1050,7 @@ it.each([
 it('captures expanded fold candidates and refuses collapsed document paint', async () => {
   const text = 'root\n  child\nlast'
   const { editor } = mount(text, false, 'Snapshot Mono', false)
+  editor.add(createFoldingPlugin())
   editor.setSyntaxFolds([{ startLine: 0, endLine: 1, startIndex: 0, endIndex: 12, type: 'block' }])
   await frames()
   expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })

@@ -72,7 +72,7 @@ describe('registered editor colors', () => {
     registerEditorColor('test.contributed.applied')
     const editor = mountEditor()
 
-    editor.setTheme({ colors: { 'test.contributed.applied': '#123456' } })
+    editor.update({ theme: { colors: { 'test.contributed.applied': '#123456' } } })
 
     expect(editorRoot().style.getPropertyValue('--editor-test-contributed-applied')).toBe('#123456')
   })
@@ -81,8 +81,8 @@ describe('registered editor colors', () => {
     registerEditorColor('test.contributed.changed')
     const editor = mountEditor()
 
-    editor.setTheme({ colors: { 'test.contributed.changed': '#111111' } })
-    editor.setTheme({ colors: { 'test.contributed.changed': '#222222' } })
+    editor.update({ theme: { colors: { 'test.contributed.changed': '#111111' } } })
+    editor.update({ theme: { colors: { 'test.contributed.changed': '#222222' } } })
 
     expect(editorRoot().style.getPropertyValue('--editor-test-contributed-changed')).toBe('#222222')
   })
@@ -91,8 +91,8 @@ describe('registered editor colors', () => {
     registerEditorColor('test.contributed.cleared')
     const editor = mountEditor()
 
-    editor.setTheme({ colors: { 'test.contributed.cleared': '#333333' } })
-    editor.setTheme(null)
+    editor.update({ theme: { colors: { 'test.contributed.cleared': '#333333' } } })
+    editor.update({ theme: null })
 
     expect(editorRoot().style.getPropertyValue('--editor-test-contributed-cleared')).toBe('')
   })
@@ -527,17 +527,19 @@ describe('theme application', () => {
 
 it('applies and clears selection and popup colors through the public theme', () => {
   const editor = mountEditor()
-  editor.setTheme({
-    selectionColor: '#123456',
-    inactiveSelectionColor: '#234567',
-    popupBackgroundColor: '#345678',
+  editor.update({
+    theme: {
+      selectionColor: '#123456',
+      inactiveSelectionColor: '#234567',
+      popupBackgroundColor: '#345678',
+    },
   })
   expect(editorRoot().style.getPropertyValue('--editor-selection-background')).toBe('#123456')
   expect(editorRoot().style.getPropertyValue('--editor-selection-inactive-background')).toBe(
     '#234567',
   )
   expect(editorRoot().style.getPropertyValue('--editor-popup-background')).toBe('#345678')
-  editor.setTheme({})
+  editor.update({ theme: {} })
   expect(editorRoot().style.getPropertyValue('--editor-selection-background')).toBe('')
   expect(editorRoot().style.getPropertyValue('--editor-popup-background')).toBe('')
 })

@@ -51,10 +51,10 @@ test('standalone colors are available for rich copy without loading the analysis
   expect(syntax.copyTokens).toBe(syntax.tokens)
   expect(syntax.copyTokens.tokenAt(0).style.color).toBe('orange')
   const plugin = viewport(tint, 'preview')
-  editor.setPlugins([plugin])
+  editor.update({ plugins: [plugin] })
   expect(syntax.copyTokens.length).toBe(0)
   expect(syntax.tokens.length).toBe(1)
-  editor.removePlugin(plugin)
+  editor.update({ plugins: [] })
   expect(syntax.tokens.length).toBe(0)
   expect(editor['view']['view'].overlays.tokens.length).toBe(0)
 })
@@ -166,13 +166,14 @@ test('removing structural paint restores the host colors still used for copy', a
       return { ...createEmptySyntaxResult(), tokens: structural }
     },
   }))
-  const editor = mountVisibleEditor({ plugins: [viewport(), parser] })
+  const viewportPlugin = viewport()
+  const editor = mountVisibleEditor({ plugins: [viewportPlugin, parser] })
   editor.setText('one', { languageId: 'typescript', tokens: host })
   expect(editor['syntax'].tokens.toTokens()).toEqual(host)
   ready.resolve()
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(structural)
   expect(editor['syntax'].copyTokens.toTokens()).toEqual(host)
-  editor.removePlugin(parser)
+  editor.update({ plugins: [viewportPlugin] })
   expect(editor['syntax'].tokens.toTokens()).toEqual(host)
   expect(editor['view']['view'].overlays.tokens.toTokens()).toEqual(host)
   expect(editor['syntax'].copyTokens.toTokens()).toEqual(host)
@@ -208,8 +209,9 @@ test.each(['remove', 'reject'])(
       activate: (context) => context.registerSyntaxProvider({ operation }, { load }),
     }
     const settled: string[] = []
+    const viewportPlugin = viewport()
     const editor = mountVisibleEditor({
-      plugins: [viewport(), parser],
+      plugins: [viewportPlugin, parser],
       onInitialPaint(event) {
         if (event.phase === 'highlight-settled') settled.push(event.status)
       },
@@ -218,7 +220,7 @@ test.each(['remove', 'reject'])(
     await expect.poll(() => load.mock.calls.length).toBe(1)
     expect(settled).toEqual([])
     expect(editor['syntax'].copyTokens.length).toBe(0)
-    if (how === 'remove') editor.removePlugin(parser)
+    if (how === 'remove') editor.update({ plugins: [viewportPlugin] })
     else pending.reject(new Error('controller failed'))
     await expect.poll(() => editor['syntax'].copyTokens.length).toBe(1)
     pending.resolve(createEditorSyntaxController)
@@ -231,13 +233,14 @@ test('retiring a pending highlighter after an edit keeps the projected host base
   const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
   const analyze = vi.fn(() => reply.promise)
   const worker = backend(analyze)
-  const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+  const viewportPlugin = viewport()
+  const editor = mountVisibleEditor({ plugins: [viewportPlugin, worker] })
   editor.setText('one\ntwo', { languageId: 'typescript' })
   await expect.poll(() => analyze.mock.calls.length).toBeGreaterThan(0)
   const purple = { color: 'purple' }
   editor.setTokens([{ start: 0, end: 3, style: purple }])
   editor.edit({ from: 4, to: 7, text: 'TWO' })
-  editor.removePlugin(worker)
+  editor.update({ plugins: [viewportPlugin] })
   reply.resolve({ tokens: EditorTokenStore.empty() })
   expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 3, style: purple }])
   expect(editor['view']['view'].overlays.tokens).toBe(editor['syntax'].tokens)
@@ -257,13 +260,14 @@ test.each(['empty', 'nonempty'])(
       await reply.promise
       return { tokens, theme: { foregroundColor: '#335577' } }
     })
-    const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+    const viewportPlugin = viewport()
+    const editor = mountVisibleEditor({ plugins: [viewportPlugin, worker] })
     editor.setText('one', { languageId: 'typescript' })
     editor.setTokens(kind === 'empty' ? [] : tokens)
     expect(editor['syntax'].tokens).toBe(tokens)
     reply.resolve()
     await expect.poll(() => editor['syntax'].theme?.foregroundColor).toBe('#335577')
-    editor.removePlugin(worker)
+    editor.update({ plugins: [viewportPlugin] })
     expect(editor['syntax'].tokens.toTokens()[0]?.style.color).toBe('orange')
     expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
   },
@@ -282,7 +286,7 @@ test('a highlighter that declines the document settles after standalone ownershi
   expect(settled).toEqual([{ status: 'painted', copied: 1 }])
   settled.length = 0
   const operation = createEditorHighlighterOperation(() => null)
-  editor.addPlugin({
+  editor.add({
     activate: (context) => context.registerHighlighter({ operation }, createEditorSyntaxController),
   })
   expect(editor.getState().initialHighlightStatus).toBe('plain')
@@ -293,14 +297,15 @@ test('a highlighter that declines the document settles after standalone ownershi
 test('a worker answer superseding host colors is released when its provider leaves', async () => {
   const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
   const worker = backend(() => reply.promise)
-  const editor = mountVisibleEditor({ plugins: [viewport(), worker] })
+  const viewportPlugin = viewport()
+  const editor = mountVisibleEditor({ plugins: [viewportPlugin, worker] })
   editor.setText('one', { languageId: 'typescript' })
   editor.setTokens([{ start: 0, end: 3, style: { color: 'purple' } }])
   expect(editor['syntax'].copyTokens.styleAt(0).color).toBe('purple')
   const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
   reply.resolve({ tokens })
   await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(tokens.toTokens())
-  editor.removePlugin(worker)
+  editor.update({ plugins: [viewportPlugin] })
   expect(editor['syntax'].tokens.styleAt(0).color).toBe('orange')
   expect(editor['syntax'].copyTokens).toBe(editor['syntax'].tokens)
 })
@@ -309,8 +314,9 @@ test('the last highlighter settles after standalone paint is restored', async ()
   const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
   const worker = backend(async () => ({ tokens }))
   const settled: string[] = []
+  const viewportPlugin = viewport()
   const editor = mountVisibleEditor({
-    plugins: [viewport(), worker],
+    plugins: [viewportPlugin, worker],
     onInitialPaint(event) {
       if (event.phase === 'highlight-settled') settled.push(event.status)
     },
@@ -318,7 +324,7 @@ test('the last highlighter settles after standalone paint is restored', async ()
   editor.setText('one', { languageId: 'typescript' })
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
   settled.length = 0
-  editor.removePlugin(worker)
+  editor.update({ plugins: [viewportPlugin] })
   expect(editor.getState().initialHighlightStatus).toBe('painted')
   expect(settled).toEqual(['painted'])
 })
@@ -329,8 +335,9 @@ test.each(['scroll first', 'remove first'])(
     const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 3, style: { color: 'blue' } }])
     const worker = backend(async () => ({ tokens }))
     const events: string[] = []
+    const viewportPlugin = viewport()
     const editor = mountVisibleEditor({
-      plugins: [viewport(), worker],
+      plugins: [viewportPlugin, worker],
       folding: false,
       lineHeight: 20,
       onInitialPaint(event) {
@@ -343,7 +350,7 @@ test.each(['scroll first', 'remove first'])(
     events.length = 0
     editor.runInPresentationUpdate(() => {
       if (order === 'scroll first') editor.setScrollPosition({ top: 12000 })
-      editor.removePlugin(worker)
+      editor.update({ plugins: [viewportPlugin] })
       if (order === 'remove first') editor.setScrollPosition({ top: 12000 })
       expect(events).toEqual([])
     })
@@ -450,8 +457,8 @@ test('replacing a range provider does not grant its answer full-document ownersh
   editor['view'].setScrollMetrics(0, 200)
   editor.setText('one two three\n'.repeat(50000), { languageId: 'typescript' })
   await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
-  editor.addPlugin(next)
-  editor.removePlugin(first)
+  editor.add(next)
+  editor.update({ plugins: [lexer] })
   try {
     editor.setScrollPosition({ top: 600000 })
     const tokens = editor['syntax'].tokens
@@ -602,7 +609,7 @@ test('disposing the source during a pending worker request drops the preview onl
   const reply = Promise.withResolvers<{ tokens: EditorTokenStore }>()
   const editor = mountVisibleEditor({ plugins: [backend(() => reply.promise)] })
   editor.setText('hello', { languageId: 'javascript' })
-  const handle = editor.addPlugin(viewport(tint, 'preview'))
+  const handle = editor.add(viewport(tint, 'preview'))
   expect(editor['syntax'].tokens.length).toBe(1)
   handle.dispose()
   expect(editor['syntax'].tokens.length).toBe(0)
@@ -610,7 +617,7 @@ test('disposing the source during a pending worker request drops the preview onl
   reply.resolve({ tokens })
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
   const highlight = vi.fn(tint)
-  editor.addPlugin(viewport(highlight))
+  editor.add(viewport(highlight))
   expect(highlight).not.toHaveBeenCalled()
   expect(editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
 })
@@ -812,7 +819,7 @@ test('standalone edits notify token watchers once after the atomic render', () =
   expect(watched).toHaveLength(2)
   editor.runInPresentationUpdate(() => {
     editor.edit({ from: 0, to: 3, text: 'var' })
-    editor.removePlugin(lexer)
+    editor.update({ plugins: [observer, raw] })
   })
   expect(watched.at(-1)?.length).toBe(0)
   expect(watched).toHaveLength(3)
@@ -929,7 +936,7 @@ test('adding and removing the backend transfers copy ownership on the same text'
   editor.setText('one\ntwo', { languageId: 'typescript' })
   expect(editor['syntax'].copyTokens.length).toBe(1)
   const answer = EditorTokenStore.fromTokens([{ start: 0, end: 2, style: { color: 'blue' } }])
-  const worker = editor.addPlugin(backend(async () => ({ tokens: answer })))
+  const worker = editor.add(backend(async () => ({ tokens: answer })))
   expect(editor['syntax'].copyTokens.length).toBe(0)
   await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(answer.toTokens())
   worker.dispose()
@@ -951,7 +958,7 @@ test('removal after an accepted edit drops offscreen worker tokens from standalo
     { start: 0, end: 3, style: { color: 'blue' } },
     { start: text.length - 6, end: text.length - 1, style: { color: 'blue' } },
   ])
-  const worker = editor.addPlugin(backend(async () => ({ tokens: answer })))
+  const worker = editor.add(backend(async () => ({ tokens: answer })))
   await expect.poll(() => editor['syntax'].copyTokens.length).toBe(2)
   editor.edit({ from: 4, to: 7, text: 'TWO' })
   await expect.poll(() => editor['syntax'].copyTokens.length).toBe(2)
@@ -970,14 +977,14 @@ test.each(['preview', 'unsupported'] as const)(
     const editor = mountVisibleEditor({ plugins: [plugin] })
     editor.setText('value', { languageId: 'typescript' })
     const answer = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: 'blue' } }])
-    const worker = editor.addPlugin(backend(async () => ({ tokens: answer })))
+    const worker = editor.add(backend(async () => ({ tokens: answer })))
     await expect.poll(() => editor['syntax'].copyTokens.length).toBe(1)
     worker.dispose()
     expect(editor['syntax'].copyTokens.length).toBe(0)
     const tokens = editor['syntax'].tokens
     if (kind === 'preview') expect(tokens.styleAt(0).color).toBe('orange')
     else expect(tokens.length).toBe(0)
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     expect(editor['syntax'].tokens.length).toBe(0)
   },
 )
@@ -985,7 +992,7 @@ test.each(['preview', 'unsupported'] as const)(
 test('removing the worker preserves explicit host colors until the host releases them', async () => {
   const editor = mountVisibleEditor({ plugins: [viewport()] })
   editor.setText('value', { languageId: 'typescript' })
-  const worker = editor.addPlugin(backend(async () => ({ tokens: EditorTokenStore.empty() })))
+  const worker = editor.add(backend(async () => ({ tokens: EditorTokenStore.empty() })))
   await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
   const tokens = [{ start: 0, end: 5, style: { color: 'purple' } }]
   editor.setTokens(tokens)
@@ -1005,7 +1012,7 @@ test.each(['lexer', 'worker'] as const)(
     const editor = mountVisibleEditor({ plugins })
     editor.setText('one', { languageId: 'typescript' })
     await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(answer.toTokens())
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
     expect(editor['syntax'].tokens.length).toBe(0)
     expect(editor['syntax'].copyTokens.length).toBe(0)
     expect(editor['view']['view'].overlays.tokens.length).toBe(0)
@@ -1022,10 +1029,11 @@ test('removing a highlighter returns both paint and copy to structural syntax', 
     },
   }))
   const worker = backend(async () => ({ tokens: blue }))
-  const editor = mountVisibleEditor({ plugins: [viewport(), parser, worker] })
+  const viewportPlugin = viewport()
+  const editor = mountVisibleEditor({ plugins: [viewportPlugin, parser, worker] })
   editor.setText('one', { languageId: 'typescript' })
   await expect.poll(() => editor['syntax'].copyTokens.toTokens()).toEqual(blue.toTokens())
-  editor.removePlugin(worker)
+  editor.update({ plugins: [viewportPlugin, parser] })
   await expect.poll(() => editor['syntax'].tokens.toTokens()).toEqual(red)
   expect(editor['syntax'].copyTokens.toTokens()).toEqual(red)
 })

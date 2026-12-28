@@ -64,7 +64,7 @@ editor.setText(shortText)
 editor.setSelection(0)
 editor.onDidScroll(record)
 wrap.onchange = () => {
-  editor.setWordWrap(wrap.checked)
+  editor.update({ wordWrap: wrap.checked })
   record()
 }
 fixtureElement('#long', HTMLElement).onclick = () => {

@@ -1,5 +1,6 @@
 import { type TextOffsetRange, EditorWorkScheduler } from '@singapore-editor/core'
 import type { VirtualizedTextHitPosition } from '../../virtualization/virtualizedTextViewTypes'
+import { pointViewport } from '../../virtualization/viewport/pointViewport'
 
 import { nextWorkSchedulerScopeId } from '@singapore-editor/core/internals'
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
@@ -399,7 +400,12 @@ export class TouchSelectionController {
 
   private extend(gesture: TouchGesture): void {
     if (this.#gesture !== gesture || !gesture.range) return
-    const position = this.options.positionAt(gesture.currentX, gesture.currentY - FINGER_LIFT)
+    const { top } = pointViewport(this.options.element)
+    const lifted = gesture.currentY - FINGER_LIFT
+    // Hits above the viewport select the line start. Keep horizontal position
+    // on the first row while the finger itself is inside the editor.
+    const y = gesture.currentY < top ? lifted : Math.max(top, lifted)
+    const position = this.options.positionAt(gesture.currentX, y)
     if (!position) return
     const range = gesture.range
     this.options.extend(range, position, gesture.granularity)

@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
@@ -5,8 +6,6 @@ import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin } from '../src/createPlugin'
 import { editorElement } from './editorElement'
-import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
-import { createInlineMap } from '../src/text/inlineMap'
 import type { EditorInputRoute } from '../src/virtualization'
 
 declare module 'vitest/browser' {
@@ -125,6 +124,11 @@ async function typeAfterSilentInterruption(
     if (action === 'selection' && resume === 'typing') editor.dispatchCommand('undo')
     expect(editor.materializeFullText()).toBe(expected)
     expect(editor.getState().canUndo).toBe(false)
+    if (resume !== 'composition') return
+    expect(editor.dispatchCommand('redo')).toBe(true)
+    expect(editor.materializeFullText()).toBe(result)
+    await commands.proofType('xy')
+    expect(editor.materializeFullText()).toBe(action === 'selection' ? 'n日本xyw' : result + 'xy')
   } finally {
     form.replaceWith(host)
   }
@@ -790,9 +794,8 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
 
   it('keeps a committed composition styled at a hidden closing delimiter', async () => {
     await open('**bold**', 6)
-    const source = getPieceTreeSnapshot(editor.getTextSnapshot())!
-    editor.setInlineMap(
-      createInlineMap(source, [
+    editor.add(
+      inlineReplacements(() => [
         { id: 'open', startIndex: 0, endIndex: 2, text: '', reveal: 'never' },
         {
           id: 'style',

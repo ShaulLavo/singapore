@@ -134,12 +134,13 @@ test.each(['syncText', 'setContent'])(
 
 test('a composer accepts a multiline draft and submits it once without a load', async () => {
   const drafts: string[] = []
-  editor = new Editor(host, {
-    kit: composer({
+  editor = new Editor(
+    host,
+    composer({
       placeholder: 'Write a reply',
-      onSubmit: (_, context) => drafts.push(context.editor.materializeFullText()),
+      onSubmit: (text) => drafts.push(text),
     }),
-  })
+  )
   editor.focus()
   const placeholder = host.querySelector<HTMLElement>('.editor-composer-placeholder')!
   expect(placeholder.hidden).toBe(false)
@@ -166,7 +167,7 @@ test.each(['defaultText', 'setText'])(
 const emptyEditors = ['editor', 'composer'] as const
 
 function focusEmpty(kind: (typeof emptyEditors)[number]): HTMLElement {
-  editor = kind === 'composer' ? new Editor(host, { kit: composer() }) : new Editor(host)
+  editor = kind === 'composer' ? new Editor(host, composer()) : new Editor(host)
   editor.focus()
   return editor.getInputElement()
 }

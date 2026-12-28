@@ -82,7 +82,7 @@ test('the binding publishes identity-based selections and renders peer labels', 
   room.flush()
   converged('new word')
   await commands.editorLook('bound-presence')
-  room.editors[0]!.setPlugins([])
+  room.editors[0]!.update({ plugins: [] })
   room.flush()
   expect(room.connections[1]!.presence!.states).toEqual([])
   await expect.poll(() => room!.host.querySelectorAll('.editor-remote-name').length).toBe(0)
@@ -152,7 +152,7 @@ test('remote edits publish to syntax and tracked decorations and map selections'
       scope = api
     },
   })
-  room.editors[1]!.addPlugin(observer)
+  room.editors[1]!.add(observer)
   const range = scope.view.trackRanges([{ start: 0, end: 4 }])
   const registration = scope.view.onDidTransaction(() => {
     updates++
@@ -194,13 +194,13 @@ test('detaching starts native history from the merged text and leaves snapshots 
       clock: 'manual',
     }),
   })
-  editor.addPlugin(plugin)
+  const participation = editor.add(plugin)
   const states = editor.getBufferSession()!.buffer.getHistoryGraph().retainedStates
   editor.edit({ from: 7, to: 7, text: 'session' })
   expect(editor.getBufferSession()!.buffer.getHistoryGraph().retainedStates).toBe(states)
   editor.dispatchCommand('undo')
   expect(editor.materializeFullText()).toBe('seedown')
-  editor.removePlugin(plugin)
+  participation.dispose()
   expect(editor.getState().canUndo).toBe(false)
   editor.dispatchCommand('undo')
   expect(editor.materializeFullText()).toBe('seedown')

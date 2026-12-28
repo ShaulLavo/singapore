@@ -105,7 +105,7 @@ import type { EditorDecorationRange, EditorDecorationStore } from './editor/view
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 import type { DocumentPaintRow } from './paint/documentPaint'
-import type { EditorCommandContext } from './editor/commands'
+import type { EditorCommandContext, PluginCommandDeclaration } from './editor/commands'
 
 import type { SnippetMirrorRange, SnippetSessionStop } from './editor/editing/snippetSession'
 
@@ -291,7 +291,7 @@ export type EditorViewContributionContext = {
    */
   registerKeymapNode(options: EditorKeymapNodeOptions): EditorDisposable
   registerKeymapContextKey(key: string, read: () => boolean): EditorDisposable
-  getFeature<T>(token: EditorCapabilityToken<T>): T | null
+  get<T>(token: EditorCapabilityToken<T>): T | null
   /**
    * The sources registered for a language feature, best first. The language is the caller's to name
    * because the region being answered for is not always the whole document's — an embedded fence
@@ -327,6 +327,7 @@ export type EditorViewContributionContext = {
     timingName: string,
     options?: EditorSetSelectionOptions,
   ): void
+  /** Supply the primary range first, as in Editor.setSelections. */
   setSelections(
     selections: readonly EditorSelectionRange[],
     timingName: string,
@@ -710,33 +711,42 @@ export type EditorPluginContext = {
 export type EditorCursorStyle = 'line' | 'block' | 'underline'
 
 /** The view context `createPlugin`'s scope is built on: the combined per-view context. */
-export type EditorInternalViewContributionContext = EditorViewContributionContext & {
-  /** The owning editor, typed where it is used; unstable. */
-  readonly unstableEditor: unknown
-  requireReadOnly(): EditorDisposable
-  suspendWordWrap(): EditorDisposable
-  getSelections(): readonly EditorResolvedSelection[]
-  /** A fresh view accepts edits. Read-only, provisional and detached views return false. */
-  applyEdits(
-    edits: readonly TextEdit[],
-    timingName: string,
-    selection?: EditorSelectionRange | readonly EditorSelectionRange[],
-    options?: DocumentSessionApplyEditsOptions,
-  ): boolean
-  /** While `accepts` answers false, typed, composed, pasted and dropped text is refused. */
-  registerTextGate(accepts: () => boolean): EditorDisposable
-  setCursorStyle(style: EditorCursorStyle): void
-  registerCommand(command: EditorAnyCommandId, handler: EditorCommandHandler): EditorDisposable
-  /** A contribution whose `inputs` changed after it was created asks for its routing to be rebuilt. */
-  refreshInputs(): void
-}
+export type EditorInternalViewContributionContext = EditorViewContributionContext &
+  EditorCapabilityContributionContext & {
+    /** The owning editor, typed where it is used; unstable. */
+    readonly unstableEditor: unknown
+    insertText(text: string): boolean
+    requireReadOnly(): EditorDisposable
+    suspendWordWrap(): EditorDisposable
+    getSelections(): readonly EditorResolvedSelection[]
+    /** A fresh view accepts edits. Read-only, provisional and detached views return false. */
+    applyEdits(
+      edits: readonly TextEdit[],
+      timingName: string,
+      selection?: EditorSelectionRange | readonly EditorSelectionRange[],
+      options?: DocumentSessionApplyEditsOptions,
+    ): boolean
+    /** While `accepts` answers false, typed, composed, pasted and dropped text is refused. */
+    registerTextGate(accepts: () => boolean): EditorDisposable
+    setCursorStyle(style: EditorCursorStyle): void
+    registerCommand(command: EditorAnyCommandId, handler: EditorCommandHandler): EditorDisposable
+    /** A contribution whose `inputs` changed after it was created asks for its routing to be rebuilt. */
+    refreshInputs(): void
+  }
 
 export type EditorInternalPluginContext = EditorPluginContext & {
+  declareCommand(command: PluginCommandDeclaration): EditorDisposable
   /** Installs a plugin this one uses, once per editor however many use it, until the last lets go. */
   usePlugin(plugin: EditorPlugin): EditorDisposable
 }
 
 export type EditorPlugin = {
+  /** One explicitly installed language. Embedded grammars do not select the outer language. */
+  readonly primaryLanguage?: {
+    readonly id: EditorSyntaxLanguageId
+    readonly extensions?: readonly string[]
+    readonly filenames?: readonly string[]
+  }
   /** Deactivate while a content view replaces the row surface, then activate again. */
   readonly requiresRows?: boolean
   readonly name?: string
@@ -778,137 +788,6 @@ export type EditorPluginHostEvents = {
   onEditContributionProviderRemoved?(provider: EditorEditContributionProvider): void
   onGutterContributionsChanged?(): void
   onInjectedTextRowProvidersChanged?(): void
-}
-
-const LANGUAGE_SELECTOR_SCORE = 10
-const WILDCARD_SELECTOR_SCORE = 5
-
-type LanguageFeatureEntry = {
-  readonly provider: unknown
-  readonly selector: EditorLanguageFeatureSelector
-  readonly sequence: number
-}
-
-type LanguageFeatureChannel = {
-  readonly entries: LanguageFeatureEntry[]
-  readonly ordered: Map<EditorSyntaxLanguageId | null, readonly unknown[]>
-  loadPlugin?: EditorDemandPluginLoader
-}
-
-/**
- * The sources answering each language feature, and the order a consumer asks them in.
- *
- * How closely a provider's selector fits the document decides the order before anything the
- * provider asked for itself does: one that named this language outranks one that took every
- * document, so a general source cannot push a language's own source aside by claiming a priority.
- * Priority separates only providers that fit equally well, and registration order separates the
- * rest — leaving the sequence a consumer walks the same on every query.
- */
-export class EditorLanguageFeatureRegistry {
-  readonly #channels = new Map<string, LanguageFeatureChannel>()
-  private readonly demandListeners = new Set<(id: string) => void>()
-  private sequence = 0
-
-  public demandFor(id: string): EditorDemandPluginLoader | undefined {
-    return this.#channels.get(id)?.loadPlugin
-  }
-
-  public subscribeToDemand(listener: (id: string) => void): EditorDisposable {
-    this.demandListeners.add(listener)
-    for (const [id, channel] of this.#channels) {
-      if (channel.loadPlugin) listener(id)
-    }
-    return disposableOnce(() => this.demandListeners.delete(listener))
-  }
-
-  public register<T>(
-    token: EditorLanguageFeatureToken<T>,
-    selector: EditorLanguageFeatureSelector,
-    provider: T,
-  ): EditorDisposable {
-    const channel = this.#channelFor(token.id)
-    channel.loadPlugin ??= token.loadPlugin
-    const entry: LanguageFeatureEntry = { provider, selector, sequence: this.sequence++ }
-    channel.entries.push(entry)
-    channel.ordered.clear()
-    if (channel.loadPlugin) this.notifyDemand(token.id)
-
-    return disposableOnce(() => this.unregister(token.id, entry))
-  }
-
-  public ordered<T>(
-    token: EditorLanguageFeatureToken<T>,
-    languageId: EditorSyntaxLanguageId | null,
-  ): readonly T[] {
-    const channel = this.#channels.get(token.id)
-    if (!channel) return []
-
-    // Language features are queried per keystroke, so the answer for a language is held until a
-    // registration moves and consumers can skip work on the array they already have.
-    const cached = channel.ordered.get(languageId)
-    if (cached) return cached as readonly T[]
-
-    const providers = orderedLanguageFeatureProviders(channel.entries, languageId)
-    channel.ordered.set(languageId, providers)
-
-    return providers as readonly T[]
-  }
-
-  #channelFor(id: string): LanguageFeatureChannel {
-    const existing = this.#channels.get(id)
-    if (existing) return existing
-
-    const channel: LanguageFeatureChannel = { entries: [], ordered: new Map() }
-    this.#channels.set(id, channel)
-
-    return channel
-  }
-
-  private unregister(id: string, entry: LanguageFeatureEntry): void {
-    const channel = this.#channels.get(id)
-    if (!channel) return
-
-    const index = channel.entries.indexOf(entry)
-    if (index === -1) return
-
-    channel.entries.splice(index, 1)
-    channel.ordered.clear()
-    if (channel.entries.length === 0) this.#channels.delete(id)
-    if (channel.loadPlugin) this.notifyDemand(id)
-  }
-
-  private notifyDemand(id: string): void {
-    for (const listener of this.demandListeners) listener(id)
-  }
-}
-
-function orderedLanguageFeatureProviders(
-  entries: readonly LanguageFeatureEntry[],
-  languageId: EditorSyntaxLanguageId | null,
-): readonly unknown[] {
-  const matched: { readonly entry: LanguageFeatureEntry; readonly score: number }[] = []
-  for (const entry of entries) {
-    const score = languageFeatureSelectorScore(entry.selector, languageId)
-    if (score > 0) matched.push({ entry, score })
-  }
-
-  matched.sort(
-    (a, b) =>
-      b.score - a.score ||
-      (b.entry.selector.priority ?? 0) - (a.entry.selector.priority ?? 0) ||
-      a.entry.sequence - b.entry.sequence,
-  )
-
-  return matched.map((match) => match.entry.provider)
-}
-
-function languageFeatureSelectorScore(
-  selector: EditorLanguageFeatureSelector,
-  languageId: EditorSyntaxLanguageId | null,
-): number {
-  if (selector.language === '*') return WILDCARD_SELECTOR_SCORE
-
-  return selector.language === languageId ? LANGUAGE_SELECTOR_SCORE : 0
 }
 
 type InstalledEditorPlugin = {
@@ -954,6 +833,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly highlightProviderListeners = new Set<() => void>()
   private readonly viewContributions: EditorViewContributionProvider[] = []
   private readonly commandContributions: EditorCommandContributionProvider[] = []
+  private readonly scopedCommands = new Map<string, PluginCommandDeclaration>()
   private readonly capabilityContributions: EditorCapabilityContributionProvider[] = []
   private readonly editContributions: EditorEditContributionProvider[] = []
   private readonly decorationContributions: EditorDecorationContributionProvider[] = []
@@ -1008,12 +888,11 @@ export class EditorPluginHost implements EditorDisposable {
   public setPlugins(plugins: readonly EditorPlugin[]): void {
     const nextPlugins = new Set(plugins)
 
-    for (const plugin of this.managedPlugins) {
-      if (nextPlugins.has(plugin)) continue
-
-      this.managedPlugins.delete(plugin)
-      this.updatePlugin(plugin)
-      this.disposePluginIfUnowned(plugin)
+    // Dependencies activate before their consumers and must outlive consumer cleanup.
+    const previous = Array.from(this.managedPlugins)
+    for (let i = previous.length - 1; i >= 0; i--) {
+      const plugin = previous[i]!
+      if (!nextPlugins.has(plugin)) this.removeManagedPlugin(plugin)
     }
 
     for (const plugin of nextPlugins) {
@@ -1156,13 +1035,27 @@ export class EditorPluginHost implements EditorDisposable {
     return this.viewContributions
   }
 
-  /** The commands the active plugins contribute, in plugin order. */
-  public getContributedCommands(): readonly EditorContributedCommandDeclaration[] {
-    const commands: EditorContributedCommandDeclaration[] = []
+  /** Active declarations followed by the commands registered by live plugin scopes. */
+  public getContributedCommands(): readonly PluginCommandDeclaration[] {
+    const commands: PluginCommandDeclaration[] = []
     for (const [plugin, installed] of this.installedPlugins) {
       if (installed.active) commands.push(...(plugin.commands ?? []))
     }
+    for (const command of this.scopedCommands.values()) commands.push(command)
     return commands
+  }
+
+  private declareCommand(command: PluginCommandDeclaration): EditorDisposable {
+    if (this.getContributedCommands().some((entry) => entry.id === command.id))
+      throw new Error(`Editor command already declared: ${command.id}`)
+    this.scopedCommands.set(command.id, command)
+    const changed = () => this.events.onContributedCommandsChanged?.()
+    const registration = disposableOnce(() => {
+      this.scopedCommands.delete(command.id)
+      changed()
+    })
+    notifyRegistrationAdded(registration, changed)
+    return registration
   }
 
   public getCommandContributionProviders(): readonly EditorCommandContributionProvider[] {
@@ -1188,6 +1081,38 @@ export class EditorPluginHost implements EditorDisposable {
     }
 
     return names
+  }
+
+  // A content view suspends row painting without uninstalling its language.
+  private installedLanguage(plugin: EditorPlugin, state: InstalledEditorPlugin) {
+    if (state.active || (this.rowsSuspended && plugin.requiresRows)) return plugin.primaryLanguage
+  }
+
+  /** A language plugin can defer registration until its first parser request. */
+  public hasLanguagePlugin(languageId: EditorSyntaxLanguageId): boolean {
+    for (const [plugin, state] of this.installedPlugins) {
+      if (this.installedLanguage(plugin, state)?.id === languageId) return true
+    }
+    return false
+  }
+
+  /** Resolve a file or an unambiguous single language without consulting installation order. */
+  public inferLanguage(filename?: string): EditorSyntaxLanguageId | null {
+    const file = filename?.split(/[?#]/, 1)[0]?.split(/[/\\]/).at(-1)
+    let selected: EditorSyntaxLanguageId | null = null
+    for (const [plugin, state] of this.installedPlugins) {
+      const language = this.installedLanguage(plugin, state)
+      if (!language) continue
+      if (
+        file &&
+        !language.filenames?.includes(file) &&
+        !language.extensions?.some((suffix) => file.toLowerCase().endsWith(suffix))
+      )
+        continue
+      if (selected !== null && selected !== language.id) return null
+      selected = language.id
+    }
+    return selected
   }
 
   public hasLoggers(): boolean {
@@ -1552,6 +1477,7 @@ export class EditorPluginHost implements EditorDisposable {
       },
       registerSelectionRangeProvider: (provider) =>
         this.ownRegistration(owner, () => this.registerSelectionRangeProvider(provider)),
+      declareCommand: (command) => this.ownRegistration(owner, () => this.declareCommand(command)),
       usePlugin: (plugin) => this.ownRegistration(owner, () => this.usePlugin(plugin)),
     }
   }

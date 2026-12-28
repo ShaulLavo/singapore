@@ -2,15 +2,17 @@
 
 back to the [readme](../README.md)
 
-pass an `EditorTheme` to each diff editor. base colors use the same fields as a plain editor: `backgroundColor`, `foregroundColor` and `gutterBackgroundColor`. rows and gutter inherit them, and `editor.setTheme(theme)` updates them without remounting.
+Set `theme` on the host editor. Its `backgroundColor`, `foregroundColor` and `gutterBackgroundColor` apply to rows and gutters. In split mode the original pane follows the host unless it has its own theme. Call `editor.update({ theme })` to change both panes in place.
 
 ```ts
-editor.setTheme({
-  type: 'light',
-  backgroundColor: '#ffffff',
-  foregroundColor: '#18181b',
-  gutterBackgroundColor: '#f4f4f5',
-  colors: { 'diff.added.bg': '#dcfce7' },
+editor.update({
+  theme: {
+    type: 'light',
+    backgroundColor: '#ffffff',
+    foregroundColor: '#18181b',
+    gutterBackgroundColor: '#f4f4f5',
+    colors: { 'diff.added.bg': '#dcfce7' },
+  },
 })
 ```
 

@@ -19,10 +19,29 @@ export {
   EDITOR_MERGE_CONFLICT_FEATURE,
   EDITOR_MERGE_CONFLICT_FEATURE_ID,
 } from './mergeConflictPlugin'
-export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
-export { defineEditorFeature } from './editor/configuration/editorKit'
-export type { EditorConfigurationOptions } from './editor/configuration/editorConfiguration'
+export {
+  syntaxHighlighting,
+  type HighlightRequest,
+  type HighlightSource,
+  type HighlightingOptions,
+} from './viewportHighlighting'
+export { acquireFoldMarkers, createFoldingPlugin } from './foldingPlugin'
+export { multiCursor } from './multiCursorPlugin'
+export { inlineReplacements } from './inlineReplacements'
+export {
+  definePlugin,
+  type PluginOptions,
+  type PluginScope,
+  type PluginDefinition,
+} from './definePlugin'
+export type { PluginFactory } from './editor/configuration/pluginRequests'
+export type { PluginCommand, PluginCommandDeclaration } from './editor/commands'
+export type { PluginRegistration } from './editor/configuration/pluginGroup'
+export type {
+  EditorConfigurationOptions,
+  EditorPatch,
+} from './editor/configuration/editorConfiguration'
 export {
   createEditorDocumentOptionSync,
   type EditorBindingControlledDocument,
@@ -63,8 +82,7 @@ export type {
   EditorChangeHandler,
   EditorDocumentConfiguration,
   EditorDocumentMode,
-  EditorFeature,
-  EditorKit,
+  EditorDiagnostic,
   EditorEditability,
   EditorEditHistoryMode,
   EditorEditInput,
@@ -72,6 +90,7 @@ export type {
   EditorEditSelection,
   EditorOpenDocumentOptions,
   EditorOptions,
+  PluginInput,
   EditorRangeDecoration,
   EditorHeight,
   EditorScrollMode,
@@ -207,7 +226,6 @@ export {
   type SemanticTokenLayerController,
   type SemanticTokenLayerOptions,
 } from './semanticTokenLayer'
-export { EDITOR_FIND_FEATURE, EDITOR_FIND_FEATURE_ID } from './editor/findFeature'
 export {
   EDITOR_SNIPPET_TOKENS_FEATURE,
   EDITOR_SNIPPET_TOKENS_FEATURE_ID,

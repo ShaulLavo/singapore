@@ -15,7 +15,7 @@ This table comes from the current workspace manifests. Every public declaration 
 
 `@singapore-editor/core` provides document sessions, selections, commands, themes and syntax contracts. Singapore's host and worker packages use `@singapore-editor/core/internals` for low-level document internals and worker protocols.
 
-`@singapore-editor/dom` provides the full browser editor, view plugins and paint. Use `@singapore-editor/dom/base` or `@singapore-editor/singapore/base` for the [smaller editor with optional plugins](/docs/start-here/quick-start/#choose-individual-editing-features). The opt-in evlog integration is available at `@singapore-editor/dom/logging/evlog`.
+`@singapore-editor/singapore` re-exports the same browser `Editor` as `@singapore-editor/dom`. [Choose the options and plugins](/docs/start-here/quick-start/#choose-individual-editing-features) for your view. Both entries share the same plugin contract. Import from the root if you previously tried the experimental `/base` entry. The opt-in evlog integration is available at `@singapore-editor/dom/logging/evlog`.
 
 ## Collaboration packages
 

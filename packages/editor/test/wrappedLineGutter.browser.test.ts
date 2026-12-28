@@ -59,12 +59,12 @@ test.each([false, true])(
     await expect.poll(() => numbersIn(container).filter(paintsNumber).length).toBe(2)
     expectNumbers(numbersIn(container))
 
-    editor.setWordWrap(false)
+    editor.update({ wordWrap: false })
     await expect.poll(() => numbersIn(container).length).toBe(2)
     expectNumbers(numbersIn(container))
     expect(numbersIn(container).every((number) => !number.hidden)).toBe(true)
 
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     await expect.poll(() => numbersIn(container).length).toBeGreaterThan(2)
     expectNumbers(numbersIn(container))
     await page.elementLocator(container).screenshot()

@@ -2,19 +2,21 @@
 
 ## theme colors
 
-Pass `theme` when constructing an editor, or call `editor.setTheme(theme)` to update it in place.
+Pass `theme` when constructing an editor, or call `editor.update({ theme })` to update it in place.
 Themes work with `new Editor(element)` and `setText(text)` without a document session.
 
 ```ts
-editor.setTheme({
-  type: 'dark',
-  backgroundColor: '#1e1e1e',
-  foregroundColor: '#d4d4d4',
-  gutterBackgroundColor: '#252526',
-  caretColor: '#ffffff',
-  selectionColor: '#264f78',
-  inactiveSelectionColor: '#3a3d41',
-  popupBackgroundColor: '#252526',
+editor.update({
+  theme: {
+    type: 'dark',
+    backgroundColor: '#1e1e1e',
+    foregroundColor: '#d4d4d4',
+    gutterBackgroundColor: '#252526',
+    caretColor: '#ffffff',
+    selectionColor: '#264f78',
+    inactiveSelectionColor: '#3a3d41',
+    popupBackgroundColor: '#252526',
+  },
 })
 ```
 
@@ -36,7 +38,7 @@ the inset and a tinted row runs from the pane's edge to its text. With `cursorLi
 
 ```ts
 const editor = new Editor(container, { gutterLeadingInset: 12 })
-editor.setGutterLeadingInset(0) // back to a flush gutter
+editor.update({ gutterLeadingInset: 0 }) // back to a flush gutter
 ```
 
 It defaults to 0, and at 0 the gutter is unchanged. An editor with no gutter lanes ignores it.

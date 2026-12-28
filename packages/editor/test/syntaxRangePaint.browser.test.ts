@@ -177,7 +177,7 @@ it('keeps settled range paint and copy on host release when the document opened 
   }))
   try {
     editor.setText('const value = 1\n'.repeat(12000), { languageId: 'typescript' })
-    editor.addPlugin(createSyntaxPlugin(open))
+    editor.add(createSyntaxPlugin(open))
     await expect.poll(() => editor['syntax'].copyTokens.length).toBeGreaterThan(0)
     const paint = editor['syntax'].tokens
     const copy = editor['syntax'].copyTokens
@@ -205,7 +205,7 @@ it('keeps host tokens edited before syntax loads and drops the colors left behin
     const shifted = { ...manual, start: 500_001, end: 500_006 }
     expect(editor['syntax'].tokens.toTokens()).toEqual([shifted])
 
-    editor.addPlugin(
+    editor.add(
       createSyntaxPlugin(() => ({
         ...createEmptySyntaxRuntime(),
         queryRange: async (range) => ({

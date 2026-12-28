@@ -108,11 +108,11 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
     const { container, editor } = await mount('character')
     const proportional = rowTexts(container)
 
-    editor.setFontFamily('monospace')
+    editor.update({ fontFamily: 'monospace' })
     await expect.poll(() => rowTexts(container)).not.toEqual(proportional)
     expect(rowTexts(container)).toEqual(expect.arrayContaining([expect.stringMatching(/^i+$/)]))
 
-    editor.setFontFamily(`"${FACE}"`)
+    editor.update({ fontFamily: `"${FACE}"` })
     await expect.poll(() => rowTexts(container)).toEqual(proportional)
   })
 

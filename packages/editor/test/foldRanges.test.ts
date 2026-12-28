@@ -155,7 +155,7 @@ describe('fold ranges without a grammar', () => {
       })
       const snapshots: EditorViewSnapshot[] = []
       let support = foldingSupport
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin(() => ({
           ...createEmptySyntaxRuntime(),
           get foldingSupport() {
@@ -164,7 +164,7 @@ describe('fold ranges without a grammar', () => {
           analyze: () => pending,
         })),
       )
-      editor.addPlugin({
+      editor.add({
         activate: (context) =>
           context.registerViewContribution({
             createContribution: () => ({
@@ -211,7 +211,7 @@ describe('fold ranges without a grammar', () => {
   )
 
   it('treats a supported empty fold result as authoritative', async () => {
-    editor.addPlugin(
+    editor.add(
       createSyntaxPlugin(() => ({
         ...createEmptySyntaxRuntime(),
         foldingSupport: 'supported',
@@ -223,7 +223,7 @@ describe('fold ranges without a grammar', () => {
   })
 
   it('restores indentation folding if the pending structural provider fails', async () => {
-    editor.addPlugin(
+    editor.add(
       createSyntaxPlugin(() => ({
         ...createEmptySyntaxRuntime(),
         foldingSupport: 'pending',
@@ -239,7 +239,7 @@ describe('fold ranges without a grammar', () => {
   })
 
   it('keeps indentation folding when the syntax provider has no folding support', async () => {
-    editor.addPlugin(createSyntaxPlugin(() => createEmptySyntaxRuntime()))
+    editor.add(createSyntaxPlugin(() => createEmptySyntaxRuntime()))
     editor.openDocument({ documentId: 'config.js', languageId: 'javascript', text: INDENTED_TEXT })
     expect(foldKeys()).toHaveLength(0)
     await vi.waitFor(() => expect(editor.getState().syntaxStatus).toBe('ready'))
@@ -394,7 +394,7 @@ describe('fold ranges without a grammar', () => {
       const scans = recordFallbackScans()
       const complete = vi.spyOn(IndentationFoldIndex.prototype, 'complete')
       const step = vi.spyOn(IndentationFoldIndex.prototype, 'step')
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin(() => ({
           ...createEmptySyntaxRuntime(),
           foldingSupport: 'unsupported',
@@ -458,7 +458,7 @@ describe('fold ranges without a grammar', () => {
         paintedText.push(visibleText())
       },
     })
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerViewContribution({
           createContribution: () => ({
@@ -583,7 +583,7 @@ describe('fold ranges without a grammar', () => {
 
   it('publishes newly available markers when an immediate unfold changes no folds', () => {
     const layouts: number[] = []
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerViewContribution({
           createContribution: () => ({
@@ -634,7 +634,7 @@ describe('fold ranges without a grammar', () => {
   it('keeps lazily read marker coordinates attached to the snapshot that published them', async () => {
     vi.useFakeTimers()
     const snapshots: EditorViewSnapshot[] = []
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerViewContribution({
           createContribution: () => ({

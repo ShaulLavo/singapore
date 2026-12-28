@@ -36,7 +36,7 @@ export class WorkspaceProjects {
     }
     this.#libraries = libraryLoader(readLibraries)
     for (const document of documents.values())
-      this.host.setOpen(document.fileName, document.text, document.uri)
+      this.host.setOpen(document.fileName, document.text, document.uri, document.languageId)
     this.#layout = this.#readLayout()
   }
 
@@ -79,7 +79,15 @@ export class WorkspaceProjects {
     if (this.#layout.inputs.has(fileName) || this.#packageInputs.has(fileName)) return true
     // A real dependency appearing or disappearing can change which logical
     // names refer to one source. Rebuild aliases before changing any text.
-    return membershipChanged && this.#packages.some(({ mount }) => fileName.startsWith(mount))
+    if (!membershipChanged) return false
+    if (this.#packages.some(({ mount }) => fileName.startsWith(mount))) return true
+    // Adding or removing a supplier moves its open mirrors to a different owner.
+    const mirrors = mirrorPaths(this.#packages, fileName)
+    if (!mirrors.length) return false
+    for (const document of this.documents.values()) {
+      if (mirrors.includes(document.fileName)) return true
+    }
+    return false
   }
 
   refreshRoots() {
@@ -87,7 +95,7 @@ export class WorkspaceProjects {
   }
 
   open(document: WorkerDocument) {
-    this.host.setOpen(document.fileName, document.text, document.uri)
+    this.host.setOpen(document.fileName, document.text, document.uri, document.languageId)
     if (!this.#layout.owners.has(this.host.canonical(document.fileName))) this.refreshRoots()
   }
 

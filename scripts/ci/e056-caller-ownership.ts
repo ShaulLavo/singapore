@@ -38,8 +38,6 @@ const core = members([
   [
     'behavior',
     [
-      'EDITOR_FIND_FEATURE',
-      'EDITOR_FIND_FEATURE_ID',
       'EditorCommandContext',
       'EditorCommandContribution',
       'EditorCommandContributionContext',
@@ -47,7 +45,6 @@ const core = members([
       'EditorCommandId',
       'EditorControlledSelection',
       'EditorEditability',
-      'EditorFindFeature',
       'EditorInput',
       'EditorKeymapContext',
       'EditorKeymapOptions',

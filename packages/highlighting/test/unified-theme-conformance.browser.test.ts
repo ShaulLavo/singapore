@@ -254,7 +254,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
       plugins: [createHighlightingPlugin({ service: highlighting, theme: source })],
     })
     cleanups.push(() => editor.dispose())
-    const feature = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)!
+    const feature = editor.get(EDITOR_SNIPPET_TOKENS_FEATURE)!
     const sub = feature.onDidChangeProviders(() => {
       providerChangeEvents += 1
     })

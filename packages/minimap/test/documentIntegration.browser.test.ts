@@ -1,9 +1,14 @@
 import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { createDocumentSession } from '@singapore-editor/core'
-import { Editor, type EditorViewContributionContext } from '@singapore-editor/dom'
+import {
+  createFoldingPlugin,
+  Editor,
+  EDITOR_MINIMAP_FEATURE,
+  type EditorViewContributionContext,
+} from '@singapore-editor/dom'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMinimapPlugin } from '../src/index'
+import { createMinimapPlugin, minimap } from '../src/index'
 import { canUseMinimapWorker } from '../src/workerClient'
 import type { MinimapWorkerRequest, MinimapWorkerResponse } from '../src/types'
 
@@ -28,6 +33,60 @@ afterEach(() => {
 })
 
 describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the browser', () => {
+  it('moves sides without losing decorations or replacing the canvas and worker', async () => {
+    const { editor, host } = mount('line\n'.repeat(150), minimap({ side: 'right' }))
+    await stable(1)
+    const canvas = host.querySelector('.editor-minimap-canvas')
+    const registry = editor.get(EDITOR_MINIMAP_FEATURE)!
+    const marker = {
+      startLineNumber: 2,
+      endLineNumber: 2,
+      startColumn: 1,
+      endColumn: 3,
+      position: 'inline' as const,
+      color: '#dd5522',
+    }
+    registry.setDecorations('review', [marker])
+    editor.update({ plugins: [minimap({ side: 'left' })] })
+    await stable(1)
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)).toBe(registry)
+    expect(registry.getDecorations()).toEqual([marker])
+    expect(host.querySelector('.editor-minimap-left .editor-minimap-canvas')).toBe(canvas)
+    expect(host.querySelector<HTMLElement>('.editor-minimap')!.style.right).toBe('')
+    expect(actors).toHaveLength(1)
+    editor.update({ plugins: [minimap({ side: 'right' })] })
+    expect(host.querySelector('.editor-minimap-right .editor-minimap-canvas')).toBe(canvas)
+    expect(host.querySelector<HTMLElement>('.editor-minimap')!.style.left).toBe('')
+    editor.update({ plugins: [minimap({ scale: 2 })] })
+    await stable(1)
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)).toBe(registry)
+    expect(registry.getDecorations()).toEqual([marker])
+    registry.clearDecorations('review')
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)?.getDecorations()).toEqual([])
+  })
+
+  it('shares equivalent requests in a view and releases each view independently', async () => {
+    const options = { maxColumn: 16 }
+    const request = minimap(options)
+    expect(actors).toEqual([])
+    const first = mount('first\nfile', request)
+    const second = mount('second\nfile', request)
+    await stable(2)
+    const canvas = first.host.querySelector('.editor-minimap-canvas')
+    const other = second.host.querySelector('.editor-minimap-canvas')
+    expect(canvas).toBeTruthy()
+    expect(other).toBeTruthy()
+    expect(other).not.toBe(canvas)
+    const owner = first.editor.add(minimap({ ...options }))
+    first.editor.update({ plugins: [] })
+    expect(first.host.querySelector('.editor-minimap-canvas')).toBe(canvas)
+    owner.dispose()
+    await stable(1)
+    expect(first.host.querySelector('.editor-minimap')).toBeNull()
+    expect(second.host.querySelector('.editor-minimap-canvas')).toBe(other)
+    expect(actors).toHaveLength(2)
+  })
+
   it('sends colors before rendering the scrolled window on unchanged text', async () => {
     const { editor } = mount('abcd\n'.repeat(2000))
     await stable(1)
@@ -188,14 +247,17 @@ describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the brows
     const actor = live()[0]!
     const sourceCount = projections(actor).length
     const beforeFrames = frames(actor)
+    editor.add(createFoldingPlugin())
     editor.setSyntaxFolds([
       { startIndex: 0, endIndex: 16, startLine: 0, endLine: 2, type: 'region' },
     ])
     editor.fold(0)
-    editor.setTheme({
-      backgroundColor: '#101010',
-      foregroundColor: '#00ff00',
-      minimapBackgroundColor: '#101010',
+    editor.update({
+      theme: {
+        backgroundColor: '#101010',
+        foregroundColor: '#00ff00',
+        minimapBackgroundColor: '#101010',
+      },
     })
     await waitFor(() => frames(actor) > beforeFrames)
     await stable(1)
@@ -221,7 +283,10 @@ describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the brows
   })
 })
 
-function mount(text: string) {
+function mount(
+  text: string,
+  overview = createMinimapPlugin({ maxColumn: 16, showSlider: 'always' }),
+) {
   let current: EditorViewContributionContext | null = null
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;position:relative;width:360px;height:260px'
@@ -230,7 +295,7 @@ function mount(text: string) {
     defaultText: text,
     lineHeight: 20,
     plugins: [
-      createMinimapPlugin({ maxColumn: 16, showSlider: 'always' }),
+      overview,
       {
         name: 'observe-minimap-owner',
         activate: (context) =>

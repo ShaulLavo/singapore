@@ -97,7 +97,9 @@ export function createTestViewContributionContext(
   if (!overrides.container && !overrides.scrollElement) container.appendChild(scrollElement)
 
   const defaults: EditorInternalViewContributionContext = {
+    ...createTestCapabilityContributionContext(),
     unstableEditor: null,
+    insertText: () => false,
     requireReadOnly: () => noDisposal,
     suspendWordWrap: () => noDisposal,
     getSelections: () => [],
@@ -124,9 +126,8 @@ export function createTestViewContributionContext(
     registerKeymapNode: () => noDisposal,
     registerKeymapContextKey: () => noDisposal,
     registerNonCaretRows: () => noDisposal,
-    getFeature: () => null,
+    get: () => null,
     getProviders: () => [],
-    registerProvider: () => noDisposal,
     log: () => undefined,
     getRowTopForOffset: () => 0,
     revealLine: () => undefined,

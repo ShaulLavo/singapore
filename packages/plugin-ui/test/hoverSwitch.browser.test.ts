@@ -51,7 +51,7 @@ afterEach(() => {
 it('recolors the open hover after a theme change or a replacement snippet provider', async () => {
   const harness = await mountEditor('const alphaToken = 1')
   const editor = harness.editor
-  const snippets = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
+  const snippets = editor.get(EDITOR_SNIPPET_TOKENS_FEATURE)
   expect(snippets).not.toBeNull()
   if (!snippets) return
 
@@ -64,7 +64,7 @@ it('recolors the open hover after a theme change or a replacement snippet provid
   await waitForHoverText('token:alphaToken')
   expect(answers).toHaveBeenCalledOnce()
 
-  editor.setTheme({ type: 'light' })
+  editor.update({ theme: { type: 'light' } })
   await expect.poll(hoverCodeColor).toBe('blue')
   old.resolve('red')
   const replacement = snippets.addSource({ highlighter: colorProvider(async () => 'green') })
@@ -90,7 +90,7 @@ it('recolors the open hover after a theme change or a replacement snippet provid
 it('preserves selected hover text when document tokens change under the same theme', async () => {
   const harness = await mountEditor('const alphaToken = 1')
   const editor = harness.editor
-  const snippets = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)!
+  const snippets = editor.get(EDITOR_SNIPPET_TOKENS_FEATURE)!
   const answers = vi.fn(async () => 'blue')
   const registration = snippets.addSource({ highlighter: colorProvider(answers) })
   const selection = document.getSelection()!
@@ -562,7 +562,7 @@ async function mountEditor(
   return {
     editor,
     setPlugins: (plugins: readonly EditorPlugin[]) =>
-      editor.setPlugins([testPlugin].concat(plugins)),
+      editor.update({ plugins: [testPlugin].concat(plugins) }),
     computeCount: () => computeCount,
     tokenRect,
     rowBounds,

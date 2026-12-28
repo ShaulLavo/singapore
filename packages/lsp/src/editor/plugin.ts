@@ -1059,7 +1059,7 @@ class LanguageServerContribution implements EditorViewContribution {
    * mapped through a rewrite of the whole file.
    */
   private applyFormattingEdits(edits: readonly TextEdit[], previousLength: number): void {
-    const feature = this.context.getFeature(this.options.completion.editFeature)
+    const feature = this.context.get(this.options.completion.editFeature)
     if (!feature) return
 
     const length = edits.reduce(
@@ -1154,7 +1154,7 @@ function resolveViewDocumentSync({
   documentSync = {},
 }: LanguageServerViewSourceOptions): LanguageServerDocumentSyncOptions {
   if (uri === undefined || documentSync.uriForDocument) return documentSync
-  return { ...documentSync, uriForDocument: () => uri }
+  return { ...documentSync, uriForDocument: (snapshot) => snapshot.documentUri ?? uri }
 }
 
 function languageServerLaneFromPluginOptions(

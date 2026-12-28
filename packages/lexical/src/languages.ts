@@ -1,7 +1,7 @@
 import { type LexicalLanguage, type LexicalOptions, highlight, resolveLanguages } from './language'
 import { type LexicalPluginOptions, viewportPlugin } from './viewport'
 
-export { lexicalSource } from './base'
+export { lexicalSource } from './lexicalSource'
 export { highlight } from './language'
 export { rust } from './rust'
 export { python } from './python'

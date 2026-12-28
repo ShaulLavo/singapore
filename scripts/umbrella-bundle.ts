@@ -51,31 +51,106 @@ async function packedBundle(root: string, name: string, lines: readonly string[]
     return Array.from(modules).some((id) => id.includes(prefix))
   }
   assert(fromPackage('@singapore-editor/dom'), `Packed ${name} must load the DOM editor`)
+  assert(!css.includes('.sg-base'), 'A production bundle included fixed-row benchmark styles')
+  assert(
+    Array.from(modules).some((id) => id.endsWith('/dom/dist/editor/Editor.js')),
+    'Missing the shared browser editor',
+  )
   return { css, fromPackage, modules, size, gzipBytes }
 }
 
-export async function checkPackedBaseBundle(root: string): Promise<void> {
-  const { css, modules, gzipBytes } = await packedBundle(root, 'base', [
-    "import { Editor } from '@singapore-editor/singapore/base'",
-    'export const mount = (host, plugins) => new Editor(host, { plugins })',
+export async function checkPackedRootBundle(root: string): Promise<void> {
+  const bare = await packedBundle(root, 'root-bare', [
+    "import { Editor } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host)',
   ])
-  assert(css.includes('.sg-base-input'), 'Packed base lacks its stylesheet')
-  assert(!css.includes('.editor-virtualized'), 'Packed base includes full editor styles')
-  assert(!css.includes('.sg-base-folds'), 'Packed base includes folding styles')
-  assert(!css.includes('.sg-base-multiple'), 'Packed base includes extra caret styles')
-  for (const id of modules) {
-    assert(!id.endsWith('/dom/dist/editor/Editor.js'), 'Packed base includes the full editor')
-    assert(!id.endsWith('/dom/dist/base/basicSetup.js'), 'Packed base includes the preset')
-  }
-  const setup = await packedBundle(root, 'base-setup', [
-    "import { Editor, basicSetup } from '@singapore-editor/singapore/base'",
+  const plain = await packedBundle(root, 'root-wrap', [
+    "import { Editor } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { wordWrap: true })',
+  ])
+  const numbered = await packedBundle(root, 'root-numbers', [
+    "import { Editor, lineNumbers } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { wordWrap: true, plugins: [lineNumbers()] })',
+  ])
+  const folded = await packedBundle(root, 'root-folding', [
+    "import { Editor, folding } from '@singapore-editor/singapore'",
+    'export const mount = (host) => new Editor(host, { plugins: [folding()] })',
+  ])
+  const setup = await packedBundle(root, 'root-setup', [
+    "import { Editor, basicSetup } from '@singapore-editor/singapore'",
     'export const mount = (host) => new Editor(host, { plugins: basicSetup })',
   ])
-  assert(setup.css.includes('.sg-base-folds'), 'Packed preset lacks folding controls')
-  assert(setup.css.includes('.sg-base-multiple'), 'Packed preset lacks extra caret styles')
-  assert(setup.gzipBytes > gzipBytes, 'The packed base should be smaller than the preset')
+  assert(setup.gzipBytes > bare.gzipBytes, 'The preset must add optional code')
+  assert(
+    setup.css.includes('.editor-virtualized-fold-toggle'),
+    'The preset must include fold controls',
+  )
+  assert(
+    setup.css.includes('.editor-virtualized-line-number'),
+    'The preset must include line labels',
+  )
+  for (const module of ['multiCursorController', 'columnSelection']) {
+    const path = '/editor/input/' + module + '.js'
+    for (const build of [bare, plain, numbered, folded])
+      assert(!Array.from(build.modules).some((id) => id.endsWith(path)), 'Unexpected ' + module)
+    assert(
+      Array.from(setup.modules).some((id) => id.endsWith(path)),
+      'basicSetup lacks ' + module,
+    )
+  }
+  for (const entry of [bare, plain]) {
+    for (const pkg of [
+      'gutters',
+      'tree-sitter',
+      'tree-sitter-languages',
+      'find',
+      'markdown',
+      'diff',
+    ])
+      assert(!entry.fromPackage('@singapore-editor/' + pkg), 'Plain editor imports ' + pkg)
+    assert(
+      !entry.css.includes('.editor-virtualized-line-number'),
+      'Plain editor includes line number CSS',
+    )
+    for (const id of entry.modules) {
+      assert(!id.endsWith('/editor/view/paintCapture.js'), 'Plain editor includes paint capture')
+      assert(!id.endsWith('/editor/language/syntaxController.js'), 'Plain editor includes syntax')
+      assert(
+        !id.endsWith('/viewportHighlighting.js'),
+        'Plain editor includes viewport highlighting',
+      )
+    }
+  }
+  assert(numbered.fromPackage('@singapore-editor/gutters'), 'Missing selected gutter')
+  assert(numbered.css.includes('.editor-virtualized-line-number'), 'Missing line number CSS')
+  assert(
+    !numbered.css.includes('.editor-virtualized-fold-toggle'),
+    'Line numbers include fold controls',
+  )
+  const engines = ['/editor/editorFolds.js', '/editor/folding/indentationFoldIndex.js']
+  for (const id of engines) {
+    for (const entry of [bare, plain, numbered])
+      assert(
+        !Array.from(entry.modules).some((name) => name.endsWith(id)),
+        'Unselected folding includes ' + id,
+      )
+    assert(
+      Array.from(folded.modules).some((name) => name.endsWith(id)),
+      'Missing folding module ' + id,
+    )
+  }
+  for (const entry of [bare, plain, numbered])
+    assert(
+      !entry.css.includes('.editor-virtualized-fold-placeholder'),
+      'Unselected folding includes placeholder CSS',
+    )
+  assert(
+    folded.css.includes('.editor-virtualized-fold-placeholder'),
+    'Missing folding placeholder CSS',
+  )
+  assert(folded.css.includes('.editor-virtualized-fold-toggle'), 'Missing folding controls')
   console.log(
-    `Verified packed base and preset, including CSS. ${gzipBytes} B and ${setup.gzipBytes} B gzip.`,
+    `Packed root, wrapped, numbered, folding and basic setup builds use ${bare.gzipBytes}, ${plain.gzipBytes}, ${numbered.gzipBytes}, ${folded.gzipBytes} and ${setup.gzipBytes} B gzip.`,
   )
 }
 
@@ -83,9 +158,9 @@ export async function checkPackedComposerBundle(root: string): Promise<void> {
   const { css, fromPackage, size } = await packedBundle(root, 'composer', [
     "import { Editor } from '@singapore-editor/singapore'",
     "import { composer } from '@singapore-editor/singapore/composer'",
-    "export const mount = (host) => new Editor(host, { kit: composer({ placeholder: 'Write a reply' }) })",
+    "export const mount = (host) => new Editor(host, composer({ placeholder: 'Write a reply' }))",
   ])
-  assert(fromPackage('@singapore-editor/singapore'), 'Packed composer kit is missing')
+  assert(fromPackage('@singapore-editor/singapore'), 'Packed composer preset is missing')
   for (const name of COMPOSER_EXCLUSIONS) {
     assert(!fromPackage(name), `Plain composer includes ${name}`)
   }

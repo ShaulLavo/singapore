@@ -57,11 +57,13 @@ Use 6 to find references or rename symbols across projects. Version 7 can miss c
 
 Version 7 reads compiler options from project files and uses its embedded standard library. Choose 6 if you need `compilerOptions`, `diagnosticDelayMs` or a custom library loader. A custom worker factory receives the selected major. A socket route connects to the server you supply.
 
-The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.3) built from [adc46273](https://github.com/ShaulLavo/tsrs/commit/adc46273220fbecc723a5dd0c18f397701d70c0d). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
+The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.4) built from [b0453289](https://github.com/ShaulLavo/tsrs/commit/b04532896d2df5250e7be02a6e2a5dbec8435c09). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
 
 ## API highlights
 
 - `createTypeScriptLspPlugin()` connects the worker language service.
+- In the checkout, use `typescriptLsp({ uri })` in a plugin list. The URI is a fallback for plain text. A document's `documentUri` takes precedence unless you supply a custom `documentSync.uriForDocument` resolver.
+- Recreating equivalent compiler options or changing a diagnostics listener keeps the same worker. Changing compiler settings starts a new connection. Supply a `TypeScriptLspWorkspace` to share files across views.
 - `setWorkspaceFiles()` supplies imported files.
 - `upsertWorkspaceFiles()` updates those files.
 

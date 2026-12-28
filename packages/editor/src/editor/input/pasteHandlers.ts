@@ -1,6 +1,6 @@
+import type { EditorLanguageFeatureRegistry } from '../language/featureRegistry'
 import {
   EDITOR_PASTE_HANDLER,
-  type EditorLanguageFeatureRegistry,
   type EditorLanguageFeatureSelector,
   type EditorPasteHandler,
 } from '../../plugins'

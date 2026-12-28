@@ -76,7 +76,7 @@ test('participants are asked in registration order and the first claim ends it',
 test('a plugin added after the editor was built still gets the press first', () => {
   // A raw listener registered here would run after the editor's own mousedown handler.
   const editor = mountEditor()
-  editor.addPlugin(pressPlugin(() => true))
+  editor.add(pressPlugin(() => true))
 
   press(editor)
 
@@ -104,7 +104,7 @@ test('a disposed contribution stops claiming presses', () => {
   const plugin = pressPlugin(() => true)
   const editor = mountEditor({ plugins: [plugin] })
 
-  editor.setPlugins([])
+  editor.update({ plugins: [] })
   press(editor)
 
   expect(editorHasFocus(editor)).toBe(true)

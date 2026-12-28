@@ -488,12 +488,6 @@
   opacity: 0.6;
 }
 
-.editor-virtualized-fold-placeholder {
-  color: #a1a1aa;
-  padding-left: 6px;
-  user-select: none;
-}
-
 /* Invisible, but not sizeless and not parked: the OS anchors an IME candidate window, an accent
    picker and an emoji picker on this element's box, so it is kept a row tall and moved to the caret
    (positionInputAtCaret). The width stays at one pixel so the browser's own scroll-the-caret-into-

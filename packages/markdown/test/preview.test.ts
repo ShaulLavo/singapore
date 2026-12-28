@@ -94,7 +94,7 @@ describe('markdown preview plugin', () => {
     const title = 'Start ' + 'long title '.repeat(40) + 'END'
     editor.setText('# ' + title + '\nplain', { languageId: 'markdown' })
     editor.setSelection(editor.materializeFullText().length)
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     await flush()
     editor.setScrollPosition({ top: 0 })
     const headings = container.querySelectorAll('[role="heading"]')
@@ -114,7 +114,7 @@ describe('markdown preview plugin', () => {
     expect(container.querySelector('[role="heading"]')).toBeNull()
     editor.setScrollPosition({ top: 0 })
     expect(container.querySelector('[role="heading"]')?.getAttribute('aria-level')).toBe('1')
-    editor.setPlugins([markdownSyntaxPlugin])
+    editor.update({ plugins: [markdownSyntaxPlugin] })
     expect(container.querySelector('[role="heading"]')).toBeNull()
     expect(container.querySelector('[data-editor-virtual-row][aria-label]')).toBeNull()
   })
@@ -265,10 +265,12 @@ describe('markdown preview plugin', () => {
 
   it('opens link labels by click or Enter with their resolved destination and unchanged source', async () => {
     const opened: string[] = []
-    editor.setPlugins([
-      markdownSyntaxPlugin,
-      createMarkdownPlugin({ mode: 'reveal', openLink: (href) => opened.push(href) }),
-    ])
+    editor.update({
+      plugins: [
+        markdownSyntaxPlugin,
+        createMarkdownPlugin({ mode: 'reveal', openLink: (href) => opened.push(href) }),
+      ],
+    })
     const source =
       'start\n\n[**docs**](https://example.com/a(b)?x=1&amp;y=2 "Docs")\n\n[reference][ref]\n\n[ref]: /guide.md\n'
     editor.setText(source, { languageId: 'markdown' })

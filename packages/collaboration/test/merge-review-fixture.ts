@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { deepStrictEqual } from 'node:assert'
-import { Language, Parser, Query } from 'web-tree-sitter'
+import { Edit, Language, Parser, Query } from 'web-tree-sitter'
 import {
   ConfirmedWindow,
   TextbufferEngine,
@@ -106,7 +106,7 @@ export async function syntaxFixture(
           input,
           createDocumentTextSnapshot(snapshot),
           createTreeSitterInputEdits(createDocumentTextSnapshot(baseSnapshot), edit ? [edit] : []),
-          { ranges, bounded: !expanded },
+          { Edit, ranges, bounded: !expanded },
         )!
         if (retained !== null) deepStrictEqual(baseTree.rootNode.toString(), retained)
         tree = projected.tree

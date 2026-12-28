@@ -1,4 +1,5 @@
-import { defineEditorFeature, type EditorFeature, type EditorKit } from '@singapore-editor/dom'
+import type { EditorPlugin } from '@singapore-editor/dom'
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   COMPOSER_CHROME_NAME,
   createComposerChrome,
@@ -11,38 +12,36 @@ export {
   type ComposerEnterContext,
   type ComposerSubmitIntent,
   type ComposerSubmitPolicy,
+  type ComposerSubmitContext,
 } from './composerChrome'
 
 export interface ComposerOptions extends ComposerChromeOptions {
   readonly autoGrow?: boolean
   readonly maxHeight?: number
-  readonly markdown?: EditorFeature | false
-  readonly trigger?: EditorFeature
 }
 
-export function composer(options: ComposerOptions = {}): EditorKit {
-  const { autoGrow = true, maxHeight, markdown, trigger, ...chrome } = options
-  const features = [
-    defineEditorFeature({
-      name: COMPOSER_CHROME_NAME,
-      options: chrome,
-      create: createComposerChrome,
-      reconfigure: reconfigureComposerChrome,
-    }),
-  ]
-  if (markdown) features.push(markdown)
-  if (trigger) features.push(trigger)
+export const composerInput = createPluginFactory<ComposerChromeOptions>({
+  name: COMPOSER_CHROME_NAME,
+  create: createComposerChrome,
+  reconfigure: reconfigureComposerChrome,
+})
 
+/** A text composer with a replaceable list of plugins. */
+export function composer(options: ComposerOptions = {}): {
+  height: 'content' | 'container'
+  maxHeight: number | undefined
+  inputKind: 'prose'
+  wordWrap: boolean
+  wordWrapBreak: 'word'
+  plugins: EditorPlugin[]
+} {
+  const { autoGrow = true, maxHeight, ...chrome } = options
   return {
-    name: 'composer',
-    defaults: {
-      height: autoGrow ? 'content' : 'container',
-      maxHeight,
-      inputKind: 'prose',
-      wordWrap: true,
-      wordWrapBreak: 'word',
-      languageId: markdown ? 'markdown' : undefined,
-    },
-    features,
+    height: autoGrow ? 'content' : 'container',
+    maxHeight,
+    inputKind: 'prose',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    plugins: [composerInput(chrome)],
   }
 }

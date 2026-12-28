@@ -1,5 +1,8 @@
 import type { EditorDocumentBufferBinding } from '../document/documentBufferBinding'
-import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+import {
+  lastAddedSelectionIndex,
+  type DocumentLogicalRevisionScope,
+} from '@singapore-editor/core/internals'
 import {
   type DocumentSessionChange,
   type DocumentSyncPoint,
@@ -42,7 +45,8 @@ export class EditorSnapshotReader {
   captureState(change?: DocumentSessionChange | null): EditorState {
     const snapshot = change?.snapshot ?? this.document.session?.getSnapshot()
     const length = snapshot?.length ?? this.document.textSnapshot.length
-    const selection = (change?.selections ?? this.document.session?.getSelections())?.selections[0]
+    const selections = change?.selections ?? this.document.session?.getSelections()
+    const selection = selections?.selections[lastAddedSelectionIndex(selections)]
     const resolved = snapshot && selection ? resolveSelection(snapshot, selection) : null
     const point = snapshot ? offsetToPoint(snapshot, resolved?.headOffset ?? length) : null
 
@@ -152,7 +156,7 @@ export class EditorSnapshotReader {
         tokens: this.syntaxInstallation.pipeline.tokens,
         viewportHighlightMode: this.syntaxInstallation.viewportHighlightMode,
         brackets: this.syntaxInstallation.pipeline.brackets,
-        selections: this.inputSelection.resolveViewSelections(),
+        selections: this.inputSelection.resolveViewSelections('primary'),
         metrics: viewState.metrics,
         lineCount: viewState.lineCount,
         contentWidth: viewState.contentWidth,

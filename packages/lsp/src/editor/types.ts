@@ -106,7 +106,7 @@ export type LanguageServerDocumentSyncOptions = {
 }
 
 export type LanguageServerViewSourceOptions = {
-  /** Protocol URI for this view. Defaults to the editor's documentUri metadata. */
+  /** Fallback protocol URI for text without documentUri metadata. */
   readonly uri?: lsp.DocumentUri
   /** Controls which documents and language IDs reach the server. */
   readonly documentSync?: LanguageServerDocumentSyncOptions

@@ -1,11 +1,11 @@
 import { afterAll, expect, test } from 'vitest'
-import { Editor as BaseEditor, syntaxHighlighting } from '@singapore-editor/dom/base'
+import { Editor, syntaxHighlighting } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import { compareStyles, createReference } from '../bench/reference'
 import { createLexicalPlugin, highlightLexical } from '../src/index'
 import { languageFor } from '../src/catalog'
-import { lexicalSource, rust } from '../src/languages'
+import { createLexicalHighlighter, lexicalSource, rust } from '../src/languages'
 import { samples } from './fixtures/languages'
 import { mount } from './editorFixture'
 
@@ -56,32 +56,52 @@ test('Rust preview yields to the parser after an edit during cold start', async 
   expect(view.snapshot().tokens.toTokens()).toEqual(final.tokens.toTokens())
 })
 
-function painted(editor: BaseEditor) {
+function painted(host: HTMLElement) {
   const words: string[] = []
   for (const group of CSS.highlights.values()) {
     for (const range of group) {
       const node = range.startContainer
-      if (editor.content.contains(node))
+      if (host.contains(node))
         words.push(node.textContent!.slice(range.startOffset, range.endOffset))
     }
   }
   return words
 }
 
-test('the base editor can paint one selected language without a parser', async () => {
+test('a selected scanner clears only the missing-language diagnostic it can satisfy', async () => {
+  const issues: string[] = []
+  const { editor } = mount([], {
+    defaultText: 'fn main() {}',
+    languageId: 'rust',
+    onDiagnostic: (issue) => issues.push(issue.code),
+  })
+  const active = () => editor.inspect().diagnostics.map((issue) => issue.code)
+  await expect.poll(active).toEqual(['MISSING_LANGUAGE_PROVIDER'])
+  const scanner = editor.add(createLexicalHighlighter([rust]).plugin())
+  await expect.poll(active).toEqual([])
+  editor.setLanguage('python')
+  await expect.poll(active).toEqual(['MISSING_LANGUAGE_PROVIDER'])
+  editor.setLanguage('rs')
+  await expect.poll(active).toEqual([])
+  scanner.dispose()
+  await expect.poll(active).toEqual(['MISSING_LANGUAGE_PROVIDER'])
+  expect(issues).toHaveLength(3)
+})
+
+test('the root editor can paint one selected language without a parser', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:420px;height:180px'
   document.body.append(host)
   const plugin = syntaxHighlighting(lexicalSource(rust))
-  const editor = new BaseEditor(host, { plugins: [plugin] })
+  const editor = new Editor(host, { plugins: [plugin] })
   try {
     editor.setText('fn run() { /* note */ }')
-    await expect.poll(() => painted(editor)).toContain('run')
+    await expect.poll(() => painted(host)).toContain('run')
     editor.edit({ from: 3, to: 6, text: 'draw' })
-    await expect.poll(() => painted(editor)).toContain('draw')
-    expect(painted(editor)).toContain('/* note */')
-    editor.removePlugin(plugin)
-    expect(painted(editor)).toEqual([])
+    await expect.poll(() => painted(host)).toContain('draw')
+    expect(painted(host)).toContain('/* note */')
+    editor.update({ plugins: [] })
+    expect(painted(host)).toEqual([])
   } finally {
     editor.dispose()
     host.remove()

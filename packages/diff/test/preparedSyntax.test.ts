@@ -107,7 +107,7 @@ describe('prepared diff syntax', () => {
     await flushUntil(() => pane(plugin).tokens[0]?.style.color === 'green')
     expect(pane(plugin).tokens.every((token) => token.style.color === 'green')).toBe(true)
 
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     expect(theme.listeners.size).toBe(0)
   })
 
@@ -167,7 +167,7 @@ describe('prepared diff syntax', () => {
     await flushUntil(() => pane(plugin).syntaxReady)
     expect(pane(plugin).tokens).toHaveLength(2)
     expect(theme.listeners.size).toBe(2)
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     expect(theme.listeners.size).toBe(0)
   })
 
@@ -179,12 +179,12 @@ describe('prepared diff syntax', () => {
       finish = resolve
     })
     const preparing = gate.then(() => prepareDiffSyntax(file, { backend: backend.backend }))
-    const { editor, plugin } = mountDiff({
+    const { editor } = mountDiff({
       source: { kind: 'patch', file },
       syntaxBackend: backend.backend,
       borrowPreparedSyntax: () => preparing,
     })
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     finish()
     await preparing
     await flushPromises()

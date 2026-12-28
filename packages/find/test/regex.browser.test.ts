@@ -1,7 +1,7 @@
 import { Editor } from '@singapore-editor/dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RegexWorkerInput, RegexWorkerOutput } from '../src/findSearchRequest'
-import { createEditorFindPlugin } from '@singapore-editor/find'
+import { find } from '@singapore-editor/find'
 
 let host: HTMLDivElement
 let editor: Editor
@@ -12,7 +12,7 @@ beforeEach(() => {
   document.body.append(host)
   editor = new Editor(host, {
     plugins: [
-      createEditorFindPlugin({
+      find({
         cursorMoveOnType: false,
         seedSearchStringFromSelection: 'selection',
       }),
@@ -34,7 +34,7 @@ function enter(field: string, value: string): void {
 }
 
 function search(pattern: string): void {
-  editor.openFindReplace()
+  editor.get(find)?.openReplace()
   editor.dispatchCommand('toggleFindRegex')
   enter('.editor-find-input', pattern)
 }
@@ -79,7 +79,7 @@ it('transfers only the scoped line, including lookaround context, to the regex w
   const reads = workerReads()
   editor.setText(`${FILLER}xalpha!\n${FILLER}`)
   editor.setSelection(FILLER.length + 1, FILLER.length + 6)
-  editor.openFind()
+  editor.get(find)?.open()
   editor.dispatchCommand('toggleFindInSelection')
   editor.dispatchCommand('toggleFindRegex')
   enter('.editor-find-input', '(?<=x)alpha(?=!)')
@@ -87,7 +87,7 @@ it('transfers only the scoped line, including lookaround context, to the regex w
   await expect.poll(count).toBe('1 of 1')
   expectRead(reads.at(-1), 'xalpha!')
   editor.setSelection(0)
-  expect(editor.selectAllMatches()).toBe(true)
+  expect(editor.get(find)?.selectAllMatches()).toBe(true)
   await expect.poll(selections).toEqual([[FILLER.length + 1, FILLER.length + 6]])
   expectRead(reads.at(-1), 'xalpha!')
 })
@@ -97,7 +97,7 @@ it('replaces across a line break while reading only the scoped lines', async () 
   const scopedText = 'xalpha\nbeta!'
   editor.setText(`${FILLER}${scopedText}\n${FILLER}`)
   editor.setSelection(FILLER.length + 1, FILLER.length + scopedText.length - 1)
-  editor.openFindReplace()
+  editor.get(find)?.openReplace()
   editor.dispatchCommand('toggleFindInSelection')
   editor.dispatchCommand('toggleFindRegex')
   enter('.editor-find-input', '(?<=x)(alpha\\nbeta)(?=!)')
@@ -106,7 +106,7 @@ it('replaces across a line break while reading only the scoped lines', async () 
   await expect.poll(count).toBe('1 of 1')
   expectRead(reads.at(-1), scopedText)
   const command = reads.length
-  expect(editor.replaceAll()).toBe(true)
+  expect(editor.get(find)?.replaceAll()).toBe(true)
   await expect
     .poll(() =>
       editor.materializeFullText().slice(FILLER.length, FILLER.length + scopedText.length + 2),
@@ -124,7 +124,7 @@ it('recovers Replace One captures from the current line without reading earlier 
   await expect.poll(count).toBe('1 of 1')
 
   const command = reads.length
-  expect(editor.replaceOne()).toBe(true)
+  expect(editor.get(find)?.replaceOne()).toBe(true)
   await expect
     .poll(() => editor.materializeFullText().slice(FILLER.length, FILLER.length + 9))
     .toBe('[00] tail')
@@ -196,12 +196,12 @@ it('wraps zero-width matches at Unicode boundaries in both directions', async ()
   search('(?=🙂)')
   await expect.poll(count).toBe('2 of 2')
 
-  expect(editor.findNext()).toBe(true)
+  expect(editor.get(find)?.next()).toBe(true)
   await expect.poll(selections).toEqual([[0, 0]])
-  expect(editor.findPrevious()).toBe(true)
+  expect(editor.get(find)?.previous()).toBe(true)
   await expect.poll(selections).toEqual([[3, 3]])
 
-  expect(editor.selectAllMatches()).toBe(true)
+  expect(editor.get(find)?.selectAllMatches()).toBe(true)
   await expect
     .poll(() => selections().toSorted((left, right) => left[0]! - right[0]!))
     .toEqual([
@@ -217,14 +217,14 @@ it('replaces using worker capture groups, including zero-width matches', async (
   enter('.editor-find-input-standalone', '[$2:$1]')
   await expect.poll(count).toBe('1 of 2')
 
-  expect(editor.replaceOne()).toBe(true)
+  expect(editor.get(find)?.replaceOne()).toBe(true)
   await expect.poll(selections).toEqual([[6, 9]])
   expect(editor.materializeFullText()).toBe('[1:a]\nb23')
 
   enter('.editor-find-input', '(?=(\\d+))')
   enter('.editor-find-input-standalone', '<$1>')
   await expect.poll(count).toBe('? of 3')
-  expect(editor.replaceAll()).toBe(true)
+  expect(editor.get(find)?.replaceAll()).toBe(true)
   await expect.poll(() => editor.materializeFullText()).toBe('[<1>1:a]\nb<23>2<3>3')
 })
 
@@ -235,10 +235,10 @@ it('uses the next complete match when Replace starts inside a greedy regex match
   enter('.editor-find-input-standalone', 'X')
   await expect.poll(count).toBe('? of 2')
 
-  expect(editor.replaceOne()).toBe(true)
+  expect(editor.get(find)?.replaceOne()).toBe(true)
   await expect.poll(selections).toEqual([[6, 10]])
   expect(editor.materializeFullText()).toBe('alpha beta')
-  expect(editor.replaceOne()).toBe(true)
+  expect(editor.get(find)?.replaceOne()).toBe(true)
   await expect.poll(selections).toEqual([[0, 5]])
   expect(editor.materializeFullText()).toBe('alpha X')
 })
@@ -249,7 +249,7 @@ it('keeps an octal newline escape intact during navigation', async () => {
   search('a\\012b')
   await expect.poll(count).toBe('? of 1')
 
-  expect(editor.findNext()).toBe(true)
+  expect(editor.get(find)?.next()).toBe(true)
   await expect.poll(selections).toEqual([[0, 3]])
 })
 
@@ -271,7 +271,7 @@ it('cancels an in-flight Replace All when the editor text changes', async () => 
       }
     },
   )
-  expect(editor.replaceAll()).toBe(true)
+  expect(editor.get(find)?.replaceAll()).toBe(true)
   expect(workers).toHaveLength(1)
   editor.edit({ from: 0, to: 3, text: 'bar' })
   expect(terminate).toHaveBeenCalledOnce()
@@ -288,7 +288,7 @@ it('escapes a selection used to seed an already enabled regex search', async () 
   editor.setText('call foo(bar) now')
   editor.setSelection(5, 13)
   editor.dispatchCommand('toggleFindRegex')
-  editor.openFind()
+  editor.get(find)?.open()
 
   expect(host.querySelector<HTMLInputElement>('.editor-find-input')?.value).toBe('foo\\(bar\\)')
   await expect.poll(count).toBe('1 of 1')
@@ -300,6 +300,6 @@ it('searches an oversized line across streamed snapshot chunks', async () => {
 
   expect(count()).toBe('Searching…')
   await expect.poll(count).toBe('? of 1')
-  expect(editor.findNext()).toBe(true)
+  expect(editor.get(find)?.next()).toBe(true)
   await expect.poll(selections).toEqual([[262_142, 262_148]])
 })

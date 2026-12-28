@@ -46,14 +46,14 @@ it('measures a new font size within the call, before any frame', async () => {
     await expect.poll(() => metrics().characterWidth).toBeGreaterThan(0)
     const before = metrics()
 
-    editor.setFontSize(26)
+    editor.update({ fontSize: 26 })
 
     expect(getComputedStyle(scroll).fontSize).toBe('26px')
     expect(metrics().characterWidth).toBeCloseTo(before.characterWidth * 2, 1)
     // Row height is its own option; a larger face does not stretch rows on its own.
     expect(metrics().rowHeight).toBe(before.rowHeight)
 
-    editor.setFontSize(undefined)
+    editor.update({ fontSize: undefined })
 
     expect(getComputedStyle(scroll).fontSize).toBe('13px')
     expect(metrics().characterWidth).toBeCloseTo(before.characterWidth, 3)
@@ -78,15 +78,15 @@ it('measures the first paint in the face it was constructed with', async () => {
 it('writes the face where popups opened over the editor read it', () => {
   const { editor, scroll, dispose } = mountEditor()
   try {
-    editor.setFontFamily('serif')
-    editor.setFontSize(17)
+    editor.update({ fontFamily: 'serif' })
+    editor.update({ fontSize: 17 })
 
     const style = getComputedStyle(scroll)
     expect(style.getPropertyValue('--editor-font-family').trim()).toBe('serif')
     expect(style.getPropertyValue('--editor-font-size').trim()).toBe('17px')
     expect(style.fontFamily).toBe('serif')
 
-    editor.setFontFamily(undefined)
+    editor.update({ fontFamily: undefined })
     expect(getComputedStyle(scroll).fontFamily).toBe('monospace')
   } finally {
     dispose()
@@ -103,7 +103,7 @@ it('lays a tab out at a new width and keeps the caret on the glyph after it', as
     await expect.poll(() => metrics().characterWidth).toBeGreaterThan(0)
 
     for (const tabSize of [8, 2]) {
-      editor.setTabSize(tabSize)
+      editor.update({ tabSize })
       await new Promise(requestAnimationFrame)
 
       const text = scroll.querySelector('[data-editor-virtual-row="0"]')!

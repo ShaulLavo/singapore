@@ -1,6 +1,7 @@
 import {
   createEditorBufferSession,
   DocumentSessionChangeKind,
+  forEachTextWindow,
   type DocumentSession,
   type DocumentSessionChange,
   type EditorBufferSession,
@@ -14,6 +15,7 @@ import { createEditorOptionTracker, type EditorOptionDescriptor } from './option
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
+  EditorOptions,
   EditorSessionOptions,
 } from './types'
 
@@ -112,6 +114,23 @@ type DocumentWrite = {
   readonly selections?: DocumentSessionChange['selections']
 }
 
+type TextProposal = {
+  readonly snapshot: TextSnapshot
+  readonly peerRevision: number
+}
+
+// Older proposals share immutable buffer storage. Compare only same-length
+// candidates in bounded windows, without making a second whole string.
+function matchesProposal(snapshot: TextSnapshot, text: string): boolean {
+  if (snapshot.length !== text.length) return false
+  let matches = true
+  forEachTextWindow(snapshot, 0, snapshot.length, (part, offset) => {
+    matches = text.startsWith(part, offset)
+    return matches
+  })
+  return matches
+}
+
 // A pass can include a second edit or an explicit caret move from a transaction
 // listener. Only the host's own text edit may leave its pending range intact.
 function isHostEdit(write: DocumentWrite, change: DocumentSessionChange): boolean {
@@ -136,6 +155,11 @@ export function createEditorDocumentOptionSync() {
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
+  let appliedText: string | undefined
+  const proposals: TextProposal[] = []
+  let pendingAtLastReply = false
+  let peerRevision = 0
+  let appliedRevision = 0
   let applying: DocumentWrite | null = null
   let caret: { readonly session: number; selections: number } | undefined
   let queuedSnapshot: number | undefined
@@ -154,7 +178,59 @@ export function createEditorDocumentOptionSync() {
     return knownSource === editor.getTextSnapshot()
   }
 
+  function bindTextChanges(
+    editor: () => Editor | null,
+    read: () => EditorOptions['onTextChange'],
+    warnUnheardEdit: () => void,
+  ) {
+    const receive = (text: string) => {
+      const view = editor()
+      if (!view || applying) return
+      if (appliedText !== undefined && knownSource) {
+        // This notification identifies the preceding state change as local.
+        if (peerRevision > appliedRevision) peerRevision--
+        proposals.push({ snapshot: knownSource, peerRevision })
+      }
+      knownText = text
+      knownSource = view.getTextSnapshot()
+      read()?.(text)
+    }
+    return {
+      // A binding with no string listener must not materialize text on each edit.
+      get listener() {
+        return read() ? receive : undefined
+      },
+      observeChange(change: DocumentSessionChange | null) {
+        if (!change) return
+        if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
+        if (change.edits.length) noteEdit(change)
+        if (applying) return
+        // Every edit reaches the state listener first. Only local edits then
+        // reach receive(). A reconciliation can also replace just the snapshot.
+        if (appliedText !== undefined) {
+          if (change.edits.length && knownSource !== change.textSnapshot) peerRevision++
+          knownSource = change.textSnapshot
+        }
+        if (!change.edits.length || read()) return
+        if (appliedText === undefined) {
+          knownText = null
+          knownSource = null
+        }
+        warnUnheardEdit()
+      },
+    }
+  }
+
+  function resetProposals() {
+    proposals.length = 0
+    pendingAtLastReply = false
+    peerRevision = 0
+    appliedRevision = 0
+  }
+
   function resetControls() {
+    appliedText = undefined
+    resetProposals()
     deferred = null
     caret = undefined
     queuedSnapshot = undefined
@@ -210,13 +286,43 @@ export function createEditorDocumentOptionSync() {
     controls.consumeInheritedSelection()
   }
 
+  function echoedProposal(
+    editor: Editor,
+    text: string | undefined,
+  ): TextProposal | 'unchanged' | undefined {
+    if (text === undefined || !hasKnownSource(editor)) return
+    // A rerender between replies must neither reject a later edit nor consume
+    // a second proposal with the same text.
+    if (text === appliedText && (pendingAtLastReply || peerRevision !== appliedRevision))
+      return 'unchanged'
+    // Typing, undo and redo can propose A, B, A. Match the first A before
+    // comparing the latest proposal, whose string we already have.
+    for (let i = 0; i < proposals.length - 1; i++) {
+      const proposal = proposals[i]!
+      if (matchesProposal(proposal.snapshot, text)) return proposal
+    }
+    if (text === knownText) return proposals.at(-1) ?? 'unchanged'
+  }
+
+  function acceptProposal(proposal: TextProposal | 'unchanged' | undefined) {
+    if (!proposal) return resetProposals()
+    if (proposal === 'unchanged') return
+    const index = proposals.indexOf(proposal)
+    if (index < 0) return
+    // A parent echo confirms only this proposal and the ones it superseded.
+    // Edits from peers after that point still need protection on rerenders.
+    appliedRevision = proposal.peerRevision
+    proposals.splice(0, index + 1)
+    pendingAtLastReply = proposals.length > 0
+  }
+
   function syncDocumentValue(
     editor: Editor,
     text: string | undefined,
     configuration: EditorDocumentConfiguration,
     current: () => boolean,
   ) {
-    if (text === undefined || (text === knownText && hasKnownSource(editor))) {
+    if (text === undefined) {
       applyDocumentText(() => editor.configureDocument(configuration))
       return
     }
@@ -243,7 +349,7 @@ export function createEditorDocumentOptionSync() {
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
-    const pendingText = text === knownText && hasKnownSource(editor) ? undefined : text
+    const echo = echoedProposal(editor, text)
     const requested = generation
     let settled = false
     const discard = () => {
@@ -259,9 +365,14 @@ export function createEditorDocumentOptionSync() {
       const session = editor.getBufferSession()
       checkSelection(session)
       const current = () => requested === generation && session === editor.getBufferSession()
-      syncDocumentValue(editor, pendingText, configuration, current)
+      // Preserve an earlier echo across composition. A pending write can also
+      // become an echo when the IME commits the same text.
+      const proposal = echo ?? echoedProposal(editor, text)
+      syncDocumentValue(editor, proposal ? undefined : text, configuration, current)
       if (requested !== generation) return
       if (!current()) return controls.consumeSelection()
+      acceptProposal(proposal)
+      appliedText = text
       if (queued) replayControls(editor, queued, current)
     }
     editor.runWhenCompositionEnds(apply, discard)
@@ -271,12 +382,7 @@ export function createEditorDocumentOptionSync() {
 
   return {
     generation: () => generation,
-    noteChange(change: DocumentSessionChange | null) {
-      if (!change) return
-      // A change listener can move the caret even while the host is supplying text.
-      if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
-      if (change.edits.length) noteEdit(change)
-    },
+    bindTextChanges,
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) {
@@ -297,6 +403,7 @@ export function createEditorDocumentOptionSync() {
     knownText: () => knownText,
     hasKnownSource,
     setKnownText: (text: string | null, source: TextSnapshot | null = null) => {
+      resetProposals()
       knownText = text
       knownSource = source
     },
@@ -325,6 +432,7 @@ export function createEditorDocumentOptionSync() {
       if (nextKey !== key) {
         // An unchanged range or scroll position still belongs to the new document.
         resetControls()
+        appliedText = document?.text
         key = nextKey
         generation += 1
         knownText = null

@@ -91,7 +91,7 @@ function mountEditor(plugin: EditorPlugin) {
   host.style.height = '200px'
   document.body.append(host)
   const editor = new Editor(host, { tokenPainting: 'spans' })
-  editor.addPlugin(plugin)
+  editor.add(plugin)
   return {
     editor,
     host,

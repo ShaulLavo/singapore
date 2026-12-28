@@ -1,3 +1,4 @@
+import { multiCursor } from '../src/multiCursorPlugin'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import '../src/style.css'
@@ -1668,6 +1669,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const rows = mounted.view.getState().mountedRows
       const goalX =
         primaryCaretLeft(mounted.container) - rows[0]!.element.getBoundingClientRect().left
+      mounted.editor.add(multiCursor())
       expect(mounted.editor.dispatchCommand('editor.action.insertCursorBelow')).toBe(true)
 
       const resolved = mounted.session
@@ -1682,7 +1684,15 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       )
       const closestDistance = closestBrowserBoundaryDistance(rows[1]!, goalX)
       expect(distanceToSet(oracle, goalX)).toBeCloseTo(closestDistance, 1)
-      const insertedCaret = visibleCaretElements(mounted.container)[1]!
+      expect(mounted.editor.getSelections()[0]).toMatchObject({
+        headOffset: inserted.headOffset,
+        affinity: inserted.affinity,
+      })
+      const insertedCaret = primaryCaretElement(mounted.container)
+      expect(insertedCaret.getBoundingClientRect().top).toBeCloseTo(
+        rows[1]!.element.getBoundingClientRect().top,
+        0,
+      )
       const paintedX =
         insertedCaret.getBoundingClientRect().left - rows[1]!.element.getBoundingClientRect().left
       expect(distanceToSet(oracle, paintedX)).toBeLessThanOrEqual(1)

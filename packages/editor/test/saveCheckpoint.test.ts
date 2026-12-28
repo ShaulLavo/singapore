@@ -103,7 +103,7 @@ it('notifies both attached views once without producing content changes', () => 
   const contributionUpdate = vi.fn()
   const first = mountEditor(firstChange)
   const second = mountEditor(secondChange)
-  first.addPlugin({
+  first.add({
     activate: (context) =>
       context.registerViewContribution({
         createContribution: () => ({ update: contributionUpdate, dispose() {} }),

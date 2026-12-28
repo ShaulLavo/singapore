@@ -2,9 +2,10 @@ import { createSplitPaneLayout } from '@shaulavo/workbench/split'
 import type { EditorTheme } from '@singapore-editor/core'
 import {
   Editor,
+  inlineReplacements,
   type EditorInlineReplacementContext,
   type InlineReplacementSpec,
-} from '@singapore-editor/dom'
+} from '@singapore-editor/singapore'
 import {
   createDiffPlugin,
   type DiffPaneElements,
@@ -114,7 +115,7 @@ function initWorkbench(): void {
   bindModeTabs(root, state, switchMode)
   bindMarkdownControls(root, state)
   bindComposerControls(root, state)
-  bindDiffControls(root, stage, state)
+  bindDiffControls(root, state)
 
   onThemeChange(() => {
     refreshAllThemes(stage, state)
@@ -184,7 +185,7 @@ function activateModePane(
   state.panes.diff = mountDiffPane(pane, host, state)
 }
 
-function markdownKit(state: WorkbenchState, theme: EditorTheme) {
+function markdownPreset(state: WorkbenchState, theme: EditorTheme) {
   return markdownEditor({
     mode: state.markdownMode,
     authoring: true,
@@ -203,12 +204,12 @@ function markdownKit(state: WorkbenchState, theme: EditorTheme) {
 function markdownOptions(host: HTMLElement, state: WorkbenchState) {
   const theme = paletteTheme(host, 'code-bg')
   return {
-    kit: markdownKit(state, theme),
+    ...markdownPreset(state, theme),
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 26,
     theme,
-    inputLabel: 'Interactive Singapore Markdown editor',
+    ariaLabel: 'Interactive Singapore Markdown editor',
   }
 }
 
@@ -218,7 +219,7 @@ function mountMarkdownPane(
   state: WorkbenchState,
 ): MountedPane {
   const editor = new Editor(host, markdownOptions(host, state))
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'landing/notes.md',
     text: WORKBENCH_MARKDOWN_SAMPLE,
@@ -228,15 +229,15 @@ function mountMarkdownPane(
     element: pane,
     editor,
     refreshTheme() {
-      editor.reconfigure(markdownOptions(host, state))
+      editor.update(markdownOptions(host, state))
     },
   }
 }
 
-function submitComposer(root: HTMLElement, state: WorkbenchState): void {
+function submitComposer(root: HTMLElement, state: WorkbenchState, draft?: string): void {
   const editor = state.panes.composer?.editor
   if (state.mode !== 'composer' || !editor) return
-  const value = editor.materializeFullText().trim()
+  const value = (draft ?? editor.getText()).trim()
   if (!value) return
   state.submitted = [value].concat(state.submitted).slice(0, 3)
   editor.setText('')
@@ -249,28 +250,29 @@ function mountComposerPane(
   host: HTMLElement,
   state: WorkbenchState,
 ): MountedPane {
+  const draft = composer({
+    placeholder: 'Write a note with @file.ts mentions...',
+    maxHeight: 220,
+    onSubmit: (text) => submitComposer(root, state, text),
+  })
   const editor = new Editor(host, {
-    kit: composer({
-      placeholder: 'Write a note with @file.ts mentions...',
-      maxHeight: 220,
-      onSubmit: () => submitComposer(root, state),
-    }),
+    ...draft,
+    plugins: [draft.plugins, inlineReplacements(mentionSpecs, { trigger: 'edit' })],
     fontFamily: PROSE_FONT,
     fontSize: 16,
     lineHeight: 25,
     theme: paletteTheme(host, 'code-bg'),
-    inputLabel: 'Interactive Singapore rich composer',
+    ariaLabel: 'Interactive Singapore rich composer',
   })
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.setText(WORKBENCH_COMPOSER_SAMPLE)
-  editor.setInlineReplacementProvider(mentionSpecs, { trigger: 'edit' })
   renderComposerLog(root, state.submitted)
   return { element: pane, editor }
 }
 
 const originalPreview = createLexicalPlugin({ mode: 'preview' })
 
-function diffPluginOptions(state: WorkbenchState, theme: EditorTheme, pane: HTMLElement) {
+function diffPluginOptions(state: WorkbenchState, pane: HTMLElement) {
   return {
     mode: state.diffMode,
     syntaxBackend: { kind: 'tree-sitter' as const, provider: state.highlighting.syntaxProvider() },
@@ -292,13 +294,9 @@ function diffPluginOptions(state: WorkbenchState, theme: EditorTheme, pane: HTML
       },
       paneOptions: {
         original: {
-          theme,
-          fontFamily: MONO_FONT,
-          fontSize: 13,
-          inputLabel: 'Original source',
+          ariaLabel: 'Original source',
           plugins: [originalPreview],
         },
-        modified: { theme, fontFamily: MONO_FONT, fontSize: 13 },
       },
     },
   }
@@ -306,7 +304,7 @@ function diffPluginOptions(state: WorkbenchState, theme: EditorTheme, pane: HTML
 
 function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
   const theme = paletteTheme(host, 'code-bg')
-  const diffPlugin = createDiffPlugin(diffPluginOptions(state, theme, pane))
+  const diffPlugin = createDiffPlugin(diffPluginOptions(state, pane))
   const editor = new Editor(host, {
     detectIndentation: false,
     folding: false,
@@ -320,9 +318,9 @@ function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
       createLexicalPlugin({ mode: 'preview' }),
       createHighlightingPlugin({ service: state.highlighting }),
     ],
-    inputLabel: 'Interactive Singapore live diff editor',
+    ariaLabel: 'Interactive Singapore live diff editor',
   })
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'landing/diff.ts',
     text: WORKBENCH_DIFF_MODIFIED,
@@ -335,11 +333,8 @@ function refreshAllThemes(stage: HTMLElement, state: WorkbenchState): void {
   const paperTheme = paletteTheme(stage, 'code-bg')
   state.panes.code?.refreshTheme?.()
   state.panes.markdown?.refreshTheme?.()
-  state.panes.composer?.editor.setTheme(paperTheme)
-  if (state.panes.diff) {
-    state.panes.diff.editor.setTheme(paperTheme)
-    state.panes.diff.diffPlugin?.originalEditor?.setTheme(paperTheme)
-  }
+  state.panes.composer?.editor.update({ theme: paperTheme })
+  state.panes.diff?.editor.update({ theme: paperTheme })
 }
 
 function updateWorkbenchChrome(root: HTMLElement, state: WorkbenchState): void {
@@ -430,7 +425,7 @@ function bindComposerControls(root: HTMLElement, state: WorkbenchState): void {
       const chip = button.dataset.insertChip
       const editor = state.panes.composer?.editor
       if (!chip || state.mode !== 'composer' || !editor) return
-      const current = editor.materializeFullText()
+      const current = editor.getText()
       const spacer = current.length === 0 || current.endsWith(' ') ? '' : ' '
       editor.setText(`${current}${spacer}${chip} `)
       editor.focus()
@@ -438,7 +433,7 @@ function bindComposerControls(root: HTMLElement, state: WorkbenchState): void {
   }
 }
 
-function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
+function bindDiffControls(root: HTMLElement, state: WorkbenchState): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-diff-mode]')) {
     button.addEventListener('click', () => {
       const next = button.dataset.diffMode as DiffViewMode | undefined
@@ -447,9 +442,7 @@ function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: Workbenc
       syncSubmodeButtons(root, '[data-diff-mode]', next)
       const pane = state.panes.diff
       if (!pane?.diffPlugin) return
-      pane.diffPlugin.configure(
-        diffPluginOptions(state, paletteTheme(stage, 'code-bg'), pane.element),
-      )
+      pane.diffPlugin.configure(diffPluginOptions(state, pane.element))
     })
   }
 }

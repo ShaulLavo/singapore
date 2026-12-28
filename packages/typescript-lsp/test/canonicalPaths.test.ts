@@ -11,6 +11,27 @@ import {
 import { ProjectHost } from '../src/worker/projectHost'
 import { InProcessTypeScriptWorker } from './inProcessWorker'
 
+it('reparses identical text when the open language changes and restores it on close', () => {
+  const file = '/src/main.ts'
+  const text = 'export const view = <card />'
+  const host = new ProjectHost(new Map([[file, text]]))
+  const project = host.createProject(() => [file], { noLib: true, jsx: ts.JsxEmit.Preserve })
+  const errors = () => project.languageService.getSyntacticDiagnostics(file).map(({ code }) => code)
+  try {
+    expect(errors().length).toBeGreaterThan(0)
+    host.setOpen(file, text, 'first', 'typescriptreact')
+    expect(errors()).toEqual([])
+    host.setOpen(file, text, 'second', 'typescript')
+    expect(errors().length).toBeGreaterThan(0)
+    host.closeOpen(file, 'second')
+    expect(errors()).toEqual([])
+    host.closeOpen(file, 'first')
+    expect(errors().length).toBeGreaterThan(0)
+  } finally {
+    host.dispose()
+  }
+})
+
 it('renames one symbol through its package alias and canonical source', () => {
   const files = new Map([
     ['/repo/src/lib.ts', 'export const value = 1'],
@@ -39,6 +60,42 @@ it('renames one symbol through its package alias and canonical source', () => {
 
 const canonical = '/repo/src/lib.ts'
 const alias = '/repo/node_modules/pkg/index.ts'
+
+it('uses the language of each surviving alias and rejoins the overlays when the source returns', () => {
+  const other = '/repo/other/index.ts'
+  const text = 'export const view = <card />'
+  const host = new ProjectHost(
+    new Map([
+      [canonical, text],
+      [alias, text],
+      [other, text],
+    ]),
+    { [alias]: canonical, [other]: canonical },
+  )
+  onTestFinished(() => host.dispose())
+  const project = host.createProject(
+    () => Array.from(new Set([host.canonical(alias), host.canonical(other)])),
+    { noLib: true, jsx: ts.JsxEmit.Preserve },
+  )
+  const errors = (path: string) =>
+    project.languageService.getSyntacticDiagnostics(host.canonical(path))
+
+  host.setOpen(alias, text, 'first', 'typescriptreact')
+  host.setOpen(other, text, 'second', 'typescript')
+  expect(errors(alias).length).toBeGreaterThan(0)
+  host.deleteFile(canonical)
+  expect(errors(alias)).toHaveLength(0)
+  expect(errors(other).length).toBeGreaterThan(0)
+  host.setOpen(alias, text, 'first', 'typescript')
+  expect(errors(alias).length).toBeGreaterThan(0)
+  host.setOpen(alias, text, 'first', 'tsx')
+  expect(errors(alias)).toHaveLength(0)
+  host.setFile(canonical, text)
+  expect(errors(other)).toHaveLength(0)
+  host.closeOpen(alias, 'first')
+  expect(errors(other).length).toBeGreaterThan(0)
+})
+
 function aliasProject() {
   const host = new ProjectHost(
     new Map([

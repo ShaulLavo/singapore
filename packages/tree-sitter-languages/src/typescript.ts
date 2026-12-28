@@ -9,7 +9,7 @@ import { createLanguagePlugin } from './plugin'
 export const TYPESCRIPT_TREE_SITTER_LANGUAGE = typescriptContribution
 
 /** TypeScript syntax (`.ts`, `.mts`, `.cts`). TSX is its own grammar: use `tsx()`. */
-export function typeScript(options?: TreeSitterLanguagePluginOptions): EditorPlugin {
+export function typescript(options?: TreeSitterLanguagePluginOptions): EditorPlugin {
   return createLanguagePlugin(
     typescriptContribution,
     typescriptInjectionDependencies,
@@ -17,3 +17,5 @@ export function typeScript(options?: TreeSitterLanguagePluginOptions): EditorPlu
     options,
   )
 }
+
+export { typescript as typeScript }

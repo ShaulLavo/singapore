@@ -31,7 +31,7 @@ const coreDirectory = resolve(values['core-directory'])
 const sourceSha256 = sourceHash(join(coreDirectory, 'src'))
 const sourceModule = (path) => import(pathToFileURL(resolve(coreDirectory, 'src', path)).href)
 const window = installDom()
-const { Editor } = await sourceModule('editor.ts')
+const { Editor, createFoldingPlugin } = await sourceModule('editor.ts')
 const { VirtualizedTextView } = await sourceModule('virtualization/virtualizedTextView.ts')
 const { DisplayProjection } = await sourceModule('virtualization/displayProjection.ts')
 const { createDocumentTextSnapshot } = await sourceModule('documentTextSnapshot.ts')
@@ -138,10 +138,11 @@ function recordDiagnostic(event) {
   if (event.detail.fullTextReads) active.fullTextBytesRead += event.detail.sourceBytesRead
 }
 
-function mountEditor() {
+function mountEditor(decorated) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const editor = new Editor(container, {
+    plugins: decorated && createFoldingPlugin ? [createFoldingPlugin()] : [],
     textMetrics: { rowHeight: 20, characterWidth: 8 },
     wordWrap: false,
   })
@@ -236,7 +237,7 @@ function percentile(samples, proportion) {
 }
 
 function runGroup(fixture, kind, text, decorated = false) {
-  const { editor, view, container } = mountEditor()
+  const { editor, view, container } = mountEditor(decorated)
   for (let index = 0; index < warmups; index++) measure(editor, view, text, kind, false, decorated)
   const samples = []
   for (let index = 0; index < repetitions; index++)

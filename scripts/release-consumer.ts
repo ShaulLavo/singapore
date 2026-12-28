@@ -18,9 +18,10 @@ export async function releaseConsumerTools(): Promise<Record<string, string>> {
   const runtime: unknown = JSON.parse(
     await readFile(path.join(root, 'packages/tree-sitter/package.json'), 'utf8'),
   )
-  if (!runtime || typeof runtime !== 'object' || !('dependencies' in runtime))
+  if (!runtime || typeof runtime !== 'object' || !('devDependencies' in runtime))
     throw new Error('Missing parser dependencies')
-  const dependencies = runtime.dependencies
+  // The grammar fixture initializes a parser of its own, independently of the editor worker.
+  const dependencies = runtime.devDependencies
   if (
     !dependencies ||
     typeof dependencies !== 'object' ||

@@ -36,7 +36,7 @@ console.log(theme)
 
 ## 3. Update a mounted editor
 
-Call `editor.setTheme(theme)`. React and Solid adapters accept theme options that update the live view. Plugin colour ids use the theme's `colors` map. Import `registerEditorColor` from `@singapore-editor/core` to declare a colour id and its defaults for a plugin.
+Call `editor.update({ theme })`. React and Solid adapters accept theme options that update the live view. Plugin colour ids use the theme's `colors` map. Import `registerEditorColor` from `@singapore-editor/core` to declare a colour id and its defaults for a plugin.
 
 ## Result
 

@@ -122,7 +122,7 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
   let theme: EditorTheme | null = context.getSnapshot().theme ?? null
   let codeRevision = 0
   let disposed = false
-  const snippetTokens = context.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
+  const snippetTokens = context.get(EDITOR_SNIPPET_TOKENS_FEATURE)
   const codeTokenizer = snippetTokens ? createTooltipCodeTokenizer(snippetTokens) : null
 
   const clearCorridorSettle = (): void => {

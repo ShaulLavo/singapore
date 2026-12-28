@@ -1,7 +1,11 @@
 import { LspClient } from '@singapore-editor/lsp'
 import { createWorkerLspTransport } from '@singapore-editor/lsp/worker'
 import { expect, it, onTestFinished } from 'vitest'
-import { SET_WORKSPACE_FILES } from '../src/worker/customMethods'
+import {
+  DELETE_WORKSPACE_FILES,
+  SET_WORKSPACE_FILES,
+  UPSERT_WORKSPACE_FILES,
+} from '../src/worker/customMethods'
 import { InProcessTypeScriptWorker } from './inProcessWorker'
 
 const source = 'file:///source.ts'
@@ -111,4 +115,33 @@ it('refreshes offsets when a same-text change replaces a mirror while the source
     contentChanges: [{ text: initial }],
   })
   await checkTarget(client, link, 2, 0)
+})
+
+it('keeps a mirror on the correct owner through removal and restoration of its backing file', async () => {
+  const link = 'file:///link/index.ts'
+  const mirror = 'file:///node_modules/pkg/index.ts'
+  const supplied = { path: '/link/index.ts', text: initial }
+  const client = await connect({})
+  await client.notify(SET_WORKSPACE_FILES, {
+    files: [supplied, { path: '/link/package.json', text: '{"name":"pkg"}' }],
+  })
+  const open = (uri: string, version: number) =>
+    client.notify('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'typescript', version, text: initial },
+    })
+  const closeMirror = () =>
+    client.notify('textDocument/didClose', { textDocument: { uri: mirror } })
+
+  await open(link, 3)
+  await open(mirror, 8)
+  await checkTarget(client, mirror, 8, 0)
+  await client.notify(DELETE_WORKSPACE_FILES, { paths: [supplied.path] })
+  await closeMirror()
+  await checkTarget(client, link, 3, 0)
+  await open(mirror, 9)
+  await checkTarget(client, mirror, 9, 0)
+  await client.notify(UPSERT_WORKSPACE_FILES, { files: [supplied] })
+  await checkTarget(client, mirror, 9, 0)
+  await closeMirror()
+  await checkTarget(client, link, 3, 0)
 })

@@ -148,9 +148,7 @@ test('an explicit scroll supersedes a jump while the viewport is hidden', async 
 test('a plugin line reveal supersedes a jump while the viewport is hidden', async () => {
   const { container, editor, scroller } = await mountHiddenEditor()
   editor.jumpTo(targetOffset(150))
-  editor.addPlugin(
-    createPlugin({ name: 'show-first-line', view: ({ view }) => view.revealLine(0) }),
-  )
+  editor.add(createPlugin({ name: 'show-first-line', view: ({ view }) => view.revealLine(0) }))
 
   await expectAtStart(container, scroller)
 })

@@ -1669,10 +1669,10 @@ function viewContributionContext(
   options: { readonly features: ReadonlyMap<unknown, unknown> },
 ): EditorViewContributionContext {
   const element = document.createElement('div')
-  const getFeature = vi.fn((token: unknown): unknown | null => {
+  const get = vi.fn((token: unknown): unknown | null => {
     const feature = options.features.get(token)
     return feature === undefined ? null : feature
-  }) as EditorViewContributionContext['getFeature']
+  }) as EditorViewContributionContext['get']
   let display = snapshot
   let buffer = createEditorTextBuffer(
     snapshot.textSnapshot.readRange(0, snapshot.textSnapshot.length),
@@ -1703,7 +1703,7 @@ function viewContributionContext(
     highlightPrefix: 'editor-test',
     getSnapshot,
     getDocumentContributions: () => owner.analysis.contributions,
-    getFeature,
+    get,
     setSelection: vi.fn(),
     focusEditor: vi.fn(),
     textOffsetFromPoint: vi.fn(() => 0),

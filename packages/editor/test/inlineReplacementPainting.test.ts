@@ -1,3 +1,4 @@
+import { inlineReplacements } from '../src/inlineReplacements'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,10 +73,10 @@ describe('token painting over inline replacements', () => {
   })
 
   it('drops the kind classes when the replacements go away', async () => {
-    await openWithHeadingReplacement()
+    const preview = await openWithHeadingReplacement()
     expect(container.querySelector('.editor-inline-heading-marker-2')).not.toBeNull()
 
-    editor.setInlineReplacementProvider(null)
+    preview.dispose()
     await flush()
 
     expect(container.querySelector('.editor-inline-heading-marker-2')).toBeNull()
@@ -84,9 +85,11 @@ describe('token painting over inline replacements', () => {
   it('renders phantom text at a point the document never gained', async () => {
     editor.openDocument({ documentId: 'x.md', languageId: 'markdown', text: TEXT })
     await flush()
-    editor.setInlineReplacementProvider(() => [
-      { id: 'hint', startIndex: 3, endIndex: 3, text: 'name:', insertion: true },
-    ])
+    editor.add(
+      inlineReplacements(() => [
+        { id: 'hint', startIndex: 3, endIndex: 3, text: 'name:', insertion: true },
+      ]),
+    )
     await flush()
 
     const rows = [...container.querySelectorAll('.editor-virtualized-row')]
@@ -125,26 +128,31 @@ describe('token painting over inline replacements', () => {
   async function openWithPhantomHint(styling: { className?: string }): Promise<void> {
     editor.openDocument({ documentId: 'x.md', languageId: 'markdown', text: TEXT })
     await flush()
-    editor.setInlineReplacementProvider(() => [
-      { id: 'hint', startIndex: 3, endIndex: 3, text: 'name:', insertion: true, ...styling },
-    ])
+    editor.add(
+      inlineReplacements(() => [
+        { id: 'hint', startIndex: 3, endIndex: 3, text: 'name:', insertion: true, ...styling },
+      ]),
+    )
     await flush()
   }
 
-  async function openWithHeadingReplacement(): Promise<void> {
+  async function openWithHeadingReplacement() {
     editor.openDocument({ documentId: 'x.md', languageId: 'markdown', text: TEXT })
     await flush()
-    editor.setInlineReplacementProvider(() => [
-      {
-        id: 'h',
-        startIndex: 0,
-        endIndex: 3,
-        text: '',
-        kind: 'heading-marker-2',
-        groupId: 'h',
-      },
-    ])
+    const preview = editor.add(
+      inlineReplacements(() => [
+        {
+          id: 'h',
+          startIndex: 0,
+          endIndex: 3,
+          text: '',
+          kind: 'heading-marker-2',
+          groupId: 'h',
+        },
+      ]),
+    )
     await flush()
+    return preview
   }
 })
 
@@ -193,48 +201,50 @@ describe.each(['css-highlight', 'spans'] as const)(
 
       const boldRowStart = lines.slice(0, 2).join('\n').length + 1
       const otherRowStart = lines.slice(0, 4).join('\n').length + 1
-      editor.setInlineReplacementProvider(() => [
-        {
-          id: 'h0',
-          startIndex: 0,
-          endIndex: 3,
-          text: '',
-          kind: 'heading-marker-2',
-          groupId: 'h0',
-        },
-        {
-          id: 'b1-open',
-          startIndex: boldRowStart + 2,
-          endIndex: boldRowStart + 4,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold-1',
-        },
-        {
-          id: 'b1-close',
-          startIndex: boldRowStart + 8,
-          endIndex: boldRowStart + 10,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold-1',
-        },
-        {
-          id: 'b2-open',
-          startIndex: otherRowStart + 2,
-          endIndex: otherRowStart + 4,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold-2',
-        },
-        {
-          id: 'b2-close',
-          startIndex: otherRowStart + 9,
-          endIndex: otherRowStart + 11,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold-2',
-        },
-      ])
+      editor.add(
+        inlineReplacements(() => [
+          {
+            id: 'h0',
+            startIndex: 0,
+            endIndex: 3,
+            text: '',
+            kind: 'heading-marker-2',
+            groupId: 'h0',
+          },
+          {
+            id: 'b1-open',
+            startIndex: boldRowStart + 2,
+            endIndex: boldRowStart + 4,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold-1',
+          },
+          {
+            id: 'b1-close',
+            startIndex: boldRowStart + 8,
+            endIndex: boldRowStart + 10,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold-1',
+          },
+          {
+            id: 'b2-open',
+            startIndex: otherRowStart + 2,
+            endIndex: otherRowStart + 4,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold-2',
+          },
+          {
+            id: 'b2-close',
+            startIndex: otherRowStart + 9,
+            endIndex: otherRowStart + 11,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold-2',
+          },
+        ]),
+      )
       await flush()
 
       // Start on plain row 1 (outside every reveal range).
@@ -299,24 +309,26 @@ describe.each(['css-highlight', 'spans'] as const)(
       const text = lines.join('\n')
       editor.setText(text)
       const boldRowStart = lines[0]!.length + 1
-      editor.setInlineReplacementProvider(() => [
-        {
-          id: 'open',
-          startIndex: boldRowStart + 2,
-          endIndex: boldRowStart + 4,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold',
-        },
-        {
-          id: 'close',
-          startIndex: boldRowStart + 13,
-          endIndex: boldRowStart + 15,
-          text: '',
-          kind: 'marker',
-          groupId: 'bold',
-        },
-      ])
+      editor.add(
+        inlineReplacements(() => [
+          {
+            id: 'open',
+            startIndex: boldRowStart + 2,
+            endIndex: boldRowStart + 4,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold',
+          },
+          {
+            id: 'close',
+            startIndex: boldRowStart + 13,
+            endIndex: boldRowStart + 15,
+            text: '',
+            kind: 'marker',
+            groupId: 'bold',
+          },
+        ]),
+      )
       await flush()
 
       const viewWrapper = Reflect.get(editor, 'view') as VirtualizedTextView

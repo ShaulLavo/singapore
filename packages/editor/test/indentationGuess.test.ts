@@ -127,7 +127,7 @@ describe('indentation width read off the document', () => {
   it('takes a new width live: as the fallback, and as the width once detection is off', () => {
     mount()
     editor.setText('a\nb', { languageId: 'typescript' })
-    editor.setTabSize(3)
+    editor.update({ tabSize: 3 })
     expect(snapshots.at(-1)?.tabSize).toBe(3)
     expect(
       container
@@ -138,14 +138,14 @@ describe('indentation width read off the document', () => {
     editor.dispose()
     mount(4, false)
     editor.setText(TWO_SPACE_SOURCE.replace('|', ''), { languageId: 'typescript' })
-    editor.setTabSize(6)
+    editor.update({ tabSize: 6 })
     expect(snapshots.at(-1)?.tabSize).toBe(6)
   })
 
   it('keeps the width a file is written in when the fallback changes', () => {
     mount()
     editor.setText(TWO_SPACE_SOURCE.replace('|', ''), { languageId: 'typescript' })
-    editor.setTabSize(8)
+    editor.update({ tabSize: 8 })
 
     expect(snapshots.at(-1)?.tabSize).toBe(2)
   })

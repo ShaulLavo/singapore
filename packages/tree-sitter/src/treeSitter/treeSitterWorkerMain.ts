@@ -7,7 +7,7 @@ import {
   rootLayerForDocument,
   appendItems,
 } from './parsedDocument'
-import { Parser, type Tree } from 'web-tree-sitter'
+import { Edit, Parser, type Tree } from 'web-tree-sitter'
 import type {
   TreeSitterEditRequest,
   TreeSitterLanguageId,
@@ -641,7 +641,7 @@ const editDocument = async (
         const editStart = nowMs()
         const oldRootLayer = rootLayerForDocument(cached)
         const reusableTree = runWorkerPhase('prepare reusable tree', () =>
-          editReusableTree(oldRootLayer.tree, request.inputEdits),
+          editReusableTree(oldRootLayer.tree, request.inputEdits, Edit),
         )
         const editMs = nowMs() - editStart
         const parseStart = nowMs()

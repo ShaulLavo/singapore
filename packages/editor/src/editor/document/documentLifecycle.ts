@@ -45,7 +45,7 @@ export type EditorDocumentLifecycleView = {
   readonly input: InputSelectionController
   readonly configuration: EditorViewConfiguration
   readonly renderer: EditorDocumentRenderer
-  readonly folds: EditorFolds
+  readonly folds: () => EditorFolds | null
   readonly inline: EditorInlinePresentation
   readonly projections: EditorDisplayProjections
   readonly decorations: EditorDecorationStore
@@ -241,7 +241,7 @@ export class EditorDocumentLifecycle {
       // Publish the viewport after startDocument clears the previous
       // language's ownership, even when no text or geometry has changed.
       this.host.renderer.adoptTokens(EditorTokenStore.empty(), false)
-      this.host.folds.clearSyntaxFolds()
+      this.host.folds()?.clearSyntaxFolds()
       const range = this.getPrefetchRange()
       if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
       else syntax.adoptReadyAnalysis(range)
@@ -266,7 +266,7 @@ export class EditorDocumentLifecycle {
     this.transactions.hold(() => {
       this.host.input.releaseDocument()
       this.navigationHistory.clearJumps()
-      this.host.folds.reset()
+      this.host.folds()?.reset()
       this.bufferBinding.disposeBufferSubscriptions()
       this.syntaxInstallation.pipeline.clearDocument()
       this.bufferBinding.releaseAnalysis()
@@ -309,7 +309,7 @@ export class EditorDocumentLifecycle {
   ): number {
     if (document.text.length)
       this.syntaxInstallation.prepareLanguage(
-        this.document.languageFor(document),
+        this.document.languageFor(document, document.documentId ?? null),
         document.filename,
       )
     this.host.input.releaseDocument()
@@ -355,7 +355,7 @@ export class EditorDocumentLifecycle {
   initializeDefaultText(text: string | undefined): void {
     if (text === undefined) return this.syncViewEditability()
 
-    this.resetOwnedDocument(
+    const version = this.resetOwnedDocument(
       { text },
       {
         documentId: null,
@@ -363,6 +363,7 @@ export class EditorDocumentLifecycle {
         scrollPosition: DOCUMENT_START_SCROLL_POSITION,
       },
     )
+    this.refreshSyntax(version)
   }
 
   applyDocumentScrollPosition(scrollPosition?: EditorScrollPosition): void {

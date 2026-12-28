@@ -41,7 +41,7 @@ async function connectEditor(
 ): Promise<LspClient> {
   const ready = Promise.withResolvers<void>()
   const connection = Promise.withResolvers<LspClient>()
-  editor.addPlugin(
+  editor.add(
     createTypeScriptLspPlugin({
       version,
       uri,

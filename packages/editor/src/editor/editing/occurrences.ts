@@ -80,15 +80,20 @@ export function findAllExactOccurrences(
   source: TextReadSnapshot,
   query: string,
   windows: OccurrenceScanWindows = SCAN_WINDOWS,
+  selected?: ExactOccurrenceRange,
 ): readonly ExactOccurrenceRange[] {
   if (query.length === 0) return []
 
   const ranges: ExactOccurrenceRange[] = []
   const options = { overlapping: false, lead: 0, windows }
-  scanMatches(source, query, 0, source.length, options, (range) => {
+  const collect = (range: ExactOccurrenceRange) => {
     ranges.push(range)
     return false
-  })
+  }
+  // Reserve the selected match first. A left-to-right scan of "aaa" for "aa"
+  // would otherwise replace the first two letters even if the last two were selected.
+  if (selected) scanMatches(source, query, 0, selected.start - query.length + 1, options, collect)
+  scanMatches(source, query, selected?.end ?? 0, source.length, options, collect)
   return ranges
 }
 
@@ -234,15 +239,15 @@ type OccurrenceSelectionPlan = {
 export function selectExactOccurrences(
   snapshot: TextReadSnapshot,
   resolved: readonly ResolvedSelection[],
+  primaryIndex: number,
 ): OccurrenceSelectionPlan | null {
-  const query = occurrenceQueryForSelections(snapshot, resolved)
+  const query = occurrenceQueryForSelections(snapshot, resolved, primaryIndex)
   if (!query) return null
 
-  const ranges = findAllExactOccurrences(snapshot, query.query)
-  if (ranges.length === 0) return null
-
+  const ranges = findAllExactOccurrences(snapshot, query.query, SCAN_WINDOWS, query.range)
   const selections = ranges.map((range) => occurrenceSelectionForRange(query, range))
   const primary = occurrenceSelectionForRange(query, query.range)
+  selections.push(primary)
   return { selections, primary }
 }
 
@@ -345,8 +350,9 @@ export class OccurrenceSelectionRun {
 function occurrenceQueryForSelections(
   snapshot: TextReadSnapshot,
   resolved: readonly ResolvedSelection[],
+  primaryIndex: number,
 ): OccurrenceQueryWithSources | null {
-  const source = resolved.find((selection) => !selection.collapsed) ?? resolved[0]
+  const source = resolved[primaryIndex] ?? resolved[0]
   if (!source) return null
 
   const query = occurrenceQueryForSelection(snapshot, source)

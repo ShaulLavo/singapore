@@ -92,7 +92,7 @@ describe('gutter leading inset', () => {
   it('logs the normalized inset applied to the view', () => {
     const log = vi.fn()
     const editor = mountEditor({ plugins: [lanePlugin('probe'), createEditorLoggingPlugin(log)] })
-    editor.setGutterLeadingInset(11.2)
+    editor.update({ gutterLeadingInset: 11.2 })
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'editor.layout.gutter_leading_inset_changed',

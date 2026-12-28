@@ -1,7 +1,15 @@
 import { createDocumentSession, importVscodeTheme } from '@singapore-editor/core'
 import { Editor, type EditorScrollPosition } from '@singapore-editor/dom'
 import { createVscodeLexicalTheme } from '@singapore-editor/lexical/vscode'
-import { codeEditor } from '@singapore-editor/singapore/code'
+import { find } from '@singapore-editor/find'
+import {
+  bracketMatching,
+  documentLinks,
+  folding,
+  lineNumbers,
+  multiCursor,
+  occurrenceHighlight,
+} from '@singapore-editor/singapore'
 import {
   createTreeSitterLanguagePlugin,
   type TreeSitterThemeOptions,
@@ -58,7 +66,7 @@ function codeTheme(root: HTMLElement, pane: HTMLElement, host: HTMLElement) {
     if (displayed.preset.vscode)
       pane.style.setProperty('--wb-code-bg', displayed.value.backgroundColor ?? '')
     else pane.style.removeProperty('--wb-code-bg')
-    editor.setTheme(displayed.value)
+    editor.update({ theme: displayed.value })
     preview.notify()
   }
   function apply(editor: Editor) {
@@ -95,10 +103,20 @@ export function mountCodePane(
   let active: OpenSample | undefined
   let passes: Passes = 'both'
 
+  const tools = [
+    lineNumbers({ minWidth: 40 }),
+    folding({ gutter: false }),
+    multiCursor(),
+    find(),
+    bracketMatching(),
+    occurrenceHighlight(),
+    documentLinks(),
+  ]
   const editor = new Editor(host, {
     presentationReady: false,
     onInitialPaint: times.record,
-    kit: codeEditor({ lineNumbers: { minWidth: 40 }, foldGutter: false, wordWrap: true }),
+    wordWrap: true,
+    plugins: tools,
     wordWrapBreak: 'word',
     fontFamily,
     fontSize: 14,
@@ -106,10 +124,10 @@ export function mountCodePane(
     tabSize: 2,
     gutterScroll: 'content',
     cursorLineHighlight: { gutterNumber: true },
-    inputLabel: 'Interactive Singapore code editor',
+    ariaLabel: 'Interactive Singapore code editor',
   })
   editor.onDidCommitTheme(({ themeId }) => theme.commit(editor, themeId))
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
 
   function open() {
     const sample = CODE_SAMPLES.find((entry) => entry.language === language.value)!
@@ -131,7 +149,7 @@ export function mountCodePane(
         }),
       )
     }
-    editor.setPlugins(plugins)
+    editor.update({ plugins: [tools, plugins] })
     theme.apply(editor)
     times.start(documentId, passes)
     editor.attachSession(active.session, {
@@ -154,7 +172,7 @@ export function mountCodePane(
   theme.select.addEventListener('change', () => theme.refresh(editor))
   root
     .querySelector<HTMLButtonElement>('[data-wb-find]')!
-    .addEventListener('click', () => editor.openFind())
+    .addEventListener('click', () => editor.get(find)?.open())
 
   open()
   pane.dataset.wbLive = ''

@@ -1,3 +1,4 @@
+import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   compareTextOffsetRanges,
   type DocumentSyncPoint,
@@ -15,7 +16,7 @@ import {
   type EditorEditContribution,
   type EditorEditContributionContext,
   type EditorEditContributionProvider,
-  type EditorFindFeature,
+  createEditorCapabilityToken,
   type EditorMinimapDecoration,
   type EditorMinimapFeature,
   type EditorPlugin,
@@ -25,8 +26,6 @@ import {
   type EditorViewContributionProvider,
   type EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
-  EDITOR_FIND_FEATURE,
-  EDITOR_FIND_FEATURE_ID,
   EDITOR_MINIMAP_FEATURE,
   type VirtualizedTextHighlightStyle,
 } from '@singapore-editor/dom'
@@ -40,9 +39,7 @@ import {
 } from './findController'
 import { EditorFindWidget, type EditorFindWidgetOptions } from './findWidget'
 import { type FindLineStartsView, type FindRange, type FindTextSource } from './search'
-import type { EditorFindOptions } from './types'
-
-export { EDITOR_FIND_FEATURE, EDITOR_FIND_FEATURE_ID }
+import type { EditorFindOptions, FindControls } from './types'
 
 export type EditorFindContributionProviders = {
   readonly view: EditorViewContributionProvider
@@ -51,9 +48,19 @@ export type EditorFindContributionProviders = {
   readonly edit: EditorEditContributionProvider
 }
 
+const capability = createEditorCapabilityToken<FindControls>('editor.find')
+
+/** Install with `find()`. Use the same import in `editor.get(find)` to open or navigate search. */
+export const find = Object.freeze(
+  Object.assign(
+    createPluginFactory<EditorFindOptions>({ name: capability.id, create: createEditorFindPlugin }),
+    capability,
+  ),
+)
+
 export function createEditorFindPlugin(options: EditorFindOptions = {}): EditorPlugin {
   return {
-    name: 'editor.find',
+    name: find.id,
     requiresRows: true,
     activate(context) {
       const providers = createEditorFindContributionProviders(options)
@@ -265,7 +272,7 @@ class EditorFindCapabilityContribution implements EditorCapabilityContribution {
     context: EditorCapabilityContributionContext,
     controller: EditorFindController,
   ) {
-    this.registration = context.registerFeature(EDITOR_FIND_FEATURE, createFindFeature(controller))
+    this.registration = context.registerFeature(find, createFindControls(controller))
   }
 
   public dispose(): void {
@@ -290,14 +297,14 @@ class EditorFindEditContribution implements EditorEditContribution {
   }
 }
 
-function createFindFeature(controller: EditorFindController): EditorFindFeature {
+function createFindControls(controller: EditorFindController): FindControls {
   return {
-    openFind: () => controller.openFind(),
-    toggleFind: () => controller.toggleFind(),
-    openFindReplace: () => controller.openFindReplace(),
-    closeFind: () => controller.close(),
-    findNext: () => controller.findNext(),
-    findPrevious: () => controller.findPrevious(),
+    open: () => controller.openFind(),
+    toggle: () => controller.toggleFind(),
+    openReplace: () => controller.openFindReplace(),
+    close: () => controller.close(),
+    next: () => controller.findNext(),
+    previous: () => controller.findPrevious(),
     replaceOne: () => controller.replaceOne(),
     replaceAll: () => controller.replaceAll(),
     selectAllMatches: () => controller.selectAllMatches(),
@@ -340,7 +347,7 @@ function createFindHost(
 }
 
 function minimapFeature(context: EditorViewContributionContext): EditorMinimapFeature | null {
-  return context.getFeature(EDITOR_MINIMAP_FEATURE)
+  return context.get(EDITOR_MINIMAP_FEATURE)
 }
 
 /**
@@ -572,5 +579,3 @@ function findSelections(
 function disposeAll(disposables: readonly EditorDisposable[]): void {
   for (const disposable of disposables.toReversed()) disposable.dispose()
 }
-
-export type { EditorFindFeature, EditorFindOptions }

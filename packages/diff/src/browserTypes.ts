@@ -36,6 +36,7 @@ export type DiffPaneOptions = Pick<
   | 'fontFamily'
   | 'gutterLeadingInset'
   | 'plugins'
+  | 'ariaLabel'
   | 'inputLabel'
   | 'hotkeys'
   | 'hotkeysParent'
@@ -56,9 +57,10 @@ export type DiffSplitLayout = {
   readonly renderPanes?: (panes: DiffPaneElements) => HTMLElement | void
   readonly onPaneStateChange?: (state: DiffPaneState | null) => void
   readonly paneOptions?: {
+    /** The split creates this editor. Its font and theme follow the host unless overridden. */
     readonly original?: DiffPaneOptions
-    /** The right editor retains its identity. Its host configures its plugins and appearance. */
-    readonly modified?: Pick<DiffPaneOptions, 'theme' | 'fontSize' | 'fontFamily'>
+    /** Set appearance on the host editor, which remains the modified pane. */
+    readonly modified?: never
   }
 }
 

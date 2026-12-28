@@ -92,7 +92,7 @@ function mountBorrowed(
     view,
     editor,
     pane: () => view.getPaneProjection('modified'),
-    dispose: () => editor.removePlugin(view),
+    dispose: () => editor.update({ plugins: [] }),
   }
 }
 
@@ -268,7 +268,7 @@ describe('exact diff syntax store', () => {
     try {
       await vi.waitFor(() => expect(counts.refreshes).toBe(2))
       expect(store.inspect()).toMatchObject({ running: 2, borrowed: 2, viewed: 1 })
-      editor.setPlugins([])
+      editor.update({ plugins: [] })
       expect(store.inspect()).toMatchObject({ running: 0, borrowed: 0, viewed: 0 })
       expect(counts.disposed).toBe(2)
     } finally {

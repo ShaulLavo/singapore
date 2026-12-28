@@ -10,6 +10,49 @@ minimal repro, and the upstream bug. Keep entries dated with the engine versions
 they were verified against, so they can be re-tested and removed when upstream
 fixes ship.
 
+## First-row touch drag and fractional wrap widths on macOS
+
+With mobile Chromium on macOS, the centre of a 20 px glyph in the first row
+can be 11.5 px from the viewport top. The 12 px touch selection offset then
+put the hit half a pixel above the viewport. Every horizontal drag resolved
+to the line start. The [touch controller](../../packages/editor/src/editor/input/touchSelection.ts)
+now limits this offset while the finger is inside the viewport. Moving the
+finger beyond the edge still selects toward the beginning of the document.
+To reproduce, hold the second word on the first row, then drag to the first
+and third words without lifting.
+
+In mobile WebKit 27.2, a wrapped 752 px editor with a 40 px gutter measured
+704.4 px of text. Rounding the text to 705 px before adding the 7.8125 px
+caret cell gave a 753 px scroll width. The [width calculation](../../packages/editor/src/virtualization/textView/rows/viewportRows.ts)
+retains fractional widths for wrapped text. The [wrap test](../../packages/editor/test/wrapExtent.browser.test.ts)
+covers identifiers and combining characters. Both cases were measured on
+28 December 2026. They were editor calculations, so no upstream issue was filed.
+
+## Proportional font fallback in geometry tests
+
+On macOS without Noto Sans, Chromium laid out the [long-line test](../../packages/editor/test/proportionalRows.browser.test.ts)
+in the default serif font. For the repeated 512-character sample, DOM layout
+measured 3,751.14 px and canvas measured 3,765.53 px. The difference accumulated
+over the 20,000-character line. The test now supplies `sans-serif` as the fallback
+for both measurements. It still uses Noto Sans when available, alongside the
+bundled FreeSans fixture. This changes no application font choice. Geometry
+on [long proportional lines](../limitations.md) remains approximate.
+
+## The horizontal scrollbar can cover the last row during a hit test
+
+Verified on macOS with Playwright 1.64.1 and WebKit 27.2 on 28 December 2026.
+Scroll a 360 × 220 px editor with 20 px rows to the bottom of a two-million-line
+file, then scroll horizontally by 180 px. The last row fills y = 200–220.
+At y = 210, `document.elementFromPoint` can return the scroll container while
+the native overlay scrollbar is present. At y = 202 it returns the text row.
+This happened with both fixed and scrolling gutters. The editor's own row lookup
+identified the final row at both positions.
+
+The [gutter test](../../packages/editor/test/gutterScroll.browser.test.ts)
+samples the exposed top of that row and still checks browser hit testing, the
+buffer position and the resulting caret. Production layout is unchanged.
+No upstream issue was filed.
+
 Related inline workarounds already documented at their call sites:
 
 - `packages/editor/src/style.css` — `will-change: transform` on virtualized rows
@@ -74,17 +117,17 @@ selection. On the next keydown Chromium supplies a new caret at the first
 remaining row. Reading that caret back can put a keystroke thousands of lines
 away from the insertion point.
 
-The [base selection adapter](../../packages/editor/src/base/selection.ts)
+The [fixed-row benchmark selection adapter](../../packages/editor/bench/fixedRows/selection.ts)
 keeps the real selection in the buffer and places a native endpoint
 inside overscan. The input handler can then reveal the original location.
-The [editing test](../../packages/editor/test/baseEditor.browser.test.ts)
+The [editing test](../../packages/editor/test/fixedRowsEditor.browser.test.ts)
 places the caret on the first line, scrolls 10,000 px without moving it and
 types. It also covers WebKit 26.6. No upstream issue was filed.
 
 ## Native editing commands see only the mounted text
 
 Verified 2026-12-26 in Chromium 153.0.8010.12 and WebKit 26.6 on macOS.
-The [base editor tests](../../packages/editor/test/baseEditor.browser.test.ts)
+The [fixed-row benchmark tests](../../packages/editor/test/fixedRowsEditor.browser.test.ts)
 exercise these cases. No upstream issues were filed.
 
 - Press Option+Backspace after `one two` inside `contenteditable="plaintext-only"`.
@@ -92,15 +135,15 @@ exercise these cases. No upstream issues were filed.
   can span hidden rows when deleting from the line below a fold. At the
   start of the document WebKit can omit the event, even with a secondary
   caret elsewhere. Control+K can arrive as a one-character deletion.
-  The [input handler](../../packages/editor/src/base/deletion.ts) handles
+  The [input handler](../../packages/editor/bench/fixedRows/deletion.ts) handles
   these keys and resolves each word and line deletion against source text.
 - Use the Edit menu to select all in a 5,000-line file. The browser selects
   only the mounted rows. Shift+End, Control+Shift+E or Control+Shift+F on
   macOS, a double-click, a context click or a touch hold on a one-word
   folded header can select the same text. Expanding that range based on
   its size can erase hidden text on the next keystroke.
-  The [input handler](../../packages/editor/src/base/input.ts) and
-  [selection adapter](../../packages/editor/src/base/selection.ts) check
+  The [input handler](../../packages/editor/bench/fixedRows/input.ts) and
+  [selection adapter](../../packages/editor/bench/fixedRows/selection.ts) check
   for a native Select All. In Chromium and WebKit the browser sends
   `selectstart` on the editing host and spans the mounted window. In
   Firefox 155 the native range selects the host's child list directly.
@@ -114,14 +157,14 @@ exercise these cases. No upstream issues were filed.
   the range only when it spans the mounted rows with both endpoints in
   the view. Copy leaves selections that cross the view boundary to the
   browser. Firefox 155 selects the page itself. Use the
-  [keyboard shortcut](../limitations.md#base-editor) to target the view.
+  [keyboard shortcut](../limitations.md#fixed-row-benchmark) to target the view.
 - On macOS, Control-click or right-click inside a word. WebKit selects the
   word before `contextmenu`. Chromium can select it afterward. The editor
   leaves the word boundaries to the browser and releases the drag anchor
   on `contextmenu`, even if the menu takes the mouse release. The
-  [context-click tests](../../packages/editor/test/baseDrag.browser.test.ts)
+  [context-click tests](../../packages/editor/test/fixedRowsDrag.browser.test.ts)
   include Select All while the Control-click is held. The
-  [touch test](../../packages/editor/test/baseInput.browser.test.ts)
+  [touch test](../../packages/editor/test/fixedRowsInput.browser.test.ts)
   uses Chromium's touch gesture on a folded heading on macOS. Playwright
   Firefox on macOS does not perform the native Control+Shift letter
   motions or select a word on a context click in these tests. In headless
@@ -137,7 +180,7 @@ exercise these cases. No upstream issues were filed.
   window, the scroller resolves the moving endpoint from the pointer
   position on mouse move and release.
   To reproduce, drag a selection while scrolling 6,000 px, then reverse the
-  wheel or extend to either file boundary. The [selection tests](../../packages/editor/test/baseDrag.browser.test.ts)
+  wheel or extend to either file boundary. The [selection tests](../../packages/editor/test/fixedRowsDrag.browser.test.ts)
   cover both directions, Shift-click and Select All with a clipped caret.
   The wheel test measures actual travel and sends more ticks as needed.
   A single 6,000 px tick stopped after 144 px in Firefox 155 and 192 px in
@@ -160,7 +203,7 @@ exercise these cases. No upstream issues were filed.
   `focus()` restores the logical caret only when the editor has focus
   and the browser selection is missing or outside the view. Failed and
   redundant requests preserve an in-view Find match.
-- In Linux WebKit 27.2, the [Find tests](../../packages/editor/test/baseFocus.browser.test.ts)
+- In Linux WebKit 27.2, the [Find tests](../../packages/editor/test/fixedRowsFocus.browser.test.ts)
   can receive only `keyup` when Playwright types immediately after focus
   returns from the outer page to Vitest's iframe. On December 27, 2026,
   this reproduced with a single CPU even though the native and logical
@@ -180,18 +223,18 @@ exercise these cases. No upstream issues were filed.
   cancellation on focus so that an ancestor can cancel the press after
   the editor receives it, even if the browser omits the mouse release. Mouse release is observed during
   window capture because an ancestor can stop bubbling. The
-  [focus tests](../../packages/editor/test/baseFocus.browser.test.ts)
+  [focus tests](../../packages/editor/test/fixedRowsFocus.browser.test.ts)
   use `window.find` for the match and cover first focus, refocus, peer
   edits and a host that stops `mouseup`.
 - Press Enter at the end of a 500-character line. Chromium can return no
   rectangle for the collapsed range on the new empty line. The editor
-  [measures the line break](../../packages/editor/src/base/rows.ts) to
+  [measures the line break](../../packages/editor/bench/fixedRows/rows.ts) to
   scroll the caret into view, including when a gutter is installed.
 - Drag `alpha` in `alpha bravo charlie` to the start of `charlie`. Applying
   `deleteByDrag` before `insertFromDrop` can remove the destination node
-  and split the undo history. The [drag handler](../../packages/editor/src/base/drag.ts)
+  and split the undo history. The [drag handler](../../packages/editor/bench/fixedRows/drag.ts)
   hit-tests the drop before applying the move in one edit. The
-  [pointer test](../../packages/editor/test/baseDrag.browser.test.ts) holds the
+  [pointer test](../../packages/editor/test/fixedRowsDrag.browser.test.ts) holds the
   mouse down before moving, since a quick drag can begin a new selection in WebKit.
 
 ## Chromium canvas measures spaces between Hangul words too narrowly
@@ -1166,7 +1209,7 @@ original transfer. The Firefox result made a working editor look unable to paste
 
 The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
 attach the transfer directly to a cancelable paste event, as the
-[base tests](../../packages/editor/test/baseEditor.browser.test.ts) do. This checks
+[fixed-row benchmark tests](../../packages/editor/test/fixedRowsEditor.browser.test.ts) do. This checks
 the editor's paste handling without reading or changing the system clipboard.
 No upstream issue was filed.
 
