@@ -92,6 +92,71 @@ test('the primary caret moves and survives typing, undo and secondary selection 
   expect(heads()).toEqual([5])
 })
 
+test('typing and undo keep the active caret visible across a distant secondary edit', async () => {
+  editor = new Editor(host, { defaultText: 'abc\n'.repeat(200), plugins: [multiCursor()] })
+  editor.focus()
+  editor.setSelections([{ anchor: 600 }, { anchor: 0 }])
+  expect(editor.getScrollPosition().top).toBeGreaterThan(1000)
+  await userEvent.keyboard('x')
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([602, 1])
+  expect(editor.getScrollPosition().top).toBeGreaterThan(1000)
+  await userEvent.keyboard('{Backspace}')
+  expect(editor.getScrollPosition().top).toBeGreaterThan(1000)
+  expect(editor.undo()).toBe(true)
+  expect(editor.getSelections()[0]?.headOffset).toBe(602)
+  expect(editor.getScrollPosition().top).toBeGreaterThan(1000)
+})
+
+test.each(['editor.action.selectHighlights', 'editor.action.changeAll'] as const)(
+  '%s uses the primary word even when another range sorts first',
+  (command) => {
+    editor = new Editor(host, { defaultText: 'one two two one', plugins: [multiCursor()] })
+    editor.setSelections([
+      { anchor: 4, head: 7 },
+      { anchor: 0, head: 3 },
+    ])
+    expect(editor.dispatchCommand(command)).toBe(true)
+    expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 4, headOffset: 7 })
+    editor.insertText('X')
+    expect(editor.getText()).toBe('one X X one')
+    expect(editor.undo()).toBe(true)
+    expect(editor.getSelections()[0]?.anchorOffset).toBe(4)
+  },
+)
+
+test('Change All keeps the selected occurrence when an earlier match overlaps it', () => {
+  editor = new Editor(host, { defaultText: 'aaaaaa', plugins: [multiCursor()] })
+  editor.setSelection(3, 1)
+  expect(editor.dispatchCommand('editor.action.changeAll')).toBe(true)
+  expect(editor.getSelections()).toMatchObject([
+    { anchorOffset: 3, headOffset: 1 },
+    { anchorOffset: 3, headOffset: 5 },
+  ])
+  editor.insertText('X')
+  expect(editor.getText()).toBe('aXXa')
+})
+
+test('a controlled transformation keeps typing forward at each caret', async () => {
+  editor = new Editor(host, {
+    defaultText: 'XY',
+    onTextChange: (text) => editor.syncText(text.toUpperCase()),
+  })
+  editor.focus()
+  editor.setSelections([{ anchor: 0 }, { anchor: 2 }])
+  await userEvent.keyboard('ab')
+  expect(editor.getText()).toBe('ABXYAB')
+  expect(editor.getSelections().map((selection) => selection.headOffset)).toEqual([2, 6])
+})
+
+test('smart selection follows the active caret through expansion and shrink', () => {
+  editor = new Editor(host, { defaultText: 'abc def ghi', plugins: [multiCursor()] })
+  editor.setSelections([{ anchor: 5 }, { anchor: 1 }, { anchor: 9 }])
+  expect(editor.dispatchCommand('editor.action.smartSelect.expand')).toBe(true)
+  expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 4, headOffset: 7 })
+  expect(editor.dispatchCommand('editor.action.smartSelect.shrink')).toBe(true)
+  expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([5, 1, 9])
+})
+
 test('replaceText keeps the shared buffer and history while setText opens fresh text', () => {
   const buffer = createEditorTextBuffer('one')
   const peerHost = host.cloneNode() as HTMLElement

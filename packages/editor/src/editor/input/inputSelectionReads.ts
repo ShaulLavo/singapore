@@ -1,5 +1,6 @@
 import {
   resolveSelection,
+  type AnchorSelection,
   type DocumentSession,
   type DocumentSessionChange,
   type DocumentSessionSelectionRange,
@@ -42,13 +43,16 @@ export function primaryResolvedSelection(
   session: DocumentSession | null,
 ): ResolvedSelection | null {
   if (!session) return null
+  const selection = primarySelection(session.getSelections())
+  return selection ? resolveSelection(session.getSnapshot(), selection) : null
+}
 
-  const resolved = resolvedSelections(session)
-  return resolved[lastAddedSelectionIndex(session.getSelections())] ?? resolved[0] ?? null
+function primarySelection(set: DocumentSessionChange['selections']): AnchorSelection | undefined {
+  return set.selections[lastAddedSelectionIndex(set)] ?? set.selections[0]
 }
 
 export function primarySelectionHeadOffset(change: DocumentSessionChange): number | undefined {
-  const selection = change.selections.selections[0]
+  const selection = primarySelection(change.selections)
   if (!selection) return undefined
 
   return resolveSelection(change.snapshot, selection).headOffset

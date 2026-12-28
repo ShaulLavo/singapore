@@ -33,7 +33,11 @@ import { EDITOR_FOLDING, EDITOR_FOLD_MARKERS } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
-import { nowMs, type EditorSyntaxRecords } from '@singapore-editor/core/internals'
+import {
+  lastAddedSelectionIndex,
+  nowMs,
+  type EditorSyntaxRecords,
+} from '@singapore-editor/core/internals'
 import {
   beginEditorPerformanceCommand,
   endEditorPerformanceInput,
@@ -88,8 +92,8 @@ import { EditorDocumentController, editorBufferSession } from './documentControl
 import { EditorLifecycleLogger } from './lifecycleLogger'
 import { EditorContributionLifetime } from './contributionLifetime'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
-import { syncTextEdit } from './editing/textEdits'
-import { TextChangeSource } from './editorUtils'
+import { repeatedCaretEdits, syncTextEdit } from './editing/textEdits'
+import { selectionsWithLastAddedAtEnd, TextChangeSource } from './editorUtils'
 import type {
   EditorDocumentConfiguration,
   EditorEditInput,
@@ -571,8 +575,8 @@ export class Editor {
       getLanguageId: () => this.languageId,
       getSyntaxFolds: () => this.syntaxFoldRanges(),
       getProviders: () => this.pluginHost.getSelectionRangeProviders(),
-      setSelections: (selections, timingName, revealOffset) =>
-        this.applyRequestedSelections(selections, timingName, revealOffset),
+      setSelections: (selections, timingName, revealOffset, primaryIndex) =>
+        this.applyRequestedSelections(selections, timingName, revealOffset, primaryIndex),
     })
     this.commandRouter = createEditorCommandRouter(
       this.inputSelection,
@@ -985,17 +989,33 @@ export class Editor {
 
   // An echo that rewrites the last keystroke removes the character the
   // caret was anchored to. Keep the next keystroke after the transformed text.
-  private replacementCaret(edit: TextEdit): EditorEditSelection | undefined {
+  private replacementCarets(session: DocumentSession, edit: TextEdit) {
     if (edit.from === edit.to || !edit.text) return
-    const selections = this.getSelections()
-    if (selections.length !== 1) return
-    const caret = selections[0]!
-    if (caret.anchorOffset !== caret.headOffset) return
-    const offset = caret.headOffset
-    if (offset <= edit.from || offset > edit.to) return
-    const end = edit.from + edit.text.length
-    if (offset !== edit.to && end !== edit.to) return
-    return { anchor: offset === edit.to ? end : offset, affinity: caret.affinity }
+    const selections = this.inputSelection.resolveViewSelections()
+    if (selections.some(({ anchorOffset, headOffset }) => anchorOffset !== headOffset)) return
+    const primary = lastAddedSelectionIndex(session.getSelections())
+    const edits = repeatedCaretEdits(session.getTextSnapshot(), edit, selections)
+    const delta = edit.from + edit.text.length - edit.to
+    if (edits) {
+      const shift = delta / edits.length
+      const carets = selections.map(({ headOffset, affinity }, index) => ({
+        anchor: headOffset + shift * (index + 1),
+        affinity,
+      }))
+      return { edits, selections: selectionsWithLastAddedAtEnd(carets, primary) }
+    }
+    const carets: EditorEditSelection[] = []
+    let replaced = false
+    for (const { headOffset, affinity } of selections) {
+      if (headOffset > edit.from && headOffset <= edit.to) {
+        if (headOffset !== edit.to && delta !== 0) return
+        replaced = true
+      }
+      const anchor = headOffset >= edit.to ? headOffset + delta : headOffset
+      carets.push({ anchor, affinity })
+    }
+    if (replaced)
+      return { edits: [edit], selections: selectionsWithLastAddedAtEnd(carets, primary) }
   }
 
   private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
@@ -1006,8 +1026,11 @@ export class Editor {
     if (edit.from === edit.to && edit.text.length === 0) return
 
     const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
-    const selection = this.replacementCaret(edit)
-    const change = session.applyEdits([edit], { history: 'skip', selection })
+    const replacement = this.replacementCarets(session, edit)
+    const change = session.applyEdits(replacement?.edits ?? [edit], {
+      history: 'skip',
+      selections: replacement?.selections,
+    })
     if (change.kind === DocumentSessionChangeKind.none) return
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
@@ -1017,7 +1040,7 @@ export class Editor {
     if (this.disposed || session !== this.session) return
     // Refresh the caret without changing the page selection. A transformed
     // keystroke also moves the next input past the replacement.
-    if (selection) this.inputSelection.adoptSessionSelection()
+    if (replacement) this.inputSelection.adoptSessionSelection()
     else this.inputSelection.syncSessionSelectionHighlight()
     this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
@@ -1617,7 +1640,7 @@ export class Editor {
     revealOffset?: number,
     lastAddedIndex?: number,
   ): void {
-    const primary = selections[0]
+    const primary = selections[lastAddedIndex ?? 0]
     if (primary) this.folds?.revealFoldedOffset(primary.head)
     this.inputSelection.applyFindSelections(selections, timingName, revealOffset, lastAddedIndex)
   }

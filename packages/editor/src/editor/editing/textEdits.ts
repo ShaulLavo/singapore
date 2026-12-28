@@ -1,4 +1,5 @@
 import { normalizeDocumentText } from '@singapore-editor/textbuffer'
+import type { EditorResolvedSelection } from '../../plugins'
 import {
   type TextReadSnapshot,
   type TextEdit,
@@ -19,6 +20,48 @@ export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEd
     to: currentEnd,
     text: next.slice(prefixLength, nextEnd),
   }
+}
+
+// A controlled parent can transform the same keystroke at every caret. Keep the
+// unchanged gaps anchored in other views, but only if the edits reproduce its value.
+export function repeatedCaretEdits(
+  current: TextReadSnapshot,
+  edit: TextEdit,
+  carets: readonly Pick<EditorResolvedSelection, 'headOffset'>[],
+): TextEdit[] | undefined {
+  if (carets.length < 2 || carets.at(-1)?.headOffset !== edit.to) return
+  const width = carets[0]!.headOffset - edit.from
+  const delta = (edit.text.length - (edit.to - edit.from)) / carets.length
+  if (width <= 0 || width * carets.length > edit.to - edit.from) return
+  if (!Number.isInteger(delta) || width + delta <= 0) return
+  const text = edit.text.slice(0, width + delta)
+  const edits: TextEdit[] = []
+  let previous = edit.from
+  for (const { headOffset: to } of carets) {
+    const from = to - width
+    const shift = edits.length * delta - edit.from
+    if (from < previous || !edit.text.startsWith(text, from + shift)) return
+    if (from !== edit.from && !sameInput(current, edit.from, from, to)) return
+    let matches = true
+    forEachTextWindow(current, previous, from, (part, offset) => {
+      matches = edit.text.startsWith(part, offset + shift)
+      return matches
+    })
+    if (!matches) return
+    edits.push({ from, to, text })
+    previous = to
+  }
+  return edits
+}
+
+function sameInput(current: TextReadSnapshot, first: number, from: number, to: number): boolean {
+  let matches = true
+  forEachTextWindow(current, from, to, (part, offset) => {
+    const start = first + offset - from
+    matches = current.readRange(start, start + part.length) === part
+    return matches
+  })
+  return matches
 }
 
 function commonPrefixLength(current: TextReadSnapshot, next: string): number {

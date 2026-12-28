@@ -42,3 +42,17 @@ export function removeArrayItem<T>(items: T[], item: T): void {
 export function capitalize(value: string): string {
   return `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`
 }
+
+export function selectionsWithLastAddedAtEnd<T>(
+  selections: readonly T[],
+  lastAddedIndex: number | undefined,
+): readonly T[] {
+  // Session selection ids encode creation order. Replaying the saved last-added range last restores
+  // that identity while the caller retains the original order for revealing the primary.
+  if (lastAddedIndex === undefined || lastAddedIndex === selections.length - 1) return selections
+  if (lastAddedIndex < 0 || lastAddedIndex >= selections.length) return selections
+
+  const lastAdded = selections[lastAddedIndex]
+  if (!lastAdded) return selections
+  return selections.filter((_selection, index) => index !== lastAddedIndex).concat(lastAdded)
+}

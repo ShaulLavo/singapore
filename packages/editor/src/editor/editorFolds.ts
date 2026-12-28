@@ -3,7 +3,6 @@ import type { TextEditBatch } from '../syntax/textEditBatch'
 import {
   measureEditorPerformance,
   type EditorViewFoldState,
-  resolveSelection,
   type FoldRange,
   type TextEdit,
   type TextSnapshot,
@@ -17,6 +16,7 @@ import {
 import { EditorFallbackFoldController } from './folding/fallbackFoldController'
 import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
 import { EditorFoldState } from './folding/foldState'
+import { primaryResolvedSelection } from './input/inputSelectionReads'
 import type { EditorSyntaxPipeline } from './language/syntaxPipeline'
 import type { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
 import type { EditorAnnouncer } from './announce'
@@ -553,11 +553,10 @@ export class EditorFolds {
   }
 
   private primarySelectionHeadOffsetFromSession(): number {
-    const snapshot = this.document.session?.getSnapshot()
-    const selection = this.document.session?.getSelections().selections[0]
-    if (!snapshot || !selection) return this.document.liveTextSnapshot.length
-
-    return resolveSelection(snapshot, selection).headOffset
+    return (
+      primaryResolvedSelection(this.document.session)?.headOffset ??
+      this.document.liveTextSnapshot.length
+    )
   }
 
   private applyFoldStateChange(operation: FoldOperation, fold: FoldRange): boolean {

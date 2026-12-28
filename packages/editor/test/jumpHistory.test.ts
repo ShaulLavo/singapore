@@ -152,24 +152,36 @@ it('coalesces explicit jumps inside an operation from its original location', ()
   host.remove()
 })
 
-it('skips a waypoint whose primary anchor was deleted', () => {
-  const snapshot = createPieceTableSnapshot('alpha beta gamma')
-  const location = captureJumpLocation(
-    snapshot,
-    {
-      selections: [
-        { anchor: 1, head: 4 },
-        { anchor: 13, head: 13 },
-      ],
-      lastAddedIndex: 1,
-      scrollTop: 0,
-      scrollLeft: 0,
-    },
-    0,
-    0,
-  )
-  expect(resolveJumpLocation(deleteFromPieceTable(snapshot, 0, 2), location)).toBeNull()
-})
+it.each([
+  { primary: 0, removed: 0, secondary: 12, anchor: 1 },
+  { primary: 1, removed: 12, secondary: 0, anchor: 11 },
+])(
+  'skips a waypoint only when its primary range ($primary) was deleted',
+  ({ primary, removed, secondary, anchor }) => {
+    const snapshot = createPieceTableSnapshot('alpha beta gamma')
+    const location = captureJumpLocation(
+      snapshot,
+      {
+        selections: [
+          { anchor: 1, head: 4 },
+          { anchor: 13, head: 13 },
+        ],
+        lastAddedIndex: primary,
+        scrollTop: 0,
+        scrollLeft: 0,
+      },
+      0,
+      0,
+    )
+    expect(resolveJumpLocation(deleteFromPieceTable(snapshot, removed, 2), location)).toBeNull()
+    expect(
+      resolveJumpLocation(deleteFromPieceTable(snapshot, secondary, 2), location),
+    ).toMatchObject({
+      selections: [{ anchor }],
+      lastAddedIndex: 0,
+    })
+  },
+)
 
 it('clears a trail on detach even when the identical session is immediately reattached', () => {
   const session = createDocumentSession('alpha beta gamma')

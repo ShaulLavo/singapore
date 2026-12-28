@@ -21,7 +21,7 @@ import { COLUMN_SELECTION_COMMANDS } from './multiCursorSupport'
 import type { MultiCursorController } from './multiCursorController'
 import type { EditorDocumentSelectionEditCommandId } from '../editing/reindent'
 import type { EditorEditActionCommandId } from '../editing/editActions'
-import type { SessionChangeOptions } from '../editorUtils'
+import { selectionsWithLastAddedAtEnd, type SessionChangeOptions } from '../editorUtils'
 import {
   createNavigationLineReader,
   navigationTargetForCommand,
@@ -378,7 +378,11 @@ export class InputSelectionController {
     const change = session.setSelections(orderedSelections)
     this.adoptSessionSelection()
     this.#editing.applyChange(change, timingName, start, {
-      revealAffinity: survivingPrimarySelectionAffinity(change, selections[0], revealOffset),
+      revealAffinity: survivingPrimarySelectionAffinity(
+        change,
+        selections[lastAddedIndex ?? 0],
+        revealOffset,
+      ),
       revealOffset,
       syncDomSelection: false,
     })
@@ -453,20 +457,6 @@ export class InputSelectionController {
       else this.#editing.applyHistoryCommand(command, {})
     })
   }
-}
-
-function selectionsWithLastAddedAtEnd<T>(
-  selections: readonly T[],
-  lastAddedIndex: number | undefined,
-): readonly T[] {
-  // Session selection ids encode creation order. Replaying the saved last-added range last restores
-  // that identity; callers still use the untouched array's first item for primary reveal semantics.
-  if (lastAddedIndex === undefined || lastAddedIndex === selections.length - 1) return selections
-  if (lastAddedIndex < 0 || lastAddedIndex >= selections.length) return selections
-
-  const lastAdded = selections[lastAddedIndex]
-  if (!lastAdded) return selections
-  return selections.filter((_selection, index) => index !== lastAddedIndex).concat(lastAdded)
 }
 
 function isSelectionList(

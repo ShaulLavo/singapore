@@ -105,7 +105,11 @@ export class MultiCursorController {
     const session = this.session
     if (!session) return false
 
-    const plan = selectExactOccurrences(session.getTextSnapshot(), resolvedSelections(this.session))
+    const plan = selectExactOccurrences(
+      session.getTextSnapshot(),
+      resolvedSelections(session),
+      lastAddedSelectionIndex(session.getSelections()),
+    )
     if (!plan) return false
 
     const { selections, primary } = plan

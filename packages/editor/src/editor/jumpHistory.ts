@@ -67,7 +67,7 @@ export function resolveJumpLocation(
   snapshot: PieceTableSnapshot,
   location: JumpLocation,
 ): ResolvedJumpLocation | null {
-  const primary = location.selections[0]
+  const primary = location.selections[location.lastAddedIndex]
   if (
     !primary ||
     resolvePosition(snapshot, primary.head) === null ||
