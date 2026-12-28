@@ -969,6 +969,9 @@ Turning it on again starts a new instance. Neither change should restart TypeScr
 
 A malformed or cyclic plugin list throws before the editor applies the patch.
 Conflicting definitions produce `PLUGIN_CONFLICT` and disable only that name.
+If a custom `equals` function throws while comparing two owners, the conflict
+identifies both owners and suggests fixing that comparison. The editor keeps
+any requested read-only protection in place.
 
 If a factory throws, a `definePlugin` setup fails or a live option watcher
 throws during reconfiguration, the editor releases that installation. Other
@@ -976,7 +979,8 @@ settings and plugins still take effect. `onDiagnostic` and `editor.inspect()`
 identify the plugin and phase under `PLUGIN_FAILED`. The report omits raw
 exception text, which can include document content. A host logger can record the
 underlying failure. A render with equivalent options leaves the failed plugin
-alone. Change its options or remove the last request and add it again to retry.
+alone. A failed comparison during a live update follows the same rule.
+Change the options or remove the last request and add it again to retry.
 The [factory test](../../packages/editor/test/configuration.browser.test.ts)
 and [authoring tests](../../packages/singapore/test/pluginAuthoring.browser.test.ts)
 exercise recovery, including a diagnostic callback that supplies a replacement.

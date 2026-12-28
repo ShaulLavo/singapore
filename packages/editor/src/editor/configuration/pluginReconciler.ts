@@ -1,6 +1,6 @@
 import type { EditorDisposable } from '@singapore-editor/core'
 import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGroup'
-import { PluginRequests, type PluginRequest } from './pluginRequests'
+import { PluginRequests, repeatsFailedRequest, type PluginRequest } from './pluginRequests'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
 import type { PluginConflictDiagnostic, PluginFailureDiagnostic, PluginInput } from '../types'
 import type { EditorConfigurationOptions } from './editorConfiguration'
@@ -107,7 +107,9 @@ export class EditorPluginReconciler {
     if (!this.dirty && samePlugins(explicit, previousExplicit)) return
 
     this.dirty = false
-    const requests = new PluginRequests()
+    const requests = new PluginRequests((name, error) =>
+      this.hooks.logFailure(name, 'update', error),
+    )
     requests.add(explicit, 'plugins')
     for (const group of this.groups) requests.add(group.plugins, group.name)
     const { selected: next, diagnostics, order } = requests.resolve()
@@ -198,7 +200,7 @@ export class EditorPluginReconciler {
   private skipFailedRequests(next: Map<string, PluginRequest>) {
     for (const [name, { request }] of this.failures) {
       const incoming = next.get(name)
-      if (incoming === request || incoming?.matches(request)) next.delete(name)
+      if (repeatsFailedRequest(incoming, request)) next.delete(name)
       else this.failures.delete(name)
     }
   }

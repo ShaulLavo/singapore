@@ -215,6 +215,54 @@ test('a failed installation belongs to one editor and a replacement can recover 
   }
 })
 
+test.each(['two owners', 'live update'])(
+  'keeps a preview protected if its comparator throws during %s',
+  (scenario) => {
+    const reports: EditorDiagnostic[] = []
+    const starts: string[] = []
+    const article = definePlugin<{ mode: string }>({
+      name: 'example.compare',
+      requiresReadOnly: ({ mode }) => mode === 'preview',
+      equals: {
+        mode() {
+          throw new Error('cannot compare modes')
+        },
+      },
+      setup(_scope, options) {
+        starts.push(options.get('mode'))
+      },
+    })
+    const edit = article({ mode: 'source' })
+    const preview = () => article({ mode: 'preview' })
+    editor = new Editor(host, {
+      defaultText: 'draft',
+      plugins: [edit],
+      onDiagnostic: (issue) => reports.push(issue),
+    })
+    const tools = editor.add(find())
+    if (scenario === 'two owners') tools.replace([find(), preview()])
+    else editor.update({ plugins: [preview()] })
+    expect(editor.inspect('readOnly').effective).toBe(true)
+    expect(editor.get(find)).not.toBeNull()
+    expect(editor.inspect().plugins).not.toContain('example.compare')
+    expect(starts).toEqual(['source'])
+    if (scenario === 'two owners') {
+      expect(reports).toMatchObject([
+        { code: 'PLUGIN_CONFLICT', fix: expect.stringContaining('equals') },
+      ])
+      tools.dispose()
+    } else {
+      editor.update({ plugins: [preview()] })
+      expect(reports).toMatchObject([{ code: 'PLUGIN_FAILED', phase: 'update' }])
+      editor.update({ plugins: [edit] })
+    }
+    expect(editor.inspect('readOnly').effective).toBe(false)
+    expect(editor.inspect().diagnostics).toEqual([])
+    expect(starts).toEqual(['source', 'source'])
+    expect(editor.getText()).toBe('draft')
+  },
+)
+
 test('a named command reads live options and leaves the command list with its plugin', () => {
   const stamp = definePlugin<{ label: string }>({
     name: 'example.stamp',

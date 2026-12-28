@@ -73,10 +73,22 @@ export function createPluginFactory<Options extends object>(
   }
 }
 
+/** A previously failing comparator must not make every subsequent render throw. */
+export function repeatsFailedRequest(incoming: PluginRequest | undefined, failed: PluginRequest) {
+  if (!incoming || incoming.definition !== failed.definition) return false
+  if (incoming === failed) return true
+  try {
+    return shallowEqual(incoming.options, failed.options) || incoming.matches(failed)
+  } catch {
+    // The comparator cannot confirm a repeat. Try the new request in isolation.
+    return false
+  }
+}
+
 type Choice = {
   selected: PluginRequest
   readonly owners: string[]
-  conflict: boolean
+  conflict: 'options' | 'comparison' | null
 }
 
 export class PluginRequests {
@@ -84,6 +96,8 @@ export class PluginRequests {
   readonly plain = new Set<EditorPlugin>()
   readonly readOnly = new Set<string>()
   private readonly choices = new Map<string, Choice>()
+
+  constructor(private readonly onComparisonFailure: (name: string, error: unknown) => void) {}
 
   add(plugins: readonly EditorPlugin[], owner: string): void {
     for (const [index, plugin] of plugins.entries()) {
@@ -102,14 +116,23 @@ export class PluginRequests {
     const choice = this.choices.get(name)
     if (!choice) {
       this.order.push(name)
-      this.choices.set(name, { selected: request, owners: [owner], conflict: false })
+      this.choices.set(name, { selected: request, owners: [owner], conflict: null })
       return
     }
     choice.owners.push(owner)
+    if (choice.conflict) return
     const previous = choice.selected
-    if (previous.definition !== request.definition) choice.conflict = true
+    if (previous.definition !== request.definition) {
+      choice.conflict = 'options'
+      return
+    }
     if (!request.configured) return
-    if (previous.configured && !previous.matches(request)) choice.conflict = true
+    try {
+      if (previous.configured && !previous.matches(request)) choice.conflict = 'options'
+    } catch (error) {
+      choice.conflict = 'comparison'
+      this.onComparisonFailure(name, error)
+    }
     choice.selected = request
   }
 
@@ -125,7 +148,10 @@ export class PluginRequests {
         code: 'PLUGIN_CONFLICT',
         plugin: name,
         owners: choice.owners,
-        fix: 'Use one plugin definition and supply its options in one place. Other owners can request it without options.',
+        fix:
+          choice.conflict === 'comparison'
+            ? 'The plugin’s equals function threw. Fix the comparison or supply options in one place.'
+            : 'Use one plugin definition and supply its options in one place. Other owners can request it without options.',
       })
     }
     return { diagnostics, order: this.order, selected }
