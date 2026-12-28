@@ -91,6 +91,7 @@ export class WorkspaceProjects {
       documentUriToFileName(document.uri) ?? document.fileName,
       document.text,
       document.uri,
+      document.languageId,
     )
     if (!this.#layout.owners.has(document.fileName)) this.refreshRoots()
   }

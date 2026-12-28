@@ -1,6 +1,21 @@
 import ts from 'typescript-api'
+import { protocolLanguageId } from '../paths'
 
 const ROOT = '/'
+
+type OpenFile = { path: string; text: string; kind: ts.ScriptKind }
+
+function scriptKind(fileName: string, languageId = ''): ts.ScriptKind {
+  const language = protocolLanguageId(languageId)
+  if (language === 'typescriptreact') return ts.ScriptKind.TSX
+  if (language === 'javascriptreact') return ts.ScriptKind.JSX
+  // Clients can use a family ID for both extensions. Keep JSX on their .tsx and .jsx files.
+  if (language === 'typescript')
+    return /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  if (language === 'javascript')
+    return /\.jsx$/i.test(fileName) ? ts.ScriptKind.JSX : ts.ScriptKind.JS
+  return ts.ScriptKind.Unknown
+}
 
 /** What request handlers read: the language service and the program's view of one file. */
 export type ProjectService = {
@@ -27,8 +42,8 @@ export class ProjectHost {
   readonly #services = new Set<ts.LanguageService>()
   readonly #files: Map<string, string>
   readonly #logicalFiles = new Map<string, Map<string, string>>()
-  readonly #openOwners = new Map<string, Map<string, { path: string; text: string }>>()
-  readonly #open = new Map<string, string>()
+  readonly #openOwners = new Map<string, Map<string, OpenFile>>()
+  readonly #open = new Map<string, OpenFile>()
   readonly #versions = new Map<string, number>()
   readonly #directories = new Set<string>([ROOT])
   #projectVersion = 0
@@ -108,17 +123,18 @@ export class ProjectHost {
     this.#changed(canonical)
   }
 
-  public setOpen(fileName: string, text: string, owner = fileName): void {
+  public setOpen(fileName: string, text: string, owner = fileName, language?: string): void {
     const canonical = this.canonical(fileName)
     if (!this.#exists(fileName)) this.#clearResolutions()
-    const owners =
-      this.#openOwners.get(canonical) ?? new Map<string, { path: string; text: string }>()
+    const owners = this.#openOwners.get(canonical) ?? new Map<string, OpenFile>()
+    const file = { path: fileName, text, kind: scriptKind(fileName, language) }
     owners.delete(owner)
-    owners.set(owner, { path: fileName, text })
+    owners.set(owner, file)
     this.#openOwners.set(canonical, owners)
     this.#addDirectories(fileName)
-    if (this.#open.get(canonical) === text) return
-    this.#open.set(canonical, text)
+    const previous = this.#open.get(canonical)
+    this.#open.set(canonical, file)
+    if (previous?.text === text && previous.kind === file.kind) return
     this.#changed(canonical)
   }
 
@@ -127,7 +143,7 @@ export class ProjectHost {
     const owners = this.#openOwners.get(canonical)
     if (!owners?.delete(owner)) return
     const remaining = [...owners.values()].at(-1)
-    if (remaining) this.#open.set(canonical, remaining.text)
+    if (remaining) this.#open.set(canonical, remaining)
     else {
       this.#openOwners.delete(canonical)
       this.#open.delete(canonical)
@@ -148,7 +164,7 @@ export class ProjectHost {
   #text(fileName: string): string | undefined {
     if (!this.#exists(fileName)) return undefined
     const canonical = this.canonical(fileName)
-    return this.#open.get(canonical) ?? this.#files.get(canonical)
+    return this.#open.get(canonical)?.text ?? this.#files.get(canonical)
   }
 
   // A surviving alias keeps the shared text, but a deleted canonical name must stop resolving.
@@ -182,6 +198,8 @@ export class ProjectHost {
       getCompilationSettings: () => options,
       getProjectVersion: () => String(this.#projectVersion),
       getScriptFileNames: roots,
+      getScriptKind: (fileName) =>
+        this.#open.get(this.canonical(fileName))?.kind ?? ts.ScriptKind.Unknown,
       getScriptVersion: (fileName) => String(this.#versions.get(this.canonical(fileName)) ?? 0),
       getScriptSnapshot: (fileName) => {
         const text = read(fileName)

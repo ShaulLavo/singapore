@@ -639,13 +639,14 @@ selects plain text. `setLanguage(undefined)` clears the per-document override an
 resumes selection by the rules above. Recompute syntax and discard obsolete results.
 
 `documentUri` takes precedence over the language service's fallback `uri`. Changing
-files must not keep addressing the first file. For TypeScript, pass the resolved
-language through the [worker session](../../packages/typescript-lsp/src/worker/session.ts)
-to [the project host](../../packages/typescript-lsp/src/worker/projectHost.ts).
-Implement `getScriptKind` for open files. Changing `main.ts` to TSX must invalidate
-the old parse even if the text is identical. Restore filename inference when the
-overlay closes. Test with JSX enabled so a parser mismatch is observable separately
-from compiler configuration errors.
+files redirects the service to the new document. An explicit `documentSync.uriForDocument`
+resolver still controls the mapping. The [worker session](../../packages/typescript-lsp/src/worker/session.ts)
+passes the open language to [the project host](../../packages/typescript-lsp/src/worker/projectHost.ts).
+Changing `main.ts` to TSX invalidates the old parse even if the text is identical.
+Clients that use the family IDs `typescript` or `javascript` for JSX files keep
+the JSX syntax implied by `.tsx` or `.jsx`. Closing the last overlay restores
+filename inference. The [worker tests](../../packages/typescript-lsp/test/documentSource.browser.test.ts)
+exercise this switch with JSX enabled.
 
 Structural [Tree-sitter](../syntax/tree-sitter.md), a lexical first paint, a final
 highlighter and language services have distinct jobs. They all install through

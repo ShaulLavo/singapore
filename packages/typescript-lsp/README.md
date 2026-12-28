@@ -44,7 +44,8 @@ configuration files it extends. The worker uses the nearest matching project and
 ## API highlights
 
 - `createTypeScriptLspPlugin()` connects the worker language service.
-- In the checkout, use `typescriptLsp({ uri })` in a plugin list. Supply a `TypeScriptLspWorkspace` to share files or update them after mounting.
+- In the checkout, use `typescriptLsp({ uri })` in a plugin list. The URI is a fallback for plain text. A document's `documentUri` takes precedence unless you supply a custom `documentSync.uriForDocument` resolver.
+- Recreating equivalent compiler options or changing a diagnostics listener keeps the same worker. Changing compiler settings starts a new connection. Supply a `TypeScriptLspWorkspace` to share files across views.
 - `setWorkspaceFiles()` supplies imported files.
 - `upsertWorkspaceFiles()` updates those files.
 

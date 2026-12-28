@@ -1154,7 +1154,7 @@ function resolveViewDocumentSync({
   documentSync = {},
 }: LanguageServerViewSourceOptions): LanguageServerDocumentSyncOptions {
   if (uri === undefined || documentSync.uriForDocument) return documentSync
-  return { ...documentSync, uriForDocument: () => uri }
+  return { ...documentSync, uriForDocument: (snapshot) => snapshot.documentUri ?? uri }
 }
 
 function languageServerLaneFromPluginOptions(

@@ -81,13 +81,17 @@ test('a TypeScript plugin reports a real error and survives equivalent option up
   host.style.cssText = 'display:flex;width:480px;height:180px'
   document.body.append(host)
   let connections = 0
+  const clients: LanguageServerConnectionContext['client'][] = []
+  const disconnected: string[] = []
   let errors: number | undefined
   let codes: readonly (number | string | undefined)[] = []
   const options: TypeScriptLspPluginOptions = {
     uri: 'file:///src/main.ts',
     diagnosticDelayMs: 0,
-    onConnectionCreated() {
+    onConnectionCreated(context) {
       connections++
+      clients.push(context.client)
+      return { dispose: () => disconnected.push('original') }
     },
     onDiagnostics(summary) {
       if (summary.freshness !== 'current') return
@@ -95,7 +99,15 @@ test('a TypeScript plugin reports a real error and survives equivalent option up
       codes = summary.diagnostics.map((diagnostic) => diagnostic.code)
     },
   }
-  const service = typescriptLsp(options)
+  const request = (strict = true, overrides: TypeScriptLspPluginOptions = {}) =>
+    typescriptLsp({
+      ...options,
+      compilerOptions: { strict, paths: { '@lib/*': ['src/lib/*'] } },
+      clientInfo: { name: 'editor' },
+      canonicalPaths: { '/src/main.ts': '/src/main.ts' },
+      ...overrides,
+    })
+  const service = request()
   expect(connections).toBe(0)
   const editor = new Editor(host, { plugins: [service] })
   cleanup.push(() => {
@@ -105,11 +117,86 @@ test('a TypeScript plugin reports a real error and survives equivalent option up
   editor.setText('const answer: number = "42"', { languageId: 'typescript' })
   await expect.poll(() => codes).toContain(2322)
   expect(errors).toBe(1)
-  editor.update({ plugins: [typescriptLsp({ ...options })] })
+  editor.update({ plugins: [request()] })
+  editor.update({ plugins: [request(), request()] })
+  expect(editor.inspect().diagnostics).not.toContainEqual(
+    expect.objectContaining({ code: 'PLUGIN_CONFLICT' }),
+  )
+  let nextErrors: number | undefined
+  editor.update({
+    plugins: [
+      request(true, {
+        onConnectionCreated(context) {
+          clients.push(context.client)
+          return { dispose: () => disconnected.push('replacement') }
+        },
+        onDiagnostics(summary) {
+          if (summary.freshness === 'current') nextErrors = summary.counts.error
+        },
+      }),
+    ],
+  })
   editor.replaceText('const answer: number = 42')
-  await expect.poll(() => errors).toBe(0)
+  await expect.poll(() => nextErrors).toBe(0)
+  expect(errors).toBe(1)
   expect(connections).toBe(1)
+  expect(clients).toHaveLength(2)
+  expect(clients[1]).toBe(clients[0])
+  expect(disconnected).toEqual(['original'])
   expect(editor.getState().documentId).toBeNull()
+  editor.update({ plugins: [request(false)] })
+  await expect.poll(() => connections).toBe(2)
+  expect(clients[2]).not.toBe(clients[0])
+  expect(disconnected).toEqual(['original', 'replacement'])
+  editor.update({ plugins: [] })
+  expect(disconnected).toEqual(['original', 'replacement', 'original'])
+})
+
+test('a document URI overrides the fallback and changing the language reparses the same text', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:480px;height:180px'
+  document.body.append(host)
+  const fallback = 'file:///main.ts'
+  const uri = 'file:///view.ts'
+  let connection: LanguageServerConnectionContext | undefined
+  const editor = new Editor(host, {
+    plugins: [
+      typescriptLsp({
+        uri: fallback,
+        compilerOptions: { jsx: 1 },
+        onConnectionCreated: (context) => {
+          connection = context
+        },
+      }),
+    ],
+  })
+  cleanup.push(() => {
+    editor.dispose()
+    host.remove()
+  })
+  editor.setText('let x = 1', { languageId: 'typescript' })
+  const active = (path: string) => connection?.workspace.getDocument(path)?.languageId
+  await expect.poll(() => active(fallback)).toBe('typescript')
+  const text =
+    'declare namespace JSX { interface IntrinsicElements { card: { name: string } } }\nconst view = <card name="a" />'
+  editor.setText(text, { documentUri: uri, languageId: 'typescript' })
+  await expect.poll(() => active(uri)).toBe('typescript')
+  expect(active(fallback)).toBeUndefined()
+  const diagnostics = async () => {
+    const result = await connection!.client.request<{ items: readonly { code: number }[] }>(
+      'textDocument/diagnostic',
+      { textDocument: { uri } },
+    )
+    return result?.items.map(({ code }) => code)
+  }
+  expect(await diagnostics()).toContain(1005)
+  editor.setLanguage('tsx')
+  await expect.poll(() => active(uri)).toBe('typescriptreact')
+  expect(await diagnostics()).toEqual([])
+  editor.setLanguage('typescript')
+  await expect.poll(() => active(uri)).toBe('typescript')
+  expect(await diagnostics()).toContain(1005)
+  expect(editor.getText()).toBe(text)
 })
 
 test('plain TSX resolves the declarations supplied by the plugin host', async () => {

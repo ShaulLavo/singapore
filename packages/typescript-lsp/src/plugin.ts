@@ -18,7 +18,7 @@ import {
 } from '@singapore-editor/lsp/websocket'
 import { createWorkerLspTransportFactory } from '@singapore-editor/lsp/worker'
 
-import { isTypeScriptLspSourceFileName } from './paths'
+import { isTypeScriptLspLanguage, isTypeScriptLspSourceFileName, protocolLanguageId } from './paths'
 import { LIBRARY_FILES_REQUEST } from './worker/customMethods'
 import type { TypeScriptLspPlugin, TypeScriptLspPluginOptions } from './types'
 
@@ -216,21 +216,4 @@ function resolveOptions(options: TypeScriptLspPluginOptions): TypeScriptLspResol
     onRequestError: options.onRequestError,
     onError: options.onError,
   }
-}
-
-function isTypeScriptLspLanguage(languageId: string): boolean {
-  return (
-    languageId === 'tsx' ||
-    languageId === 'jsx' ||
-    languageId === 'javascript' ||
-    languageId === 'javascriptreact' ||
-    languageId === 'typescript' ||
-    languageId === 'typescriptreact'
-  )
-}
-
-function protocolLanguageId(languageId: string): string {
-  if (languageId === 'tsx') return 'typescriptreact'
-  if (languageId === 'jsx') return 'javascriptreact'
-  return languageId
 }

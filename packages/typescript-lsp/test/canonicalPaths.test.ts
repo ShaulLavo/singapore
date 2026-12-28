@@ -2,6 +2,27 @@ import { expect, it } from 'vitest'
 import ts from 'typescript-api'
 import { ProjectHost } from '../src/worker/projectHost'
 
+it('reparses identical text when the open language changes and restores it on close', () => {
+  const file = '/src/main.ts'
+  const text = 'export const view = <card />'
+  const host = new ProjectHost(new Map([[file, text]]))
+  const project = host.createProject(() => [file], { noLib: true, jsx: ts.JsxEmit.Preserve })
+  const errors = () => project.languageService.getSyntacticDiagnostics(file).map(({ code }) => code)
+  try {
+    expect(errors().length).toBeGreaterThan(0)
+    host.setOpen(file, text, 'first', 'typescriptreact')
+    expect(errors()).toEqual([])
+    host.setOpen(file, text, 'second', 'typescript')
+    expect(errors().length).toBeGreaterThan(0)
+    host.closeOpen(file, 'second')
+    expect(errors()).toEqual([])
+    host.closeOpen(file, 'first')
+    expect(errors().length).toBeGreaterThan(0)
+  } finally {
+    host.dispose()
+  }
+})
+
 it('renames one symbol through its package alias and canonical source', () => {
   const files = new Map([
     ['/repo/src/lib.ts', 'export const value = 1'],
