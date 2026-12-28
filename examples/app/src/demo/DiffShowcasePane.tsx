@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { createSplitPaneLayout } from '@shaulavo/workbench'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
-import { createDiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
+import {
+  createDiffPlugin,
+  type DiffPaneElements,
+  type DiffViewMode,
+} from '@singapore-editor/diff/editor'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import {
   createHighlightingPlugin,
@@ -29,6 +34,11 @@ export type DiffShowcasePaneProps = {
 const MONO_FONT =
   '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 
+function createDiffLayout() {
+  const render = createSplitPaneLayout({ label: 'Resize diff panes' })
+  return ({ original, modified }: DiffPaneElements) => render(original, modified)
+}
+
 export function DiffShowcasePane({
   path,
   workspace,
@@ -54,6 +64,7 @@ export function DiffShowcasePane({
     onCursorChange(info)
   })
 
+  const [renderDiffPanes] = useState(createDiffLayout)
   const diffOptions = useMemo(
     () => ({
       mode,
@@ -66,17 +77,16 @@ export function DiffShowcasePane({
       syntaxHighlight: true,
       syntaxBackend: highlightingService.documentBackend(highlightingTheme),
       splitLayout: {
+        renderPanes: renderDiffPanes,
         paneOptions: {
           original: {
             plugins: [demoPreview(highlightingTheme)],
-            theme: editorTheme,
             fontFamily: MONO_FONT,
             fontSize,
             lineHeight,
             inputLabel: `Original: ${path}`,
           },
           modified: {
-            theme: editorTheme,
             fontFamily: MONO_FONT,
             fontSize,
             lineHeight,
@@ -90,9 +100,9 @@ export function DiffShowcasePane({
       path,
       highlightingService,
       highlightingTheme,
-      editorTheme,
       fontSize,
       lineHeight,
+      renderDiffPanes,
     ],
   )
 
@@ -101,8 +111,7 @@ export function DiffShowcasePane({
 
   useEffect(() => {
     diffPlugin.configure(diffOptions)
-    diffPlugin.originalEditor?.setTheme(editorTheme)
-  }, [diffPlugin, diffOptions, editorTheme])
+  }, [diffPlugin, diffOptions])
 
   const plugins = useMemo<readonly EditorPlugin[]>(
     () => [

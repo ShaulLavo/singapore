@@ -749,6 +749,15 @@ body.home .top button:active {
   height: auto;
 }
 
+.wb-pane--diff .editor-diff-pane {
+  height: 100%;
+}
+
+.wb-pane--diff {
+  --wb-border-subtle: var(--sg-border-strong);
+  --wb-accent: var(--sg-accent);
+}
+
 .wb-editor-host > .editor {
   border: 0;
   border-radius: 0;
