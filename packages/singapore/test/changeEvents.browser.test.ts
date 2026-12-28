@@ -136,6 +136,12 @@ test('identical replacements leave history and autosave unchanged', () => {
   expect(editor.edit({ from: 0, to: 5, text: 'draft' })).toBe(false)
   expect(
     editor.edit([
+      { from: 0, to: 5, text: 'draft' },
+      { from: 7, to: 7, text: '' },
+    ]),
+  ).toBe(false)
+  expect(
+    editor.edit([
       { from: 6, to: 10, text: 'text' },
       { from: 0, to: 6, text: 'draft\r\n' },
     ]),

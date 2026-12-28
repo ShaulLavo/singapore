@@ -21,9 +21,15 @@ export function applyEditorEdits(
 }
 
 function replacesSameText(session: DocumentSession, edits: readonly TextEdit[]): boolean {
-  if (edits.some(({ from, to, text }) => from === to || to - from > text.length)) return false
+  if (
+    edits.some(({ from, to, text }) => (from === to && text.length > 0) || to - from > text.length)
+  )
+    return false
+  const source = session.getSnapshot()
+  // In a collaborative document the replacement can carry new character IDs.
+  if (source.charIds) return false
   const snapshot = session.getTextSnapshot()
-  for (const { from, to, text } of snapBatchEditRanges(session.getSnapshot(), edits)) {
+  for (const { from, to, text } of snapBatchEditRanges(source, edits)) {
     const normalized = normalizeLineEndings(text)
     if (to - from !== normalized.length) return false
     let matches = true
