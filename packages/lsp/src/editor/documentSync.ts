@@ -36,6 +36,7 @@ export type DocumentSyncOptions = LanguageServerDocumentSyncOptions & {
   getConnection(): LanguageServerSourceConnection | null
   onDocumentClosed(): void
   onDocumentChanged(): void
+  onDependencyChange?(uri: string): void
   onError(error: unknown): void
 }
 type SourceLease = NonNullable<ReturnType<typeof retainLanguageServerSource>>
@@ -67,6 +68,7 @@ export class DocumentSync {
   ) {
     this.unsubscribe = observeLanguageServerSource(workspace, {
       deliver: this.adoptPublication,
+      onDependencyChange: options.onDependencyChange,
       onError: options.onError,
     })
   }

@@ -151,7 +151,6 @@ export class DocumentLanguageServerLane {
         onReconnecting: () => {
           this.unavailable = true
           this.sync.close()
-          this.pullDiagnostics?.cancel()
           this.sync.clearDiagnostics()
           this.notify()
         },
@@ -163,7 +162,6 @@ export class DocumentLanguageServerLane {
           this.connectionStatus = 'error'
           this.unavailable = true
           this.sync.close()
-          this.pullDiagnostics?.cancel()
           this.sync.clearDiagnostics()
           this.notify()
         },
@@ -189,10 +187,12 @@ export class DocumentLanguageServerLane {
         logicalRevisionScope: this.connection.logicalRevisionScope,
         getSourceOwner: () => this.source.getSourceOwner(),
         getConnection: () => languageServerSourceConnection(this.connection.client),
-        onDocumentClosed: () => this.notify(),
-        onDocumentChanged: () => {
-          this.pullDiagnostics?.synchronize()
+        onDocumentClosed: () => {
+          this.pullDiagnostics?.reset()
+          this.notify()
         },
+        onDocumentChanged: () => this.pullDiagnostics?.synchronize(),
+        onDependencyChange: (uri) => this.pullDiagnostics?.invalidateDependency(uri),
         onError: (error) => options.onError?.(error),
       },
     )
