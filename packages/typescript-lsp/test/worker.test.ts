@@ -714,7 +714,11 @@ function themeCaller(specifier: string): string {
   return `import * as theme from '${specifier}'; export const color = theme.base`
 }
 
-async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+async function themeRequest(
+  files: Record<string, string>,
+  origin: string,
+  peers: readonly string[],
+) {
   const session = rawSession()
   await initialize(session)
   const workspace = Object.entries(files).map(([path, text]) => ({ path, text }))
@@ -741,13 +745,24 @@ async function checkThemeRename(files: Record<string, string>, origin: string, .
     ...params,
     context: { includeDeclaration: true },
   })
-  const newName = 'primary'
-  const rename = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
-    ...params,
-    newName,
-  })
   expect(refs).toHaveLength(targets.length)
   expect(refs).toEqual(expect.arrayContaining(targets))
+  const newName = 'primary'
+  const request = () =>
+    session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+      ...params,
+      newName,
+    })
+  return { session, targets, workspace, expectClean, newName, request }
+}
+
+async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+  const { session, targets, workspace, expectClean, newName, request } = await themeRequest(
+    files,
+    origin,
+    peers,
+  )
+  const rename = await request()
   expect(rename).toEqual({
     changes: Object.fromEntries(
       targets.map(({ uri, range }) => [uri, [{ range, newText: newName }]]),
@@ -765,20 +780,66 @@ async function checkThemeRename(files: Record<string, string>, origin: string, .
   await expectClean()
 }
 
-it.each([
-  ['/app/use.ts', '/app/theme.ts'],
-  ['/other.ts', '/theme.ts'],
-])('limits references and rename to the @theme selected by %s', async (caller, declaration) => {
-  const compilerOptions = { paths: { '@theme': ['./theme.ts'] } }
-  const files = {
-    '/tsconfig.json': JSON.stringify({ compilerOptions, include: ['*.ts', 'app/use.ts'] }),
-    '/app/tsconfig.json': JSON.stringify({ compilerOptions }),
+function mappedThemes(include: readonly string[], appTheme = './theme.ts') {
+  const options = (path: string) => ({ paths: { '@theme': [path] } })
+  return {
+    '/tsconfig.json': JSON.stringify({ compilerOptions: options('./theme.ts'), include }),
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions: options(appTheme) }),
     '/theme.ts': 'export const base = 1',
     '/app/theme.ts': 'export const base = 2',
     '/other.ts': themeCaller('@theme'),
     '/app/use.ts': themeCaller('@theme'),
   }
-  await checkThemeRename(files, caller, declaration)
+}
+
+const themePairs = [
+  ['/app/use.ts', '/app/theme.ts'],
+  ['/other.ts', '/theme.ts'],
+] as const
+
+it.each(themePairs)('renames the disjoint @theme selected by %s', async (caller, declaration) => {
+  await checkThemeRename(mappedThemes(['*.ts']), caller, declaration)
+})
+
+it.each(
+  themePairs.flatMap(
+    ([caller, declaration]) =>
+      [
+        [caller, declaration],
+        [declaration, caller],
+      ] as const,
+  ),
+)('keeps references but refuses an ambiguous @theme rename from %s', async (origin, peer) => {
+  const files = mappedThemes(['*.ts', 'app/use.ts'])
+  const { request } = await themeRequest(files, origin, [peer])
+  await expect(request()).rejects.toThrow(/Cannot rename.*app\/use.ts/)
+})
+
+it('renames a shared use once when both projects resolve it to the same export', async () => {
+  const files = mappedThemes(['*.ts', 'app/use.ts'], '../theme.ts')
+  await checkThemeRename(files, '/app/use.ts', '/theme.ts', '/other.ts')
+})
+
+it('keeps a local import alias editable even when the two projects import different exports', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const files = mappedThemes(['*.ts', 'app/use.ts'])
+  const text = "import { base as shade } from '@theme'; export const color = shade"
+  files['/app/use.ts'] = text
+  session.notify(SET_WORKSPACE_FILES, {
+    files: Object.entries(files).map(([path, text]) => ({ path, text })),
+  })
+  const uri = 'file:///app/use.ts'
+  const edit = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    textDocument: { uri },
+    position: { line: 0, character: text.lastIndexOf('shade') },
+    newName: 'tone',
+  })
+  expect(Object.keys(edit.changes!)).toEqual([uri])
+  expect(edit.changes![uri]!.map(({ range }) => range.start.character)).toEqual([
+    text.indexOf('shade'),
+    text.lastIndexOf('shade'),
+  ])
 })
 
 function themeWorkspace(preserveSymlinks = false) {
