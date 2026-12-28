@@ -345,6 +345,7 @@ export type EditorEditSelection = {
   readonly head?: number
 }
 
+/** Post-edit selections are in the new text's coordinates, primary first as in Editor.setSelections. */
 export type EditorEditOptions = DocumentSessionApplyEditsOptions
 
 export type EditorEditInput = TextEdit | readonly TextEdit[]

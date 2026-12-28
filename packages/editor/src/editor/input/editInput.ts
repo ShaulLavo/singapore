@@ -1,5 +1,6 @@
 import { forEachTextWindow, type DocumentSession, type TextEdit } from '@singapore-editor/core'
 import { normalizeLineEndings, snapBatchEditRanges } from '@singapore-editor/textbuffer'
+import { selectionsWithLastAddedAtEnd } from '../editorUtils'
 import type { EditorEditInput, EditorEditOptions } from '../types'
 
 export function applyEditorEdits(
@@ -17,7 +18,11 @@ export function applyEditorEdits(
     replacesSameText(session, edits)
   )
     return null
-  return session.applyEdits(edits, options)
+  if (!options.selections) return session.applyEdits(edits, options)
+  return session.applyEdits(edits, {
+    ...options,
+    selections: selectionsWithLastAddedAtEnd(options.selections, 0),
+  })
 }
 
 function replacesSameText(session: DocumentSession, edits: readonly TextEdit[]): boolean {

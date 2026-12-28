@@ -182,6 +182,8 @@ The first range you pass to `editor.setSelections(ranges)` is primary.
 first, followed by the other ranges in document order. Native input and IME
 composition follow the primary caret. When you extend a column selection, the
 moving caret is primary. `clearSecondarySelections` keeps that caret.
+Pass the primary range first in `editor.edit(edits, { selections })` too. Those
+offsets refer to the text after the edits.
 
 ## Share a buffer
 

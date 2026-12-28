@@ -39,6 +39,22 @@ test('insertText edits a fresh editor and replaces a selection in a single undo 
   expect(editor.getText()).toBe('Abc')
 })
 
+test('edit accepts the primary-first selection order returned by getSelections', () => {
+  editor = new Editor(host, { defaultText: '0123456789', plugins: [multiCursor()] })
+  editor.setSelections([{ anchor: 9, affinity: 'before' }, { anchor: 1 }])
+  const before = editor.getSelections()
+  const selections = before.map(({ anchorOffset, headOffset, affinity }) => ({
+    anchor: anchorOffset,
+    head: headOffset,
+    affinity,
+  }))
+  expect(editor.edit({ from: 3, to: 4, text: 'X' }, { selections })).toBe(true)
+  expect(editor.getSelections()).toEqual(before)
+  expect(editor.getState().cursor.column).toBe(9)
+  editor.dispatchCommand('clearSecondarySelections')
+  expect(editor.getSelections()).toEqual([before[0]])
+})
+
 test('deleting adjacent ranges leaves one caret for the next keystroke', () => {
   editor = new Editor(host, { defaultText: 'abcd' })
   editor.setSelections([
