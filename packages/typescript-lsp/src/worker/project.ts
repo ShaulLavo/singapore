@@ -8,7 +8,7 @@ export type ProjectConfig = {
 }
 
 export type WorkspacePackage = {
-  readonly name: string
+  readonly mount: string
   readonly root: string
 }
 
@@ -50,7 +50,7 @@ export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: str
   return packages.flatMap((workspacePackage) => {
     const rootPrefix = `${workspacePackage.root}/`
     if (!isPackageFile(fileName, workspacePackage.root, rootPrefix)) return []
-    return [`/node_modules/${workspacePackage.name}/${fileName.slice(rootPrefix.length)}`]
+    return [workspacePackage.mount + fileName.slice(rootPrefix.length)]
   })
 }
 
@@ -77,7 +77,7 @@ function workspacePackageFromFile(fileName: string, text: string): readonly Work
   const name = packageJsonName(text)
   if (!name) return []
 
-  return [{ name, root: directoryName(fileName) }]
+  return [{ mount: `/node_modules/${name}/`, root: directoryName(fileName) }]
 }
 
 function packageJsonName(text: string): string | null {

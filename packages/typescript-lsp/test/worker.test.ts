@@ -781,18 +781,69 @@ it.each([
   await checkThemeRename(files, caller, declaration)
 })
 
+function themeWorkspace(preserveSymlinks = false) {
+  return {
+    '/core/tsconfig.json': '{}',
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions: { preserveSymlinks } }),
+    '/other/tsconfig.json': '{}',
+    '/core/package.json': '{"name":"theme","types":"theme.ts"}',
+    '/core/theme.ts': 'export const base = 1',
+    '/app/use.ts': themeCaller('theme'),
+    '/other/use.ts': themeCaller('../core/theme'),
+  }
+}
+
 it.each([false, true])(
   'finds both package and relative uses with preserveSymlinks=%s',
   async (preserveSymlinks) => {
-    const files = {
-      '/core/tsconfig.json': '{}',
-      '/app/tsconfig.json': JSON.stringify({ compilerOptions: { preserveSymlinks } }),
-      '/other/tsconfig.json': '{}',
-      '/core/package.json': '{"name":"theme","types":"theme.ts"}',
-      '/core/theme.ts': 'export const base = 1',
-      '/app/use.ts': themeCaller('theme'),
-      '/other/use.ts': themeCaller('../core/theme'),
-    }
-    await checkThemeRename(files, '/core/theme.ts', '/app/use.ts', '/other/use.ts')
+    await checkThemeRename(
+      themeWorkspace(preserveSymlinks),
+      '/core/theme.ts',
+      '/app/use.ts',
+      '/other/use.ts',
+    )
   },
 )
+
+it('a real dependency shadows a generated package path until its deletion', async () => {
+  const dependency = { path: '/node_modules/theme/theme.ts', text: 'export const base = "dark"' }
+  const files = Object.entries(themeWorkspace()).map(([path, text]) => ({ path, text }))
+  async function load(additional: typeof files) {
+    const session = rawSession()
+    await initialize(session)
+    session.notify(SET_WORKSPACE_FILES, { files: files.concat(additional) })
+    return session
+  }
+  async function snapshot(session: RawSession) {
+    const target = 'file:///core/theme.ts'
+    const caller = themeCaller('theme')
+    const definitions = await session.request<lsp.Location[]>('textDocument/definition', {
+      textDocument: { uri: 'file:///app/use.ts' },
+      position: { line: 0, character: caller.indexOf('base') },
+    })
+    const edit = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+      textDocument: { uri: target },
+      position: { line: 0, character: 13 },
+      newName: 'primary',
+    })
+    const edits = Object.keys(edit.changes!)
+    edits.sort()
+    return { definition: definitions[0]?.uri, edits }
+  }
+  const session = await load([])
+  const shared = await snapshot(session)
+  expect(shared.edits).toEqual([
+    'file:///app/use.ts',
+    'file:///core/theme.ts',
+    'file:///other/use.ts',
+  ])
+  session.notify(UPSERT_WORKSPACE_FILES, { files: [dependency] })
+  const separate = await snapshot(await load([dependency]))
+  expect(separate).toEqual({
+    definition: 'file://' + dependency.path,
+    edits: ['file:///core/theme.ts', 'file:///other/use.ts'],
+  })
+  expect(await snapshot(session)).toEqual(separate)
+  session.notify(DELETE_WORKSPACE_FILES, { paths: [dependency.path] })
+  expect(await snapshot(session)).toEqual(shared)
+})

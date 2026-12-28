@@ -480,7 +480,11 @@ export function createTypeScriptLanguageSession(
 
   function applyWorkspaceChange(fileNames: readonly string[], membershipChanged: boolean): void {
     if (fileNames.length === 0) return
-    if (fileNames.some((name) => isProjectShapeFile(name) || projects?.dependsOn(name))) {
+    if (
+      fileNames.some(
+        (name) => isProjectShapeFile(name) || projects?.invalidatesLayout(name, membershipChanged),
+      )
+    ) {
       invalidateService()
     } else if (projects) {
       for (const fileName of fileNames) projects.updateFile(fileName)

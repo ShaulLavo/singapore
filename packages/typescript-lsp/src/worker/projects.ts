@@ -75,8 +75,11 @@ export class WorkspaceProjects {
     )
   }
 
-  dependsOn(fileName: string): boolean {
-    return this.#layout.inputs.has(fileName)
+  invalidatesLayout(fileName: string, membershipChanged: boolean): boolean {
+    if (this.#layout.inputs.has(fileName)) return true
+    // A real dependency appearing or disappearing can change which logical
+    // names refer to one source. Rebuild aliases before changing any text.
+    return membershipChanged && this.#packages.some(({ mount }) => fileName.startsWith(mount))
   }
 
   refreshRoots() {
