@@ -14,6 +14,7 @@ import {
   type EditorProps,
   type SolidEditorOptions,
 } from '@singapore-editor/solid'
+import { checkDraftInput, draftInputs } from '../../editor/test/factories/draftInput'
 
 let cleanup: (() => void) | undefined
 
@@ -24,6 +25,30 @@ afterEach(() => {
 })
 
 describe('Solid Editor', () => {
+  it.each(draftInputs)(
+    'keeps the first draft input through a reactive read after %s',
+    async (action, head, text) => {
+      let controller!: ReturnType<typeof createEditor>
+      const selection = { anchor: 0, head }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          height: 'content',
+          inputRoute: 'textarea',
+          selection: () => {
+            controller.textSnapshot()
+            return selection
+          },
+        })
+        controller.ref(host)
+        return host
+      })
+      await expect.poll(() => controller.editor()).toBeTruthy()
+      await checkDraftInput(controller.editor()!, action, text)
+      expect(mounted.text()).toBe(text + 'xy')
+    },
+  )
+
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
     const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
     const [defaultValue, setDefaultValue] = createSignal('alpha')

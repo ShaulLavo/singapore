@@ -279,10 +279,13 @@ export function createEditorDocumentOptionSync() {
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
       if (deferred) return queueControl(deferred, editor, descriptor, input)
-      // A saved preview and the zero-offset draft cannot resolve a pending file's range.
+      // A pending file gets its own controls when it opens. A draft already
+      // owns the zero caret and must not replay its range over the first edit.
       if (descriptor.name === 'selection') {
         if (pending) return
-        if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
+        const state = key === NO_DOCUMENT ? editor.getPresentationState() : 'live'
+        if (state === 'provisional') return
+        if (state === 'empty') return controls.recordDraftSelection(input)
         checkSelection(editor.getBufferSession(), null)
       }
       prepareControl(descriptor, input)(editor)

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { createDocumentSession } from '@singapore-editor/core'
 import { Editor as DOMEditor } from '@singapore-editor/dom'
-import { Editor, type EditorProps } from '@singapore-editor/react'
+import { Editor, useEditor, type EditorProps } from '@singapore-editor/react'
+import { checkDraftInput, draftInputs } from '../../editor/test/factories/draftInput'
 
 let cleanup: (() => void) | undefined
 
@@ -15,6 +16,42 @@ afterEach(() => {
 })
 
 describe('React Editor', () => {
+  it.each(draftInputs)(
+    'keeps the first draft input through a hook render after %s',
+    async (action, head, text) => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      const selection = { anchor: 0, head }
+      let controller!: ReturnType<typeof useEditor>
+      function Draft() {
+        controller = useEditor({ inputRoute: 'textarea', selection })
+        const content = controller.useFullText()
+        return (
+          <div
+            ref={controller.ref}
+            data-length={content.length}
+            style={{ height: 120, width: 320 }}
+          />
+        )
+      }
+      cleanup = () => {
+        root.unmount()
+        host.remove()
+      }
+      root.render(
+        <StrictMode>
+          <Draft />
+        </StrictMode>,
+      )
+      await expect.poll(() => controller?.getEditor()).toBeTruthy()
+      await checkDraftInput(controller.getEditor()!, action, text)
+      await expect
+        .poll(() => host.firstElementChild?.getAttribute('data-length'))
+        .toBe(String(text.length + 2))
+    },
+  )
+
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
     const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
     const dispose = vi.fn()

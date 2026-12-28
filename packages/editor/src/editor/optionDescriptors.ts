@@ -458,6 +458,13 @@ export function createEditorOptionTracker() {
     return selectionOption && latest[selectionOption.id]
   }
 
+  // A pristine draft already has its only possible caret. A synchronous store
+  // subscriber can render the first edit before its change event reaches us.
+  function recordDraftSelection(input: unknown) {
+    if (!selectionOption) return
+    latest[selectionOption.id] = { value: selectionOption.validate(input), state: 'consumed' }
+  }
+
   function caretMoved() {
     // The binding receives its own selection event before the setter returns.
     // A further move from the change listener belongs to the caller.
@@ -489,6 +496,7 @@ export function createEditorOptionTracker() {
     prepare,
     reset,
     caretMoved,
+    recordDraftSelection,
     consumeSelection,
     consumeInheritedSelection,
     invalidateMissingRange,
