@@ -225,15 +225,19 @@ export class ProjectHost {
 
   #readDirectory(directory: string, extensions: readonly string[] | undefined): string[] {
     const prefix = directory === ROOT ? ROOT : `${directory}/`
-    const files: string[] = []
-    for (const names of this.#logicalFiles.values()) {
-      for (const name of names.keys()) {
-        if (!name.startsWith(prefix) || this.canonical(name) !== name) continue
-        if (!extensions || extensions.some((extension) => name.endsWith(extension)))
-          files.push(name)
-      }
+    const files = new Set<string>()
+    const include = (name: string) => {
+      if (!name.startsWith(prefix) || this.canonical(name) !== name) return
+      if (!extensions || extensions.some((extension) => name.endsWith(extension))) files.add(name)
     }
-    return files
+    for (const names of this.#logicalFiles.values()) {
+      for (const name of names.keys()) include(name)
+    }
+    // An open overlay still resolves after the backing file leaves the workspace.
+    for (const owners of this.#openOwners.values()) {
+      for (const { path } of owners.values()) include(path)
+    }
+    return Array.from(files)
   }
 }
 

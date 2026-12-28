@@ -224,3 +224,26 @@ it('reads each supplied path independently until its shared source arrives', asy
   expect(await codes(client, raw)).toEqual([2307])
   expect(await target(client, imported)).toEqual(['file:///src/index.ts'])
 })
+
+async function importLabels(client: LspClient, file: typeof source) {
+  const list = await client.request<lsp.CompletionList | null>('textDocument/completion', {
+    textDocument: { uri: 'file://' + file.path },
+    position: { line: 0, character: file.text.indexOf('index') },
+  })
+  return list?.items.map((item) => item.label) ?? []
+}
+
+it('offers a deleted source in import completions until its open document closes', async () => {
+  const client = await aliasClient()
+  const uri = 'file:///src/index.ts'
+  await client.notify('textDocument/didOpen', {
+    textDocument: { uri, languageId: 'typescript', version: 1, text: source.text },
+  })
+  expect(await importLabels(client, direct)).toEqual(['index'])
+  await client.notify(DELETE_WORKSPACE_FILES, { paths: [source.path] })
+  expect(await codes(client, direct)).toEqual([])
+  expect(await importLabels(client, direct)).toEqual(['index'])
+  await client.notify('textDocument/didClose', { textDocument: { uri } })
+  expect(await importLabels(client, direct)).not.toContain('index')
+  expect(await importLabels(client, linked)).toContain('index')
+})
