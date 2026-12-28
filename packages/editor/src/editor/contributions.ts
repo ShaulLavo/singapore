@@ -241,7 +241,7 @@ export class EditorContributions {
       insertText: (text) => this.inputSelection.acceptsTextCommand() && editor.insertText(text),
       requireReadOnly: this.host.requireReadOnly,
       suspendWordWrap: () => configuration.suspendWordWrap(),
-      getSelections: () => this.inputSelection.resolveViewSelections(),
+      getSelections: () => this.inputSelection.resolveViewSelections('primary'),
       applyEdits: (edits, timingName, selection, options) =>
         this.inputSelection.applyFindEdits(edits, timingName, selection, options),
       registerCommand: (command, handler) =>
@@ -263,11 +263,16 @@ export class EditorContributions {
       getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
       getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
       requestViewUpdate: () => this.host.requestViewUpdate(owner()),
-      authorEdits: (author) =>
-        this.contributionLifetime.withClaims(claims, () => editor.authorEdits(author)),
+      authorEdits: (author) => {
+        // Installing the author resets history, even if it is disposed immediately.
+        if (!claims.active) return { dispose() {} }
+        return this.contributionLifetime.withClaims(claims, () => editor.authorEdits(author))
+      },
       onDidTransaction: (listener) =>
         this.contributionLifetime.withClaims(claims, () => editor.onDidTransaction(listener)),
-      reconcile: (base, batches, options) => editor.reconcile(base, batches, options),
+      reconcile: (base, batches, options) => {
+        if (claims.active) editor.reconcile(base, batches, options)
+      },
       onDidType: (listener) =>
         this.contributionLifetime.withClaims(claims, () =>
           viewInputs.addTypedTextListener(listener),
@@ -422,7 +427,7 @@ export class EditorContributions {
         this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),
       changesBetweenDocumentSyncPoints: (base, target, scope) =>
         this.bufferBinding.currentDocumentEditChain().changesBetween(base, target, scope),
-      getSelections: () => this.inputSelection.resolveViewSelections(),
+      getSelections: () => this.inputSelection.resolveViewSelections('primary'),
       focusEditor: () => this.view.focusInput(),
       applyEdits: (edits, timingName, selection, options) =>
         this.inputSelection.applyFindEdits(edits, timingName, selection, options),

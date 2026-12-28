@@ -11,6 +11,7 @@ import type { EditorPlugin, EditorPluginHost } from '../../plugins'
 import type { PluginConflictDiagnostic, PluginFailureDiagnostic, PluginInput } from '../types'
 
 type ActivePlugin = {
+  readonly installation: symbol
   readonly descriptor: PluginRequest
   readonly plugin: EditorPlugin
 }
@@ -192,7 +193,7 @@ export class EditorPluginReconciler {
             : descriptor.planUpdate(prior.plugin, prior.descriptor)
         if (plan === 'restart') continue
         if (typeof plan === 'function') updates.set(descriptor, plan)
-        retained.set(name, { descriptor, plugin: prior.plugin })
+        retained.set(name, { ...prior, descriptor })
       } catch (error) {
         this.fail(descriptor, 'update')
         this.hooks.logFailure(name, 'update', error)
@@ -216,20 +217,26 @@ export class EditorPluginReconciler {
 
   private create(descriptor: PluginRequest) {
     const name = descriptor.name
+    const installation = Symbol(name)
     try {
       const plugin = descriptor.create((phase = 'setup', error) =>
-        this.installationFailed(name, phase, error),
+        this.installationFailed(name, installation, phase, error),
       )
-      this.active.set(name, { descriptor, plugin })
+      this.active.set(name, { installation, descriptor, plugin })
     } catch (error) {
       this.fail(descriptor, 'create')
       this.hooks.logFailure(name, 'create', error)
     }
   }
 
-  private installationFailed(name: string, phase: 'setup' | 'update', error: unknown) {
+  private installationFailed(
+    name: string,
+    installation: symbol,
+    phase: 'setup' | 'update',
+    error: unknown,
+  ) {
     const entry = this.active.get(name)
-    if (!entry || this.disposed) return
+    if (entry?.installation !== installation || this.disposed) return
     this.fail(entry.descriptor, phase)
     if (phase === 'update') this.hooks.logFailure(name, phase, error)
     // Let the host finish rolling back registrations before removing the plugin.

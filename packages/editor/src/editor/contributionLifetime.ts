@@ -142,6 +142,10 @@ class ContributionClaims {
   readonly #claims = new Set<EditorDisposable>()
   private released = false
 
+  get active(): boolean {
+    return !this.released
+  }
+
   add(registration: EditorDisposable): EditorDisposable {
     if (this.released) {
       registration.dispose()

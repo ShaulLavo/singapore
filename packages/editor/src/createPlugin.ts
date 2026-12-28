@@ -425,13 +425,13 @@ function createScopeContribution(
   }
 
   const deliver = (watcher: Watcher, snapshot: EditorViewSnapshot, force: boolean) => {
-    if (!active) return
+    if (!active || !watchers.has(watcher)) return
     try {
       notify(watcher, snapshot, force)
     } catch (error) {
       if (settingUp || !onUpdateFailure) throw error
       // A listener can synchronously replace its own installation.
-      if (active) onUpdateFailure(error)
+      if (active && watchers.has(watcher)) onUpdateFailure(error)
     }
   }
 
@@ -504,9 +504,14 @@ function createScopeContribution(
     applyEdits: (edits, selection, options) => {
       if (active) context.applyEdits(edits, 'editor.plugin.applyEdits', selection, options)
     },
-    authorEdits: (author) => ownRegistration(context.authorEdits(author)),
+    authorEdits: (author) => {
+      if (!active) return { dispose() {} }
+      return ownRegistration(context.authorEdits(author))
+    },
     onDidTransaction: (listener) => owned.add(context.onDidTransaction(listener)),
-    reconcile: (base, batches, options) => context.reconcile(base, batches, options),
+    reconcile: (base, batches, options) => {
+      if (active) context.reconcile(base, batches, options)
+    },
     requireReadOnly: () => void owned.add(context.requireReadOnly()),
     suspendWordWrap: () => ownRegistration(context.suspendWordWrap()),
     textGate: (accepts) => void owned.add(context.registerTextGate(accepts)),

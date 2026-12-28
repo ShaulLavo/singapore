@@ -10,6 +10,7 @@ import {
   type EditorDiagnostic,
   type EditorPlugin,
   type PluginInput,
+  type PluginScope,
 } from '@singapore-editor/singapore'
 
 let host: HTMLDivElement
@@ -24,6 +25,77 @@ beforeEach(() => {
 afterEach(() => {
   editor?.dispose()
   host.remove()
+})
+
+test.each(['scope', 'view'] as const)(
+  'a removed plugin cannot reconcile a new document through its %s',
+  (path) => {
+    let retained!: PluginScope
+    const plugin = definePlugin({
+      name: 'example.reconcile',
+      setup(scope) {
+        retained = scope
+      },
+    })
+    editor = new Editor(host, { defaultText: 'old', plugins: [plugin()] })
+    const old = editor.getBufferSession()!.getSnapshot()
+    const target = path === 'view' ? retained.view : retained
+    editor.update({ plugins: [] })
+    editor.setText('new')
+    target.reconcile(old, [], { edits: [{ from: 0, to: 3, text: 'old' }] })
+    expect(editor.getText()).toBe('new')
+    expect(editor.getState().canUndo).toBe(false)
+    editor.insertText('!')
+    target.authorEdits((snapshot) => snapshot).dispose()
+    expect(editor.undo()).toBe(true)
+    expect(editor.getText()).toBe('new')
+  },
+)
+
+test('a watcher removed earlier in the same delivery is skipped', () => {
+  const calls: number[] = []
+  const plugin = definePlugin({
+    name: 'example.subscriptions',
+    setup(scope) {
+      let second: { dispose(): void } | undefined
+      scope.watch(textInput, () => second?.dispose())
+      second = scope.watch(textInput, (text) => {
+        calls.push(text.length)
+        if (text.length > 1) throw new Error('removed subscription')
+      })
+    },
+  })
+  editor = new Editor(host, { defaultText: 'a', plugins: [plugin()] })
+  editor.insertText('b')
+  expect(calls).toEqual([1])
+  expect(editor.inspect().plugins).toContain('example.subscriptions')
+  expect(editor.inspect().diagnostics).toEqual([])
+})
+
+test('a failed setup on row resume cannot retire its new installation', () => {
+  const control = createEditorCapabilityToken<string>('example.resumed')
+  let resume = false
+  const tool = definePlugin<{ label: string }>({
+    name: control.id,
+    requiresRows: true,
+    restartOn: ['label'],
+    setup(scope, options) {
+      const label = options.get('label')
+      if (resume && label === 'first') {
+        editor.update({ plugins: [tool({ label: 'second' })] })
+        throw new Error('retired setup')
+      }
+      scope.provideCapability(control, label)
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft', plugins: [tool({ label: 'first' })] })
+  expect(editor.get(control)).toBe('first')
+  const pane = editor.mountContentView(document.createElement('div'), () => {})
+  resume = true
+  pane.dispose()
+  expect(editor.get(control)).toBe('second')
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(editor.inspect().plugins).toContain(control.id)
 })
 
 test('a failed first watch releases its local subscription and all partial registrations', () => {
