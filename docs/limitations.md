@@ -253,9 +253,20 @@ The part size limits individual transfers. Files can span any number of parts.
 - Why. Opening the widget should avoid copying an enormous selection into an input field.
 - Outlook. No change is planned.
 
+### Choosing a TypeScript worker
+
+The default TypeScript 7 worker needs WebAssembly JavaScript Promise Integration (JSPI).
+If either JSPI operation is unavailable, startup reports the missing feature and suggests TypeScript 6.
+The selected version stays fixed for the lifetime of the connection. Version 7 uses its own
+diagnostic scheduling and bundled declarations. Supply compiler options in project files.
+References and Rename can miss callers in sibling projects and linked packages. A shared source
+that resolves imports differently across two configs can lead to unrelated edits. Some spelling
+fixes and Extract refactorings are missing. Use TypeScript 6 for those cases.
+See the [worker guide](architecture/worker-topology.md#typescript-lsp-worker).
+
 ### TypeScript result lists
 
-- Limits. The built-in TypeScript worker returns at most **100 completion items** after filtering, and asks TypeScript for at most **256 workspace symbols**. Its typed-word completion filter scans at most **128 code units** backwards.
+- Limits. The TypeScript 6 worker returns at most **100 completion items** after filtering, and asks TypeScript for at most **256 workspace symbols**. Its typed-word completion filter scans at most **128 code units** backwards.
 - Source. `MAX_COMPLETION_ITEMS`, `MAX_TYPED_WORD` and `completion` in [completion.ts](https://github.com/ShaulLavo/singapore/blob/main/packages/typescript-lsp/src/worker/completion.ts#L10), and `MAX_WORKSPACE_SYMBOLS` in [symbols.ts](https://github.com/ShaulLavo/singapore/blob/main/packages/typescript-lsp/src/worker/symbols.ts#L8).
 - What you see. A capped completion list has `isIncomplete: true`, allowing the client to request another filtered list as you type. Workspace symbol search returns a bounded set. For a longer identifier, completion filtering uses its trailing bounded fragment.
 - Why. Filtering before capping keeps relevant completions available while bounding list transport and display work.

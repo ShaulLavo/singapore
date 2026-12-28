@@ -1,5 +1,11 @@
 import { createWorkerLspTransport, type LspWorkerLike } from '@singapore-editor/lsp/worker'
-import { LspClient } from '@singapore-editor/lsp'
+import {
+  LSP_SERVER_EXITED,
+  LspClient,
+  type LspServerMessageNotification,
+} from '@singapore-editor/lsp'
+import { TypeScriptVersion } from '../../src/version'
+import { SET_WORKSPACE_FILES } from '../../src/worker/customMethods'
 import { coreClientCapabilities, type ParitySession } from './contract'
 import { CORE_PROJECT, openAndEditCoreProject } from './cases/project'
 import { diagnosticsFromReport } from './validators'
@@ -7,15 +13,27 @@ import { diagnosticsFromReport } from './validators'
 export function createWorkerParityFixture({
   worker,
   rootUri = 'file:///',
+  version = TypeScriptVersion.Six,
+  canonicalPaths,
 }: {
   readonly worker: LspWorkerLike
   readonly rootUri?: string
+  readonly version?: TypeScriptVersion
+  readonly canonicalPaths?: Readonly<Record<string, string>>
 }) {
   const root = rootUri.endsWith('/') ? rootUri : `${rootUri}/`
+  const messages: LspServerMessageNotification[] = []
+  const transport = createWorkerLspTransport(worker)
   const client = new LspClient({
-    rootUri: root,
+    rootUri,
     timeoutMs: 20_000,
-    initializationOptions: { diagnosticDelayMs: 0 },
+    initializationOptions: {
+      canonicalPaths,
+      diagnosticDelayMs: version === TypeScriptVersion.Six ? 0 : undefined,
+    },
+    serverMessageHandler: (_, message) => messages.push(message),
+    serverRequestHandlers: { 'workspace/diagnostic/refresh': () => null },
+    notificationHandlers: { [LSP_SERVER_EXITED]: (connected) => connected.disconnect() },
     capabilities: coreClientCapabilities(),
   })
   const session: ParitySession = {
@@ -34,9 +52,10 @@ export function createWorkerParityFixture({
   return {
     client,
     session,
+    messages,
     async initialize(): Promise<void> {
-      await client.connect(createWorkerLspTransport(worker))
-      await client.notify('editor/typescript/setWorkspaceFiles', {
+      await client.connect(transport)
+      await client.notify(SET_WORKSPACE_FILES, {
         files: CORE_PROJECT.files.map((file) => ({
           path: decodeURIComponent(new URL(file.path, root).pathname),
           text: file.text,
@@ -46,6 +65,7 @@ export function createWorkerParityFixture({
     },
     dispose(): void {
       client.disconnect()
+      transport.close()
       worker.terminate?.()
     },
   }

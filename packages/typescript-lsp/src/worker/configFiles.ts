@@ -1,6 +1,7 @@
 import ts from 'typescript-api'
 import { isTypeScriptLspSourceFileName, sourcePathToFileName } from '../paths'
-import { directoryName, type ProjectConfig, type WorkspaceFiles } from './project'
+import { directoryName, type WorkspaceFiles } from '../workspacePackages'
+import type { ProjectConfig } from './project'
 
 const TypeScriptConfig = 'tsconfig.json'
 const JavaScriptConfig = 'jsconfig.json'

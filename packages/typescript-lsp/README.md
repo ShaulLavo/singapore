@@ -37,9 +37,27 @@ editor.openDocument({
 ```
 
 Supply each project's `tsconfig.json` or `jsconfig.json` alongside its sources, including any
-configuration files it extends. The worker uses the nearest matching project and prefers
+configuration files it extends. TypeScript 6 uses the nearest matching project and prefers
 `tsconfig.json` when both match in one directory. TypeScript applies its usual rules for
 `files`, `include` and `exclude`. An excluded file can still enter a project through an import.
+
+## Choose a version
+
+TypeScript 7 is the default. It requires [WebAssembly JavaScript Promise Integration](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Suspending). Choose TypeScript 6 for browsers without JSPI.
+
+```ts
+import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
+
+export const typescript = createTypeScriptLspPlugin({ version: 6, uri: 'file:///src/main.ts' })
+```
+
+The package includes both workers. Starting a built-in worker fetches only its own compiler and libraries. Serve the worker assets beside the JavaScript bundle. For TypeScript 7, serve the Wasm file with the `application/wasm` content type for streaming compilation. A browser without JSPI reports an error through `onError`. To switch versions, dispose the previous connection and create a new plugin with the version you want.
+
+Use 6 to find references or rename symbols across projects. Version 7 can miss callers in a closed project or linked package. When two configs resolve the same import differently, it can change the wrong symbol. Some spelling fixes and Extract refactorings are unavailable in 7. You may also see errors from excluded files or miss errors in a stricter child project until you open it.
+
+Version 7 reads compiler options from project files and uses its embedded standard library. Choose 6 if you need `compilerOptions`, `diagnosticDelayMs` or a custom library loader. A custom worker factory receives the selected major. A socket route connects to the server you supply.
+
+The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.3) built from [adc46273](https://github.com/ShaulLavo/tsrs/commit/adc46273220fbecc723a5dd0c18f397701d70c0d). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
 
 ## API highlights
 
@@ -58,4 +76,4 @@ Use a bundler that serves the package worker and data assets. See the [hosting g
 
 ## License
 
-MIT. [License](https://github.com/ShaulLavo/singapore/blob/main/LICENSE)
+MIT. See the [third-party notices](https://github.com/ShaulLavo/singapore/blob/main/packages/typescript-lsp/THIRD_PARTY_NOTICES) for the bundled language server and its dependencies. [License](https://github.com/ShaulLavo/singapore/blob/main/LICENSE)

@@ -596,10 +596,18 @@
     },
     {
       "api": "setTimeout",
+      "file": "packages/typescript-lsp/src/worker/delay.ts",
+      "id": "packages/typescript-lsp/src/worker/delay.ts:setTimeout:f114e900cd",
+      "justification": "A worker diagnostic or WASI clock waits off the main thread. Input disarms the clock on early wake.",
+      "line": 5,
+      "snippet": "const timer = setTimeout(resolve, milliseconds)"
+    },
+    {
+      "api": "setTimeout",
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:334b7e5e6a",
       "justification": "A request timeout inside the worker: it only rejects the pending request, and the answer clears it.",
-      "line": 859,
+      "line": 793,
       "snippet": "const timer = setTimeout(() => {"
     },
     {
@@ -607,7 +615,7 @@
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:572f43e51e",
       "justification": "Coalesces diagnostic refresh requests inside the worker; one handle, cleared before every reschedule.",
-      "line": 632,
+      "line": 569,
       "snippet": "refreshTimer = setTimeout(() => {"
     },
     {
@@ -615,16 +623,8 @@
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:6a06183b86",
       "justification": "Debounces diagnostics per document inside the worker, off the main thread; the handle is kept per URI and cleared on the next edit or close.",
-      "line": 596,
+      "line": 531,
       "snippet": "const timer = setTimeout(() => {"
-    },
-    {
-      "api": "setTimeout",
-      "file": "packages/typescript-lsp/src/worker/session.ts",
-      "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:f09d0742f8",
-      "justification": "Only resolves an awaited promise inside the worker; nothing renders from it.",
-      "line": 1020,
-      "snippet": "return new Promise((resolve) => setTimeout(resolve, milliseconds))"
     }
   ]
 }

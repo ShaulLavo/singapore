@@ -17,6 +17,7 @@ const SOURCE_PATHS = [
   'packages/lsp/src',
   'packages/lsp/package.json',
   'packages/typescript-lsp/src',
+  'packages/typescript-lsp/assets',
   'packages/typescript-lsp/package.json',
   'packages/typescript-lsp/test',
   'packages/typescript-lsp/vitest.config.ts',

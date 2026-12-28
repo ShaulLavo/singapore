@@ -9,6 +9,7 @@ import {
   sourcePathToFileName,
 } from '../paths'
 import type { TypeScriptLspLibrarySource } from '../types'
+import { LibrarySource } from '../version'
 import { codeActions, resolveCodeAction } from './codeActions'
 import {
   completion,
@@ -33,6 +34,7 @@ import {
   onTypeFormatting,
   rangeFormatting,
 } from './formatting'
+import { delay } from './delay'
 import { hover } from './hover'
 import { readBundledLibraryFiles, readCdnLibraryFiles, type LibraryFileReader } from './libraries'
 import { LineIndex } from './lineIndex'
@@ -146,7 +148,7 @@ export function createTypeScriptLanguageSession(
   let diagnosticDelayMs = DEFAULT_DIAGNOSTIC_DELAY_MS
   let formatBase = defaultFormatSettings()
   let preferences = DEFAULT_PREFERENCES
-  let librarySource: TypeScriptLspLibrarySource = 'bundled'
+  let librarySource: TypeScriptLspLibrarySource = LibrarySource.Bundled
   let clientCapabilities: lsp.ClientCapabilities = {}
   let workspaceFiles = new Map<string, string>()
   let projects: WorkspaceProjects | null = null
@@ -345,11 +347,12 @@ export function createTypeScriptLanguageSession(
     diagnosticDelayMs = initializationOptions.diagnosticDelayMs ?? DEFAULT_DIAGNOSTIC_DELAY_MS
     formatBase = { ...defaultFormatSettings(), ...initializationOptions.formatOptions }
     preferences = { ...DEFAULT_PREFERENCES, ...initializationOptions.preferences }
-    librarySource = initializationOptions.libraryFiles ?? 'bundled'
+    librarySource = initializationOptions.libraryFiles ?? LibrarySource.Bundled
     clientCapabilities = readClientCapabilities(params)
     invalidateService()
 
     return {
+      serverInfo: { name: 'typescript', version: ts.version },
       capabilities: {
         textDocumentSync: {
           openClose: true,
@@ -763,8 +766,8 @@ export function createTypeScriptLanguageSession(
 
   function libraryReader(): LibraryFileReader {
     if (options.readLibraryFiles) return options.readLibraryFiles
-    if (librarySource === 'cdn') return readCdnLibraryFiles
-    if (librarySource === 'host') return readHostLibraryFiles
+    if (librarySource === LibrarySource.Cdn) return readCdnLibraryFiles
+    if (librarySource === LibrarySource.Host) return readHostLibraryFiles
     return readBundledLibraryFiles
   }
 
@@ -917,16 +920,10 @@ function readInitializationOptions(params: unknown): InitializationOptions {
 }
 
 function librarySourceOption(value: unknown): TypeScriptLspLibrarySource | undefined {
-  if (value === 'bundled' || value === 'cdn' || value === 'host') return value
-  return undefined
+  return Object.values(LibrarySource).find((source) => source === value)
 }
 
 function readClientCapabilities(params: unknown): lsp.ClientCapabilities {
   if (!isRecord(params)) return {}
   return isRecord(params.capabilities) ? (params.capabilities as lsp.ClientCapabilities) : {}
-}
-
-function delay(milliseconds: number): Promise<void> {
-  // @justification Only resolves an awaited promise inside the worker; nothing renders from it.
-  return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
