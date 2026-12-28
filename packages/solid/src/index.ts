@@ -1,5 +1,4 @@
 import {
-  createEditorOptionSync,
   createEditorDocumentOptionSync,
   type EditorBindingControlledDocument,
   type EditorBindingDocument,
@@ -9,7 +8,6 @@ import {
   type EditorConfigurationOptions,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
-  type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
@@ -34,6 +32,7 @@ import {
   batch,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
   onCleanup,
   onMount,
@@ -175,7 +174,6 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
   const configuration = bindConfigurationOptions(options, createSolidSyncPlugin(runtime))
   const documentState = createEditorDocumentOptionSync()
   let warnedUnheardTextEdit = false
-  const optionSync = createEditorOptionSync()
 
   let lifecycle: 'pending' | 'ready' | 'disposed' = 'pending'
   let pendingHost: HTMLElement | null = null
@@ -185,7 +183,6 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     disposeEditor(runtime)
     fullText.clear()
     documentState.clear()
-    optionSync.reset()
   }
 
   const mount = (element: HTMLElement): void => {
@@ -195,7 +192,7 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
       return
     }
     dispose()
-    mountEditor(element, options, runtime, documentState, optionSync, configuration.read, () => {
+    mountEditor(element, options, runtime, documentState, configuration.read, () => {
       if (warnedUnheardTextEdit) return
       warnedUnheardTextEdit = warnUnheardControlledEdit(options)
     })
@@ -205,8 +202,8 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     lifecycle = 'ready'
     if (pendingHost) mount(pendingHost)
     configuration.track()
+    createReactiveEffects(options, runtime, documentState, configuration.read)
   })
-  createReactiveEffects(options, runtime, documentState, optionSync, configuration.read)
   onCleanup(() => {
     lifecycle = 'disposed'
     dispose()
@@ -263,7 +260,6 @@ function mountEditor(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
   documentState: EditorDocumentOptionSync,
-  optionSync: EditorOptionSync,
   configuration: Accessor<EditorConfigurationOptions>,
   warnUnheardEdit: () => void,
 ): void {
@@ -276,14 +272,20 @@ function mountEditor(
     runtime.setEditor(instance)
     runtime.setState(instance.getState())
     runtime.setTextSnapshot(instance.getTextSnapshot())
+    // On remount, selection effects must see the document their offsets belong to.
+    untrack(() => documentState.sync(instance, readReactive(options.document)))
   })
 
-  untrack(() => {
-    documentState.sync(instance, readReactive(options.document))
-    for (const descriptor of DOCUMENT_OPTIONS) {
-      optionSync.apply(instance, descriptor, controlledOptionInput(options, descriptor))
-    }
-  })
+  untrack(() => applyDocumentControls(instance, options, documentState))
+}
+
+function applyDocumentControls(
+  instance: Editor,
+  options: SolidEditorOptions,
+  documentState: EditorDocumentOptionSync,
+): void {
+  for (const descriptor of DOCUMENT_OPTIONS)
+    documentState.applyControl(instance, descriptor, controlledOptionInput(options, descriptor))
 }
 
 function createConstructorOptions(
@@ -332,6 +334,7 @@ function createConstructorOptions(
     ...configuration(),
     rangeDecorations: readReactive(rangeDecorations),
     onChange: (state, change) => {
+      documentState.noteChange(change)
       syncChange(runtime, state, change)
       reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
       untrack(() => options.onChange)?.(state, change)
@@ -402,20 +405,40 @@ function createReactiveEffects(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
   documentState: EditorDocumentOptionSync,
-  optionSync: EditorOptionSync,
   configuration: Accessor<EditorConfigurationOptions>,
 ): void {
-  createEffect(() => {
+  const settings = createMemo(configuration)
+  let applied: EditorConfigurationOptions | undefined
+  const configure = (instance: Editor) => {
+    const next = settings()
+    if (applied === next) return
+    applied = next
+    untrack(() => instance.reconfigure(next))
+  }
+  createRenderEffect(() => {
     const instance = runtime.getEditor()
-    const next = configuration()
-    untrack(() => instance?.reconfigure(next))
+    if (instance) configure(instance)
   })
-  createEffect(() => documentState.sync(runtime.getEditor(), readReactive(options.document)))
-  // One effect per descriptor, so each option tracks only the source it was given.
+  createRenderEffect(() => {
+    const instance = runtime.getEditor()
+    if (!instance) return
+    // A batch can invalidate the document first. Read the latest settings
+    // before opening it, without subscribing this effect to settings changes.
+    untrack(() => configure(instance))
+    if (runtime.getEditor() !== instance) return
+    documentState.sync(instance, readReactive(options.document))
+    if (runtime.getEditor() !== instance) return
+    untrack(() => applyDocumentControls(instance, options, documentState))
+  })
+  // Controls run after the render effects. Each tracks only its own accessor.
   for (const descriptor of DOCUMENT_OPTIONS) {
-    createEffect(() =>
-      optionSync.apply(runtime.getEditor(), descriptor, controlledOptionInput(options, descriptor)),
-    )
+    createEffect(() => {
+      const instance = runtime.getEditor()
+      if (!instance) return
+      // Read through reactive getters before leaving the tracked computation.
+      const input = descriptor.validate(controlledOptionInput(options, descriptor))
+      untrack(() => documentState.applyControl(instance, descriptor, input))
+    })
   }
 }
 

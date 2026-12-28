@@ -160,6 +160,7 @@ export class EditorInlinePresentation {
    * not already hold. Passing null takes back whatever is showing.
    */
   setInlineSuggestion(edit: TextEdit | null): boolean {
+    if (edit && !this.document.session) return false
     const shown = this.getInput().setInlineSuggestion(edit)
     this.refreshInlineMap()
     return shown

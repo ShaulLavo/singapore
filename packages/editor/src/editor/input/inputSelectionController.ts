@@ -127,12 +127,18 @@ export class InputSelectionController {
     return this.options.getSession()
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    this.#browser.runWhenCompositionEnds(run)
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    this.#browser.runWhenCompositionEnds(run, discard)
   }
 
-  clearPendingDocumentSync(): void {
-    this.#browser.clearPendingDocumentSync()
+  releaseDocument(): void {
+    this.#pointer.releaseDocument()
+    this.#browser.releaseDocument()
+    this.#editing.resetDocument()
+  }
+
+  resetMouseSelection(): void {
+    this.#pointer.resetMouseSelection()
   }
 
   syncNativeInputHandlers(editable: boolean): void {
@@ -197,12 +203,17 @@ export class InputSelectionController {
     this.#browser.syncDomSelection(options)
   }
 
+  /** Refresh the caret and input window without writing the page's native selection. */
+  syncSessionSelectionHighlight(): void {
+    this.#browser.syncSessionSelectionHighlight()
+  }
+
   acceptReconcile(): void {
     this.#browser.acceptReconcile()
   }
 
   clearSelectionHighlight(): void {
-    this.#pointer.clearSelectionHighlight()
+    this.options.view.clearSelection()
   }
 
   resolveViewSelections(): readonly EditorResolvedSelection[] {
@@ -458,6 +469,9 @@ export class InputSelectionController {
     if (!session) return
 
     const start = nowMs()
+    // The empty input can only represent the caret at zero. Document offsets
+    // from the host have no target until text is supplied.
+    if (this.options.isPristine() && (anchorOffset !== 0 || headOffset !== 0)) return
     // A caret carries no range of its own, so it is the landing that can be pulled onto the header
     // of a collapsed region instead of into the rows it hides. A range is left exactly where it was
     // asked for: the feature that built it addresses its own text through it, and find in particular
@@ -486,6 +500,11 @@ export class InputSelectionController {
     const session = this.session
     if (!session) return
     if (selections.length === 0) return
+    if (
+      this.options.isPristine() &&
+      selections.some(({ anchor, head }) => anchor !== 0 || head !== 0)
+    )
+      return
 
     const start = nowMs()
     const orderedSelections = selectionsWithLastAddedAtEnd(selections, lastAddedIndex)
@@ -505,8 +524,8 @@ export class InputSelectionController {
     selection?: EditorSelectionRange | readonly EditorSelectionRange[],
     options: DocumentSessionApplyEditsOptions = {},
   ): boolean {
-    // True only when the edits reached the document; a read-only, provisional or empty editor
-    // refuses them, and callers that report success must say so.
+    // Report success only for edits that landed. Read-only, provisional and detached views
+    // refuse edits.
     return this.options.runInOperation(() => {
       const session = this.session
       if (!session) return false

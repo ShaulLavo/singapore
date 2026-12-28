@@ -68,6 +68,7 @@ import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/te
 import { createFoldMap } from '../src/foldMap'
 
 import type { VirtualizedTextView } from '../src/virtualization'
+import { createCompositionEvent } from './factories/beforeInput'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { readAll } from './factories/snapshotText'
 import {
@@ -525,12 +526,6 @@ function caretTransform(): string {
   return (document.querySelector('.editor-virtualized-caret') as HTMLElement).style.transform
 }
 
-function createCompositionEvent(type: string, data = ''): CompositionEvent {
-  const event = new Event(type, { bubbles: true }) as CompositionEvent
-  Object.defineProperty(event, 'data', { configurable: true, value: data })
-  return event
-}
-
 function createCopyEvent(): {
   readonly event: ClipboardEvent
   readonly formatCount: () => number
@@ -572,6 +567,21 @@ function spyOnNativeSelection() {
       removeAllRanges.mockRestore()
     },
   }
+}
+
+function changeDragTarget(editor: Editor, action: string): void {
+  if (action === 'clear') {
+    editor.clear()
+    editor.edit({ from: 0, to: 0, text: 'hello world' })
+    return
+  }
+  if (action === 'load') return editor.setText('hello world')
+  if (action === 'attach') return editor.attachSession(createDocumentSession('hello world'))
+  if (action === 'edit') {
+    editor.edit({ from: 0, to: 11, text: 'hello world' })
+    return
+  }
+  editor.setEditability('readonly')
 }
 
 function pressMouse(init: MouseEventInit): MouseEvent {
@@ -5225,6 +5235,84 @@ describe('Editor', () => {
       releaseMouse({ clientX: 56, clientY: 400 })
 
       expect(resolvedSelectionRanges(session)).toEqual([{ anchor: 2, head: 7, start: 2, end: 7 }])
+    })
+
+    function dragSelectedWord() {
+      const session = createDocumentSession('alpha bravo')
+      session.setSelection(0, 5)
+      editor.attachSession(session)
+      mockEditorViewport(editorRoot(), 200, 200, 200)
+      expect(pressMouse({ clientX: 16, clientY: 10 }).defaultPrevented).toBe(true)
+      moveMouse({ clientX: 88, clientY: 10 })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 5 }])
+    }
+
+    it.each(['clear', 'restore'])('keeps the current text drag during history %s', (action) => {
+      const source = createEditorTextBuffer('alpha')
+      createEditorBufferSession(source).applyEdits([{ from: 5, to: 5, text: ' bravo' }])
+      const history = source.serializeHistory()!
+      const buffer = createEditorTextBuffer('alpha bravo')
+      if (action === 'clear') expect(buffer.restoreHistory(history)).toBe(true)
+      const session = createEditorBufferSession(buffer)
+      session.setSelection(6, 11)
+      editor.attachSession(session)
+      mockEditorViewport(editorRoot(), 200, 200, 200)
+      pressMouse({ clientX: 64, clientY: 10 })
+      moveMouse({ clientX: 0, clientY: 10 })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 6, headOffset: 11 }])
+      if (action === 'clear') expect(buffer.clearHistory().kind).toBe('checkout')
+      if (action === 'restore') expect(buffer.restoreHistory(history)).toBe(true)
+      releaseMouse({ clientX: 0, clientY: 10 })
+      expect(editor.materializeFullText()).toBe('bravoalpha ')
+      expect(editor.dispatchCommand('undo')).toBe(true)
+      expect(editor.materializeFullText()).toBe('alpha bravo')
+    })
+
+    it('cancels a text drag when clear releases the draft before mouseup', () => {
+      dragSelectedWord()
+      editor.clear()
+      releaseMouse({ clientX: 88, clientY: 10 })
+      expect(editor.getPresentationState()).toBe('empty')
+      expect(editor.materializeFullText()).toBe('')
+    })
+
+    it.each(['clear', 'load', 'attach', 'edit', 'read-only'])(
+      'does not carry the old selection into a changed drag target after %s',
+      (action) => {
+        dragSelectedWord()
+        changeDragTarget(editor, action)
+        const before = editor.getSelections()
+        releaseMouse({ clientX: 88, clientY: 10 })
+        const expected = action === 'read-only' ? 'alpha bravo' : 'hello world'
+        expect(editor.materializeFullText()).toBe(expected)
+        expect(editor.getSelections()).toEqual(before)
+      },
+    )
+
+    it('forgets a double-click anchor before a shift-click in the cleared editor', () => {
+      editor.setText('alpha bravo')
+      mockEditorViewport(editorRoot(), 200, 200, 200)
+      pressMouse({ clientX: 16, clientY: 10, detail: 2 })
+      releaseMouse({ clientX: 16, clientY: 10 })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 5 }])
+      editor.clear()
+      pressMouse({ clientX: 0, clientY: 10, shiftKey: true })
+      releaseMouse({ clientX: 0, clientY: 10 })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+      expect(editor.getPresentationState()).toBe('empty')
+    })
+
+    it.each(['edit', 'load'])('cancels an active selection drag on %s', (action) => {
+      editor.setText('alpha bravo')
+      mockEditorViewport(editorRoot(), 200, 200, 200)
+      pressMouse({ clientX: 16, clientY: 10 })
+      moveMouse({ clientX: 56, clientY: 10 })
+      if (action === 'load') editor.setText('hello world')
+      else editor.edit({ from: 0, to: 11, text: 'hello world' })
+      const before = editor.getSelections()
+      moveMouse({ clientX: 88, clientY: 10 })
+      releaseMouse({ clientX: 88, clientY: 10 })
+      expect(editor.getSelections()).toEqual(before)
     })
 
     it('carries the selected text to where a drag from inside it lets go', () => {

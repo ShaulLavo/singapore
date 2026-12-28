@@ -1,4 +1,4 @@
-import { createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
+import { batch, createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
@@ -14,6 +14,12 @@ import {
   type EditorProps,
   type SolidEditorOptions,
 } from '@singapore-editor/solid'
+import {
+  cancelledRanges,
+  checkCancelledRange,
+  checkDraftInput,
+  draftInputs,
+} from '../../editor/test/factories/draftInput'
 
 let cleanup: (() => void) | undefined
 
@@ -23,7 +29,184 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function composeAndChangeLanguage(
+  controller: ReturnType<typeof createEditor>,
+  changeLanguage: () => void,
+) {
+  const editor = controller.editor()!
+  const input = editor.getInputElement()
+  input.focus()
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  changeLanguage()
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+  return editor
+}
+
 describe('Solid Editor', () => {
+  it.each(cancelledRanges)('discards a cancelled range on a reactive read (%s)', async (action) => {
+    const [file, setFile] = createSignal({ defaultText: 'alpha', languageId: '' })
+    const range = { anchor: 1, head: 3 }
+    let controller!: ReturnType<typeof createEditor>
+    function selection() {
+      controller.textSnapshot()
+      if (!file().languageId) return
+      return action.endsWith('inline') ? { ...range } : range
+    }
+    mountView(() => {
+      const host = document.createElement('div')
+      controller = createEditor({
+        document: file,
+        height: 'content',
+        inputRoute: 'textarea',
+        selection,
+      })
+      controller.ref(host)
+      return host
+    })
+    const request = () => setFile({ defaultText: 'alpha', languageId: 'plaintext' })
+    await checkCancelledRange(controller.editor()!, request, action, batch)
+  })
+
+  it.each([
+    ['editor', 'xy日本語'],
+    ['session', 'xy日本語'],
+    ['new request', '日xy語'],
+    ['same offsets', 'xy日本語'],
+    ['reissued request', 'xy語'],
+  ] as const)(
+    'scopes a deferred range to the session that received it (%s)',
+    async (move, expected) => {
+      const [file, setFile] = createSignal({ text: '', languageId: '' })
+      const [selection, request] = createSignal<{ anchor: number; head: number }>()
+      let controller!: ReturnType<typeof createEditor>
+      function echo(text: string) {
+        if (text !== '日本語') return setFile({ text, languageId: 'plaintext' })
+        const editor = controller.editor()!
+        request({ anchor: 0, head: 2 })
+        editor.setText(text)
+        const target = move === 'session' ? editor.getBufferSession()! : editor
+        target.setSelection(0)
+        if (move === 'new request') request({ anchor: 1, head: 2 })
+        if (move === 'reissued request') request(undefined)
+        if (move === 'reissued request' || move === 'same offsets') request({ anchor: 0, head: 2 })
+        setFile({ text, languageId: 'plaintext' })
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          document: file,
+          inputRoute: 'textarea',
+          height: 'content',
+          selection,
+          onTextChange: echo,
+        })
+        controller.ref(host)
+        return host
+      })
+      const editor = composeAndChangeLanguage(controller, () =>
+        setFile({ text: '', languageId: 'plaintext' }),
+      )
+      await expect.poll(() => editor.getState().languageId).toBe('plaintext')
+      await userEvent.keyboard('xy')
+      expect(mounted.text()).toBe(expected)
+    },
+  )
+
+  it.each(['unchanged', 'editor', 'session'] as const)(
+    'preserves the %s caret during a synchronous composition echo',
+    async (move) => {
+      const [file, setFile] = createSignal({ text: '', languageId: '' })
+      let controller!: ReturnType<typeof createEditor>
+      function echo(text: string) {
+        const editor = controller.editor()!
+        if (text === '日本語' && move === 'editor') editor.setSelection(0)
+        if (text === '日本語' && move === 'session') editor.getBufferSession()!.setSelection(0)
+        setFile({ text, languageId: 'plaintext' })
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          document: file,
+          height: 'content',
+          inputRoute: 'textarea',
+          selection: () =>
+            controller.textSnapshot()?.length === 3 ? { anchor: 0, head: 2 } : undefined,
+          onTextChange: echo,
+        })
+        controller.ref(host)
+        return host
+      })
+      const editor = composeAndChangeLanguage(controller, () =>
+        setFile({ text: '', languageId: 'plaintext' }),
+      )
+      await expect.poll(() => editor.getState().languageId).toBe('plaintext')
+      expect(editor.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: move === 'unchanged' ? 2 : 0 },
+      ])
+      await userEvent.keyboard('xy')
+      expect(mounted.text()).toBe(move === 'unchanged' ? 'xy語' : 'xy日本語')
+    },
+  )
+
+  it.each(['fresh', 'already queued', 'superseded'] as const)(
+    'resolves %s selections derived from a committed composition',
+    async (when) => {
+      const [file, setFile] = createSignal({ defaultText: '', languageId: '' })
+      let controller!: ReturnType<typeof createEditor>
+      const selection = () => {
+        const length = controller.textSnapshot()?.length
+        if (length === 3 || (when === 'already queued' && file().languageId))
+          return { anchor: 0, head: 2 }
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          document: file,
+          inputRoute: 'textarea',
+          height: 'content',
+          selection,
+        })
+        controller.ref(host)
+        return host
+      })
+      const editor = composeAndChangeLanguage(controller, () =>
+        setFile({ defaultText: '', languageId: 'plaintext' }),
+      )
+      if (when === 'superseded') editor.setSelection(0)
+      await expect.poll(() => editor.getState().languageId).toBe('plaintext')
+      expect(editor.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: when === 'superseded' ? 0 : 2 },
+      ])
+      await userEvent.keyboard('xy')
+      expect(mounted.text()).toBe(when === 'superseded' ? 'xy日本語' : 'xy語')
+    },
+  )
+
+  it.each(draftInputs)(
+    'keeps the first draft input through a reactive read after %s',
+    async (action, head, text) => {
+      let controller!: ReturnType<typeof createEditor>
+      const selection = { anchor: 0, head }
+      const readSelection = () => {
+        controller.textSnapshot()
+        return selection
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          height: 'content',
+          inputRoute: 'textarea',
+          selection: readSelection,
+        })
+        controller.ref(host)
+        return host
+      })
+      await expect.poll(() => controller.editor()).toBeTruthy()
+      await checkDraftInput(controller.editor()!, action, text)
+      expect(mounted.text()).toBe(text + 'xy')
+    },
+  )
+
   it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
     const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
     const [defaultValue, setDefaultValue] = createSignal('alpha')
@@ -74,6 +257,50 @@ describe('Solid Editor', () => {
     await expect.poll(mounted.text).toBe('external')
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(mounted.editor()).toBe(editor)
+  })
+
+  it('keeps IME text after an unchanged selection arrives during composition', async () => {
+    const [value, setValue] = createSignal('alpha', { equals: false })
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      onChange: setValue,
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+    })
+    await expect.poll(mounted.text).toBe('alpha')
+    setValue('')
+    await expect.poll(mounted.text).toBe('')
+    const input = mounted.editor().querySelector('textarea')!
+    input.focus()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    setValue('')
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+    await expect.poll(mounted.text).toBe('日本語')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('日本語x')
+  })
+
+  it('respects keyboard navigation while a controlled selection is out of range', async () => {
+    const [value, setValue] = createSignal('alpha')
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onChange: setValue,
+    })
+    await expect.poll(mounted.text).toBe('alpha')
+    setValue('a')
+    await expect.poll(mounted.text).toBe('a')
+    mounted.editor().querySelector('textarea')!.focus()
+    await userEvent.keyboard('{End}{Home}')
+    setValue('abcde')
+    await expect.poll(mounted.text).toBe('abcde')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('xabcde')
   })
 
   it('dispatches edits to the current controlled callback', async () => {

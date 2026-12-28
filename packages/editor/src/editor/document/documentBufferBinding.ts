@@ -191,7 +191,8 @@ export class EditorDocumentBufferBinding {
   }
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
-    if (this.document.session !== session) return
+    if (this.document.inputSession !== session) return
+    if (this.document.pristine && !isTextSessionChange(event.change)) return
     const selections = publishedSelectionForView(event.change, session.view)
     if (event.change.kind === DocumentSessionChangeKind.saveCheckpoint) {
       const change = { ...event.change, selections }
@@ -206,7 +207,9 @@ export class EditorDocumentBufferBinding {
     this.transactions.deliverBufferChange(event, () => {
       try {
         const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
+        // Clearing or restoring history publishes a checkout without moving any anchors.
         if (
+          event.revisionBefore !== event.revisionAfter &&
           event.change.kind !== DocumentSessionChangeKind.synchronize &&
           event.sourceViewId !== session.view.viewId
         ) {
@@ -232,6 +235,9 @@ export class EditorDocumentBufferBinding {
   }
 
   disposeBufferSubscriptions(): void {
+    // A paint callback may have replaced the document before the input pass flushes.
+    // Drop its view updates while preserving the independently queued transactions.
+    this.hooks.operation()?.discardViewChanges()
     this.transactions.detach()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()
@@ -246,17 +252,21 @@ export class EditorDocumentBufferBinding {
     totalStart = nowMs(),
     options: SessionChangeOptions = {},
   ): void {
-    if (editorBufferSession(this.document.session) && isTextSessionChange(change)) {
-      if (this.hooks.operation()?.amend(change, totalName, totalStart, options)) return
-      if (this.publishedBufferSnapshots.has(change.textSnapshot)) return
-      this.pendingBufferChangeOptions.set(change.textSnapshot, {
-        change,
-        totalName,
-        totalStart,
-        options,
-      })
-      return
-    }
-    this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+    if (!isTextSessionChange(change))
+      return this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+
+    // Buffer listeners run before the input handler returns. The callback may even have
+    // detached the originating buffer, so check publication before consulting the new view.
+    if (this.hooks.operation()?.amend(change, totalName, totalStart, options)) return
+    if (this.publishedBufferSnapshots.has(change.textSnapshot)) return
+    if (!editorBufferSession(this.document.inputSession))
+      return this.hooks.applyPublishedSessionChange(change, totalName, totalStart, options)
+
+    this.pendingBufferChangeOptions.set(change.textSnapshot, {
+      change,
+      totalName,
+      totalStart,
+      options,
+    })
   }
 }

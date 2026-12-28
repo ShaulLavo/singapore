@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
+import { createPlugin } from '../src/createPlugin'
 import { createDocumentSession } from '@singapore-editor/core'
 import {
   EDITOR_PASTE_HANDLER,
@@ -64,7 +65,160 @@ function open(text: string, languageId: string, plugins: readonly EditorPlugin[]
   }
 }
 
+function transfer(source: 'paste' | 'drop', text: string): Event {
+  const data = transferDouble(new Map([['text/plain', text]]), [])
+  if (source === 'drop') {
+    const drop = dragEvent('drop', data, 0)
+    editorRoot().dispatchEvent(drop)
+    return drop
+  }
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: data })
+  editorInput().dispatchEvent(event)
+  return event
+}
+
+function interruptTransfer(action: string): void {
+  if (action === 'preview') return editor!.setContent('preview')
+  if (action === 'replace') return editor!.setText('replacement')
+  if (action === 'clear') return editor!.clear()
+  if (action === 'detach') return editor!.detachSession()
+  editor!.setEditability('readonly')
+}
+
+describe.each(['paste', 'drop'] as const)('reentrant first %s', (source) => {
+  it.each([
+    ['preview', null, 'preview'],
+    ['preview', ['claim'], 'preview'],
+    ['read-only', null, ''],
+    ['read-only', ['claim'], ''],
+    ['replace', ['claim'], 'replacement'],
+    ['clear', null, ''],
+    ['detach', ['claim'], ''],
+  ] as const)('cancels after %s when the handler returns %j', (action, result, expected) => {
+    const asked: string[] = []
+    const handler: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste(context) {
+        asked.push(context.source)
+        interruptTransfer(action)
+        return result
+      },
+    }
+    const created = createVisibleEditor(container, { plugins: [pasteHandlerPlugin(handler)] })
+    editor = created
+    created.focus()
+    mockEditorViewport(editorRoot(), 200, 200)
+    expect(transfer(source, 'x').defaultPrevented).toBe(true)
+    expect(asked).toEqual([source])
+    expect(created.materializeFullText()).toBe(expected)
+    expect(created.getState().canUndo).toBe(false)
+  })
+
+  it.each([false, true])(
+    'preserves redo after a handler edits and undoes, claimed %s',
+    (claimed) => {
+      const handler: EditorPasteHandler = {
+        mimeTypes: ['text/plain'],
+        handlePaste() {
+          editor!.edit({ from: 0, to: 0, text: 'temp' })
+          editor!.dispatchCommand('undo')
+          return claimed ? ['claim'] : null
+        },
+      }
+      const opened = open('', 'typescript', [pasteHandlerPlugin(handler)])
+      mockEditorViewport(editorRoot(), 200, 200)
+      transfer(source, 'x')
+      expect(opened.text()).toBe('')
+      expect(editor!.dispatchCommand('redo')).toBe(true)
+      expect(opened.text()).toBe('temp')
+    },
+  )
+
+  it('stops other handlers if a provider changes the target', () => {
+    const second = vi.fn(() => ['late'])
+    const first: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste() {
+        editor!.clear()
+        return null
+      },
+    }
+    editor = createVisibleEditor(container, {
+      plugins: [
+        pasteHandlerPlugin(first, { language: '*', priority: 20 }),
+        pasteHandlerPlugin({ mimeTypes: ['text/plain'], handlePaste: second }),
+      ],
+    })
+    editor.focus()
+    mockEditorViewport(editorRoot(), 200, 200)
+    transfer(source, 'x')
+    expect(second).not.toHaveBeenCalled()
+    expect(editor.materializeFullText()).toBe('')
+  })
+
+  it('does not reuse a claim after its handler moves the caret in the same document', () => {
+    const handler: EditorPasteHandler = {
+      mimeTypes: ['text/plain'],
+      handlePaste() {
+        editor!.setSelection(3)
+        return ['claim']
+      },
+    }
+    const opened = open('abc', 'typescript', [pasteHandlerPlugin(handler)])
+    mockEditorViewport(editorRoot(), 200, 200)
+    transfer(source, 'x')
+    expect(opened.text()).toBe('abc')
+    expect(editor!.getSelections()[0]?.headOffset).toBe(3)
+  })
+})
+
 describe('paste handlers', () => {
+  it('reports blocked programmatic cut and paste without requesting clipboard access', () => {
+    const gate = createPlugin({ name: 'block', view: (scope) => scope.textGate(() => false) })
+    const opened = open('old', 'typescript', [gate])
+    opened.select({ anchor: 0, head: 3 })
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const clipboard = { readText: vi.fn(async () => 'x'), writeText: vi.fn(async () => undefined) }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    try {
+      expect(editor!.dispatchCommand('cut')).toBe(false)
+      expect(editor!.dispatchCommand('paste')).toBe(false)
+      expect(clipboard.readText).not.toHaveBeenCalled()
+      expect(clipboard.writeText).not.toHaveBeenCalled()
+      expect(opened.text()).toBe('old')
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('discards a delayed clipboard read even when undo restores the original selection and text', async () => {
+    const opened = open('', 'typescript')
+    let finish!: (text: string) => void
+    const pending = new Promise<string>((resolve) => {
+      finish = resolve
+    })
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText: () => pending },
+    })
+    try {
+      expect(editor!.dispatchCommand('paste')).toBe(true)
+      editor!.edit({ from: 0, to: 0, text: 'temp' })
+      expect(editor!.dispatchCommand('undo')).toBe(true)
+      finish('late')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(opened.text()).toBe('')
+      expect(editor!.dispatchCommand('redo')).toBe(true)
+      expect(opened.text()).toBe('temp')
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('pastes text at the caret when Async Clipboard only offers plain text', async () => {
     const opened = open('abc\ndef', 'typescript')
     opened.select({ anchor: 1, head: 1 })

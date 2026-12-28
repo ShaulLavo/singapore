@@ -86,7 +86,7 @@ export class EditorDocumentTransactions {
   attach(): void {
     if (this.isDisposed() || this.transactionAttachment || this.transactionListeners.size === 0)
       return
-    const session = editorBufferSession(this.document.session)
+    const session = editorBufferSession(this.document.inputSession)
     if (!session) return
     const attachment: TransactionAttachment = {
       session,
@@ -95,7 +95,7 @@ export class EditorDocumentTransactions {
       unsubscribe: subscribeDocumentTransactions(session.buffer, (event) => {
         if (
           this.transactionAttachment !== attachment ||
-          this.document.session !== session ||
+          this.document.inputSession !== session ||
           event.revisionAfter === event.revisionBefore ||
           event.change.kind === DocumentSessionChangeKind.reconcile
         )

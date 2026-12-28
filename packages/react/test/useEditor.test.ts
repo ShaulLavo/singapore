@@ -33,6 +33,15 @@ import {
   type ReactEditorStoreSnapshot,
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
+import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
+import {
+  beforeCompositionEnds,
+  cancelledLoadCases,
+  queuedSelectionCases,
+  queuedUpdate,
+  selectionCallback,
+  selectionCallbacks,
+} from '../../editor/test/factories/controlledSelection'
 
 class MockHighlight extends Set<Range> {}
 
@@ -78,6 +87,28 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, '__EDITOR_PERFORMANCE_DIAGNOSTICS__')
   document.body.replaceChildren()
 })
+
+function startComposition(input: HTMLElement) {
+  act(() => {
+    input.dispatchEvent(createCompositionEvent('compositionstart'))
+  })
+}
+
+async function endComposition(input: HTMLElement, text: string, beforeEnd?: () => void) {
+  await act(async () => {
+    beforeEnd?.()
+    input.dispatchEvent(createCompositionEvent('compositionend', text))
+    await Promise.resolve()
+  })
+}
+
+function replaceOnLanguageChange(
+  mounted: MountedEditor,
+): NonNullable<ReactEditorOptions['onChange']> {
+  return (state) => {
+    if (state.languageId === 'plaintext') mounted.controller.commands.setText('bravo')
+  }
+}
 
 describe('useEditor', () => {
   it('moves selector subscriptions to a replacement controller', () => {
@@ -199,6 +230,392 @@ describe('useEditor', () => {
     expect(new Set(events.map((event) => event.documentGeneration)).size).toBe(1)
     expect(mounted.controller.materializeFullText()).toBe('alpha')
     mounted.dispose()
+  })
+
+  it.each(['mount', 'switch', 'saved paint', 'missing key'])(
+    'defers a controlled selection for a pending document on %s',
+    (scenario) => {
+      const selection = { anchor: 1, head: 3 }
+      const file = { documentId: 'a.ts', defaultText: 'alpha' }
+      const pending: ReactEditorOptions = {
+        document: scenario === 'missing key' ? file : null,
+        documentKey: scenario === 'missing key' ? null : 'a.ts',
+        selection,
+      }
+      if (scenario === 'saved paint') {
+        const snapshot = captureSavedPaint('saved')
+        expectPendingSelection(
+          mountSnapshotEditor({ ...pending, snapshot }),
+          file,
+          selection,
+          'provisional',
+        )
+        return
+      }
+      if (scenario !== 'switch') {
+        expectPendingSelection(mountReactEditor(pending), file, selection, 'empty')
+        return
+      }
+      const mounted = mountReactEditor({
+        documentKey: 'b.ts',
+        document: { documentId: 'b.ts', defaultText: 'beta' },
+        selection: { anchor: 2 },
+      })
+      mounted.render(pending)
+      expectPendingSelection(mounted, file, selection, 'empty')
+    },
+  )
+
+  it.each(cancelledLoadCases)(
+    'handles %s offsets after a load cancels deferred controls',
+    async (action, selection, expected) => {
+      const mounted = mountReactEditor({
+        document: { defaultText: 'alpha' },
+        selection: { anchor: 1, head: 2 },
+        inputRoute: 'textarea',
+      })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        startComposition(input)
+        const document = { defaultText: 'alpha', languageId: 'plaintext' }
+        mounted.render({ document, selection: { anchor: 2, head: 4 } })
+        await endComposition(input, '語', () => mounted.controller.commands.setText('bravo'))
+        if (action === 'released and reissued') mounted.render({ document, selection: null })
+        mounted.render({ document, selection })
+        expect(editor.materializeFullText()).toBe('bravo')
+        expect(editor.getSelections()).toMatchObject([expected])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('leaves a synchronous replacement at its caret when the range prop is unchanged', () => {
+    const selection = { anchor: 1, head: 2 }
+    const mounted = mountReactEditor({
+      document: { defaultText: 'alpha' },
+      selection,
+      inputRoute: 'textarea',
+    })
+    try {
+      const editor = mounted.controller.getEditor()!
+      mounted.render({
+        document: { defaultText: 'alpha', languageId: 'plaintext' },
+        selection,
+        onChange: replaceOnLanguageChange(mounted),
+      })
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('bravox')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['typed', 'moved'])('keeps a %s caret when the parent appends text', (action) => {
+    const options = {
+      selection: { anchor: 1, head: 2 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      if (action === 'typed') input.dispatchEvent(insertTextEvent('x'))
+      else editor.setSelection(4)
+      const text = action === 'typed' ? 'axpha!' : 'alpha!'
+      mounted.render({ ...options, document: { text } })
+      input.dispatchEvent(insertTextEvent('y'))
+      expect(editor.materializeFullText()).toBe(action === 'typed' ? 'axypha!' : 'alphya!')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['language', 'text'])(
+    'prefers a selection from the %s change handler over a queued range',
+    async (change) => {
+      const textChanged = change === 'text'
+      const initial = textChanged ? { text: 'alpha' } : { defaultText: 'alpha' }
+      const mounted = mountReactEditor({ document: initial, inputRoute: 'textarea' })
+      const document = textChanged
+        ? { text: 'alpha!' }
+        : { defaultText: 'alpha', languageId: 'plaintext' }
+      const editor = mounted.controller.getEditor()!
+      const selection = { anchor: 3, head: 4 }
+      const onTextChange = vi.fn()
+      let reacted = false
+      function onChange(state: { languageId: string | null; length: number }) {
+        if (reacted || (textChanged ? state.length !== 6 : state.languageId !== 'plaintext')) return
+        reacted = true
+        mounted.render({ document, selection, onChange, onTextChange })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 3, headOffset: 4 }])
+      }
+      try {
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        mounted.render({ document, selection: { anchor: 1, head: 2 }, onChange, onTextChange })
+        expect(reacted).toBe(false)
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
+        await Promise.resolve()
+        expect(reacted).toBe(true)
+        input.dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxa!' : 'alpxa')
+        if (textChanged)
+          mounted.render({ document: { text: 'alpxa!' }, selection, onChange, onTextChange })
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(textChanged ? 'alpxya!' : 'alpxya')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('drops deferred controls if the language change callback replaces the document', async () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render({
+        document: { defaultText: 'alpha', languageId: 'plaintext' },
+        selection: { anchor: 1, head: 2 },
+        onChange: replaceOnLanguageChange(mounted),
+      })
+      expect(editor.materializeFullText()).toBe('alpha')
+      await endComposition(input, '')
+      expect(editor.materializeFullText()).toBe('bravo')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies the latest pending range after composition accepts longer controlled text', async () => {
+    const mounted = mountReactEditor({ document: { text: 'a' }, inputRoute: 'textarea' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      startComposition(input)
+      mounted.render({ document: { text: 'alpha' }, selection: { anchor: 2, head: 4 } })
+      mounted.render({ document: { text: 'alpha' }, selection: { anchor: 1, head: 3 } })
+      expect(editor.materializeFullText()).toBe('a')
+      await endComposition(input, '語')
+      expect(editor.materializeFullText()).toBe('alpha')
+      expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['clear', 'append'])(
+    'keeps an old range from replacing newly typed text after a parent %s',
+    (action) => {
+      const selection = { anchor: 1, head: action === 'clear' ? 3 : 4 }
+      const options = { selection, inputRoute: 'textarea', onTextChange: vi.fn() } as const
+      const text = action === 'clear' ? 'alpha' : 'abcd'
+      const mounted = mountReactEditor({ ...options, document: { text } })
+      try {
+        const editor = mounted.controller.getEditor()!
+        if (action === 'clear') mounted.render({ ...options, document: { text: '' } })
+        typeAndEcho(mounted, options, action === 'clear' ? 'abcd' : 'xyz')
+        const expected = action === 'clear' ? 'abcd' : 'axyz!'
+        expect(editor.materializeFullText()).toBe(expected)
+        mounted.render({
+          ...options,
+          document: { text: expected },
+          selection: { anchor: 0, head: 1 },
+        })
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('does not restore an inherited range after a render during composition', async () => {
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      mounted.render({ ...options, document: { text: '' } })
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      mounted.render({ ...options, document: { text: '' } })
+      input.dispatchEvent(createCompositionEvent('compositionend', '日本語'))
+      await Promise.resolve()
+      expect(editor.materializeFullText()).toBe('日本語')
+      mounted.render({ ...options, document: { text: '日本語' } })
+      input.dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('日本語x')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['before', 'during', 'after'])(
+    'honors a caret move %s controlled text contracts',
+    (when) => {
+      let target: Editor | undefined
+      const options = {
+        selection: { anchor: 1, head: 3 },
+        inputRoute: 'textarea',
+        onTextChange: vi.fn(),
+        onChange(state: { length: number }) {
+          if (!target || state.length !== 1) return
+          const editor = target
+          target = undefined
+          moveToStart(editor)
+        },
+      } as const
+      const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+      try {
+        const editor = mounted.controller.getEditor()!
+        if (when === 'before') editor.setSelection(0)
+        if (when === 'during') target = editor
+        mounted.render({ ...options, document: { text: 'a' } })
+        if (when === 'after') moveToStart(editor)
+        expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+        mounted.render({ ...options, document: { text: 'abcde' } })
+        editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+        expect(editor.materializeFullText()).toBe('xabcde')
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it.each(selectionCallbacks)('respects the caret after %s', (action, expected) => {
+    const callback = selectionCallback(action)
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onChange: callback.onChange,
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      callback.attach(editor)
+      mounted.render({ ...options, document: { text: 'a' } })
+      mounted.render({ ...options, document: { text: 'abcde' } })
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe(expected)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(['load', 'view move'])('respects an intervening %s before a parent update', (action) => {
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      mounted.render({ ...options, document: { text: 'a' } })
+      if (action === 'load') editor.setText('abcde')
+      if (action === 'view move') editor.getBufferSession()!.setSelection(0)
+      mounted.render({ ...options, document: { text: 'abcde' } })
+      editor.getInputElement().dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe(action === 'load' ? 'abcdex' : 'xabcde')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it.each(queuedSelectionCases)(
+    'resolves a queued selection after %s',
+    async (action, expected) => {
+      const update = queuedUpdate(action)
+      const options = {
+        inputRoute: 'textarea',
+        onChange: update.onChange,
+        onTextChange: vi.fn(),
+      } as const
+      const mounted = mountReactEditor({ ...options, document: update.initial })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        mounted.render({
+          ...options,
+          document: update.next,
+          selection: { anchor: 1, head: 3 },
+        })
+        update.arm(editor)
+        const text = beforeCompositionEnds(editor, action)
+        input.dispatchEvent(createCompositionEvent('compositionend', text))
+        await Promise.resolve()
+        input.dispatchEvent(insertTextEvent('x'))
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(expected)
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('restores an unchanged controlled range after text temporarily contracts', () => {
+    const selection = { anchor: 1, head: 3 }
+    const scrollPosition = { top: 0, left: 0 }
+    const mounted = mountReactEditor({ document: { text: 'test' }, selection, scrollPosition })
+    try {
+      const scroll = vi.spyOn(mounted.controller.getEditor()!, 'setScrollPosition')
+      mounted.render({ document: { text: '' }, selection, scrollPosition })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      mounted.render({ document: { text: 'alpha' }, selection, scrollPosition })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('waits for the controlled text to contain the requested range', () => {
+    const selection = { anchor: 1, head: 3 }
+    const mounted = mountReactEditor({ document: null, selection })
+    try {
+      mounted.render({ document: { documentId: 'a', text: '' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: 0 },
+      ])
+      mounted.render({ document: { documentId: 'a', text: 'alpha' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 1, headOffset: 3 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('applies the same controlled range again to a new document after clearing', () => {
+    const selection = { anchor: 3, head: 1 }
+    const mounted = mountReactEditor({
+      document: { documentId: 'a', defaultText: 'first' },
+      selection,
+    })
+    try {
+      mounted.render({ document: null, selection })
+      mounted.render({ document: { documentId: 'b', defaultText: 'second' }, selection })
+      expect(mounted.controller.getEditor()!.getSelections()).toMatchObject([
+        { anchorOffset: 3, headOffset: 1 },
+      ])
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('clears an outgoing target while the next document is unavailable without remounting', () => {
@@ -1451,6 +1868,24 @@ function SelectionProbe({
   return null
 }
 
+function expectPendingSelection(
+  mounted: MountedEditor,
+  document: { documentId: string; defaultText: string },
+  selection: { anchor: number; head: number },
+  state: 'empty' | 'provisional',
+) {
+  try {
+    const editor = mounted.controller.getEditor()!
+    expect(editor.getPresentationState()).toBe(state)
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 0 }])
+    mounted.render({ documentKey: document.documentId, document, selection })
+    expect(mounted.controller.getEditor()).toBe(editor)
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
+  } finally {
+    mounted.dispose()
+  }
+}
+
 function mountReactEditor(options: ReactEditorOptions = {}, strict = false): MountedEditor {
   let controller!: ReactEditorController
   const host = document.createElement('div')
@@ -1614,4 +2049,18 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 
 function textSnapshotReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
   return diagnostics.filter((diagnostic) => diagnostic.name === 'textSnapshot.materializeFullText')
+}
+
+function moveToStart(editor: Editor): void {
+  editor.setSelection(1)
+  editor.setSelection(0)
+}
+
+function typeAndEcho(mounted: MountedEditor, options: ReactEditorOptions, keys: string): void {
+  const editor = mounted.controller.getEditor()!
+  for (const key of keys) {
+    editor.getInputElement().dispatchEvent(insertTextEvent(key))
+    const suffix = key === 'x' ? '!' : ''
+    mounted.render({ ...options, document: { text: editor.materializeFullText() + suffix } })
+  }
 }
