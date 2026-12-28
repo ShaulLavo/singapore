@@ -648,7 +648,7 @@ export function createTypeScriptLanguageSession(
     const [project] = await state.forFile(document.fileName)
     if (state !== projects || !project || isCancelled(id)) return params
     if (!isCurrentDocument(document, documentForUri(document.uri), state)) return params
-    return run(serviceContext(project, id, formatBase))
+    return run(serviceContext(project, id, formatBase, document))
   }
 
   async function searchSymbols(params: unknown, id: JsonRpcRequestId | null) {
@@ -665,6 +665,7 @@ export function createTypeScriptLanguageSession(
     project: ProjectService,
     id: JsonRpcRequestId | null,
     formatSettings: ts.FormatCodeSettings,
+    origin?: WorkerDocument,
   ): ServiceContext {
     return {
       env: project,
@@ -672,7 +673,7 @@ export function createTypeScriptLanguageSession(
       preferences,
       documentChanges: clientCapabilities.workspace?.workspaceEdit?.documentChanges === true,
       linesOf: (fileName) => linesOf(project, fileName),
-      uriOf,
+      uriOf: (fileName) => uriOf(fileName, origin),
       fileNameOf: (uri) => canonicalName(documentUriToFileName(uri)),
       versionOf: (uri) => documents.get(uri)?.version ?? null,
       cancelled: () => isCancelled(id),
@@ -686,7 +687,7 @@ export function createTypeScriptLanguageSession(
     formatSettings: ts.FormatCodeSettings,
   ): DocumentContext {
     return {
-      ...serviceContext(project, id, formatSettings),
+      ...serviceContext(project, id, formatSettings, document),
       document,
       lines: lineIndexFor(document.fileName, document.text),
     }
@@ -723,8 +724,11 @@ export function createTypeScriptLanguageSession(
     return index
   }
 
-  function uriOf(fileName: string): lsp.DocumentUri {
+  function uriOf(fileName: string, origin?: WorkerDocument): lsp.DocumentUri {
     const workspaceName = canonicalName(sourcePathToFileName(fileName))!
+    // The request was checked against the compiler text. Keep local results in
+    // that view even if another spelling of this file was opened more recently.
+    if (origin?.fileName === workspaceName && documents.has(origin.uri)) return origin.uri
     const overlay = workspaceProjects().host.openOverlay(workspaceName)
     return overlay?.owner ?? fileNameToDocumentUri(workspaceName)
   }
