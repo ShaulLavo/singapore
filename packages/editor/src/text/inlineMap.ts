@@ -242,15 +242,14 @@ function unchangedSpecs(
     if (spec.passthrough) return true
     const old = before.get(spec.id)
     if (!old) return false
-    if (spec.delimiter) {
-      if (old.endOffset - old.startOffset !== spec.endIndex - spec.startIndex) return false
-      const length = previousRun.measure(old.startOffset, old.endOffset)
-      // A provider can report a span that isn't a run. Compare its literal text as usual.
-      if (length !== null) {
-        const next = currentRun.measure(spec.startIndex, spec.endIndex)
-        return length === next && previousRun.character === currentRun.character
-      }
+    if (spec.delimiter && old.endOffset - old.startOffset !== spec.endIndex - spec.startIndex)
+      return false
+    const length = spec.delimiter ? previousRun.measure(old.startOffset, old.endOffset) : null
+    if (length !== null) {
+      const next = currentRun.measure(spec.startIndex, spec.endIndex)
+      return length === next && previousRun.character === currentRun.character
     }
+    // A provider can report a span that isn't a run. Compare its literal text as usual.
     return (
       source.readRange(old.startOffset, old.endOffset) ===
       text.readRange(spec.startIndex, spec.endIndex)
