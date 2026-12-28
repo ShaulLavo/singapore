@@ -14,7 +14,7 @@ import {
 } from './configuration/editorConfiguration'
 import { EditorPluginReconciler } from './configuration/pluginReconciler'
 import { EditorDiagnostics } from './configuration/editorDiagnostics'
-import { flattenPlugins, type PluginRegistration } from './configuration/pluginGroup'
+import type { PluginRegistration } from './configuration/pluginGroup'
 import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
@@ -428,7 +428,7 @@ export class Editor {
       (run) => this.runInOperation(run),
     )
     try {
-      this.pluginReconciler.reconcile(options)
+      this.pluginReconciler.reconcile(options.plugins)
     } catch (error) {
       this.disposeFailedPluginMount()
       throw error
@@ -1329,14 +1329,16 @@ export class Editor {
   update(patch: EditorPatch): void {
     if (this.disposed) return
     validateEditorOptions(patch)
-    const plugins = Object.hasOwn(patch, 'plugins') ? flattenPlugins(patch.plugins) : undefined
-    this.runInOperation(() => {
-      this.optionConfiguration.patch(this, patch)
-      const changed = this.document.patchDefaults(patch)
-      if (plugins) this.replacePlugins(plugins)
-      else if (changed) this.lifecycle.configure({})
-      if (changed && !this.session) this.diagnostics.checkLanguage()
-    })
+    const apply = (plugins?: readonly EditorPlugin[], install?: () => void) =>
+      this.runInOperation(() => {
+        this.optionConfiguration.patch(this, patch)
+        const changed = this.document.patchDefaults(patch)
+        install?.()
+        if (changed || plugins) this.syncPluginLanguage()
+        if (plugins) this.telemetry.pluginsSet(plugins)
+      })
+    if (!Object.hasOwn(patch, 'plugins')) return this.pluginReconciler.runLifecycle(apply)
+    this.pluginReconciler.reconcile(patch.plugins, apply)
   }
 
   /** Set the open document's language, or the default before a load. Null requests plain text. */
@@ -1349,10 +1351,10 @@ export class Editor {
   [APPLY_BINDING_OPTIONS](options: EditorConfigurationOptions): void {
     if (this.disposed) return
     validateEditorOptions(options)
-    this.pluginReconciler.reconcile(options, (next, reconcilePlugins) => {
+    this.pluginReconciler.reconcile(options.plugins, (_, reconcilePlugins) => {
       this.runInOperation(() => {
-        this.optionConfiguration.apply(this, next)
-        this.document.setDefaults(next)
+        this.optionConfiguration.apply(this, options)
+        this.document.setDefaults(options)
         reconcilePlugins()
         this.syncPluginLanguage()
       })
@@ -1407,13 +1409,6 @@ export class Editor {
   private syncPluginLanguage(): void {
     this.lifecycle.configure({})
     this.diagnostics.checkLanguage()
-  }
-
-  private replacePlugins(plugins: readonly EditorPlugin[]): void {
-    if (this.disposed) return
-    this.pluginReconciler.setPlugins(plugins)
-    this.syncPluginLanguage()
-    this.telemetry.pluginsSet(plugins)
   }
 
   dispatchCommand(command: EditorAnyCommandId, context: EditorCommandContext = {}): boolean {

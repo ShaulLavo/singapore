@@ -25,6 +25,17 @@ export type PluginRequest = {
 }
 
 const requests = new WeakMap<EditorPlugin, PluginRequest>()
+const dependencies = new WeakMap<EditorPlugin, readonly EditorPlugin[]>()
+
+/** Factory requests share the editor's ownership pass. Other dependencies use host leases. */
+export function pluginDependencies(plugin: EditorPlugin, uses: readonly EditorPlugin[] = []) {
+  const shared = uses.flatMap((entry) =>
+    requests.has(entry) ? [entry] : (dependencies.get(entry) ?? []),
+  )
+  if (!shared.length) return uses
+  dependencies.set(plugin, shared)
+  return uses.filter((entry) => !requests.has(entry))
+}
 
 function shallowEqual(left: object, right: object): boolean {
   const keys = Object.keys(left)
@@ -104,6 +115,8 @@ export class PluginRequests {
       const request = requests.get(plugin)
       if (request) this.choose(request, owner + '[' + index + ']')
       else if (!this.plain.has(plugin)) {
+        const shared = dependencies.get(plugin)
+        if (shared) this.add(shared, owner + '[' + index + '].uses')
         this.order.push(plugin)
         this.plain.add(plugin)
       }

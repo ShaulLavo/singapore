@@ -3,7 +3,6 @@ import { flattenPlugins, PluginGroup, type PluginRegistration } from './pluginGr
 import { PluginRequests, repeatsFailedRequest, type PluginRequest } from './pluginRequests'
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
 import type { PluginConflictDiagnostic, PluginFailureDiagnostic, PluginInput } from '../types'
-import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActivePlugin = {
   readonly descriptor: PluginRequest
@@ -22,25 +21,13 @@ type FailedPlugin = {
   readonly issue: PluginFailureDiagnostic
 }
 
-type ApplyConfiguration = (
-  options: EditorConfigurationOptions,
-  reconcilePlugins: () => void,
-) => void
-
-type Reconfiguration = {
-  readonly options: EditorConfigurationOptions
-  readonly apply?: ApplyConfiguration
-}
-
-type InstalledOptions = {
-  readonly plugins?: readonly EditorPlugin[]
-}
+type ApplyConfiguration = (plugins: readonly EditorPlugin[], reconcilePlugins: () => void) => void
 
 export class EditorPluginReconciler {
   private active = new Map<string, ActivePlugin>()
-  private options: InstalledOptions = {}
-  private applying: EditorConfigurationOptions | null = null
-  private pending: Reconfiguration | null = null
+  private explicit: readonly EditorPlugin[] = []
+  private applying = false
+  private readonly pending: (() => void)[] = []
   private disposed = false
   private dirty = false
   private readonly groups = new Set<PluginGroup>()
@@ -65,46 +52,55 @@ export class EditorPluginReconciler {
     const group = new PluginGroup('add(' + this.nextGroup++ + ')', (source, removed) => {
       if (removed) this.groups.delete(source)
       else this.groups.add(source)
-      this.dirty = true
-      if (this.pending) return
-      this.reconcile(this.applying ?? this.options)
-      changed()
+      this.refresh(changed)
     })
     group.replace(input)
     return group
   }
 
-  reconcile(options: EditorConfigurationOptions, apply?: ApplyConfiguration): void {
+  reconcile(input: PluginInput, apply?: ApplyConfiguration): void {
     if (this.disposed) return
-    this.pending = { options, apply }
-    if (!this.applying) this.runLifecycle(() => undefined)
+    const plugins = flattenPlugins(input)
+    this.runLifecycle(() => this.applyNext(plugins, apply))
   }
 
   runLifecycle(run: () => void): void {
-    if (this.applying) return run()
-    this.applying = this.options
+    if (this.disposed) return
+    if (this.applying) {
+      this.pending.push(run)
+      return
+    }
+    this.applying = true
     try {
       run()
-      while (this.pending) this.applyNext(this.pending)
+      // Each patch owns only its supplied keys, so a later patch cannot replace an earlier one.
+      for (const pending of this.pending) pending()
     } finally {
-      this.applying = null
-      this.pending = null
+      this.applying = false
+      this.pending.length = 0
     }
   }
 
-  private applyNext(request: Reconfiguration): void {
-    this.pending = null
-    this.applying = request.options
-    const reconcilePlugins = () => this.applyPlugins(request.options)
-    if (request.apply) request.apply(request.options, reconcilePlugins)
+  private refresh(changed?: () => void): void {
+    this.dirty = true
+    this.runLifecycle(() => {
+      if (!this.dirty) return
+      this.applyNext(this.explicit)
+      changed?.()
+    })
+  }
+
+  private applyNext(plugins: readonly EditorPlugin[], apply?: ApplyConfiguration): void {
+    const requests = this.preparePlugins(plugins)
+    const reconcilePlugins = () => {
+      if (requests && !this.disposed) this.applyPlugins(plugins, requests)
+    }
+    if (apply) apply(plugins, reconcilePlugins)
     else reconcilePlugins()
   }
 
-  private applyPlugins(options: EditorConfigurationOptions): void {
-    if (this.disposed) return
-    const explicit = flattenPlugins(options.plugins)
-    const previousExplicit = this.options.plugins ?? []
-    if (!this.dirty && samePlugins(explicit, previousExplicit)) return
+  private preparePlugins(explicit: readonly EditorPlugin[]): PluginRequests | undefined {
+    if (!this.dirty && samePlugins(explicit, this.explicit)) return
 
     this.dirty = false
     const requests = new PluginRequests((name, error) =>
@@ -112,20 +108,30 @@ export class EditorPluginReconciler {
     )
     requests.add(explicit, 'plugins')
     for (const group of this.groups) requests.add(group.plugins, group.name)
-    const { selected: next, diagnostics, order } = requests.resolve()
-    // Take constraints before any setup or options watcher runs. Even a
-    // conflict leaves the source protected until the last request is gone.
+    // Acquire incoming holds before a settings change can release the host's
+    // preference. Release outgoing holds only after the new plugins are active.
     for (const name of requests.readOnly) {
       if (!this.holds.has(name)) this.holds.set(name, this.hooks.requireReadOnly())
     }
+    return requests
+  }
+
+  private applyPlugins(explicit: readonly EditorPlugin[], requests: PluginRequests): void {
+    const { selected: next, diagnostics, order } = requests.resolve()
     this.skipFailedRequests(next)
+    // A retained plugin's options watcher may claim a capability released in this pass.
+    const continuing = new Set(requests.plain)
+    for (const [name, entry] of this.active) {
+      if (next.get(name)?.definition === entry.descriptor.definition) continuing.add(entry.plugin)
+    }
+    this.releaseExcept(continuing)
     const retained = this.reconfigure(next)
-    this.options = { plugins: explicit }
+    this.explicit = explicit
     this.active = retained
     if (retained.size !== next.size) {
-      const keep = new Set(Array.from(retained.values(), (entry) => entry.plugin))
-      const kept = this.installed.filter((plugin) => keep.has(plugin) || requests.plain.has(plugin))
-      if (kept.length !== this.installed.length) this.host.setPlugins(kept)
+      const keep = new Set(requests.plain)
+      for (const entry of retained.values()) keep.add(entry.plugin)
+      this.releaseExcept(keep)
     }
     for (const [name, descriptor] of next) {
       if (retained.has(name) || this.failures.has(name)) continue
@@ -135,6 +141,13 @@ export class EditorPluginReconciler {
     this.host.setPlugins(this.installed)
     this.releaseHolds(requests.readOnly)
     this.reportIssues(diagnostics)
+  }
+
+  private releaseExcept(keep: ReadonlySet<EditorPlugin>): void {
+    const kept = this.installed.filter((plugin) => keep.has(plugin))
+    if (kept.length === this.installed.length) return
+    this.installed = kept
+    this.host.setPlugins(kept)
   }
 
   private releaseHolds(keep?: ReadonlySet<string>) {
@@ -181,8 +194,7 @@ export class EditorPluginReconciler {
     if (!entry || this.disposed) return
     this.fail(entry.descriptor, 'setup')
     // Let the host finish rolling back registrations before removing the plugin.
-    this.dirty = true
-    if (!this.pending) this.reconcile(this.applying ?? this.options)
+    this.refresh()
   }
 
   private fail(request: PluginRequest, phase: PluginFailureDiagnostic['phase']) {
@@ -225,8 +237,8 @@ export class EditorPluginReconciler {
 
   dispose(): void {
     this.disposed = true
-    this.pending = null
-    this.options = {}
+    this.pending.length = 0
+    this.explicit = []
     this.issues = []
     this.failures.clear()
     this.installed = []
@@ -238,11 +250,6 @@ export class EditorPluginReconciler {
     } finally {
       this.releaseHolds()
     }
-  }
-
-  setPlugins(plugins: readonly EditorPlugin[]): void {
-    const current = this.pending?.options ?? this.applying ?? this.options
-    this.reconcile({ ...current, plugins }, this.pending?.apply)
   }
 }
 

@@ -17,6 +17,7 @@ import {
 import type { Editor } from './editor/Editor'
 import type { PluginCommand } from './editor/commands'
 import { notifyRegistrationAdded } from './runtime/disposables'
+import { pluginDependencies } from './editor/configuration/pluginRequests'
 
 import type {
   EditorCapabilityToken,
@@ -218,13 +219,13 @@ export type EditorPluginDefinition = {
 /** The one way to author a plugin; experimental. It lowers onto `EditorPlugin`. */
 export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
   for (const command of definition.commands ?? []) assertOwnCommand(definition.name, command.id)
-  return {
+  const plugin: EditorPlugin = {
     name: definition.name,
     requiresRows: definition.requiresRows,
     commands: definition.commands,
     activate(context) {
       const internal = context as EditorInternalPluginContext
-      const registrations = (definition.uses ?? []).map((used) => internal.usePlugin(used))
+      const registrations = uses.map((used) => internal.usePlugin(used))
       const view = definition.view
       if (!view) return registrations
       registrations.push(
@@ -241,6 +242,8 @@ export function createPlugin(definition: EditorPluginDefinition): EditorPlugin {
       return registrations
     },
   }
+  const uses = pluginDependencies(plugin, definition.uses)
+  return plugin
 }
 
 // A contributed id lives under its plugin's name, so two plugins cannot claim one id, and a

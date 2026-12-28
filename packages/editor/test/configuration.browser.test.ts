@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import {
   Editor,
+  createEditorCapabilityToken,
   createPlugin,
   definePlugin,
   createEditorDocumentOptionSync,
@@ -9,6 +10,7 @@ import {
   type EditorViewSnapshot,
 } from '../src'
 import { createPluginFactory } from '../src/editor/configuration/pluginRequests'
+import { APPLY_BINDING_OPTIONS } from '../src/editor/configuration/editorConfiguration'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -33,6 +35,113 @@ afterEach(() => {
   editor?.dispose()
   editor = undefined
   host.remove()
+})
+
+it.each(['update', 'binding'] as const)(
+  'hands off read-only without publishing an editable state during %s',
+  (source) => {
+    const states: string[] = []
+    const preview = definePlugin({ name: 'test.preview', requiresReadOnly: true, setup() {} })
+    editor = new Editor(host, {
+      readOnly: true,
+      defaultText: 'draft',
+      onStateChange(state) {
+        if (state.editability === 'editable') states.push(editor!.getText())
+      },
+    })
+    const patch = { readOnly: false, plugins: [preview()] }
+    if (source === 'update') editor.update(patch)
+    else editor[APPLY_BINDING_OPTIONS](patch)
+    expect(states).toEqual([])
+    expect(editor.inspect('readOnly')).toEqual({ requested: false, effective: true, holds: 1 })
+    editor.update({ readOnly: true, plugins: [] })
+    expect(states).toEqual([])
+    expect(editor.inspect('readOnly')).toEqual({ requested: true, effective: true, holds: 0 })
+    editor.update({ readOnly: false })
+    expect(states).toEqual(['draft'])
+  },
+)
+
+it('validates a binding plugin list before changing settings and restores removed controls', () => {
+  editor = new Editor(host, { readOnly: true, tabMovesFocus: true })
+  const bad = [{} as EditorPlugin]
+  expect(() => editor![APPLY_BINDING_OPTIONS]({ readOnly: false, plugins: [bad] })).toThrow(
+    /plugins/,
+  )
+  expect(editor.inspect('readOnly').effective).toBe(true)
+  expect(editor.isTabMovesFocusEnabled()).toBe(true)
+  editor[APPLY_BINDING_OPTIONS]({})
+  expect(editor.inspect('readOnly').effective).toBe(false)
+  expect(editor.isTabMovesFocusEnabled()).toBe(false)
+})
+
+it('infers the language after a plugin queues another plugin during initial setup', () => {
+  const grammar = { name: 'test.typescript', primaryLanguage: { id: 'typescript' }, activate() {} }
+  const replace = createPlugin({
+    name: 'test.replace',
+    view: (scope) => scope.editor.update({ plugins: [grammar] }),
+  })
+  editor = new Editor(host, { defaultText: 'test', plugins: [replace] })
+  expect(editor.inspect().plugins).toEqual(['test.typescript'])
+  expect(editor.getState().languageId).toBe('typescript')
+  editor.update({ plugins: [] })
+  expect(editor.getState().languageId).toBeNull()
+})
+
+it('shares a read-only dependency with direct and indirect owners until the final release', () => {
+  const events: string[] = []
+  const lock = definePlugin({
+    name: 'test.lock',
+    requiresReadOnly: true,
+    setup(scope) {
+      events.push('lock')
+      expect(scope.insertText('unexpected')).toBe(false)
+      return () => events.push('unlock')
+    },
+  })
+  const preview = createPlugin({
+    name: 'test.preview',
+    uses: [lock()],
+    view: () => events.push('preview'),
+  })
+  const reader = createPlugin({ name: 'test.reader', uses: [preview] })
+  editor = new Editor(host, { defaultText: 'draft', plugins: [reader] })
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  expect(editor.insertText('!')).toBe(false)
+  const owner = editor.add(lock())
+  editor.update({ plugins: [lock(), reader, preview] })
+  expect(events).toEqual(['lock', 'preview'])
+  expect(editor.inspect().plugins.filter((name) => name === 'test.lock')).toHaveLength(1)
+  editor.update({ plugins: [] })
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  expect(editor.getText()).toBe('draft')
+  owner.dispose()
+  expect(events).toEqual(['lock', 'preview', 'unlock'])
+  expect(editor.insertText('!')).toBe(true)
+})
+
+it('releases an outgoing capability before the next owner updates in place', () => {
+  const token = createEditorCapabilityToken<string>('test.owner')
+  const first = definePlugin({
+    name: 'test.first',
+    setup(scope) {
+      scope.provideCapability(token, 'first')
+    },
+  })
+  let installs = 0
+  const next = definePlugin<{ enabled: boolean }>({
+    name: 'test.next',
+    setup(scope, options) {
+      installs++
+      options.watch('enabled', (enabled) => enabled && scope.provideCapability(token, 'next'))
+    },
+  })
+  editor = new Editor(host, { plugins: [first(), next({ enabled: false })] })
+  expect(editor.get(token)).toBe('first')
+  editor.update({ plugins: [next({ enabled: true })] })
+  expect(editor.get(token)).toBe('next')
+  expect(editor.inspect().diagnostics).toEqual([])
+  expect(installs).toBe(1)
 })
 
 it('keeps successful siblings active when a factory fails and retries a changed request', () => {
@@ -167,6 +276,22 @@ it('applies the latest configuration requested during activation and teardown', 
   expect(events).toEqual(['activate', 'release', 'dispose'])
   expect(mounted.getState().languageId).toBe('markdown')
   expect(mounted.isWordWrapEnabled()).toBe(true)
+})
+
+it('preserves independent settings from consecutive patches queued during setup', () => {
+  const replace = createPlugin({
+    name: 'test.queue',
+    view: ({ editor }) => {
+      editor.update({ plugins: [], readOnly: true, fontSize: 16 })
+      editor.update({ plugins: [], wordWrap: true })
+      editor.update({ fontSize: 18 })
+    },
+  })
+  editor = new Editor(host, { plugins: [replace] })
+  expect(editor.inspect().plugins).toEqual([])
+  expect(editor.inspect('readOnly').effective).toBe(true)
+  expect(editor.isWordWrapEnabled()).toBe(true)
+  expect(editor.inspect('fontSize').requested).toBe(18)
 })
 
 it('releases a plugin that removes itself from its initial view', () => {

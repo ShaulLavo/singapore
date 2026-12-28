@@ -114,10 +114,7 @@ function configurationValue(
   const value = descriptor.validate(
     descriptor.readInput((key) => readConfigurationOption(options, key)),
   )
-  const resetOnRemoval =
-    (descriptor.name === 'editability' && options.readOnly !== undefined) ||
-    (descriptor.name === 'wordWrap' && options.wordWrap !== undefined)
-  return { value, resetOnRemoval }
+  return { value, resetOnRemoval: value !== undefined }
 }
 
 function readConfigurationOption(options: EditorConfigurationOptions, name: string): unknown {
