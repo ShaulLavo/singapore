@@ -34,18 +34,24 @@ async function geometry(page: Page) {
   }))
 }
 function observeActivation(node: HTMLElement) {
+  let start = 0
   node.addEventListener(
     'click',
     () => {
-      const start = performance.now()
+      start = performance.now()
       node.setAttribute('data-activation-scroll-y', String(scrollY))
-      new MutationObserver((_, observer) => {
-        if (!node.hasAttribute('data-example-live')) return
-        node.setAttribute('data-activation-ms', String(performance.now() - start))
-        observer.disconnect()
-      }).observe(node, { attributes: true, attributeFilter: ['data-example-live'] })
     },
     { capture: true, once: true },
+  )
+  // A prepared editor must be editable before the button click finishes bubbling.
+  node.addEventListener(
+    'click',
+    () => {
+      if (!node.hasAttribute('data-example-live')) return
+      if (!node.querySelector('.example-prepared textarea:focus')) return
+      node.setAttribute('data-activation-ms', String(performance.now() - start))
+    },
+    { once: true },
   )
 }
 async function activate(example: Locator, touch: boolean) {
@@ -55,9 +61,11 @@ async function activate(example: Locator, touch: boolean) {
   await example.evaluate(observeActivation)
   if (touch) await button.tap()
   else await button.click()
-  await example.locator('.example-prepared textarea').waitFor({ state: 'attached' })
-  await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
-  return Number(await example.getAttribute('data-activation-ms'))
+  const elapsed = () => example.getAttribute('data-activation-ms')
+  await expect
+    .poll(elapsed, { message: 'The prepared editor was live and focused during the click' })
+    .not.toBeNull()
+  return Number(await elapsed())
 }
 for (const engine of ['chromium', 'webkit'] as const) {
   describe.skipIf(!hasChromium() || (engine === 'webkit' && !existsSync(webkit.executablePath())))(
@@ -222,8 +230,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
                 2,
               ),
             )
-            // One scheduler outlier must not fail the 50 ms prepared-editor activation budget.
-            expect(activationMs).toBeLessThan(50)
             expect(problems).toEqual([])
           } finally {
             await context.close()
