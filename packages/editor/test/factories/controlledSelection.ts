@@ -8,6 +8,12 @@ type CallbackEditor = {
   getBufferSession(): { setSelection(offset: number): void } | null
 }
 
+export const cancelledLoadCases = [
+  ['unchanged', { anchor: 2, head: 4 }, { anchorOffset: 5, headOffset: 5 }],
+  ['changed', { anchor: 1, head: 2 }, { anchorOffset: 1, headOffset: 2 }],
+  ['released and reissued', { anchor: 2, head: 4 }, { anchorOffset: 2, headOffset: 4 }],
+] as const
+
 export const queuedSelectionCases = [
   ['editor move', 'xyalpha'],
   ['session move', 'xyalpha'],

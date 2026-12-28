@@ -36,6 +36,7 @@ import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
   beforeCompositionEnds,
+  cancelledLoadCases,
   queuedSelectionCases,
   queuedUpdate,
   selectionCallback,
@@ -243,37 +244,36 @@ describe('useEditor', () => {
     },
   )
 
-  it.each([
-    { anchor: 2, head: 4 },
-    { anchor: 1, head: 2 },
-  ])('selects $anchor–$head after a load cancels deferred controls', async (selection) => {
-    const mounted = mountReactEditor({
-      document: { defaultText: 'alpha' },
-      selection: { anchor: 1, head: 2 },
-      inputRoute: 'textarea',
-    })
-    try {
-      const editor = mounted.controller.getEditor()!
-      const input = editor.getInputElement()
-      act(() => {
-        input.dispatchEvent(createCompositionEvent('compositionstart'))
+  it.each(cancelledLoadCases)(
+    'handles %s offsets after a load cancels deferred controls',
+    async (action, selection, expected) => {
+      const mounted = mountReactEditor({
+        document: { defaultText: 'alpha' },
+        selection: { anchor: 1, head: 2 },
+        inputRoute: 'textarea',
       })
-      const document = { defaultText: 'alpha', languageId: 'plaintext' }
-      mounted.render({ document, selection: { anchor: 2, head: 4 } })
-      await act(async () => {
-        mounted.controller.commands.setText('bravo')
-        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
-        await Promise.resolve()
-      })
-      mounted.render({ document, selection })
-      expect(editor.materializeFullText()).toBe('bravo')
-      expect(editor.getSelections()).toMatchObject([
-        { anchorOffset: selection.anchor, headOffset: selection.head },
-      ])
-    } finally {
-      mounted.dispose()
-    }
-  })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        act(() => {
+          input.dispatchEvent(createCompositionEvent('compositionstart'))
+        })
+        const document = { defaultText: 'alpha', languageId: 'plaintext' }
+        mounted.render({ document, selection: { anchor: 2, head: 4 } })
+        await act(async () => {
+          mounted.controller.commands.setText('bravo')
+          input.dispatchEvent(createCompositionEvent('compositionend', '語'))
+          await Promise.resolve()
+        })
+        if (action === 'released and reissued') mounted.render({ document, selection: null })
+        mounted.render({ document, selection })
+        expect(editor.materializeFullText()).toBe('bravo')
+        expect(editor.getSelections()).toMatchObject([expected])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('leaves a synchronous replacement at its caret when the range prop is unchanged', () => {
     const selection = { anchor: 1, head: 2 }

@@ -10,6 +10,45 @@ export const draftInputs = [
   ['explicit edit', 1, 'a'],
 ] as const
 
+export const cancelledRanges = [
+  'unchanged',
+  'editor',
+  'session',
+  'inline',
+  'batched inline',
+  'explicit',
+] as const
+
+type ReplacementEditor = DraftEditor & {
+  setText(text: string): void
+  setSelection(offset: number, head?: number): void
+  getBufferSession(): { setSelection(offset: number): void } | null
+}
+
+export async function checkCancelledRange(
+  editor: ReplacementEditor,
+  queue: () => unknown,
+  action: (typeof cancelledRanges)[number],
+  batch: (run: () => void) => void,
+) {
+  const input = editor.getInputElement()
+  input.focus()
+  input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  await queue()
+  const replace = () => editor.setText('bravo')
+  if (action === 'batched inline') batch(replace)
+  else replace()
+  if (action === 'session') editor.getBufferSession()!.setSelection(0)
+  if (action === 'editor') editor.setSelection(0)
+  input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  if (action === 'explicit') editor.setSelection(1, 3)
+  await userEvent.keyboard('xy')
+  const moved = action === 'editor' || action === 'session'
+  const unchanged = moved ? 'xybravo' : 'bravoxy'
+  expect(editor.materializeFullText()).toBe(action === 'explicit' ? 'bxyvo' : unchanged)
+}
+
 type DraftEditor = {
   getInputElement(): HTMLElement
   materializeFullText(): string

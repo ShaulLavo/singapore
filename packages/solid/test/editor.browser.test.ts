@@ -1,4 +1,4 @@
-import { createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
+import { batch, createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
@@ -14,7 +14,12 @@ import {
   type EditorProps,
   type SolidEditorOptions,
 } from '@singapore-editor/solid'
-import { checkDraftInput, draftInputs } from '../../editor/test/factories/draftInput'
+import {
+  cancelledRanges,
+  checkCancelledRange,
+  checkDraftInput,
+  draftInputs,
+} from '../../editor/test/factories/draftInput'
 
 let cleanup: (() => void) | undefined
 
@@ -38,10 +43,35 @@ function composeAndChangeLanguage(
 }
 
 describe('Solid Editor', () => {
+  it.each(cancelledRanges)('discards a cancelled range on a reactive read (%s)', async (action) => {
+    const [file, setFile] = createSignal({ defaultText: 'alpha', languageId: '' })
+    const range = { anchor: 1, head: 3 }
+    let controller!: ReturnType<typeof createEditor>
+    function selection() {
+      controller.textSnapshot()
+      if (!file().languageId) return
+      return action.endsWith('inline') ? { ...range } : range
+    }
+    mountView(() => {
+      const host = document.createElement('div')
+      controller = createEditor({
+        document: file,
+        height: 'content',
+        inputRoute: 'textarea',
+        selection,
+      })
+      controller.ref(host)
+      return host
+    })
+    const request = () => setFile({ defaultText: 'alpha', languageId: 'plaintext' })
+    await checkCancelledRange(controller.editor()!, request, action, batch)
+  })
+
   it.each([
     ['editor', 'xy日本語'],
     ['session', 'xy日本語'],
     ['new request', '日xy語'],
+    ['same offsets', 'xy日本語'],
     ['reissued request', 'xy語'],
   ] as const)(
     'scopes a deferred range to the session that received it (%s)',
@@ -57,7 +87,8 @@ describe('Solid Editor', () => {
         const target = move === 'session' ? editor.getBufferSession()! : editor
         target.setSelection(0)
         if (move === 'new request') request({ anchor: 1, head: 2 })
-        if (move === 'reissued request') request({ anchor: 0, head: 2 })
+        if (move === 'reissued request') request(undefined)
+        if (move === 'reissued request' || move === 'same offsets') request({ anchor: 0, head: 2 })
         setFile({ text, languageId: 'plaintext' })
       }
       const mounted = mountView(() => {

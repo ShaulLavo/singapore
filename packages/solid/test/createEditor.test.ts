@@ -20,6 +20,7 @@ import {
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
   beforeCompositionEnds,
+  cancelledLoadCases,
   queuedSelectionCases,
   queuedUpdate,
   selectionCallback,
@@ -402,33 +403,35 @@ describe('createEditor', () => {
     }
   })
 
-  it.each([
-    { anchor: 2, head: 4 },
-    { anchor: 1, head: 2 },
-  ])('selects $anchor–$head after a load cancels deferred controls', async (next) => {
-    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
-    const [selection, setSelection] = createSignal({ anchor: 1, head: 2 })
-    const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
-    try {
-      const editor = mounted.controller.editor()!
-      const input = editor.getInputElement()
-      input.dispatchEvent(createCompositionEvent('compositionstart'))
-      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
-      setSelection({ anchor: 2, head: 4 })
-      await flushEffects()
-      mounted.controller.commands.setText('bravo')
-      input.dispatchEvent(createCompositionEvent('compositionend', '語'))
-      await flushEffects()
-      setSelection(next)
-      await flushEffects()
-      expect(editor.materializeFullText()).toBe('bravo')
-      expect(editor.getSelections()).toMatchObject([
-        { anchorOffset: next.anchor, headOffset: next.head },
-      ])
-    } finally {
-      mounted.dispose()
-    }
-  })
+  it.each(cancelledLoadCases)(
+    'handles %s offsets after a load cancels deferred controls',
+    async (action, next, expected) => {
+      const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+      const [selection, setSelection] = createSignal<SolidEditorSelection | null>({
+        anchor: 1,
+        head: 2,
+      })
+      const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+        setSelection({ anchor: 2, head: 4 })
+        await flushEffects()
+        mounted.controller.commands.setText('bravo')
+        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
+        await flushEffects()
+        if (action === 'released and reissued') setSelection(null)
+        setSelection(next)
+        await flushEffects()
+        expect(editor.materializeFullText()).toBe('bravo')
+        expect(editor.getSelections()).toMatchObject([expected])
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('leaves a synchronous replacement at its caret when the range prop is unchanged', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })

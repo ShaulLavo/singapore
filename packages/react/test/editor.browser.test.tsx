@@ -1,11 +1,17 @@
 import { StrictMode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { createDocumentSession } from '@singapore-editor/core'
 import { Editor as DOMEditor } from '@singapore-editor/dom'
 import { Editor, useEditor, type EditorProps } from '@singapore-editor/react'
-import { checkDraftInput, draftInputs } from '../../editor/test/factories/draftInput'
+import {
+  cancelledRanges,
+  checkCancelledRange,
+  checkDraftInput,
+  draftInputs,
+} from '../../editor/test/factories/draftInput'
 
 let cleanup: (() => void) | undefined
 
@@ -16,6 +22,46 @@ afterEach(() => {
 })
 
 describe('React Editor', () => {
+  it.each(cancelledRanges)(
+    'discards a cancelled range on a subscribed render (%s)',
+    async (action) => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      const first = { defaultText: 'alpha' }
+      const next = { defaultText: 'alpha', languageId: 'plaintext' }
+      const range = { anchor: 1, head: 3 }
+      let controller!: ReturnType<typeof useEditor>
+      function Draft({ queued }: { queued: boolean }) {
+        const selection = action.endsWith('inline') ? { ...range } : range
+        controller = useEditor({
+          document: queued ? next : first,
+          inputRoute: 'textarea',
+          selection: queued ? selection : undefined,
+        })
+        return (
+          <div
+            ref={controller.ref}
+            data-queued={queued}
+            data-text={controller.useFullText()}
+            style={{ height: 120, width: 320 }}
+          />
+        )
+      }
+      cleanup = () => {
+        root.unmount()
+        host.remove()
+      }
+      root.render(<Draft queued={false} />)
+      await expect.poll(() => controller?.getEditor()).toBeTruthy()
+      const queue = async () => {
+        root.render(<Draft queued />)
+        await expect.poll(() => host.firstElementChild?.getAttribute('data-queued')).toBe('true')
+      }
+      await checkCancelledRange(controller.getEditor()!, queue, action, flushSync)
+    },
+  )
+
   it.each(draftInputs)(
     'keeps the first draft input through a hook render after %s',
     async (action, head, text) => {

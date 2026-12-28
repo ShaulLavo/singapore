@@ -24,7 +24,10 @@ import type { HiddenCharactersMode } from '../virtualization/virtualizedTextView
 import { RevealBlock } from '../virtualization/revealBlock'
 import { GutterScrollMode } from '../virtualization/virtualizedTextViewTypes'
 
-/** Selection driven from outside the editor, in the shape `setSelection` consumes. */
+/**
+ * React and Solid compare selection fields by value. Rebuilding the same range
+ * on render leaves the caret alone. Call `setSelection` to select it again.
+ */
 export type EditorControlledSelection = EditorSetSelectionOptions & {
   readonly anchor: number
   readonly head?: number

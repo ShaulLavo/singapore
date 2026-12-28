@@ -5,7 +5,13 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   optimizeDeps: {
     exclude: ['@singapore-editor/core', '@singapore-editor/dom'],
-    include: ['react', 'react/jsx-dev-runtime', 'react/jsx-runtime', 'react-dom/client'],
+    include: [
+      'react',
+      'react/jsx-dev-runtime',
+      'react/jsx-runtime',
+      'react-dom',
+      'react-dom/client',
+    ],
     noDiscovery: true,
   },
   resolve: {
