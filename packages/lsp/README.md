@@ -27,6 +27,8 @@ Use `./worker` for workers and `./stdio` for process streams. Use `./editor` to 
 
 `LspClient` waits three seconds for a response by default. Set `timeoutMs` on the client or override it for one call with `client.request(method, params, { timeoutMs })`. The timer starts when the client sends the request.
 
-If the deadline passes, the request rejects with `LspRequestTimeoutError` from `@singapore-editor/lsp`. Its `method` identifies the request that expired, including `initialize` if the handshake timed out. Aborting a request rejects with `LspRequestCancelledError`. During a session, the client asks the server to stop work with `$/cancelRequest` and ignores late replies. Other requests can still finish.
+If the deadline passes, the request rejects with `LspRequestTimeoutError` from `@singapore-editor/lsp`. Its `method` identifies the request that expired, including `initialize` if the handshake timed out.
+
+After the client sends a request, aborting it rejects the promise with `LspRequestCancelledError`. An abort while the client is still reading the document can instead return the signal’s reason. During a session, the client asks the server to stop work on cancelled or expired requests with `$/cancelRequest` and ignores late replies. Other requests can still finish.
 
 [Language server guide](https://singapore.shaulavo.dev/docs/guides/lsp/) · [API reference](https://singapore.shaulavo.dev/docs/reference/api/lsp/overview/)

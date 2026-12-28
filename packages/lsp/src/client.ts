@@ -78,7 +78,7 @@ type PendingRequest = {
 export type RequestOptions = {
   /** Override the client's response deadline. Expiry rejects with LspRequestTimeoutError. */
   readonly timeoutMs?: number
-  /** Aborting rejects with LspRequestCancelledError. Both paths ask the server to stop work. */
+  /** A sent request rejects with LspRequestCancelledError on abort. A pending read can reject with the signal’s reason. */
   readonly signal?: PortableAbortSignal
 }
 
