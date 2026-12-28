@@ -42,7 +42,7 @@ async function openAliases() {
   return client
 }
 
-async function checkTarget(client: LspClient, uri: string, version: number, line: number) {
+async function checkTarget(client: LspClient, uri: string, version: number | null, line: number) {
   const params = { textDocument: { uri }, position: { line, character: 14 } }
   const range = { start: { line, character: 13 }, end: { line, character: 18 } }
   const references = await client.request('textDocument/references', {
@@ -144,4 +144,35 @@ it('keeps a mirror on the correct owner through removal and restoration of its b
   await checkTarget(client, mirror, 9, 0)
   await closeMirror()
   await checkTarget(client, link, 3, 0)
+})
+
+it('keeps the selected supplier through text changes when two packages share a name', async () => {
+  const client = await connect({})
+  const owner = 'file:///b/index.ts'
+  const mirror = 'file:///node_modules/pkg/index.ts'
+  const first = { path: '/a/index.ts', text: initial }
+  const second = { path: '/b/index.ts', text: initial }
+  const manifest = '{"name":"pkg"}'
+  await client.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: '/a/package.json', text: manifest },
+      first,
+      { path: '/b/package.json', text: manifest },
+      second,
+    ],
+  })
+  const open = (uri: string, version: number) =>
+    client.notify('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'typescript', version, text: initial },
+    })
+  await open(owner, 3)
+  await open(mirror, 8)
+  await checkTarget(client, mirror, 8, 0)
+  await client.notify(UPSERT_WORKSPACE_FILES, { files: [{ ...first, text: changed }] })
+  await checkTarget(client, mirror, 8, 0)
+  await client.notify('textDocument/didClose', { textDocument: { uri: mirror } })
+  await checkTarget(client, owner, 3, 0)
+  await client.notify('textDocument/didClose', { textDocument: { uri: owner } })
+  await client.notify(UPSERT_WORKSPACE_FILES, { files: [{ ...second, text: changed }] })
+  await checkTarget(client, owner, null, 1)
 })

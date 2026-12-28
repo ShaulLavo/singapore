@@ -2,11 +2,29 @@ import type ts from 'typescript-api'
 import { projectLayout, type ProjectLayout } from './configFiles'
 import type { WorkerDocument } from './context'
 import { libraryLoader, type LibraryFileReader } from './libraries'
-import { mirrorPaths, workspacePackages, type WorkspaceFiles } from '../workspacePackages'
+import {
+  mirrorPaths,
+  workspacePackages,
+  type WorkspaceFiles,
+  type WorkspacePackage,
+} from '../workspacePackages'
 import { resolvedCompilerOptions } from './project'
 import { ProjectHost, type WorkspaceProgram } from './projectHost'
 
 type ProjectKey = WorkspaceProgram['key']
+
+// Select suppliers once in workspace order. A later text edit cannot move
+// an open document between two packages that share a name.
+function packageMirrors(workspace: WorkspaceFiles, packages: readonly WorkspacePackage[]) {
+  const mirrors: Record<string, string> = {}
+  if (!packages.length) return mirrors
+  for (const path of workspace.keys()) {
+    for (const alias of mirrorPaths(packages, path)) {
+      if (!workspace.has(alias)) mirrors[alias] = path
+    }
+  }
+  return mirrors
+}
 
 /** One file store and registry, with a lazy language service per selected configuration. */
 export class WorkspaceProjects {
@@ -14,7 +32,6 @@ export class WorkspaceProjects {
   readonly #programs = new Map<ProjectKey, Promise<WorkspaceProgram | undefined>>()
   readonly #packages
   readonly #packageInputs: ReadonlySet<string>
-  readonly #mirrors: Record<string, string> = {}
   readonly #libraries
   #layout: ProjectLayout
   #disposed = false
@@ -30,10 +47,10 @@ export class WorkspaceProjects {
     const { packages, inputs } = workspacePackages(workspace, (name) => canonicalPaths[name])
     this.#packages = packages
     this.#packageInputs = inputs
-    this.host = new ProjectHost(workspace, canonicalPaths, this.#mirrors)
-    if (this.#packages.length) {
-      for (const [path, text] of workspace) this.#updateMirrors(path, text)
-    }
+    const mirrors = packageMirrors(workspace, packages)
+    this.host = new ProjectHost(workspace, canonicalPaths, mirrors)
+    for (const [alias, path] of Object.entries(mirrors))
+      this.host.setFile(alias, workspace.get(path)!)
     this.#libraries = libraryLoader(readLibraries)
     for (const document of documents.values())
       this.host.setOpen(document.fileName, document.text, document.uri, document.languageId)
@@ -44,22 +61,6 @@ export class WorkspaceProjects {
     const text = this.workspace.get(path)
     if (text === undefined) this.host.deleteFile(path)
     else this.host.setFile(path, text)
-    this.#updateMirrors(path, text)
-  }
-
-  // Package imports and relative imports resolve to one source, including its
-  // open overlay. Do not shadow a dependency actually present at that path.
-  #updateMirrors(path: string, text: string | undefined) {
-    for (const alias of mirrorPaths(this.#packages, path)) {
-      if (this.workspace.has(alias)) continue
-      if (text === undefined) {
-        this.host.deleteFile(alias)
-        delete this.#mirrors[alias]
-        continue
-      }
-      this.#mirrors[alias] = path
-      this.host.setFile(alias, text)
-    }
   }
 
   #readLayout() {
@@ -77,17 +78,11 @@ export class WorkspaceProjects {
 
   invalidatesLayout(fileName: string, membershipChanged: boolean): boolean {
     if (this.#layout.inputs.has(fileName) || this.#packageInputs.has(fileName)) return true
-    // A real dependency appearing or disappearing can change which logical
-    // names refer to one source. Rebuild aliases before changing any text.
+    // A real dependency or one of its suppliers appeared or disappeared.
+    // Replay all open documents against the new set of package paths.
     if (!membershipChanged) return false
     if (this.#packages.some(({ mount }) => fileName.startsWith(mount))) return true
-    // Adding or removing a supplier moves its open mirrors to a different owner.
-    const mirrors = mirrorPaths(this.#packages, fileName)
-    if (!mirrors.length) return false
-    for (const document of this.documents.values()) {
-      if (mirrors.includes(document.fileName)) return true
-    }
-    return false
+    return mirrorPaths(this.#packages, fileName).length > 0
   }
 
   refreshRoots() {
