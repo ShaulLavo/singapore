@@ -27,6 +27,7 @@ export class EditorViewInputContributions {
     if (this.textGates.size === 0) return true
     const current = this.document.trackInputTarget()
     for (const accepts of Array.from(this.textGates)) {
+      if (!this.textGates.has(accepts)) continue
       if (!accepts() || !current()) return false
       if (this.view.isProvisional || !this.document.canEditDocument()) return false
     }
@@ -66,7 +67,7 @@ export class EditorViewInputContributions {
     for (const listener of Array.from(this.typedTextListeners)) {
       // Both first paint and an earlier listener can replace the document synchronously.
       if (session !== this.document.session) return
-      listener(text)
+      if (this.typedTextListeners.has(listener)) listener(text)
     }
   }
 
@@ -86,6 +87,7 @@ export class EditorViewInputContributions {
 
     const row = offsetToPoint(snapshot, offset).row
     for (const isNonCaret of Array.from(this.nonCaretRowFilters)) {
+      if (!this.nonCaretRowFilters.has(isNonCaret)) continue
       if (this.rowRefusedBy(isNonCaret, row)) return true
     }
     return false
@@ -133,6 +135,7 @@ export class EditorViewInputContributions {
 
   claimPress(event: MouseEvent | TouchEvent): boolean {
     for (const participant of Array.from(this.pressParticipants)) {
+      if (!this.pressParticipants.has(participant)) continue
       if (this.pressClaimedBy(participant, event)) return true
     }
     // Descendant controls own touch presses before compatibility mousedown handlers can cancel them.

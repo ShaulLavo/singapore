@@ -197,7 +197,9 @@ export class EditorContributions {
     if (this.disposed || this.viewContributionsByProvider.has(provider)) return
     const registration: ViewContributionRegistration = { contribution: null }
     this.viewContributionsByProvider.set(provider, registration)
-    const contribution = this.createViewContribution(provider)
+    const contribution = this.contributionLifetime.create('view', () =>
+      provider.createContribution(this.createViewContributionContext(provider, registration)),
+    )
     if (this.viewContributionsByProvider.get(provider) !== registration) {
       if (contribution) this.contributionLifetime.dispose(contribution, 'view')
       return
@@ -219,39 +221,44 @@ export class EditorContributions {
     if (registration.contribution) this.getViewContributions().remove(registration.contribution)
   }
 
-  private createViewContribution(
-    provider: EditorViewContributionProvider,
-  ): EditorViewContribution | null {
-    let owner: EditorViewContribution | null = null
-    const contribution = this.contributionLifetime.create('view', () =>
-      provider.createContribution(this.createViewContributionContext(() => owner)),
-    )
-    owner = contribution
-    return contribution
-  }
-
   private createViewContributionContext(
-    owner: () => EditorViewContribution | null,
+    provider: EditorViewContributionProvider,
+    registration: ViewContributionRegistration,
   ): EditorInternalViewContributionContext {
     const { editor, viewInputs, configuration, anchors, inline, viewportNotifications } = this.host
     const claims = this.contributionLifetime.currentClaims()
+    // Removal ends writes before cleanup. A consumer can still read its dependencies
+    // until cleanup finishes and the contribution releases its claims.
+    const current = () =>
+      claims.active && this.viewContributionsByProvider.get(provider) === registration
+    const whileCurrent =
+      <Args extends unknown[]>(run: (...args: Args) => void) =>
+      (...args: Args) => {
+        if (current()) run(...args)
+      }
     return {
       ...this.createCapabilityContributionContext(),
       unstableEditor: editor,
-      insertText: (text) => this.inputSelection.acceptsTextCommand() && editor.insertText(text),
+      insertText: (text) =>
+        current() && this.inputSelection.acceptsTextCommand() && editor.insertText(text),
       requireReadOnly: this.host.requireReadOnly,
       suspendWordWrap: () => configuration.suspendWordWrap(),
-      getSelections: () => this.inputSelection.resolveViewSelections('primary'),
+      getSelections: () =>
+        claims.active ? this.inputSelection.resolveViewSelections('primary') : [],
       applyEdits: (edits, timingName, selection, options) =>
-        this.inputSelection.applyFindEdits(edits, timingName, selection, options),
+        current() && this.inputSelection.applyFindEdits(edits, timingName, selection, options),
       registerCommand: (command, handler) =>
         this.contributionLifetime.withClaims(claims, () =>
           this.registerCommandHandler(command, handler),
         ),
       refreshInputs: () => this.getViewContributions()?.refreshInputs(),
       registerTextGate: (accepts) =>
-        this.contributionLifetime.withClaims(claims, () => viewInputs.registerTextGate(accepts)),
-      setCursorStyle: (style) => viewInputs.setCursorStyle(style),
+        this.contributionLifetime.withClaims(claims, () =>
+          viewInputs.registerTextGate(() => !current() || accepts()),
+        ),
+      setCursorStyle: (style) => {
+        if (claims.active) viewInputs.setCursorStyle(style)
+      },
       container: this.container,
       scrollElement: this.view.scrollElement,
       contentElement: this.view.contentElement,
@@ -262,28 +269,31 @@ export class EditorContributions {
       getSnapshot: this.host.getSnapshot,
       getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
       getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
-      requestViewUpdate: () => this.host.requestViewUpdate(owner()),
+      requestViewUpdate: whileCurrent(() => this.host.requestViewUpdate(registration.contribution)),
       authorEdits: (author) => {
         // Installing the author resets history, even if it is disposed immediately.
-        if (!claims.active) return { dispose() {} }
+        if (!current()) return { dispose() {} }
         return this.contributionLifetime.withClaims(claims, () => editor.authorEdits(author))
       },
       onDidTransaction: (listener) =>
-        this.contributionLifetime.withClaims(claims, () => editor.onDidTransaction(listener)),
-      reconcile: (base, batches, options) => {
-        if (claims.active) editor.reconcile(base, batches, options)
-      },
+        this.contributionLifetime.withClaims(claims, () =>
+          editor.onDidTransaction(whileCurrent(listener)),
+        ),
+      reconcile: whileCurrent((base, batches, options) => editor.reconcile(base, batches, options)),
       onDidType: (listener) =>
         this.contributionLifetime.withClaims(claims, () =>
-          viewInputs.addTypedTextListener(listener),
+          viewInputs.addTypedTextListener(whileCurrent(listener)),
         ),
       registerPressParticipant: (participant) =>
         this.contributionLifetime.withClaims(claims, () =>
-          viewInputs.registerPressParticipant(participant, this.inputSelection),
+          viewInputs.registerPressParticipant(
+            (event) => current() && participant(event),
+            this.inputSelection,
+          ),
         ),
       registerNonCaretRows: (isNonCaret) =>
         this.contributionLifetime.withClaims(claims, () =>
-          viewInputs.registerNonCaretRows(isNonCaret),
+          viewInputs.registerNonCaretRows((row) => current() && isNonCaret(row)),
         ),
       registerKeymapNode: (options) =>
         this.contributionLifetime.withClaims(claims, () => editor.registerKeymapNode(options)),
@@ -291,24 +301,27 @@ export class EditorContributions {
         this.contributionLifetime.withClaims(claims, () =>
           viewInputs.registerKeymapContextKey(key, read),
         ),
-      get: (key) => editor.get(key),
+      get: (key) => (claims.active ? editor.get(key) : null),
       getProviders: (token, languageId) =>
-        this.capabilities.languageFeatures.ordered(token, languageId),
+        claims.active ? this.capabilities.languageFeatures.ordered(token, languageId) : [],
       log: (event) => this.telemetry.log(event),
       getRowTopForOffset: (offset) => this.view.topForOffset(offset),
-      revealLine: this.host.revealLine,
-      prepareLineReveal: this.host.prepareLineReveal,
-      announce: this.host.announce,
-      focusEditor: () => editor.focus(),
-      setSelection: this.host.setSelection,
-      setSelections: this.host.setSelections,
-      reserveOverlayWidth: (side, width) => configuration.reserveOverlayWidth(side, width),
+      revealLine: whileCurrent(this.host.revealLine),
+      prepareLineReveal: (row, signal) =>
+        current() ? this.host.prepareLineReveal?.(row, signal) : undefined,
+      announce: whileCurrent(this.host.announce),
+      focusEditor: whileCurrent(() => editor.focus()),
+      setSelection: whileCurrent(this.host.setSelection),
+      setSelections: whileCurrent(this.host.setSelections),
+      reserveOverlayWidth: (side, width) => {
+        if (claims.active) configuration.reserveOverlayWidth(side, width)
+      },
       getReservedOverlayWidth: (side) => this.view.reservedOverlayWidth(side),
       onDidChangeReservedOverlayWidth: (listener) =>
         this.contributionLifetime.withClaims(claims, () =>
           viewportNotifications.addReservedWidthListener(listener),
         ),
-      setScrollPosition: (position) => editor.setScrollPosition(position),
+      setScrollPosition: whileCurrent((position) => editor.setScrollPosition(position)),
       getRowPresentation: (displayRow) => this.view.getRowPresentation(displayRow),
       rowAtPoint: (clientX, clientY) => editor.rowAtPoint(clientX, clientY),
       markerAtPoint: (clientX, clientY) => editor.markerAtPoint(clientX, clientY),
@@ -317,8 +330,12 @@ export class EditorContributions {
       getRangeClientRect: (start, end) => this.inputSelection.rangeClientRect(start, end),
       trackPoint: (anchor) => anchors.trackDocumentPoint(anchor),
       trackRanges: (ranges, bias) => anchors.trackDocumentRanges(ranges, bias),
-      setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
-      clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
+      setRangeHighlight: whileCurrent((name, ranges, style) =>
+        this.view.setRangeHighlight(name, ranges, style),
+      ),
+      clearRangeHighlight: (name) => {
+        if (claims.active) this.view.clearRangeHighlight(name)
+      },
       requestSyntaxCaptures: () => inline.requestSyntaxCaptures(),
       getSyntaxCaptures: () => inline.getCurrentCaptures(),
       getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),

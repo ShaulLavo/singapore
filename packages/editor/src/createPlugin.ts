@@ -471,6 +471,7 @@ function createScopeContribution(
     },
     state: (initial) => createState(initial),
     provide: (channel, value) => {
+      if (!active) return
       const input = isInput(value) ? value : null
       const provided = provideToChannel(
         channel,
@@ -512,12 +513,15 @@ function createScopeContribution(
     reconcile: (base, batches, options) => {
       if (active) context.reconcile(base, batches, options)
     },
-    requireReadOnly: () => void owned.add(context.requireReadOnly()),
-    suspendWordWrap: () => ownRegistration(context.suspendWordWrap()),
+    requireReadOnly: () => {
+      if (active) owned.add(context.requireReadOnly())
+    },
+    suspendWordWrap: () => (active ? ownRegistration(context.suspendWordWrap()) : { dispose() {} }),
     textGate: (accepts) => void owned.add(context.registerTextGate(accepts)),
     inlineReplacements: (provider, options) =>
       owned.add(plugin.registerInlineReplacementProvider(provider, options)),
     cursorStyle: (style) => {
+      if (!active) return
       context.setCursorStyle(style)
       if (styled || style === 'line') return
       styled = true

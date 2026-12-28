@@ -502,6 +502,25 @@ it('publishes URI changes without replacing the document or its sync point', () 
   expect(views.at(-1)?.documentUri).toBeUndefined()
 })
 
+it('ignores a late read-only request from a removed plugin during composition', async () => {
+  let lateHold = () => {}
+  const old = definePlugin({
+    name: 'test.retired',
+    setup(scope) {
+      lateHold = () => scope.requireReadOnly()
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft', plugins: [old()] })
+  editor.update({ plugins: [] })
+  editor.focus()
+  editor.setSelection(5)
+  await commands.proofImeComposition('語')
+  lateHold()
+  await commands.proofInsertText('語')
+  await expect.poll(() => editor?.getText()).toBe('draft語')
+  expect(editor.inspect('readOnly').holds).toBe(0)
+})
+
 it('publishes the real IME commit before applying the latest external text', async () => {
   const documentSync = createEditorDocumentOptionSync()
   const commits: string[] = []

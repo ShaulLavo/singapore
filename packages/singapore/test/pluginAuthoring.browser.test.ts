@@ -1,4 +1,5 @@
 import { afterEach, assert, beforeEach, expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { find } from '@singapore-editor/find'
 import {
   Editor,
@@ -51,6 +52,93 @@ test.each(['scope', 'view'] as const)(
     expect(editor.getText()).toBe('new')
   },
 )
+
+test('retired views cannot select replacement text, get new controls or restyle the caret', () => {
+  let retired!: PluginScope
+  const old = definePlugin({
+    name: 'example.retired',
+    setup(scope) {
+      retired = scope
+      scope.cursorStyle('block')
+    },
+  })
+  editor = new Editor(host, { defaultText: 'old', plugins: [old()] })
+  editor.update({ plugins: [find()] })
+  editor.setText('new')
+  retired.view.setSelection(0, 3, 'old-selection')
+  editor.insertText('!')
+  expect(editor.getText()).toBe('new!')
+  retired.view.setSelections([{ anchor: 0, head: 4 }], 'old-selections')
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 4, headOffset: 4 }])
+  expect(editor.get(find)).not.toBeNull()
+  expect(retired.view.get(find)).toBeNull()
+  retired.cursorStyle('underline')
+  expect(retired.view.scrollElement.dataset.editorCursorStyle).toBeUndefined()
+})
+
+test('cleanup cannot start authoring edits and erase undo history', () => {
+  const plugin = definePlugin({
+    name: 'example.cleanup',
+    setup(scope) {
+      return () => scope.view.authorEdits((snapshot) => snapshot).dispose()
+    },
+  })
+  editor = new Editor(host, { defaultText: 'old', plugins: [plugin()] })
+  editor.insertText('!')
+  expect(editor.getState().canUndo).toBe(true)
+  editor.update({ plugins: [] })
+  expect(editor.undo()).toBe(true)
+  expect(editor.getText()).toBe('old')
+})
+
+test('typing skips a listener removed by an earlier listener in the same notification', async () => {
+  const events: string[] = []
+  const remover = definePlugin({
+    name: 'example.remover',
+    setup(scope) {
+      scope.view.onDidType(() => editor.update({ plugins: [] }))
+    },
+  })
+  const listener = definePlugin({
+    name: 'example.listener',
+    setup(scope) {
+      scope.view.onDidType(() => events.push('typed'))
+      scope.onDispose(() => events.push('disposed'))
+    },
+  })
+  editor = new Editor(host, { defaultText: 'a', plugins: [remover(), listener()] })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(events).toEqual(['disposed'])
+})
+
+test('a text gate removed by an earlier gate cannot reject the keystroke', async () => {
+  const events: string[] = []
+  const remover = definePlugin({
+    name: 'example.remove-gates',
+    setup(scope) {
+      scope.textGate(() => {
+        editor.update({ plugins: [] })
+        return true
+      })
+    },
+  })
+  const blocker = definePlugin({
+    name: 'example.blocker',
+    setup(scope) {
+      scope.textGate(() => {
+        events.push('checked')
+        return false
+      })
+      scope.onDispose(() => events.push('disposed'))
+    },
+  })
+  editor = new Editor(host, { defaultText: 'a', plugins: [remover(), blocker()] })
+  editor.focus()
+  await userEvent.keyboard('x')
+  expect(events).toEqual(['disposed'])
+  expect(editor.getText()).toBe('ax')
+})
 
 test('a watcher removed earlier in the same delivery is skipped', () => {
   const calls: number[] = []
