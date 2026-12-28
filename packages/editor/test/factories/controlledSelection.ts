@@ -14,12 +14,36 @@ export const queuedSelectionCases = [
   ['edit and move', 'xyalpha!'],
   ['move on commit', 'xyalpha語'],
   ['commit alone', 'axyha語'],
+  ['language callback', 'xyalpha'],
+  ['text callback', 'xyalpha!'],
+  ['transaction callback', 'xyalpha!'],
 ] as const
 
-export function beforeCompositionEnds(
-  editor: CallbackEditor,
-  action: (typeof queuedSelectionCases)[number][0],
-): string {
+type QueuedAction = (typeof queuedSelectionCases)[number][0]
+
+export function queuedUpdate(action: QueuedAction) {
+  const edit = action === 'text callback' || action === 'transaction callback'
+  let target: CallbackEditor | undefined
+  return {
+    initial: edit ? { text: 'alpha' } : { defaultText: 'alpha' },
+    next: edit ? { text: 'alpha!' } : { defaultText: 'alpha', languageId: 'plaintext' },
+    arm(editor: CallbackEditor) {
+      if (action === 'language callback' || action === 'text callback') target = editor
+      if (action !== 'transaction callback') return
+      const once = editor.onDidTransaction(() => {
+        once.dispose()
+        editor.getBufferSession()!.setSelection(0)
+      })
+    },
+    onChange(state: { length: number; languageId: string | null }) {
+      if (!target || (edit ? state.length !== 6 : state.languageId !== 'plaintext')) return
+      target.getBufferSession()!.setSelection(0)
+      target = undefined
+    },
+  }
+}
+
+export function beforeCompositionEnds(editor: CallbackEditor, action: QueuedAction): string {
   if (action === 'editor move') editor.setSelection(0)
   if (action === 'session move') editor.getBufferSession()!.setSelection(0)
   if (action === 'edit and move')

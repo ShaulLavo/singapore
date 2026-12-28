@@ -37,6 +37,7 @@ import { createCompositionEvent, insertTextEvent } from '../../editor/test/facto
 import {
   beforeCompositionEnds,
   queuedSelectionCases,
+  queuedUpdate,
   selectionCallback,
   selectionCallbacks,
 } from '../../editor/test/factories/controlledSelection'
@@ -532,18 +533,23 @@ describe('useEditor', () => {
   it.each(queuedSelectionCases)(
     'resolves a queued selection after %s',
     async (action, expected) => {
-      const mounted = mountReactEditor({
-        document: { defaultText: 'alpha' },
+      const update = queuedUpdate(action)
+      const options = {
         inputRoute: 'textarea',
-      })
+        onChange: update.onChange,
+        onTextChange: vi.fn(),
+      } as const
+      const mounted = mountReactEditor({ ...options, document: update.initial })
       try {
         const editor = mounted.controller.getEditor()!
         const input = editor.getInputElement()
         input.dispatchEvent(createCompositionEvent('compositionstart'))
         mounted.render({
-          document: { defaultText: 'alpha', languageId: 'plaintext' },
+          ...options,
+          document: update.next,
           selection: { anchor: 1, head: 3 },
         })
+        update.arm(editor)
         const text = beforeCompositionEnds(editor, action)
         input.dispatchEvent(createCompositionEvent('compositionend', text))
         await Promise.resolve()

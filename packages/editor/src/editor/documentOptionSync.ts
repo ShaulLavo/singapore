@@ -231,8 +231,10 @@ export function createEditorDocumentOptionSync() {
   }
 
   function replayControls(editor: Editor, queued: DeferredControls, current: () => boolean) {
-    for (const apply of queued.values()) {
+    for (const [descriptor, apply] of queued) {
       if (!current()) return
+      // Sync callbacks can move the session's caret without a view notification.
+      if (descriptor.name === 'selection') checkSelection(editor.getBufferSession(), queued)
       apply(editor)
     }
   }

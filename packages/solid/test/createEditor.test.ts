@@ -21,6 +21,7 @@ import { createCompositionEvent, insertTextEvent } from '../../editor/test/facto
 import {
   beforeCompositionEnds,
   queuedSelectionCases,
+  queuedUpdate,
   selectionCallback,
   selectionCallbacks,
 } from '../../editor/test/factories/controlledSelection'
@@ -764,15 +765,23 @@ describe('createEditor', () => {
   it.each(queuedSelectionCases)(
     'resolves a queued selection after %s',
     async (action, expected) => {
-      const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+      const update = queuedUpdate(action)
+      const [doc, setDoc] = createSignal<SolidEditorDocument>(update.initial)
       const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
-      const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+      const mounted = mountInRoot({
+        document: doc,
+        selection,
+        inputRoute: 'textarea',
+        onChange: update.onChange,
+        onTextChange: vi.fn(),
+      })
       try {
         const editor = mounted.controller.editor()!
         const input = editor.getInputElement()
         input.dispatchEvent(createCompositionEvent('compositionstart'))
-        setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+        setDoc(update.next)
         setSelection({ anchor: 1, head: 3 })
+        update.arm(editor)
         const text = beforeCompositionEnds(editor, action)
         input.dispatchEvent(createCompositionEvent('compositionend', text))
         await flushEffects()
