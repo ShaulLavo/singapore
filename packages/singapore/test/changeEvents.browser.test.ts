@@ -127,6 +127,30 @@ test('a shared-session change remains local to the originating editor during nes
   }
 })
 
+test('identical replacements leave history and autosave unchanged', () => {
+  const texts: string[] = []
+  editor = new Editor(host, {
+    defaultText: 'draft\ntext',
+    onTextChange: (text) => texts.push(text),
+  })
+  expect(editor.edit({ from: 0, to: 5, text: 'draft' })).toBe(false)
+  expect(
+    editor.edit([
+      { from: 6, to: 10, text: 'text' },
+      { from: 0, to: 6, text: 'draft\r\n' },
+    ]),
+  ).toBe(false)
+  expect(editor.undo()).toBe(false)
+  expect(texts).toEqual([])
+  expect(
+    editor.edit([
+      { from: 0, to: 5, text: 'draft' },
+      { from: 6, to: 10, text: 'body' },
+    ]),
+  ).toBe(true)
+  expect(texts).toEqual(['draft\nbody'])
+})
+
 test('an explicit external origin and a host sync stay out of the text listener', () => {
   const texts: string[] = []
   editor = new Editor(host, { defaultText: 'a', onTextChange: (text) => texts.push(text) })

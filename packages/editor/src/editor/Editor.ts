@@ -75,7 +75,7 @@ import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
 import type { EditorCommandContext, PluginCommandDeclaration } from './commands'
-import { normalizeEditorEditInput } from './input/editInput'
+import { applyEditorEdits } from './input/editInput'
 import { EditorDemandPlugins } from './demandPlugins'
 import { createEditorCommandRouter, type EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
@@ -1069,9 +1069,7 @@ export class Editor {
 
   /** Apply one edit or a batch to the current document. Returns false if no change was applied. */
   edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): boolean {
-    return this.write('edit', (session) =>
-      session.applyEdits(normalizeEditorEditInput(editOrEdits), options),
-    )
+    return this.write('edit', (session) => applyEditorEdits(session, editOrEdits, options))
   }
 
   /** Insert literal text at each caret, replacing each selection in one undo step. */
