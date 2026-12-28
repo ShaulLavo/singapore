@@ -196,6 +196,41 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     expect(externalGitHubCalls).toEqual([])
   })
 
+  test('resizes the editor split independently and restores its width after closing', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    const primary = page.getByTestId('demo-editor-group-primary')
+    const secondary = page.getByTestId('demo-editor-group-secondary')
+    const split = page.getByTestId('demo-split-pane')
+    const divider = page.getByRole('separator', { name: 'Resize preview' })
+    const width = () => secondary.evaluate((element) => element.clientWidth)
+
+    await split.click()
+    await expect(secondary).toBeVisible()
+    const before = await width()
+    const left = await primary.evaluate((element) => element.clientWidth)
+    const handle = await divider.boundingBox()
+    if (!handle) throw new Error('Missing editor splitter')
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 120, y, { steps: 5 })
+    await expect.poll(width).toBe(before + 120)
+    await page.mouse.up()
+    await expect.poll(() => primary.evaluate((element) => element.clientWidth)).toBe(left - 120)
+
+    await divider.press('ArrowRight')
+    await expect.poll(width).toBeLessThan(before + 120)
+    const resized = await width()
+    await divider.press('Enter')
+    await expect(secondary).toHaveCount(0)
+    await expect(divider).toHaveCount(0)
+    await split.click()
+    await expect.poll(width).toBe(resized)
+  })
+
   test('keeps split buffers in sync, scopes jumps, retains 100k edits, supports tab keyboard nav, and routes mobile resize cleanly', async ({
     page,
   }) => {
@@ -423,6 +458,22 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await scroll(preview, sectionTop)
     // Each section takes four source lines at the desktop line height.
     await expect.poll(() => position(source)).toBeCloseTo(15 * 4 * 26, -1)
+    const previewEnd = await preview.evaluate((el) => el.scrollHeight - el.clientHeight)
+    await scroll(preview, previewEnd)
+    const lastLine = source.locator('.editor-virtualized-row').filter({ hasText: 'Line 59' })
+    await expect(lastLine).toBeInViewport()
+    const sourceEnd = await position(source)
+    const gap = await lastLine.evaluate((row) => {
+      const viewport = row.closest('.editor-virtualized-viewport')!
+      return viewport.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom
+    })
+    expect(Math.abs(gap)).toBeLessThan(1)
+    await scroll(preview, 0)
+    await expect.poll(() => position(source)).toBe(0)
+    await scroll(source, sourceEnd)
+    await expect.poll(() => position(preview)).toBe(previewEnd)
+    await scroll(source, 0)
+    await expect.poll(() => position(preview)).toBe(0)
     for (const side of ['source', 'preview'] as const) {
       expect(await scrollToEdge(page, side)).toEqual({ aligned: true, steps: 1 })
     }

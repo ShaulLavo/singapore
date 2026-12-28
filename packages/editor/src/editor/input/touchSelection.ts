@@ -121,6 +121,7 @@ export class TouchSelectionController {
 
   clearSelection(): void {
     this.#selectionState = null
+    this.#pendingMousePress = null
     this.cancel()
   }
 

@@ -5,7 +5,11 @@ import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 import { Editor } from '../src/editor/Editor'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import type { EditorViewContributionContext } from '../src/plugins'
-import { createFoldGutterContribution, createLineGutterContribution } from '../../gutters/src/index'
+import {
+  createFoldGutterContribution,
+  createLineGutterContribution,
+  createLineGutterPlugin,
+} from '../../gutters/src/index'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -25,6 +29,120 @@ it('does not remeasure an unchanged fractional viewport after CSS rounds its siz
     expect(measure).toHaveBeenCalledOnce()
   } finally {
     measure.mockRestore()
+  }
+})
+
+it('moves prepared text and line numbers with the native scroll before the next frame', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:400px;height:180px'
+  document.body.append(host)
+  const editor = new Editor(host, {
+    lineHeight: 20,
+    plugins: [createLineGutterPlugin()],
+  })
+  try {
+    editor.setText(Array.from({ length: 500 }, (_, i) => `text ${i}`).join('\n'))
+    const scroll = host.querySelector<HTMLElement>('.editor-virtualized')!
+    const top = (selector: string) =>
+      host.querySelector(selector)!.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+    const row = '[data-editor-virtual-row="100"]'
+    const gutter = '[data-editor-virtual-gutter-row="100"]'
+    const overlay = '.editor-virtualized-viewport-overlay'
+    await expect.poll(() => scroll.scrollHeight).toBeGreaterThan(9000)
+    scroll.scrollTop = 2000
+    await expect.poll(() => top(row)).toBe(0)
+    const height = scroll.scrollHeight
+    const hit = (index: number) => {
+      const rect = host
+        .querySelector(`[data-editor-virtual-row="${index}"]`)!
+        .getBoundingClientRect()
+      const x = rect.left + 3
+      const y = rect.top + rect.height / 2
+      expect(editor.rowAtPoint(x, y)?.bufferRow).toBe(index)
+      const offset = editor.textOffsetFromPoint(x, y)
+      expect(editor.getTextSnapshot().lineAt(offset!)).toBe(index)
+    }
+    for (const delta of [43, -37, 66, 0]) {
+      scroll.scrollTop = 2000 + delta
+      expect(top(row) + delta).toBe(0)
+      expect(top(gutter) + delta).toBe(0)
+      expect(top(overlay)).toBe(0)
+      hit(104)
+    }
+    const mounted = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]'),
+      (el) => Number(el.dataset.editorVirtualRow),
+    )
+    const first = Math.min(...mounted)
+    const last = Math.max(...mounted)
+    scroll.scrollTop = 0
+    expect(top(`[data-editor-virtual-row="${first}"]`)).toBe(0)
+    hit(first)
+    scroll.scrollTop = 8000
+    expect(top(`[data-editor-virtual-row="${last}"]`) + 20).toBe(scroll.clientHeight)
+    hit(last)
+    await expect.poll(() => top('[data-editor-virtual-row="400"]')).toBe(0)
+    expect(scroll.scrollHeight).toBe(height)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
+it('keeps the same row at the top while a shorter scrollport awaits measurement', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:400px;height:600px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20, plugins: [createLineGutterPlugin()] })
+  try {
+    editor.setText('row\n'.repeat(500))
+    const scroll = host.querySelector<HTMLElement>('.editor-virtualized')!
+    await expect.poll(() => scroll.clientHeight).toBe(600)
+    scroll.scrollTop = 2000
+    const rowTop = (selector: string) =>
+      host.querySelector(selector)!.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+    const row = '[data-editor-virtual-row="100"]'
+    const gutter = '[data-editor-virtual-gutter-row="100"]'
+    await expect.poll(() => rowTop(row)).toBe(0)
+
+    host.style.height = '300px'
+    expect(scroll.clientHeight).toBe(300)
+    expect(rowTop(row)).toBe(0)
+    expect(rowTop(gutter)).toBe(0)
+    scroll.scrollTop += 40
+    expect(rowTop(row)).toBe(-40)
+    expect(rowTop(gutter)).toBe(-40)
+    await expect
+      .poll(() => host.querySelector('.editor-virtualized-viewport')!.clientHeight)
+      .toBe(300)
+    expect(rowTop(row)).toBe(-40)
+    expect(rowTop(gutter)).toBe(-40)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
+it('keeps the row clip inside vertical scrollport padding', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:400px;height:180px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20 })
+  try {
+    const scroll = host.querySelector<HTMLElement>('.editor-virtualized')!
+    scroll.style.paddingBlock = '20px'
+    scroll.style.boxSizing = 'border-box'
+    editor.setText('row\n'.repeat(500))
+    const clip = host.querySelector('.editor-virtualized-text-clip')!
+    await expect.poll(() => clip.getBoundingClientRect().height).toBe(140)
+    scroll.scrollTop = 2000
+    await expect.poll(() => editor.getScrollPosition().top).toBe(2000)
+    const bounds = scroll.getBoundingClientRect()
+    expect(clip.getBoundingClientRect().top).toBe(bounds.top + 20)
+    expect(clip.getBoundingClientRect().bottom).toBe(bounds.bottom - 20)
+  } finally {
+    editor.dispose()
+    host.remove()
   }
 })
 

@@ -953,6 +953,7 @@ export class VirtualizedTextView {
 
   public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     if (this.isPageScrolled || this.view.provisional) return false
+    if (Number.isFinite(position.top)) this.pendingReveal = null
     if (
       intent !== 'restore' &&
       Number.isFinite(position.top) &&
@@ -964,6 +965,7 @@ export class VirtualizedTextView {
 
   public scrollBy(delta: EditorScrollPosition): boolean {
     if (this.isPageScrolled || this.view.provisional) return false
+    if (delta.top && Number.isFinite(delta.top)) this.pendingReveal = null
     return scrollViewportBy(this.view, delta)
   }
 
@@ -1080,6 +1082,7 @@ export class VirtualizedTextView {
       this.reveal(offset, RevealBlock.nearest)
       return
     }
+    this.pendingReveal = null
     scrollToRow(this.view, rowForOffset(this.view, offset))
   }
 
@@ -1096,21 +1099,17 @@ export class VirtualizedTextView {
   }
 
   private reveal(offset: number, requested: RevealBlock, affinity?: SelectionAffinity): void {
-    if (this.view.provisional) {
-      this.pendingReveal = { offset, block: requested, affinity }
-      return
-    }
-    this.pendingReveal = null
     const view = this.view
-    // Initial navigation can arrive before ResizeObserver measures the viewport.
+    // A jump can precede the first resize after showing a hidden pane. With no
+    // viewport height, even nearest alignment scrolls past the target row.
     if (
-      view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content &&
-      requested !== RevealBlock.nearest &&
-      view.viewport.virtualizer.getSnapshot().viewportHeight === 0
+      view.provisional ||
+      (!this.isPageScrolled && view.viewport.virtualizer.getViewportSnapshot().viewportHeight === 0)
     ) {
       this.pendingReveal = { offset, block: requested, affinity }
       return
     }
+    this.pendingReveal = null
     revealInView(view, offset, requested, affinity)
   }
 
@@ -1462,6 +1461,7 @@ export class VirtualizedTextView {
       this.refreshNativeScrollHeightLimit()
     )
       return
+    view.viewport.scroll.setPaintWindow(this.isPageScrolled ? undefined : snapshot)
     this.synchronizeScrollPaint(snapshot)
     this.reportContentHeight(snapshot.totalSize)
     if (view.disposed) return

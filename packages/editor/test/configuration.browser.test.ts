@@ -194,6 +194,21 @@ it('opens the first edit with the current language default', () => {
   expect(editor.getState().documentId).toBeNull()
 })
 
+it('keeps a read-only hold through clear and releases it into pristine input', async () => {
+  editor = new Editor(host)
+  const hold = editor.add(
+    createPlugin({ name: 'test.hold', view: (scope) => scope.requireReadOnly() }),
+  )
+  editor.clear()
+  editor.focus()
+  await commands.proofType('x')
+  expect(editor.getPresentationState()).toBe('empty')
+  expect(editor.materializeFullText()).toBe('')
+  hold.dispose()
+  await commands.proofType('y')
+  expect(editor.materializeFullText()).toBe('y')
+})
+
 it('applies an equal resubmission after a programmatic text replacement', () => {
   const documentSync = createEditorDocumentOptionSync()
   editor = new Editor(host)

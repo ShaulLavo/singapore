@@ -103,17 +103,42 @@ export class EditorDocumentLifecycle {
     })
   }
 
-  ensureAnonymousSession(): void {
-    if (this.document.session) return
+  ensureInputSession(): DocumentSession | null {
+    const { inputSession, pristine } = this.document
+    if (inputSession || !pristine || this.isDisposed()) return inputSession
+    const session = this.document.createInputSession()
+    this.bufferBinding.subscribeToBufferSession(session)
+    return session
+  }
 
-    this.resetOwnedDocument(
-      { text: '' },
-      {
-        documentId: null,
-        persistentIdentity: false,
-        scrollPosition: DOCUMENT_START_SCROLL_POSITION,
-      },
-    )
+  /** A host-rendered snapshot has no editable buffer behind its displayed text. */
+  discardPristineInput(): void {
+    if (!this.document.pristine) return
+    this.host.input.releaseDocument()
+    this.bufferBinding.disposeBufferSubscriptions()
+    this.document.detachSession()
+    this.host.input.clearSelectionHighlight()
+    this.syncViewEditability()
+  }
+
+  openInputDocument(): void {
+    const session = this.document.commitInputSession()
+    const version = this.document.documentVersion
+    const current = () =>
+      session === this.document.session && version === this.document.documentVersion
+    this.startOwnedDocument(session)
+    if (!current()) return
+    this.host.view.runAtomicRender(() => {
+      this.renderOwned(session.getTextSnapshot())
+      // An edit author can open an empty draft without an input operation to
+      // paint the caret. Keep the native page selection where the user left it.
+      if (current()) this.host.input.syncSessionSelectionHighlight()
+    })
+    if (!current()) return
+    this.host.notify('document')
+    if (!current()) return
+    this.presentation.finishSyntaxUpdate()
+    if (current()) this.refreshSyntax(version)
   }
 
   attachSession(session: DocumentSession, options: EditorSessionOptions = {}): void {
@@ -121,7 +146,7 @@ export class EditorDocumentLifecycle {
     const analysis = options.analysis ?? options.preparedDocument?.analysis
     requireAnalysisBuffer(session, analysis)
     this.runDocumentReplacement(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       const savedScroll = this.presentation.prepareReplacement()
       if (savedScroll)
         options = {
@@ -172,7 +197,8 @@ export class EditorDocumentLifecycle {
 
   configure(configuration: EditorDocumentConfiguration): void {
     const session = this.document.session
-    if (this.isDisposed() || !session) return
+    if (this.isDisposed()) return
+    if (!session) return this.syncViewEditability()
     this.operations.runInOperation(() => {
       const previous = this.document.analysisOptions
       requireAnalysisBuffer(session, analysisFor({ ...previous, ...configuration }))
@@ -226,17 +252,19 @@ export class EditorDocumentLifecycle {
     this.applyDocumentScrollPosition(scroll)
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    if (this.isDisposed()) return
-    const version = this.document.documentVersion
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    if (this.isDisposed()) return discard?.()
+    // A first IME commit opens the document without changing the session it started in.
+    const session = this.ensureInputSession()
     this.host.input.runWhenCompositionEnds(() => {
-      if (!this.isDisposed() && version === this.document.documentVersion) run()
-    })
+      if (this.isDisposed() || session !== this.document.inputSession) return discard?.()
+      run()
+    }, discard)
   }
 
   detachSession(): void {
     this.transactions.hold(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       this.navigationHistory.clearJumps()
       this.host.folds()?.reset()
       this.bufferBinding.disposeBufferSubscriptions()
@@ -245,14 +273,16 @@ export class EditorDocumentLifecycle {
       this.document.detachSession()
       this.useHostWrap()
       this.host.input.clearSelectionHighlight()
-      this.host.view.setEditable(false)
+      this.syncViewEditability()
+      if (!this.isDisposed()) this.host.notify('clear')
       this.telemetry.documentEvent('detachedCount')
     })
   }
 
   clear(): void {
+    if (this.isDisposed()) return
     this.transactions.hold(() => {
-      this.host.input.clearPendingDocumentSync()
+      this.host.input.releaseDocument()
       this.navigationHistory.clearJumps()
       this.presentation.clear()
       this.bufferBinding.rotateDetachedHistory()
@@ -263,8 +293,9 @@ export class EditorDocumentLifecycle {
       this.bufferBinding.releaseAnalysis()
       this.host.input.clearSelectionHighlight()
       this.forgetOutgoingDocumentProjections()
-      this.host.view.setEditable(false)
+      this.syncViewEditability()
       this.host.renderer.renderContent('')
+      this.host.input.syncSessionSelectionHighlight()
       this.applyDocumentScrollPosition()
       this.host.notify('clear')
       this.telemetry.documentEvent('clearedCount')
@@ -281,7 +312,7 @@ export class EditorDocumentLifecycle {
         this.document.languageFor(document, document.documentId ?? null),
         document.filename,
       )
-    this.host.input.clearPendingDocumentSync()
+    this.host.input.releaseDocument()
     const savedScroll = this.presentation.prepareReplacement()
     if (savedScroll)
       options = {
@@ -299,17 +330,8 @@ export class EditorDocumentLifecycle {
       attachment.session,
       attachment.text,
     )
-    this.useHostWrap(attachment.session)
-    this.bufferBinding.attachAnalysis(attachment.session)
     this.bufferBinding.subscribeToBufferSession(attachment.session)
-    this.presentation.adoptDocument(attachment.documentVersion)
-    this.host.inline.invalidateCaptures()
-    this.syntaxInstallation.pipeline.startDocument({
-      ...this.document.syntaxSource(attachment.session),
-      analysis: this.bufferBinding.analysis,
-    })
-    this.telemetry.documentEvent('startedCount')
-    this.syncViewEditability()
+    this.startOwnedDocument(attachment.session)
     this.renderOwned(attachment.textSnapshot, options.scrollPosition, document.tokens)
     this.publishReplacement('owned', replacingDocument, options.scrollPosition)
     this.presentation.finishReplacement()
@@ -317,8 +339,21 @@ export class EditorDocumentLifecycle {
     return attachment.documentVersion
   }
 
+  private startOwnedDocument(session: DocumentSession): void {
+    this.useHostWrap(session)
+    this.bufferBinding.attachAnalysis(session)
+    this.presentation.adoptDocument(this.document.documentVersion)
+    this.host.inline.invalidateCaptures()
+    this.syntaxInstallation.pipeline.startDocument({
+      ...this.document.syntaxSource(session),
+      analysis: this.bufferBinding.analysis,
+    })
+    this.telemetry.documentEvent('startedCount')
+    this.syncViewEditability()
+  }
+
   initializeDefaultText(text: string | undefined): void {
-    if (text === undefined) return
+    if (text === undefined) return this.syncViewEditability()
 
     const version = this.resetOwnedDocument(
       { text },
@@ -372,8 +407,8 @@ export class EditorDocumentLifecycle {
 
   private renderOwned(
     text: TextSnapshot,
-    scroll: EditorScrollPosition | undefined,
-    tokens: EditorTokenInput | undefined,
+    scroll?: EditorScrollPosition,
+    tokens?: EditorTokenInput,
   ): void {
     this.host.configuration.adoptDocumentTabSize(text)
     this.requestInitialScroll(scroll)

@@ -16,6 +16,7 @@ import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 import {
   createEditorCapabilityToken,
+  Editor,
   type EditorCommandContributionContext,
   type EditorCommandHandler,
   type EditorEditContributionContext,
@@ -62,6 +63,59 @@ describe('createLanguageServerAdapterPlugin', () => {
   afterEach(() => {
     FakeWebSocket.instances.length = 0
     document.body.replaceChildren()
+  })
+
+  it('opens only real text from a load or the first committed input', async () => {
+    const transport = new FakeTransport()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const plugin = createLanguageServerAdapterPlugin({
+      name: 'test.first-input',
+      uri: DOCUMENT_URI,
+      createTransport: () => transport,
+    })
+    const editor = new Editor(host, { languageId: 'typescript', plugins: [plugin] })
+    const opens = () =>
+      transport.sent.filter(hasMethod('textDocument/didOpen')).map(textDocumentFor)
+    const closes = () => transport.sent.filter(hasMethod('textDocument/didClose')).length
+    try {
+      transport.receive(initializeResponse(jsonMessage(transport.sent[0])))
+      await vi.waitUntil(() => transport.sent.some(hasMethod('initialized')))
+      editor.focus()
+      editor.setSelection(0)
+      await flushPromises()
+      expect(opens()).toEqual([])
+
+      editor.setText('let x')
+      await expect.poll(opens).toMatchObject([{ uri: DOCUMENT_URI, text: 'let x' }])
+      editor.detachSession()
+      await expect.poll(closes).toBe(1)
+      editor.clear()
+      editor.focus()
+      await flushPromises()
+      expect(opens()).toHaveLength(1)
+
+      editor.getInputElement().dispatchEvent(
+        new InputEvent('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          data: 'x',
+          inputType: 'insertText',
+        }),
+      )
+      await expect.poll(opens).toMatchObject([
+        { uri: DOCUMENT_URI, text: 'let x' },
+        { uri: DOCUMENT_URI, text: 'x' },
+      ])
+      expect(transport.sent.some(hasMethod('textDocument/didChange'))).toBe(false)
+      editor.dispatchCommand('undo')
+      await vi.waitUntil(() => transport.sent.some(hasMethod('textDocument/didChange')))
+      expect(opens()).toHaveLength(2)
+      editor.clear()
+      await expect.poll(closes).toBe(2)
+    } finally {
+      editor.dispose()
+    }
   })
 
   it('repaints existing unnecessary diagnostics when the editor theme changes', async () => {

@@ -1,15 +1,14 @@
 import ts from 'typescript-api'
-import { isTypeScriptLspSourceFileName, sourcePathToFileName } from '../paths'
 import { libraryFileName } from './libraries'
 import { isRecord } from './protocol'
 
 export type ProjectConfig = {
   readonly compilerOptions: ts.CompilerOptions
-  readonly fileNames: readonly string[]
+  readonly fileNames: string[]
 }
 
 export type WorkspacePackage = {
-  readonly name: string
+  readonly mount: string
   readonly root: string
 }
 
@@ -46,25 +45,12 @@ export function resolvedCompilerOptions(
   return { ...options, lib: options.lib.map(libraryFileName) }
 }
 
-/** Every file the program can read: libs, workspace files and their package mirrors. */
-export function projectFileMap(
-  libraryFiles: ReadonlyMap<string, string>,
-  workspaceFiles: WorkspaceFiles,
-): Map<string, string> {
-  const fsMap = new Map(libraryFiles)
-  for (const [fileName, text] of workspaceFiles) fsMap.set(fileName, text)
-  for (const workspacePackage of workspacePackages(workspaceFiles)) {
-    addWorkspacePackageMirror(fsMap, workspaceFiles, workspacePackage)
-  }
-  return fsMap
-}
-
 /** Where a workspace file also appears as `node_modules/<package>/…`, so a change reaches both. */
 export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: string): string[] {
   return packages.flatMap((workspacePackage) => {
     const rootPrefix = `${workspacePackage.root}/`
     if (!isPackageFile(fileName, workspacePackage.root, rootPrefix)) return []
-    return [`/node_modules/${workspacePackage.name}/${fileName.slice(rootPrefix.length)}`]
+    return [workspacePackage.mount + fileName.slice(rootPrefix.length)]
   })
 }
 
@@ -72,22 +58,6 @@ export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: str
 export function isProjectShapeFile(fileName: string): boolean {
   const base = fileName.slice(fileName.lastIndexOf('/') + 1)
   return base === 'package.json' || /^[tj]sconfig(\..*)?\.json$/.test(base)
-}
-
-function addWorkspacePackageMirror(
-  fsMap: Map<string, string>,
-  workspaceFiles: WorkspaceFiles,
-  workspacePackage: WorkspacePackage,
-): void {
-  const rootPrefix = `${workspacePackage.root}/`
-  const nodeModuleRoot = `/node_modules/${workspacePackage.name}`
-
-  for (const [fileName, text] of workspaceFiles) {
-    if (!isPackageFile(fileName, workspacePackage.root, rootPrefix)) continue
-
-    const relativePath = fileName.slice(rootPrefix.length)
-    fsMap.set(`${nodeModuleRoot}/${relativePath}`, text)
-  }
 }
 
 function isPackageFile(fileName: string, root: string, rootPrefix: string): boolean {
@@ -107,7 +77,7 @@ function workspacePackageFromFile(fileName: string, text: string): readonly Work
   const name = packageJsonName(text)
   if (!name) return []
 
-  return [{ name, root: directoryName(fileName) }]
+  return [{ mount: `/node_modules/${name}/`, root: directoryName(fileName) }]
 }
 
 function packageJsonName(text: string): string | null {
@@ -120,120 +90,7 @@ function packageJsonName(text: string): string | null {
   }
 }
 
-/** The workspace path a result names, where TypeScript reached it through a package mirror. */
-export function workspaceFileNameForResult(
-  workspaceFiles: WorkspaceFiles,
-  packages: readonly WorkspacePackage[],
-  fileName: string,
-): string {
-  const normalized = sourcePathToFileName(fileName)
-  if (workspaceFiles.has(normalized)) return normalized
-  return workspaceFileNameFromNodeModulesMirror(workspaceFiles, packages, normalized) ?? normalized
-}
-
-function workspaceFileNameFromNodeModulesMirror(
-  workspaceFiles: WorkspaceFiles,
-  packages: readonly WorkspacePackage[],
-  fileName: string,
-): string | null {
-  if (!fileName.startsWith('/node_modules/')) return null
-
-  for (const workspacePackage of packages) {
-    const prefix = `/node_modules/${workspacePackage.name}/`
-    if (!fileName.startsWith(prefix)) continue
-
-    const candidate = `${workspacePackage.root}/${fileName.slice(prefix.length)}`
-    if (workspaceFiles.has(candidate)) return candidate
-  }
-
-  return null
-}
-
-/** The tsconfig's files, or without one every workspace source file; open documents join later. */
-export function rootFileNames(
-  workspaceFiles: WorkspaceFiles,
-  projectConfig: ProjectConfig | null,
-): string[] {
-  const roots = projectConfig?.fileNames ?? Array.from(workspaceFiles.keys())
-  return roots.filter(isTypeScriptLspSourceFileName)
-}
-
-export function readProjectConfig(
-  workspaceFiles: WorkspaceFiles,
-  report: (diagnostic: ts.Diagnostic) => void,
-): ProjectConfig | null {
-  const configFileName = projectConfigFileName(workspaceFiles)
-  if (!configFileName) return null
-
-  const text = workspaceFiles.get(configFileName)
-  if (text === undefined) return null
-
-  const parsed = ts.parseConfigFileTextToJson(configFileName, text)
-  if (parsed.error) {
-    report(parsed.error)
-    return null
-  }
-
-  const config = ts.parseJsonConfigFileContent(
-    parsed.config as object,
-    parseConfigHost(workspaceFiles),
-    directoryName(configFileName),
-    undefined,
-    configFileName,
-  )
-  for (const error of config.errors) report(error)
-  return {
-    compilerOptions: config.options,
-    fileNames: config.fileNames.map(sourcePathToFileName),
-  }
-}
-
-function projectConfigFileName(workspaceFiles: WorkspaceFiles): string | null {
-  if (workspaceFiles.has('/tsconfig.json')) return '/tsconfig.json'
-  const configs = Array.from(workspaceFiles.keys()).filter((fileName) =>
-    fileName.endsWith('/tsconfig.json'),
-  )
-  configs.sort((left, right) => left.length - right.length || left.localeCompare(right))
-  return configs[0] ?? null
-}
-
-function parseConfigHost(workspaceFiles: WorkspaceFiles): ts.ParseConfigHost {
-  return {
-    useCaseSensitiveFileNames: true,
-    fileExists: (fileName) => workspaceFiles.has(sourcePathToFileName(fileName)),
-    readFile: (fileName) => workspaceFiles.get(sourcePathToFileName(fileName)),
-    readDirectory: (rootDir, extensions) =>
-      readWorkspaceDirectory(workspaceFiles, rootDir, extensions ?? []),
-  }
-}
-
-function readWorkspaceDirectory(
-  workspaceFiles: WorkspaceFiles,
-  rootDir: string,
-  extensions: readonly string[],
-): string[] {
-  const root = sourcePathToFileName(rootDir)
-  return Array.from(workspaceFiles.keys()).filter((fileName) =>
-    isConfigDirectoryMatch(fileName, root, extensions),
-  )
-}
-
-function isConfigDirectoryMatch(
-  fileName: string,
-  root: string,
-  extensions: readonly string[],
-): boolean {
-  if (!isWithinConfigRoot(fileName, root)) return false
-  if (extensions.length === 0) return true
-  return extensions.some((extension) => fileName.endsWith(extension))
-}
-
-function isWithinConfigRoot(fileName: string, root: string): boolean {
-  if (root === '/') return true
-  return fileName === root || fileName.startsWith(`${root}/`)
-}
-
-function directoryName(fileName: string): string {
+export function directoryName(fileName: string): string {
   const index = fileName.lastIndexOf('/')
   if (index <= 0) return '/'
   return fileName.slice(0, index)

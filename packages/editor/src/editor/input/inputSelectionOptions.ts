@@ -34,6 +34,8 @@ export type InputSelectionControllerOptions = {
   getLanguageId(): EditorSyntaxLanguageId | null
   getSyntaxInjections(): readonly EditorSyntaxInjection[]
   getSession(): DocumentSession | null
+  trackInputTarget(session: DocumentSession, matchesSelection?: () => boolean): () => boolean
+  isPristine(): boolean
   getSessionOptions(): EditorSessionOptions
   /** Whoever may read a paste as something other than its text, best-fitting handler first. */
   getPasteHandlers(): readonly EditorPasteHandler[]
@@ -66,7 +68,7 @@ export type InputSelectionControllerOptions = {
    * typed `(` into a two-character `()`, and typing over the closer it inserted changes no text at
    * all, so the document change neither says what was pressed nor always happens.
    */
-  onDidType(text: string): void
+  onDidType(session: DocumentSession, text: string): void
   /** True when a contribution took the press for itself; the editor then leaves it alone. */
   claimPress(event: MouseEvent | TouchEvent): boolean
 }

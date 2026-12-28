@@ -16,6 +16,15 @@ editor.setText('function greet() {\n  return "hello"\n}\n')
 These examples use the [workspace build](development.md#set-up). The
 [repository README](../README.md) also has a quick start for npm version 0.0.7.
 
+For a blank editor, `new Editor(host)` is enough. The first keystroke, paste or
+IME commit creates the first undo entry. You can also load text first with
+`defaultText` or `setText`. A named document is optional.
+
+Setting `readOnly: true` while someone is composing a word with an input
+method cancels the unfinished word. For autosave, listen to `onTextChange`
+and leave the editor editable. Use `readOnly` when the view really needs to
+stop accepting input.
+
 ## Pick plugins
 
 Options control built-in behavior. Plugins add capabilities. `basicSetup` is an

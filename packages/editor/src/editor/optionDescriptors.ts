@@ -20,7 +20,7 @@ import type {
   EditorRangeDecoration,
   EditorScrollPosition,
 } from './types'
-import type { EditorTheme } from '@singapore-editor/core'
+import { SelectionAffinity, type EditorTheme } from '@singapore-editor/core'
 import type {
   EditorInputKind,
   EditorWrapBreak,
@@ -28,9 +28,11 @@ import type {
 } from '../virtualization/virtualizedTextViewTypes'
 import { RevealBlock } from '../virtualization/revealBlock'
 import { GutterScrollMode } from '../virtualization/virtualizedTextViewTypes'
-import { SelectionAffinity } from '@singapore-editor/core'
 
-/** Selection driven from outside the editor, in the shape `setSelection` consumes. */
+/**
+ * React and Solid compare selection fields by value. Rebuilding the same range
+ * on render leaves the caret alone. Call `setSelection` to select it again.
+ */
 export type EditorControlledSelection = EditorSetSelectionOptions & {
   readonly anchor: number
   readonly head?: number
@@ -91,6 +93,7 @@ export type ViewSettings = {
 export type EditorOptionTarget = {
   readonly [VIEW_SETTINGS]: ViewSettings
   getInputElement(): HTMLElement
+  getTextSnapshot?(): { readonly length: number }
   setEditability(value: EditorEditability): void
   setFolding(value: boolean): void
   setKeymap(value: EditorKeymapOptions | undefined): void
@@ -138,8 +141,9 @@ export type EditorOptionSync = {
   reset(): void
 }
 
-type AppliedOption = {
+type OptionRequest = {
   readonly value: EditorControlledOptionValue
+  state: 'queued' | 'unresolved' | 'applied' | 'consumed'
 }
 
 /**
@@ -344,6 +348,10 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     equals: (left, right) => selectionsEqual(left, right),
     applyTo: (editor, selection) => {
       if (!selection) return false
+      // An async load may supply an empty controlled value before the file.
+      // Leave the range unapplied so the next value can try it again.
+      const length = editor.getTextSnapshot?.().length
+      if (length !== undefined && !selectionFits(selection, length)) return false
 
       editor.setSelection(selection.anchor, selection.head, {
         affinity: selection.affinity,
@@ -440,27 +448,114 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
 }))
 
 export function createEditorOptionSync(): EditorOptionSync {
-  const applied: (AppliedOption | undefined)[] = []
+  const { apply, reset } = createEditorOptionTracker()
+  return { apply, reset }
+}
+
+/** A delayed write remains valid only until the host requests that option again. */
+export function createEditorOptionTracker() {
+  const latest: (OptionRequest | undefined)[] = []
+  const selectionOption = EDITOR_OPTION_DESCRIPTORS.find((item) => item.name === 'selection')
+  let settingSelection = false
+
+  function write(
+    editor: EditorOptionTarget,
+    descriptor: EditorOptionDescriptor,
+    value: EditorControlledOptionValue,
+  ) {
+    if (descriptor !== selectionOption) return descriptor.applyTo(editor, value)
+    const previous = settingSelection
+    settingSelection = true
+    try {
+      return descriptor.applyTo(editor, value)
+    } finally {
+      settingSelection = previous
+    }
+  }
+
+  function prepare(descriptor: EditorOptionDescriptor, input: unknown, onNewRequest?: () => void) {
+    const value = descriptor.validate(input)
+    const previous = latest[descriptor.id]
+    const same = previous && descriptor.equals(previous.value, value)
+    const request: OptionRequest = {
+      value,
+      state: same ? previous.state : 'queued',
+    }
+    latest[descriptor.id] = request
+    if (!same) onNewRequest?.()
+
+    return (editor: EditorOptionTarget) => {
+      if (request !== latest[descriptor.id]) return
+      const before = request.state
+      if (before === 'applied' || before === 'consumed') return
+      const accepted = write(editor, descriptor, value)
+      if (request.state === before) request.state = accepted ? 'applied' : 'unresolved'
+    }
+  }
+
+  function apply(
+    editor: EditorOptionTarget | null,
+    descriptor: EditorOptionDescriptor,
+    input: unknown,
+  ) {
+    if (editor) prepare(descriptor, input)(editor)
+  }
+
+  function reset() {
+    latest.length = 0
+  }
+
+  function selectionRequest() {
+    return selectionOption && latest[selectionOption.id]
+  }
+
+  // A pristine draft already has its only possible caret. A synchronous store
+  // subscriber can render the first edit before its change event reaches us.
+  function recordDraftSelection(input: unknown) {
+    if (!selectionOption) return
+    latest[selectionOption.id] = { value: selectionOption.validate(input), state: 'consumed' }
+  }
+
+  function caretMoved() {
+    // The binding receives its own selection event before the setter returns.
+    // A further move from the change listener belongs to the caller.
+    if (settingSelection) {
+      settingSelection = false
+      return
+    }
+    consumeSelection()
+  }
+
+  function consumeSelection() {
+    const request = selectionRequest()
+    if (request) request.state = 'consumed'
+  }
+
+  function consumeInheritedSelection() {
+    if (selectionRequest()?.state !== 'queued') consumeSelection()
+  }
+
+  function invalidateMissingRange(length: number) {
+    const request = selectionRequest()
+    if (request?.state !== 'applied') return
+    const selection = validateSelection(request.value)
+    if (selection && !selectionFits(selection, length)) request.state = 'unresolved'
+  }
 
   return {
-    apply: (editor, descriptor, input) => {
-      if (!editor) return
-
-      const value = descriptor.validate(input)
-      const previous = applied[descriptor.id]
-      if (previous && descriptor.equals(previous.value, value)) return
-
-      // Only what the editor took is worth remembering. A descriptor that turns a value away —
-      // `undefined` from a host that has stopped controlling the option — leaves the editor on the
-      // last value it did take, and recording the refused one instead would let an `equals` that
-      // reads `undefined` as the default swallow the host's next request to turn the option back on.
-      if (descriptor.applyTo(editor, value)) applied[descriptor.id] = { value }
-    },
-    // A new editor knows none of the values this tracker recorded for the previous one.
-    reset: () => {
-      applied.length = 0
-    },
+    apply,
+    prepare,
+    reset,
+    caretMoved,
+    recordDraftSelection,
+    consumeSelection,
+    consumeInheritedSelection,
+    invalidateMissingRange,
   }
+}
+
+function selectionFits(selection: EditorControlledSelection, length: number): boolean {
+  return Math.max(selection.anchor, selection.head ?? 0) <= length
 }
 
 function defineOption<K extends EditorControlledOptionName>(

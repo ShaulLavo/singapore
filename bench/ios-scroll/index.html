@@ -33,13 +33,6 @@
             </select></label
           >
           <label
-            >Vertical paint
-            <select name="paint">
-              <option value="sticky">Sticky viewport baseline</option>
-              <option value="native">Native document experiment</option>
-            </select></label
-          >
-          <label
             >Gutter
             <select name="gutter">
               <option value="sticky">Sticky</option>
@@ -92,10 +85,9 @@
           your observation decide whether scrolling looks steady.
         </p>
         <p>
-          The native document setting changes only the probe's CSS. Horizontal scrolling and editor
-          overlays need separate verification before any production use. Overscan comes from a
-          probe-only bundler override. The editor package source stays unchanged. Long tasks are
-          reported only when the browser supports that API.
+          The probe uses the editor's built-in scrolling. Overscan controls how many extra rows are
+          ready to move before the editor needs to draw more. Only the probe build changes that
+          setting. Long tasks are reported when the browser supports that API.
         </p>
         <p>
           Geometry reads can force layout. Repeat a baseline with reads off to check observer

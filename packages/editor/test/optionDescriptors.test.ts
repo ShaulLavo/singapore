@@ -75,6 +75,7 @@ describe('editor option sync', () => {
   it('validates, compares, and applies controlled selection affinity', () => {
     const applied: unknown[][] = []
     const editor = {
+      getTextSnapshot: () => ({ length: 10 }),
       setSelection: (...args: unknown[]) => applied.push(args),
     } as unknown as Editor
     const descriptor = descriptorNamed('selection')

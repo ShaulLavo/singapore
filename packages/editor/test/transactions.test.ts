@@ -41,6 +41,33 @@ function mount(text = 'abc', onChange?: () => void) {
 }
 
 describe('exact plugin transactions on the simple API', () => {
+  it('binds the edit author to the first controlled value until the document is replaced', () => {
+    const author = vi.fn(applyBatchToPieceTable)
+    const plugin = createPlugin({
+      name: 'test.freshAuthor',
+      view(scope) {
+        scope.authorEdits(author)
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = new Editor(host, { plugins: [plugin] })
+    editors.push(editor)
+    const session = editor.getBufferSession()
+    expect(session).not.toBeNull()
+    expect(author).not.toHaveBeenCalled()
+    editor.syncText('first')
+    expect(editor.getBufferSession()).toBe(session)
+    editor.edit({ from: 5, to: 5, text: '!' })
+    expect(editor.materializeFullText()).toBe('first!')
+    expect(author.mock.calls.map(([, edits]) => edits[0]!.text)).toEqual(['first', '!'])
+    editor.setText('next')
+    expect(editor.getBufferSession()).not.toBe(session)
+    editor.edit({ from: 4, to: 4, text: '?' })
+    expect(editor.materializeFullText()).toBe('next?')
+    expect(author).toHaveBeenCalledTimes(2)
+  })
+
   it('authors identity-enabled native and programmatic inserts before publishing transactions', () => {
     const { editor, scope, transactions } = mount()
     scope.reconcile(

@@ -95,10 +95,13 @@ try {
                 view: import('../src/virtualization/virtualizedTextView').VirtualizedTextView
               }
             ).view
-            if (mode !== 'plain') {
-              const specs = Array.from({ length: count }, (_, block) => candidatesFor(block)).flat()
-              view.setInlineMap(createInlineMap(core.createPieceTableSnapshot(source), specs))
-            }
+            if (mode !== 'plain')
+              view.setInlineMap(
+                createInlineMap(
+                  core.createPieceTableSnapshot(source),
+                  Array.from({ length: count }, (_, block) => candidatesFor(block)).flat(),
+                ),
+              )
             const samples: number[] = []
             const before = view.getProjectionDiagnostics()
             for (let tick = 0; tick < 520; tick += 1) {

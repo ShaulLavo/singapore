@@ -6,31 +6,35 @@ const ROOT = '/'
 export type ProjectService = {
   readonly languageService: ts.LanguageService
   getSourceFile(fileName: string): ts.SourceFile | undefined
+  sourcePaths(fileName: string): readonly string[]
+}
+
+export type WorkspaceProgram = ProjectService & {
+  readonly key: string | null
+  owns(fileName: string): boolean
 }
 
 /**
- * The files one TypeScript program sees, held in memory and changed one file at a time.
+ * The workspace shared by the TypeScript programs. File versions and open overlays have one owner.
  *
  * Every file carries a version, so after an upsert the language service reparses that file and
  * reuses every other one; nothing here rebuilds the program from scratch. Open documents sit over
  * the files: their text wins until they close, and closing falls back to the file, if there is one.
  * Logical package links resolve to one canonical file, including unsaved document overlays.
  */
-export class ProjectHost implements ProjectService {
-  public readonly languageService: ts.LanguageService
+export class ProjectHost {
+  readonly #registry = ts.createDocumentRegistry(true, ROOT)
+  readonly #services = new Set<ts.LanguageService>()
   readonly #files: Map<string, string>
   readonly #logicalFiles = new Map<string, Map<string, string>>()
   readonly #openOwners = new Map<string, Map<string, { path: string; text: string }>>()
   readonly #open = new Map<string, string>()
   readonly #versions = new Map<string, number>()
   readonly #directories = new Set<string>([ROOT])
-  #roots: readonly string[]
   #projectVersion = 0
 
   public constructor(
-    files: Map<string, string>,
-    roots: readonly string[],
-    private readonly options: ts.CompilerOptions,
+    files: ReadonlyMap<string, string>,
     private readonly canonicalPaths: Readonly<Record<string, string>> = {},
   ) {
     this.#files = new Map()
@@ -41,13 +45,40 @@ export class ProjectHost implements ProjectService {
       this.#logicalFiles.set(canonical, logical)
       this.#files.set(canonical, files.get(canonical) ?? text)
     }
-    this.#roots = [...new Set(roots.map((file) => this.canonical(file)))]
     for (const fileName of files.keys()) this.#addDirectories(fileName)
-    this.languageService = ts.createLanguageService(this.#host())
   }
 
-  public getSourceFile(fileName: string): ts.SourceFile | undefined {
-    return this.languageService.getProgram()?.getSourceFile(this.canonical(fileName))
+  public createProject(
+    roots: () => string[],
+    options: ts.CompilerOptions,
+    libraries: ReadonlyMap<string, string> = new Map(),
+  ): ProjectService {
+    const languageService = ts.createLanguageService(
+      this.#host(roots, options, libraries),
+      this.#registry,
+    )
+    this.#services.add(languageService)
+    return {
+      languageService,
+      sourcePaths: (name) => {
+        const canonical = this.canonical(name)
+        const names = this.#logicalFiles.get(canonical)
+        if (!names) return [canonical]
+        const paths = Array.from(names.keys())
+        if (!names.has(canonical)) paths.push(canonical)
+        return paths
+      },
+      getSourceFile: (name) => languageService.getProgram()?.getSourceFile(this.canonical(name)),
+    }
+  }
+
+  public dispose(): void {
+    for (const service of this.#services) service.dispose()
+    this.#services.clear()
+  }
+
+  #clearResolutions(): void {
+    for (const service of this.#services) service.cleanupSemanticCache()
   }
 
   public setFile(fileName: string, text: string): void {
@@ -57,7 +88,7 @@ export class ProjectHost implements ProjectService {
     logical.set(fileName, text)
     this.#logicalFiles.set(canonical, logical)
     this.#addDirectories(fileName)
-    if (added) this.languageService.cleanupSemanticCache()
+    if (added) this.#clearResolutions()
     if (!added && this.#files.get(canonical) === text) return
     this.#files.set(canonical, text)
     this.#changed(canonical)
@@ -68,7 +99,7 @@ export class ProjectHost implements ProjectService {
     const logical = this.#logicalFiles.get(canonical)
     if (!logical?.delete(fileName)) return
     // Cached imports must stop resolving a removed logical path, even when its source survives.
-    this.languageService.cleanupSemanticCache()
+    this.#clearResolutions()
     const remaining = logical.get(canonical) ?? [...logical.values()].at(-1)
     if (remaining === undefined) {
       this.#logicalFiles.delete(canonical)
@@ -79,6 +110,7 @@ export class ProjectHost implements ProjectService {
 
   public setOpen(fileName: string, text: string, owner = fileName): void {
     const canonical = this.canonical(fileName)
+    if (!this.#exists(fileName)) this.#clearResolutions()
     const owners =
       this.#openOwners.get(canonical) ?? new Map<string, { path: string; text: string }>()
     owners.delete(owner)
@@ -100,14 +132,8 @@ export class ProjectHost implements ProjectService {
       this.#openOwners.delete(canonical)
       this.#open.delete(canonical)
     }
+    if (!this.#exists(fileName)) this.#clearResolutions()
     this.#changed(canonical)
-  }
-
-  public setRoots(roots: readonly string[]): void {
-    roots = [...new Set(roots.map((file) => this.canonical(file)))]
-    if (sameList(this.#roots, roots)) return
-    this.#roots = roots
-    this.#projectVersion += 1
   }
 
   #changed(fileName: string): void {
@@ -115,7 +141,7 @@ export class ProjectHost implements ProjectService {
     this.#projectVersion += 1
   }
 
-  private canonical(fileName: string): string {
+  public canonical(fileName: string): string {
     return this.canonicalPaths[fileName] ?? fileName
   }
 
@@ -146,20 +172,25 @@ export class ProjectHost implements ProjectService {
     }
   }
 
-  #host(): ts.LanguageServiceHost {
+  #host(
+    roots: () => string[],
+    options: ts.CompilerOptions,
+    libraries: ReadonlyMap<string, string>,
+  ): ts.LanguageServiceHost {
+    const read = (fileName: string) => this.#text(fileName) ?? libraries.get(fileName)
     return {
-      getCompilationSettings: () => this.options,
+      getCompilationSettings: () => options,
       getProjectVersion: () => String(this.#projectVersion),
-      getScriptFileNames: () => this.#roots.concat(this.#openOutsideRoots()),
+      getScriptFileNames: roots,
       getScriptVersion: (fileName) => String(this.#versions.get(this.canonical(fileName)) ?? 0),
       getScriptSnapshot: (fileName) => {
-        const text = this.#text(fileName)
+        const text = read(fileName)
         return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text)
       },
       getCurrentDirectory: () => ROOT,
       getDefaultLibFileName: (options) => `${ROOT}${ts.getDefaultLibFileName(options)}`,
-      fileExists: (fileName) => this.#text(fileName) !== undefined,
-      readFile: (fileName) => this.#text(fileName),
+      fileExists: (fileName) => read(fileName) !== undefined,
+      readFile: read,
       directoryExists: (directory) => this.#directories.has(trimSlash(directory)),
       getDirectories: (directory) => this.#childDirectories(trimSlash(directory)),
       readDirectory: (directory, extensions) =>
@@ -167,12 +198,6 @@ export class ProjectHost implements ProjectService {
       realpath: (fileName) => this.canonical(fileName),
       useCaseSensitiveFileNames: () => true,
     }
-  }
-
-  /** An open document outside the project's roots is still a file the client asks about. */
-  #openOutsideRoots(): string[] {
-    const roots = new Set(this.#roots)
-    return Array.from(this.#open.keys()).filter((fileName) => !roots.has(fileName))
   }
 
   #childDirectories(parent: string): string[] {
@@ -200,9 +225,4 @@ export class ProjectHost implements ProjectService {
 function trimSlash(directory: string): string {
   if (directory.length > 1 && directory.endsWith('/')) return directory.slice(0, -1)
   return directory
-}
-
-function sameList(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false
-  return left.every((value, index) => value === right[index])
 }

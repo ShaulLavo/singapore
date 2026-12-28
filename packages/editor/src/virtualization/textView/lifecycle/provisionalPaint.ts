@@ -125,6 +125,7 @@ export class ProvisionalPaint {
     this.view.scrollElement.inert = true
     this.setInputEditable(false)
     this.view.viewport.scroll.setDocumentWidth(paint.scrollWidth)
+    this.view.viewport.scroll.setPaintWindow()
     this.view.viewport.scroll.setDocumentHeight(paint.scrollHeight, 0)
     this.view.viewport.scroll.setViewportSize(paint.viewportWidth, paint.viewportHeight)
     this.view.viewport.scroll.setScrollPosition(

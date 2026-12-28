@@ -110,7 +110,6 @@ async function mountComposer() {
   const submissions = []
   window.umbrellaFixture.submissions = submissions
   update({
-    defaultValue: '',
     ...composer({
       placeholder: 'Write a reply',
       onSubmit: (text, { intent }) => submissions.push({ text, intent }),

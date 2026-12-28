@@ -54,6 +54,12 @@ Explicit `height` wins when both options are present. A secondary view can use `
 show all of its rows without scrolling. Legacy `scrollMode: 'static'` on a secondary view still
 selects that layout.
 
+The [scroll viewport](scroll-cadence.md) moves mounted text and line numbers
+together during native vertical scrolling. A late animation frame can expose
+only rows the editor has already prepared. The overlay stays pinned. When a
+jump exceeds the prepared area, the last complete screen stays visible until
+the virtualizer supplies the destination rows.
+
 ### Vertical Virtualization
 
 Text rows normally use fixed heights:

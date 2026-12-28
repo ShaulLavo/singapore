@@ -100,8 +100,10 @@ control. The other eases toward the matching position and settles within
 180 ms of the last scroll event, or moves immediately with reduced motion.
 A binary search locates neighboring article blocks and the projected source
 rows at their offsets. Interpolation between those positions keeps scrolling
-continuous through tall blocks. The top and bottom of each pane align even
-when the content heights differ. Turning off sync cancels any pending movement.
+continuous through tall blocks. At the end of Preview, the last source
+row lines up with the bottom of the editor. You can still scroll Source past
+that row while Preview stays at the end. Turning off sync cancels any pending
+movement.
 
 ## Printing
 

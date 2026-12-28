@@ -47,7 +47,7 @@ export function createPluginFactory<Options extends object>(
       name,
       // A dependency installed through the low-level context has just one owner here.
       activate(context) {
-        return (context as EditorInternalPluginContext).usePlugin(create(() => {}))
+        return (context as EditorInternalPluginContext).usePlugin(create(() => undefined))
       },
     }
     requests.set(plugin, {

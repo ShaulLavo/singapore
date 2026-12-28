@@ -13,7 +13,7 @@ const host = document.getElementById('editor')!
 const editor = new Editor(host, { defaultText: 'hello', wordWrap: true })
 ```
 
-Use `defaultText: ''` for a blank document on npm version 0.0.7. Call `editor.dispose()` when the view closes.
+For a blank document, use `defaultText: ''` with npm version 0.0.7. In this checkout, `new Editor(host)` accepts input immediately. Call `editor.dispose()` when the view closes.
 
 ## Add line numbers and TypeScript
 

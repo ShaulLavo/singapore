@@ -1,5 +1,4 @@
 import {
-  createEditorOptionSync,
   createEditorDocumentOptionSync,
   type EditorBindingControlledDocument,
   type EditorBindingDocument,
@@ -8,7 +7,6 @@ import {
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionDescriptor,
-  type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
   type EditorOptions,
@@ -231,7 +229,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   private readonly reactSyncPlugin: EditorPlugin
   private storeRegistration: PluginRegistration | null = null
   private readonly documentState = createEditorDocumentOptionSync()
-  private readonly optionSync: EditorOptionSync = createEditorOptionSync()
   private syncedSnapshotEligibility: ReactEditorSnapshotEligibility | null = null
   private requestedDocumentGeneration = 0
   private editorIncarnation = 0
@@ -307,7 +304,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       this.storeRegistration = null
       this.mountedElement = null
       this.documentState.clear()
-      this.optionSync.reset()
       this.syncedSnapshotEligibility = null
     })
   }
@@ -481,8 +477,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
         return text.listener
       },
       onStateChange: (state, change) => {
+        text.observeChange(change)
         this.syncChange(state, change)
-        text.checkControlled(change)
         const listener = this.options.onStateChange ?? this.options.onChange
         listener?.(state, change)
       },
@@ -570,7 +566,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     descriptors: readonly EditorOptionDescriptor[] = EDITOR_OPTION_DESCRIPTORS,
   ): void {
     for (const descriptor of descriptors) {
-      this.optionSync.apply(
+      this.documentState.applyControl(
         editor,
         descriptor,
         descriptor.readInput((name) => this.options[name]),

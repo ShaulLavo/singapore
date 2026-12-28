@@ -22,7 +22,7 @@ import {
   lineStartOffset,
   offsetForViewportColumn,
   rowForCaretPosition,
-  rowForViewportY,
+  fixedRowForOffset,
   scrollOffsetForPoint,
   rowTop,
   visualColumnForOffset,
@@ -144,8 +144,8 @@ export function locatePoint(
   )
     return null
   const metrics = viewportPointMetrics(view, clientX, clientY)
-  const index = rowForViewportY(view, metrics.y)
   const y = scrollOffsetForPoint(view) + metrics.y
+  const index = fixedRowForOffset(view, y)
   if (
     !clamp &&
     (y < rowTop(view, index) || y >= rowTop(view, index) + view.viewport.metrics.rowHeight)

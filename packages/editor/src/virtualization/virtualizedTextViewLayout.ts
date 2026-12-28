@@ -660,13 +660,9 @@ export function bufferRowForOffset(view: ReadonlyVirtualizedView, offset: number
   return view.rows.model.textSnapshot.lineAt(offset)
 }
 
-export function rowForViewportY(view: VirtualizedTextViewInternal, y: number): number {
-  return fixedRowForOffset(view, scrollOffsetForPoint(view) + y)
-}
-
 export function scrollOffsetForPoint(view: VirtualizedTextViewInternal): number {
   if (view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content)
-    return view.viewport.virtualizer.logicalScrollTop
+    return view.viewport.scroll.paintedScrollTop(view.viewport.virtualizer.logicalScrollTop)
   const snapshot = view.viewport.virtualizer.getViewportSnapshot()
   return snapshot.scrollTop - snapshot.nativeScrollTop
 }
@@ -694,7 +690,7 @@ function rowStride(view: VirtualizedTextViewInternal): number {
   return getRowHeight(view) + view.viewport.rowGap
 }
 
-function fixedRowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
+export function fixedRowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
   const rowHeight = getRowHeight(view)
   const stride = rowHeight + view.viewport.rowGap
   const row = clamp(Math.floor(offset / stride), 0, visibleLineCount(view) - 1)

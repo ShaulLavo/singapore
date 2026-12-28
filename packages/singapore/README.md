@@ -19,7 +19,7 @@ const host = document.getElementById('editor')!
 const editor = new Editor(host, { defaultText: '', wordWrap: true })
 ```
 
-Open different text with `editor.setText('hello')`. Call `editor.dispose()` when removing the view.
+Keep `defaultText: ''` for an empty editor on npm version 0.0.7. In this checkout, `new Editor(host)` accepts typing, paste and composition immediately. Open different text with `editor.setText('hello')`. Call `editor.dispose()` when removing the view.
 
 ## Live settings and plugins in the checkout
 

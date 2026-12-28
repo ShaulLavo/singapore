@@ -1,6 +1,7 @@
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { DocumentContext } from './context'
+import { projectSpans, type DocumentContext } from './context'
+import type { WorkspaceProgram } from './projectHost'
 import { workspaceEdit } from './edits'
 import { positionParam, REQUEST_FAILED, rpcError, stringParam } from './protocol'
 
@@ -15,7 +16,11 @@ export function prepareRename(
   return { range: ctx.lines.range(info.triggerSpan), placeholder: info.displayName }
 }
 
-export function rename(ctx: DocumentContext, params: unknown): lsp.WorkspaceEdit | null {
+export function rename(
+  ctx: DocumentContext,
+  params: unknown,
+  projects: readonly WorkspaceProgram[],
+): lsp.WorkspaceEdit | null {
   const position = positionParam(params)
   const newName = stringParam(params, 'newName')
   if (!position || newName === null) return null
@@ -24,14 +29,10 @@ export function rename(ctx: DocumentContext, params: unknown): lsp.WorkspaceEdit
   const info = ctx.env.languageService.getRenameInfo(ctx.document.fileName, offset, ctx.preferences)
   if (!info.canRename) throw rpcError(REQUEST_FAILED, info.localizedErrorMessage)
 
-  const locations = ctx.env.languageService.findRenameLocations(
-    ctx.document.fileName,
-    offset,
-    false,
-    false,
-    ctx.preferences,
+  const locations = projectSpans(ctx, projects, offset, (service, file, position) =>
+    service.findRenameLocations(file, position, false, false, ctx.preferences),
   )
-  if (!locations) return null
+  if (!locations.length) return null
 
   return workspaceEdit(
     ctx,

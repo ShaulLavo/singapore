@@ -123,8 +123,9 @@ options were right. The first attempt failed to compile.
 Both reviews found the same input failure. The full editor reported editable and
 the composer displayed its placeholder, but neither retained typing until given
 `defaultText: ''` or `setText('')`. The [landing page snippet](../../site/src/landing/samples.ts) omits that step.
-The [test helper](../../packages/singapore/test/composer.browser.test.ts) inserts it.
-Fix the editor first. Test the snippet exactly as copied, including its first key.
+The [composer tests](../../packages/singapore/test/composer.browser.test.ts) now omit
+that step too. The [first input suite](../../packages/singapore/test/firstInput.browser.test.ts)
+exercises typing, paste, undo, composition and document replacement across browsers.
 
 The reviewed code kit accepted `lineNumbers: true`. Its `lsp` and `minimap` fields
 expected features, so `createTypeScriptLspPlugin()` and `createMinimapPlugin()`
@@ -801,6 +802,26 @@ file opens. If text is waiting for IME confirmation, apply the latest controls a
 that text. A Solid component can render on the server without reading a browser-only
 document getter.
 
+The draft starts with its only possible caret at zero. Repeating the same
+selection during a render must leave freshly typed or pasted text intact.
+React and Solid compare selection fields by value. When `setText` replaces a
+session during composition, a render with identical offsets leaves the new
+caret alone. This also applies to subscriptions that allocate a new selection
+object on each render. To select the same range again, call
+`editor.setSelection(anchor, head)`. A different selection prop also takes effect.
+An explicit move or a newer edit cancels an older range, including a move made
+by a callback during a deferred update. An application can ask for a new range
+based on the committed IME text. The [Solid browser tests](../../packages/solid/test/editor.browser.test.ts)
+exercise that case during layout. The [shared draft cases](../../packages/editor/test/factories/draftInput.ts)
+check the next two keystrokes in both bindings.
+
+Locking an editor during IME input cancels the current candidate. Unlocking
+does not replay it. The [browser input tests](../../packages/editor/test/editContextInput.browser.test.ts)
+also cover interrupting composition by resetting a form or moving the editor
+into another panel. If the browser ends composition normally on blur, the
+current document can receive the completed text. A canceled gesture must
+never edit the next document.
+
 When a parent transforms an edit, a single caret at the end of the replaced text
 follows the replacement. For example, a parent uppercasing `ß` produces `SS`. The
 next key belongs after both characters. The [React](../../packages/react/test/editor.browser.test.tsx)
@@ -1130,7 +1151,7 @@ removable. Its measured cost is higher.
 
 ### Current bundle measurements
 
-The bare editor emits **270,086 bytes gzip**, about 200 KiB above the proposed
+The bare editor emits **272,024 bytes gzip**, about 200 KiB above the proposed
 budget. Enabling wrapping changes that by 5 bytes. Line numbers, folding and
 multiple cursors bring their own implementations. The construction API is unified,
 but the editor still ships a large set of built-in operations.
@@ -1143,25 +1164,53 @@ An application can fetch some of them later or never request them.
 | Setup                              |     Raw |  Gzip | Brotli |
 | ---------------------------------- | ------: | ----: | -----: |
 | Fixed-row benchmark control        |   177.5 |  54.6 |   48.7 |
-| `new Editor(host)`                 |   917.8 | 263.8 |  218.3 |
-| `wordWrap: true`                   |   917.8 | 263.8 |  218.2 |
-| `lineNumbers()`                    |   921.1 | 265.0 |  219.1 |
-| `folding()`                        |   963.9 | 277.1 |  228.9 |
-| `multiCursor()`                    |   926.6 | 266.5 |  220.4 |
-| `basicSetup`                       |   975.4 | 280.5 |  231.6 |
-| `composer()`                       |   923.9 | 266.1 |  220.1 |
-| `codeEditor()`                     | 1,057.1 | 304.4 |  251.2 |
-| Code preset and TypeScript grammar | 3,306.2 | 684.6 |  554.4 |
-| Markdown in reveal mode            | 2,382.5 | 728.7 |  614.8 |
+| `new Editor(host)`                 |   922.7 | 265.6 |  219.8 |
+| `wordWrap: true`                   |   922.7 | 265.7 |  220.0 |
+| `lineNumbers()`                    |   925.9 | 266.8 |  220.9 |
+| `folding()`                        |   969.1 | 279.0 |  230.7 |
+| `multiCursor()`                    |   931.5 | 268.4 |  222.0 |
+| `basicSetup`                       |   980.7 | 282.4 |  233.2 |
+| `composer()`                       |   929.1 | 268.1 |  221.9 |
+| `codeEditor()`                     | 1,062.7 | 306.4 |  253.1 |
+| Code preset and TypeScript grammar | 3,311.3 | 686.3 |  556.1 |
+| Markdown in reveal mode            | 2,186.1 | 650.0 |  545.9 |
 
-Vite retained 282 modules for the bare editor. The [editor layer](../../packages/editor/src/editor)
-accounts for 34% of the summed `renderedLength` values and
-[virtualization](../../packages/editor/src/virtualization) for 33%.
+Vite retained 283 modules for the bare editor. The [editor layer](../../packages/editor/src/editor)
+accounts for 34.4% of the summed `renderedLength` values and
+[virtualization](../../packages/editor/src/virtualization) for 32.5%.
 These percentages describe the retained source. Rebuild after each extraction
 to measure the actual change in compressed size. Start with
 [editing actions](../../packages/editor/src/editor/editing/editActions.ts)
 and the [keymap](../../packages/editor/src/keymap/presets.ts). Preserve
 the same caret, wrapping, IME and history behavior in every configuration.
+
+### Large plain-text files
+
+The [browser comparison](../../bench/compare/README.md#original-browser-entries)
+ran on Linux with Chromium 153.0.8010.12. Both builds included the first-input
+fix and the same upstream changes through `de23b4991`. The second build also
+included the one-editor changes through `f7bd88f1e`. Both used the production
+renderer without plugins. Each size had three runs per build.
+
+| Plain text | Median heap increase with the input fix | Median heap increase with the one-editor API |
+| ---------: | --------------------------------------: | -------------------------------------------: |
+|      1 MiB |                                 2.4 MiB |                                      2.1 MiB |
+|     10 MiB |                                12.4 MiB |                                     11.1 MiB |
+|    100 MiB |                               112.4 MiB |                                    101.1 MiB |
+
+Each figure is the change in JavaScript heap after garbage collection, from
+before creating the fixture to one second after opening it. It includes the
+text and excludes native browser memory. The fixture repeats a declaration.
+All 18 runs kept the right document length, rendered ten typed characters at
+the end and ten in the middle, and scrolled 12,000 pixels. The host was shared,
+so these runs support correctness and heap comparisons only. Measure latency
+separately on an idle host.
+
+After building in `bench/compare`, run this command in each checkout.
+
+```sh
+bun run bench --core --editors singapore --condition noisy --sizes 1,10,100 --repetitions 3 --keys 10 --scroll-frames 60 --timeout 120000 --output ./results/one-editor
+```
 
 ### Package and size checks
 
@@ -1236,8 +1285,9 @@ results and new preset results must never share a call site.
   covers the removed exports.
 - The production [Markdown input test](../../packages/singapore/test/markdownInput.browser.test.ts)
   exercises the prototype interaction on the root editor. Browser automation covered
-  Chromium, Firefox and WebKit. Physical IME verification and a fresh comparison of
-  large-file costs remain outstanding.
+  Chromium, Firefox and WebKit. The [large-file runs](#large-plain-text-files)
+  cover typing, scrolling and heap usage. Physical IME verification and timing
+  on a quiet host remain outstanding.
 - For each further extraction, verify absence from the bare bundle, then install and
   remove the plugin on one live editor. Preserve text, selection and undo.
 
@@ -1302,8 +1352,8 @@ through `bun run test`. The following outcomes define completion.
   `wordWrap: true` to a copy, pass an absent maximum height and toggle a nested list.
 
 Use the [umbrella browser tests](../../packages/singapore/test/) as starting fixtures.
-The [composer helper](../../packages/singapore/test/composer.browser.test.ts) currently
-calls `setText('')` before typing. The new empty-input case must bypass that helper.
+Keep the [composer helper](../../packages/singapore/test/composer.browser.test.ts)
+free of initialization calls so it exercises the first keystroke.
 Repeat the cookbook tests in a clean packed consumer so stale declarations and
 workspace-only imports cannot hide failures.
 

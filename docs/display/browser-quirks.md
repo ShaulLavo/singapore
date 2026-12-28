@@ -64,6 +64,20 @@ Related inline workarounds already documented at their call sites:
   during 60 wheel events from about 300 ms to about 120 ms. Verified 2026-11-24
   with Chromium 156.
 
+## WebKit includes the translated spacer in the native scroll height
+
+Verified on December 28, 2026. In WebKit, create an editor inside an iframe
+scaled to zero, load 500,001 rows at 20 pixels each, restore the scale and
+reveal the final row. With the sticky frame positioned at the first mounted
+row, WebKit reported 19,999,400 pixels of scroll height for a 10,000,020
+pixel document. A clip path alone still allowed the full spacer to contribute
+overflow below the frame.
+
+The virtualized text and gutter clips use `overflow: clip` to bound that
+overflow without adding a scroll container. Page scrolling keeps its
+unclipped layout. The [large document tests](../../packages/editor/test/defaultLargeDocument.browser.test.ts)
+check the extent and hit-test the final row. No upstream issue was filed.
+
 ## Reapplying an unchanged document selection resets the textarea caret
 
 Verified 2026-12-27 in Chromium 153 and WebKit 26.6 on Linux. Focus an editor
@@ -1178,3 +1192,202 @@ Regression coverage lives in:
 - `packages/tree-sitter/test/worker-bundle-invariant.test.ts`
 - `examples/app/test/production-highlighting.prod.spec.ts` (Playwright WebKit against the built
   production bundle on desktop and 390 px mobile viewports)
+
+## Synthetic paste events can lose their payload in Firefox
+
+Verified on macOS with Firefox 157.0 and WebKit 27.2 on 2026-12-27.
+Populate a `DataTransfer` with plain text, pass it as `clipboardData` to
+`new ClipboardEvent('paste', ...)` and dispatch the event on a textarea.
+Firefox delivered a different, empty transfer to the listener. WebKit kept the
+original transfer. The Firefox result made a working editor look unable to paste.
+
+The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+attach the transfer directly to a cancelable paste event, as the
+[fixed-row benchmark tests](../../packages/editor/test/fixedRowsEditor.browser.test.ts) do. This checks
+the editor's paste handling without reading or changing the system clipboard.
+No upstream issue was filed.
+
+## Composition can commit before its end event
+
+Reproduced with synthetic composition events in Playwright WebKit 27.2 and
+Firefox 157 on macOS, 2026-12-27. Start a composition, call `clear()` or
+`setText`, then send `beforeinput` with `inputType: 'insertFromComposition'`
+before `compositionend`. Treating that commit as ordinary input inserts the
+discarded candidate in the new document.
+
+[Browser input](../../packages/editor/src/editor/input/browserInput.ts) tracks
+the discarded composition until it ends or another starts. While the input
+remains attached, the IME still owns its keys. Synthetic key and input events
+without `isComposing` reproduced unwanted Backspace, Enter and arrow commands
+in Chromium, Firefox and WebKit. Keep the key's native default action and
+ignore its edits in the replacement document until `compositionend`.
+The [regression tests](../../packages/singapore/test/firstInput.browser.test.ts)
+also commit a fresh candidate and undo it. This is an editor lifecycle issue.
+No upstream issue was filed.
+
+## EditContext can finish composing while detached
+
+In Chromium, start a composition on the editor's EditContext, detach the
+session, dispatch `compositionend` on the old context and call `clear()`.
+If the end listener only runs while editing is enabled, a subsequent
+`textupdate` can be mistaken for the discarded candidate.
+
+The [input controller](../../packages/editor/src/editor/input/browserInput.ts)
+observes the end of a composition for the lifetime of the view. Text updates
+remain disabled while detached. The [EditContext tests](../../packages/editor/test/editContextInput.browser.test.ts)
+simulate completion on either side of `clear()` and exercise a preview
+handoff with Chromium's native composition commands.
+
+## Rewriting a discarded textarea candidate restarts composition in Chromium
+
+On macOS, Chromium's native IME commands reproduced this on 2026-12-27.
+A text gate replaced the document during `compositionstart`. Restoring
+`textarea.value` from each discarded `input` event made Chromium send
+a second `compositionstart` for the next candidate, with no intervening
+`compositionend`. That allowed the final candidate to reach the replacement.
+
+[Browser input](../../packages/editor/src/editor/input/browserInput.ts)
+ignores the cancelled native input events and restores the accessible text
+window when composition ends. The [regression test](../../packages/editor/test/editContextInput.browser.test.ts)
+sends successive candidates, commits and types another character on both input routes.
+
+When the textarea becomes read-only for a preview, Chromium can omit the
+end event. Re-enable window synchronization when editing resumes in that case,
+and still reject a late commit from the outgoing gesture.
+
+## A read-only toggle can leave a native textarea composition active
+
+Verified in Chromium on macOS and Linux on 2026-12-28. Start with `ab` and
+compose `にほ` at its end. Make the editor read-only and editable again without
+moving focus. Backspace produces `deleteContentBackward` with `isComposing`
+false even though the textarea still contains `abに`. Importing that change
+leaks `に` to the document and transaction listeners. Canceling the composition
+can hide the mistake by deleting the leaked character again.
+
+Keep the canceled candidate separate from the document until the native
+gesture ends. Restoring the textarea immediately on unlock made Backspace
+delete the real `b`. For a new plain text insertion on the same document,
+restore the input window and use only the new text, even if the browser
+delivers `input` without `beforeinput`. A replacement document cannot accept
+any part of the old gesture. Chromium ends EditContext composition on
+detach, so Backspace after reattachment edits the document normally.
+
+The [native input tests](../../packages/editor/test/editContextInput.browser.test.ts)
+check the text and transaction history immediately after Backspace and again
+after cancellation. The [public tests](../../packages/singapore/test/firstInput.browser.test.ts)
+exercise a draft and a loaded document across all three browsers.
+
+## Rewriting a textarea can interrupt composition without an end event
+
+In Chromium on macOS, compose `にほ`, replace the document and reset a
+surrounding form without blurring the textarea. The same issue occurs with
+`textarea.setRangeText` and a direct assignment to `textarea.value`.
+Chromium can end composition without sending `compositionend` or `input`.
+Waiting for either event can then block every subsequent keystroke.
+
+The [input controller](../../packages/editor/src/editor/input/browserInput.ts)
+ignores the rewrite and any trailing commit. A trusted textarea keydown
+outside the IME restores the current document's input window. Synthetic keys,
+composing keys and IME processing keys (229) cannot release that guard. The
+[native tests](../../packages/editor/test/editContextInput.browser.test.ts)
+check a load, a load while read-only and a clear. Each test types two new
+characters and verifies that one undo removes them without restoring the candidate.
+
+The next operation can also be a new composition with no intervening key.
+After composing over `ab`, clearing the document and resetting the form, a
+fresh commit of `日本` could incorrectly produce `日本ab`. The old input
+window made an insertion at zero look like a correction behind the caret.
+Read the reset textarea's current window on `compositionstart` and apply the
+candidate at the live session selection. Writing into the textarea at this
+point could interrupt the new composition.
+
+## Moving a composing editor between panels can skip compositionend
+
+In Chromium on macOS, start a native textarea composition and move the
+editor's existing host into another connected panel with `panel.append(host)`.
+The browser can omit both the blur and the end of the native gesture.
+Typing on return then loses characters or stops entirely. Switching the
+editor to read-only and loading another document before the move reproduced
+the same failure.
+
+On a new textarea focus, [browser input](../../packages/editor/src/editor/input/browserInput.ts)
+retires any previous composition before restoring the accessible input window.
+The [regression tests](../../packages/editor/test/editContextInput.browser.test.ts)
+type in a separate input between two visits to the editor and verify both
+values after moving an unchanged, replaced or cleared document.
+
+## A rejected edit can be delivered again
+
+In Chromium, a text gate that edited the first draft while an IME candidate was
+active left `compositionend` free to replace the gate's new selection. This
+reproduced with native IME commands on both textarea and EditContext. The
+[input controller](../../packages/editor/src/editor/input/browserInput.ts) checks
+the session, revision and selection that began the gesture and cancels the whole
+composition if a candidate is rejected. The [native tests](../../packages/editor/test/editContextInput.browser.test.ts)
+also cover a gate that edits and immediately undoes, restoring the old text.
+
+When a second view of a shared buffer edits an earlier line, the original
+selection still follows its anchors. Chromium's native IME commands reproduced
+the lost commit on both input routes. The [composition target](../../packages/editor/src/editor/input/compositionTarget.ts)
+follows consecutive edits in a live buffer only while they leave the original
+anchors and replacement range intact. This range can extend behind the caret
+for a correction. A change inside it cancels the candidate to preserve the
+other view's text.
+
+A deletion up to a selection boundary can leave exactly the same word under
+the anchors. An insertion at that boundary can expand the replacement to
+include the new text. Check the resolved bounds against each queued edit
+before committing, including undo and redo from another view. A peer
+inserting at an empty caret leaves nothing to overwrite. The native tests
+verify both edits survive and undo keeps the peer's insertion.
+
+Clearing or restoring undo history also sends a checkout event. Without a
+new text revision, the selection stays valid and both input routes can
+finish the replacement. A text drag can also finish at its original offsets.
+A checkout can summarize several edits as one replacement spanning unchanged
+text. Compare the actual text under the anchors in bounded reads, including
+when the version advanced with no visible change.
+
+Reapplying the same selection during composition creates new selection IDs.
+Both input routes should accept the commit when every directed range still
+matches. A real move cancels the candidate even if the host subsequently
+restores the range. Synchronous text gates still require the original target.
+
+EditContext delivers the replacement range in the first `textupdate`.
+An application can already have applied remote edits inside `compositionstart`.
+Check those edits against the eventual range, including any correction beyond
+the caret. A direct buffer edit has no source view, and an explicit remote
+write can carry the local view ID. The same anchored range checks apply to
+direct edits made through the composing view. A pristine session has no
+earlier document to follow. Its first edit must still belong to the gesture
+that opened it.
+
+For ordinary textarea input, the browser has already changed the value when
+the `input` handler runs. A rejected change still in that value would be
+included in the next diff. Restore the input window immediately outside IME
+composition. The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+reproduce the leak with synthetic input events on Chromium, Firefox and WebKit.
+
+## An edit author can open the view before its first selection paint
+
+Verified in Chromium, Firefox and WebKit on macOS. Register an edit author
+while mounting an editor, synchronize an empty value and focus the input.
+The editor accepted typing, but its caret and IME candidate were invisible.
+The draft had become a document before focus, so the pristine focus handler
+no longer initialized the caret. [Opening the draft](../../packages/editor/src/editor/document/documentLifecycle.ts)
+now paints its selection without moving a selection elsewhere on the page.
+The [first-input tests](../../packages/singapore/test/firstInput.browser.test.ts)
+check both visible composition and the final edit with and without a sync.
+
+## Reassigning an attached EditContext ends a composition
+
+Verified on macOS with Chromium's native IME commands on 2026-12-27. Start
+composing, clear or replace the document, then send another candidate.
+Writing the current context back to `element.editContext` ended the first
+composition and started another for the same gesture. The commit entered
+the replacement document.
+
+[EditContext attachment](../../packages/editor/src/virtualization/editContext.ts)
+now skips assignments when the element already has the requested context.
+The [input tests](../../packages/editor/test/editContextInput.browser.test.ts)
+verify the candidate stays out and a subsequent keystroke can be undone normally.

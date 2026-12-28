@@ -256,11 +256,13 @@ Inspection:
 Caches:
 
 - The owner has no document cache and no language-service cache.
-- The worker owns the LSP server state for its lifetime: open documents, workspace files, the
-  standard-library files the program's `lib` closure named, diagnostic timers, and the project host
-  (`src/worker/projectHost.ts`) that holds every file at a version. Workspace files change one at a
-  time through `editor/typescript/upsertFiles` and `deleteFiles`; only a tsconfig or package.json
-  change rebuilds the program.
+- The worker keeps one versioned file store and one TypeScript document registry for the
+  workspace. Each configured project gets its own compiler options and roots. The worker
+  starts services on demand and shares identical standard library requests. Files outside
+  configured projects can be served by the inferred project.
+- Source updates flow through `editor/typescript/upsertFiles` and `deleteFiles`. Adding or
+  removing a source refreshes membership. A configuration change, including an inherited
+  file, or a package metadata change invalidates the workspace's services.
 - LSP document/project state is cleared by LSP shutdown/exit handling or worker termination.
 
 Limits:

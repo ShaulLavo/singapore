@@ -12,7 +12,17 @@ export default defineConfig({
       enabled: true,
       headless: true,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }],
+      instances: [
+        { browser: 'chromium' },
+        {
+          browser: 'firefox',
+          include: ['test/firstInput.browser.test.ts', 'test/markdownInput.browser.test.ts'],
+        },
+        {
+          browser: 'webkit',
+          include: ['test/firstInput.browser.test.ts', 'test/markdownInput.browser.test.ts'],
+        },
+      ],
     },
   },
 })

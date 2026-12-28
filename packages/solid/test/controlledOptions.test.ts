@@ -233,6 +233,9 @@ describe('controlled options', () => {
       revealBlock: undefined,
       revealOffset: undefined,
     })
+    expect(mounted.controller.editor()?.getSelections()).toMatchObject([
+      { anchorOffset: 2, headOffset: 5 },
+    ])
     expect(scrollSpy).toHaveBeenCalledWith(scrollPosition.next)
 
     mounted.dispose()

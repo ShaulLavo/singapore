@@ -79,7 +79,6 @@ test('a copied recipe can omit gutters without losing Find', () => {
 test('switching composer callbacks updates one mounted view and submits the new text exactly once', async () => {
   const sent: string[] = []
   editor = new Editor(host, composer({ placeholder: 'old', onSubmit: () => sent.push('obsolete') }))
-  editor.setText('')
   const placeholder = host.querySelector('.editor-composer-placeholder')
   const input = editor.getInputElement()
   expect(input.getAttribute('autocorrect')).toBe('on')

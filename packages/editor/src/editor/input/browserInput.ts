@@ -1,4 +1,9 @@
-import { beforeInputText, DeleteInput } from './domInput'
+import { beforeInputText, DeleteInput, isCompositionInput } from './domInput'
+import {
+  recordCompositionCommit,
+  trackCompositionTarget,
+  type CompositionTarget,
+} from './compositionTarget'
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
 import {
@@ -59,12 +64,15 @@ type BrowserInputOptions = Pick<
   InputSelectionControllerOptions,
   | 'el'
   | 'getSession'
+  | 'trackInputTarget'
+  | 'isPristine'
   | 'view'
   | 'selectionSyncMode'
   | 'getTextSnapshot'
   | 'getSessionOptions'
   | 'notifyChangeWithTiming'
   | 'notifyViewContributions'
+  | 'onDidType'
   | 'canEditDocument'
   | 'acceptsText'
   | 'runInOperation'
@@ -80,6 +88,8 @@ const LAZY_HIDDEN_INPUT_MAX_CHARS = 128
 
 /** Delay after sequential typing stops before syncing the deferred hidden textarea window. */
 const LAZY_HIDDEN_INPUT_IDLE_FLUSH_MS = 500
+
+const IME_PROCESS_KEY_CODE = 229
 
 type LazyHiddenInputState = {
   /** Collapsed document offset where `#hiddenInputContent` was last written. */
@@ -100,7 +110,7 @@ export class BrowserInput {
   #releaseSelectionCopy: (() => void) | null = null
   #inputState: EditorInputState = createEditorInputState()
   #nativeInputHandlersInstalled = false
-  #pendingDocumentSync: (() => void) | null = null
+  #pendingDocumentSync: { run: () => void; discard: (() => void) | undefined } | null = null
   // What the editor last wrote into the hidden input, which is the other half of every diff: an
   // input event only says the element changed, never what it changed from. Nothing but a write
   // advances it — an event the editor decides not to act on leaves the element holding text it can
@@ -114,6 +124,8 @@ export class BrowserInput {
   readonly #hiddenInputKey: string
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
+  #compositionTarget: CompositionTarget | null = null
+  #discardedComposition: 'attached' | 'paused' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
     readonly rangeStart: number
@@ -132,7 +144,7 @@ export class BrowserInput {
       | 'applyLineBoundaryDelete'
       | 'applyLineBreak'
       | 'applyTypedText'
-      | 'markKeyboardEdit'
+      | 'applyKeyboardChange'
       | 'replaceAroundSelections'
     >,
     private readonly onSelectionChanged: (
@@ -161,13 +173,18 @@ export class BrowserInput {
     el.addEventListener('compositionstart', this.#handleCompositionStart)
     el.addEventListener('compositionupdate', this.#handleCompositionUpdate)
     el.addEventListener('compositionend', this.#handleCompositionEnd)
+    // A discarded composition may end while the context is detached from the input.
+    this.options.view.editContext?.addEventListener(
+      'compositionend',
+      this.#handleEditContextCompositionEnd,
+    )
     el.addEventListener('keyup', this.#syncSessionSelectionFromDom)
     el.addEventListener('mouseup', this.#syncSessionSelectionFromDom)
     el.ownerDocument.addEventListener('selectionchange', this.#syncCustomSelectionFromDom)
   }
 
   dispose(): void {
-    this.clearPendingDocumentSync()
+    this.releaseDocument()
     const { el } = this.options
     this.#releaseSelectionCopy?.()
     this.#releaseSelectionCopy = null
@@ -181,11 +198,13 @@ export class BrowserInput {
     el.removeEventListener('compositionstart', this.#handleCompositionStart)
     el.removeEventListener('compositionupdate', this.#handleCompositionUpdate)
     el.removeEventListener('compositionend', this.#handleCompositionEnd)
+    this.options.view.editContext?.removeEventListener(
+      'compositionend',
+      this.#handleEditContextCompositionEnd,
+    )
     el.removeEventListener('keyup', this.#syncSessionSelectionFromDom)
     el.removeEventListener('mouseup', this.#syncSessionSelectionFromDom)
     el.ownerDocument.removeEventListener('selectionchange', this.#syncCustomSelectionFromDom)
-    this.#clearLazyHiddenInput()
-    this.#hiddenInputDirty = false
   }
 
   private get session(): DocumentSession | null {
@@ -198,16 +217,24 @@ export class BrowserInput {
       return
     }
 
+    // A read-only textarea can keep its native candidate. Only a detached
+    // view or EditContext needs to resume without seeing compositionend.
+    if (this.#inputState.compositionActive) this.#discardComposition('paused')
+    if (this.#discardedComposition && (this.options.view.editContext || !this.session))
+      this.#discardedComposition = 'detached'
     this.#uninstallNativeInputHandlers()
   }
 
   acceptsTextCommand(): boolean {
-    return !this.#inputState.compositionActive && canTypeText(this.options)
+    return !this.#nativeCompositionActive && canTypeText(this.options)
   }
 
   applyNewlineCommand(context: EditorCommandContext): boolean {
-    if (!this.session || !this.acceptsTextCommand()) return false
-    this.#applyKeyboardText('\n', context.event ? eventStartMs(context.event) : nowMs())
+    const session = this.session
+    if (!session || this.#nativeCompositionActive) return false
+    // Consume a cancelled Enter so the browser cannot retry it against a different document.
+    if (!canTypeText(this.options)) return context.event !== undefined
+    this.#applyKeyboardText(session, '\n', context.event ? eventStartMs(context.event) : nowMs())
     return true
   }
 
@@ -253,10 +280,7 @@ export class BrowserInput {
 
   acceptReconcile(): void {
     if (this.#inputState.compositionActive) {
-      this.#compositionRange = null
-      this.#editContextComposition = null
-      this.transitionInputState({ type: 'composition-end' })
-      this.options.view.setCompositionPreedit('')
+      this.#discardComposition()
       const input = this.options.view.inputElement
       const focused = input.ownerDocument.activeElement === input
       input.blur()
@@ -265,10 +289,57 @@ export class BrowserInput {
     this.markSessionSelectionForNextInput()
   }
 
+  // Discarding the edit does not end the native gesture. Its keys still belong to the IME.
+  get #nativeCompositionActive(): boolean {
+    return (
+      this.#inputState.compositionActive ||
+      (this.#discardedComposition !== null && this.#discardedComposition !== 'detached')
+    )
+  }
+
+  #discardComposition(mode: 'attached' | 'paused' = 'attached'): void {
+    this.#compositionTarget?.dispose()
+    this.#compositionTarget = null
+    this.#discardedComposition = this.#nativeInputHandlersInstalled ? mode : 'detached'
+    this.#compositionRange = null
+    this.#editContextComposition = null
+    this.transitionInputState({ type: 'composition-end' })
+    this.options.view.setCompositionPreedit('')
+  }
+
+  #acceptNativeText(): boolean {
+    if (this.#compositionTarget?.current() !== false && canTypeText(this.options)) return true
+    // A rejected candidate can still be delivered again at compositionend. For ordinary
+    // native edits the browser has already changed its window, so discard that diff now.
+    if (this.#inputState.compositionActive) this.#discardComposition()
+    else this.#refreshHiddenInputContent({ force: true })
+    return false
+  }
+
+  #takeCompositionTarget(): CompositionTarget | null {
+    const target = this.#compositionTarget
+    this.#compositionTarget = null
+    this.#discardedComposition = null
+    target?.dispose()
+    return target?.current() ? target : null
+  }
+
+  // A correction may replace text outside the original selection on either input route.
+  #compositionReach() {
+    const from = this.#editContextComposition?.rangeStart ?? this.#compositionRange?.start
+    const to = this.#editContextComposition?.rangeEnd ?? this.#compositionRange?.end
+    if (from === undefined || to === undefined) return null
+    return {
+      before: Math.max(0, this.#hiddenInputContent.selectionStart - from),
+      after: Math.max(0, to - this.#hiddenInputContent.selectionEnd),
+    }
+  }
+
   syncSessionSelectionHighlight(): void {
     const session = this.session
     if (!session) return
 
+    this.#compositionTarget?.observeSelection()
     const snapshot = session.getSnapshot()
     this.onSelectionChanged(session, snapshot, session.getSelections())
     const selections = session.getSelections().selections.map((selection) => {
@@ -300,7 +371,7 @@ export class BrowserInput {
   #refreshHiddenInputContent(options: { readonly force?: boolean } = {}): void {
     const session = this.session
     if (!session) return
-    if (this.#inputState.compositionActive) return
+    if (this.#nativeCompositionActive) return
 
     if (!options.force && this.#suppressHiddenInputDuringDrag) {
       this.#hiddenInputDirty = true
@@ -429,20 +500,29 @@ export class BrowserInput {
     }
   }
 
-  runWhenCompositionEnds(run: () => void): void {
-    this.#pendingDocumentSync = run
+  runWhenCompositionEnds(run: () => void, discard?: () => void): void {
+    const previous = this.#pendingDocumentSync
+    this.#pendingDocumentSync = { run, discard }
+    previous?.discard?.()
     this.#flushDocumentSync()
   }
 
-  clearPendingDocumentSync(): void {
+  releaseDocument(): void {
+    if (this.#discardedComposition === 'paused') this.#discardedComposition = 'attached'
+    const pending = this.#pendingDocumentSync
     this.#pendingDocumentSync = null
+    this.#clearLazyHiddenInput()
+    this.#hiddenInputDirty = false
+    // A late compositionend belongs to the session that was released.
+    if (this.#inputState.compositionActive) this.#discardComposition()
+    pending?.discard?.()
   }
 
   #flushDocumentSync = (): void => {
     if (this.#inputState.compositionActive) return
-    const run = this.#pendingDocumentSync
+    const pending = this.#pendingDocumentSync
     this.#pendingDocumentSync = null
-    run?.()
+    pending?.run()
   }
 
   transitionInputState(transition: EditorInputStateTransition): void {
@@ -507,7 +587,6 @@ export class BrowserInput {
         'compositionstart',
         this.#handleCompositionStart as EventListener,
       )
-      editContext.addEventListener('compositionend', this.#handleEditContextCompositionEnd)
       editContext.addEventListener('characterboundsupdate', this.#handleCharacterBoundsUpdate)
     } else {
       this.options.view.inputElement.addEventListener('input', this.#handleHiddenInputChange, {
@@ -528,7 +607,6 @@ export class BrowserInput {
         'compositionstart',
         this.#handleCompositionStart as EventListener,
       )
-      editContext.removeEventListener('compositionend', this.#handleEditContextCompositionEnd)
       editContext.removeEventListener('characterboundsupdate', this.#handleCharacterBoundsUpdate)
     } else {
       this.options.view.inputElement.removeEventListener('input', this.#handleHiddenInputChange, {
@@ -552,11 +630,19 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.textupdate',
     (event: Event): void => {
+      if (this.#discardedComposition) return
       const update = event as EditorTextUpdateEvent
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) return
+      if (this.#inputState.compositionActive) {
+        this.#editContextComposition ??= {
+          rangeStart: update.updateRangeStart,
+          rangeEnd: update.updateRangeEnd,
+          spanEnd: update.updateRangeEnd,
+        }
+      }
+      if (!this.#acceptNativeText()) return
       if (this.#inputState.compositionActive) {
         this.#updateEditContextComposition(update)
         return
@@ -576,11 +662,8 @@ export class BrowserInput {
    * the one before it; tracking the span is what lets the commit name the original range.
    */
   #updateEditContextComposition(update: EditorTextUpdateEvent): void {
-    const current = this.#editContextComposition ?? {
-      rangeStart: update.updateRangeStart,
-      rangeEnd: update.updateRangeEnd,
-      spanEnd: update.updateRangeEnd,
-    }
+    const current = this.#editContextComposition
+    if (!current) return
     const spanEnd =
       current.spanEnd + update.text.length - (update.updateRangeEnd - update.updateRangeStart)
     this.#editContextComposition = { ...current, spanEnd }
@@ -593,6 +676,8 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionend',
     (event: Event): void => {
+      const current = this.#takeCompositionTarget()
+      if (!this.#nativeInputHandlersInstalled) return
       const composition = this.#editContextComposition
       this.#editContextComposition = null
       const text = (event as CompositionEvent).data ?? ''
@@ -600,15 +685,18 @@ export class BrowserInput {
       this.transitionInputState({ type: 'composition-end' })
       const session = this.session
       const replaces = composition && composition.rangeEnd > composition.rangeStart
-      if (!session || !composition || (text.length === 0 && !replaces)) {
+      if (!current || !session || !composition || (text.length === 0 && !replaces)) {
         this.#refreshHiddenInputContent()
         return
       }
 
+      if (!this.#acceptNativeText()) return
       this.#commitComposition(
+        session,
         text,
         { start: composition.rangeStart, end: composition.rangeEnd },
         eventStartMs(event),
+        current,
       )
     },
   )
@@ -637,10 +725,13 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.deducedText',
     (event: Event): void => {
+      // Rewriting a native candidate here restarts composition in Chromium, losing the
+      // cancellation. The end handler restores the current session's input window.
+      if (this.#consumeCanceledInput(event as InputEvent)) return
       this.transitionInputState({ type: 'native-input-observed' })
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) return
+      if (!this.#acceptNativeText()) return
       // A composition writes each intermediate candidate into the input on its way to the text it
       // finally commits. Diffing those would type every candidate the reader passed through.
       if (this.#inputState.compositionActive) return
@@ -662,12 +753,25 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionstart',
     (event: CompositionEvent): void => {
-      const selectionChange = this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
-      this.#clearLazyHiddenInput()
+      const session = this.session
+      if (!session || !canTypeText(this.options)) return this.#discardComposition()
       const input = this.options.view.inputElement
+      // An interrupted composition can restart directly, without a keydown.
+      // A reset textarea no longer maps offsets into the previous window.
+      const reset =
+        isTextareaElement(input) &&
+        (this.#nativeCompositionActive || input.value !== this.#hiddenInputContent.value)
+      this.#discardedComposition = null
+      const selectionChange =
+        !reset && this.isInputFocused() ? this.selectionChangeBeforeEdit() : null
+      this.#compositionTarget?.dispose()
+      this.#compositionTarget = trackCompositionTarget(session, this.options, () =>
+        this.#compositionReach(),
+      )
+      this.#clearLazyHiddenInput()
       // Keep the browser's window intact as composition begins, but measure its replacement
       // against the mapped native selection so omitted display text cannot enter the document.
-      if (selectionChange && isTextareaElement(input)) {
+      if ((selectionChange || reset) && isTextareaElement(input)) {
         this.#hiddenInputContent = readHiddenInputState(input)
       }
       this.transitionInputState({ type: 'composition-start' })
@@ -687,6 +791,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionupdate',
     (event: CompositionEvent): void => {
+      if (!this.#inputState.compositionActive) return
       this.transitionInputState({ text: event.data, type: 'composition-update' })
       // Every candidate a reader passes through on the way to the one they want is here and nowhere
       // else: the hidden input holds it, and the document does not hear about any of them.
@@ -698,6 +803,7 @@ export class BrowserInput {
     (run) => this.options.runInOperation(run),
     'input.compositionend',
     (event: CompositionEvent): void => {
+      const current = this.#takeCompositionTarget()
       const text = event.data || this.#inputState.compositionText
       const shouldCommit = shouldCommitCompositionEnd(this.#inputState, text)
       const range = this.#compositionRange
@@ -707,7 +813,7 @@ export class BrowserInput {
       // was never the document's at all.
       this.options.view.setCompositionPreedit('')
       this.transitionInputState({ type: 'composition-end' })
-      if (!shouldCommit) {
+      if (!current || !shouldCommit) {
         // The document is already right — the text arrived as a beforeinput and was written from
         // there — but the hidden input is not: every refresh between the compositionstart and here
         // returned rather than write over a candidate the reader was still assembling. Nothing else
@@ -717,7 +823,9 @@ export class BrowserInput {
         return
       }
 
-      this.#commitComposition(text, range, eventStartMs(event))
+      const session = this.session
+      if (session && this.#acceptNativeText())
+        this.#commitComposition(session, text, range, eventStartMs(event), current)
     },
   )
 
@@ -810,13 +918,45 @@ export class BrowserInput {
     this.flushHiddenInputIfStale()
   }
 
+  #consumeCanceledInput(event: InputEvent): boolean {
+    const canceled = this.#discardedComposition
+    if (!canceled) return false
+    if (canceled === 'attached' || isCompositionInput(event)) return true
+    if (canceled === 'detached') return false
+    // Chromium can mark a deletion inside the old candidate as non-composing.
+    // Only a distinct text insertion can resume this same document early.
+    if (!this.#nativeInputHandlersInstalled || event.inputType !== 'insertText' || !event.data)
+      return true
+    const session = this.session
+    this.#resumeInputWindow()
+    if (!session || session !== this.session) return true
+    if (event.type === 'beforeinput') return false
+    // Input without beforeinput has already changed the textarea. Use just
+    // the new text, never a diff that also includes the canceled preedit.
+    this.transitionInputState({ type: 'native-input-observed' })
+    if (!this.#acceptNativeText()) return true
+    const edit = { text: event.data, replacePrevCharCnt: 0, replaceNextCharCnt: 0 }
+    this.#applyDeducedInput(session, edit, eventStartMs(event))
+    return true
+  }
+
+  #resumeInputWindow(): void {
+    if (this.#inputState.compositionActive) this.#discardComposition()
+    this.#discardedComposition = 'detached'
+    this.#refreshHiddenInputContent({ force: true })
+  }
+
   #handleBeforeInput = traceInput(
     (run) => this.options.runInOperation(run),
     'input.beforeinput',
     (event: InputEvent): void => {
+      if (this.#consumeCanceledInput(event)) {
+        event.preventDefault()
+        return
+      }
       const session = this.session
       if (!session) return
-      if (!canTypeText(this.options)) {
+      if (!this.#acceptNativeText()) {
         event.preventDefault()
         return
       }
@@ -830,7 +970,7 @@ export class BrowserInput {
       const start = eventStartMs(event)
       if (this.#inputState.compositionActive) {
         event.preventDefault()
-        this.#commitComposition(inserted, this.#compositionRange, start)
+        this.#commitComposition(session, inserted, this.#compositionRange, start)
         return
       }
       const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
@@ -838,7 +978,6 @@ export class BrowserInput {
       )
       event.preventDefault()
       this.transitionInputState({ text: inserted, type: 'beforeinput-pending' })
-      this.editing.markKeyboardEdit()
       const lazyCaretBefore =
         event.inputType === 'insertText' ? this.#lazyTypingCaretBefore(session, inserted) : null
       // Only a plain typed character can auto-close; insertLineBreak also yields a 1-character
@@ -854,11 +993,13 @@ export class BrowserInput {
         textChange,
       )
       this.transitionInputState({ type: 'transaction-committed' })
-      this.editing.applyChange(
+      this.editing.applyKeyboardChange(
+        session,
         mergeChangeTimings(textChange, selectionChange),
         'input.beforeinput',
         start,
       )
+      if (event.inputType === 'insertText') this.options.onDidType(session, inserted)
     },
   )
 
@@ -876,9 +1017,19 @@ export class BrowserInput {
    * reason for holding it.
    */
   #holdKeyForComposition = (event: KeyboardEvent): void => {
-    if (!event.isComposing && !this.#inputState.compositionActive) return
-
-    event.stopPropagation()
+    if (event.isComposing) return event.stopPropagation()
+    if (!this.#nativeCompositionActive) return
+    // A form reset or setRangeText can end composition with no events.
+    // Only a browser key outside the IME can resume input after that.
+    const input = this.options.view.inputElement
+    if (
+      !event.isTrusted ||
+      event.keyCode === IME_PROCESS_KEY_CODE ||
+      event.target !== input ||
+      !isTextareaElement(input)
+    )
+      return event.stopPropagation()
+    this.#resumeInputWindow()
   }
 
   /**
@@ -894,9 +1045,6 @@ export class BrowserInput {
     'input.keydownFallback',
     (event: KeyboardEvent): void => {
       if (event.defaultPrevented || !event.composedPath().includes(this.options.el)) return
-      const session = this.session
-      if (!session) return
-      if (!canTypeText(this.options)) return
       if (event.target === this.options.view.inputElement) return
       if (
         this.#elementConstructor &&
@@ -907,21 +1055,18 @@ export class BrowserInput {
 
       const typedText = keyboardFallbackText(event)
       if (typedText === null) return
-      if (this.#inputState.compositionActive) return
+      if (this.#nativeCompositionActive) return
+      const session = this.session
+      if (!session || !canTypeText(this.options)) return
 
       event.preventDefault()
-      this.#applyKeyboardText(typedText, eventStartMs(event))
+      this.#applyKeyboardText(session, typedText, eventStartMs(event))
       // The next keystroke belongs on the input, where the browser can describe it properly.
       this.options.view.focusInput()
     },
   )
 
-  #applyKeyboardText(text: string, start: number): void {
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
-
-    this.editing.markKeyboardEdit()
+  #applyKeyboardText(session: DocumentSession, text: string, start: number): void {
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
@@ -929,11 +1074,13 @@ export class BrowserInput {
       this.editing.applyTypedText(session, text),
     )
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.keydownFallback',
       start,
     )
+    this.options.onDidType(session, text)
   }
 
   /**
@@ -943,7 +1090,6 @@ export class BrowserInput {
    */
   #applyDeducedInput(session: DocumentSession, deduced: DeducedInputEdit, start: number): void {
     this.transitionInputState({ text: deduced.text, type: 'deduced-input-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
@@ -951,20 +1097,23 @@ export class BrowserInput {
     // still closes a bracket, fills a snippet stop and carries a rename the way typing it would.
     // Anything reaching past the selection is a range edit instead, including the empty text that
     // means the selection itself was taken away.
-    const textChange =
+    const insertion =
       deduced.text.length > 0 &&
       deduced.replacePrevCharCnt === 0 &&
       deduced.replaceNextCharCnt === 0
-        ? measureEditorPerformance('session.applyText', () =>
-            this.editing.applyTypedText(session, deduced.text),
-          )
-        : this.editing.replaceAroundSelections(session, deduced)
+    const textChange = insertion
+      ? measureEditorPerformance('session.applyText', () =>
+          this.editing.applyTypedText(session, deduced.text),
+        )
+      : this.editing.replaceAroundSelections(session, deduced)
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.deducedText',
       start,
     )
+    if (insertion) this.options.onDidType(session, deduced.text)
   }
 
   /**
@@ -973,9 +1122,11 @@ export class BrowserInput {
    * neither is typed text, so neither closes a bracket.
    */
   #commitComposition(
+    session: DocumentSession,
     text: string,
     range: { readonly start: number; readonly end: number } | null,
     start: number,
+    target = this.#compositionTarget,
   ): void {
     const written = this.#hiddenInputContent
     const plain =
@@ -986,42 +1137,37 @@ export class BrowserInput {
       this.#refreshHiddenInputContent()
       return
     }
+    // The next undo belongs to this candidate, even if a peer typed at the same caret.
+    if (target?.followedEdit) session.breakTypingRun()
     if (plain) {
-      this.#applyCompositionText(text, start)
+      this.#applyCompositionText(session, text, start)
       return
     }
 
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
-
     this.transitionInputState({ text, type: 'composition-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = this.selectionChangeBeforeEdit()
     const edit = textUpdateEdit(written, { text, rangeStart: range.start, rangeEnd: range.end })
     const textChange = this.editing.replaceAroundSelections(session, edit)
+    recordCompositionCommit(textChange)
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.composition',
       start,
     )
   }
 
-  #applyCompositionText(text: string, start: number): void {
-    const session = this.session
-    if (!session) return
-    if (!canTypeText(this.options)) return
-    if (text.length === 0) return
-
+  #applyCompositionText(session: DocumentSession, text: string, start: number): void {
     this.transitionInputState({ text, type: 'composition-pending' })
-    this.editing.markKeyboardEdit()
     const selectionChange = measureEditorPerformance('input.selectionChangeBeforeEdit', () =>
       this.selectionChangeBeforeEdit(),
     )
     const textChange = measureEditorPerformance('session.applyText', () => session.applyText(text))
+    recordCompositionCommit(textChange)
     this.transitionInputState({ type: 'transaction-committed' })
-    this.editing.applyChange(
+    this.editing.applyKeyboardChange(
+      session,
       mergeChangeTimings(textChange, selectionChange),
       'input.composition',
       start,
@@ -1081,11 +1227,17 @@ export class BrowserInput {
   // See browser-quirks.md#ios-focus-selection-collapse for focusin range restoration.
   #syncInputOnFocus = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    if (this.options.isPristine()) this.options.view.setSelection(0, 0)
+    // Reparenting a focused textarea can omit both blur and compositionend.
+    // New focus ends the old gesture even if the editor kept its document.
+    if (isTextareaElement(this.options.view.inputElement) && this.#nativeCompositionActive)
+      return this.#resumeInputWindow()
     this.#refreshHiddenInputContent({ force: true })
   }
 
   #flushHiddenInputOnBlur = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    if (this.#discardedComposition) this.#discardedComposition = 'detached'
     this.flushHiddenInputIfStale()
   }
 
@@ -1113,7 +1265,7 @@ export class BrowserInput {
     if (!session || !isTextareaElement(input)) return null
     // These paths already read the replacement from the old window. The element now holds
     // the candidate or edited text, so its current caret belongs to the result of that edit.
-    if (this.#inputState.compositionActive || this.#inputState.pendingTextSource === 'composition')
+    if (this.#nativeCompositionActive || this.#inputState.pendingTextSource === 'composition')
       return null
     const written = this.#hiddenInputContent
     if (input.value !== written.value) return null
@@ -1175,6 +1327,7 @@ export class BrowserInput {
     headOffset: number,
     affinity: SelectionAffinity = 'after',
   ): void {
+    this.#compositionTarget?.observeSelection()
     this.options.view.setSelection(anchorOffset, headOffset, affinity)
     this.transitionInputState({ owner: 'dom', type: 'selection-reconciled' })
     // A drag paints from offsets it worked out for itself and never reaches

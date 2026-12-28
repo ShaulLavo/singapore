@@ -180,7 +180,8 @@
   contain: style;
 }
 
-.editor-virtualized[data-editor-scroll-mode='content'] .editor-virtualized-viewport {
+.editor-virtualized[data-editor-scroll-mode='content'] .editor-virtualized-viewport,
+.editor-virtualized[data-editor-scroll-mode='content'] .editor-virtualized-viewport-overlay {
   position: relative;
   clip-path: none;
 }
@@ -204,23 +205,31 @@
   isolation: isolate;
 }
 
+.editor-virtualized-extent {
+  overflow-anchor: none;
+}
+
 .editor-virtualized-viewport {
-  clip-path: inset(0);
   left: 0;
   position: sticky;
   top: 0;
 }
 
 .editor-virtualized-viewport-overlay {
-  inset: 0;
+  clip-path: inset(0);
   pointer-events: none;
-  position: absolute;
+  position: sticky;
   z-index: var(--editor-z-overlay-surface);
 }
 
 .editor-virtualized-clip {
   inset: 0;
   position: absolute;
+}
+
+/* The translated document spacer must not add its full height again below the first mounted row. */
+.editor-virtualized[data-editor-scroll-mode='virtualized'] .editor-virtualized-clip {
+  overflow: clip;
 }
 
 .editor-virtualized-text-clip {
@@ -234,7 +243,7 @@
 }
 
 .editor-virtualized-content {
-  /* Move a complete row paint inside the sticky viewport; native scrolling cannot outrun it. */
+  /* The two clips travel together within the rendered row window. */
   position: absolute;
   left: 0;
   top: 0;

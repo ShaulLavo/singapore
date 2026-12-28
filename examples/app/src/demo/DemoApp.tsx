@@ -148,18 +148,29 @@ export function DemoApp() {
   const secondaryEditorRef = useRef<Editor | null>(null)
   const nextJumpSeqRef = useRef(0)
 
+  function closeSplitPane(): void {
+    setSecondaryGroup(null)
+    setActiveGroupId('primary')
+    setTsByGroup((prev) => ({ ...prev, secondary: {} }))
+  }
+
   const [layout] = useState<LayoutAdapter>(() => {
     const geometry = createCell<GlobalPaneGeometry>({
       ...DEFAULT_PANE_GEOMETRY,
       explorerOpen: true,
       explorerWidthPx: 248,
-      previewOpen: false,
+      previewOpen: true,
+      previewFraction: 0.5,
       terminalOpen: false,
     })
     const mobileActivePane = createCell<WorkbenchPaneId>('editor')
     return {
       geometry,
-      setGeometry: geometry.set,
+      setGeometry(next) {
+        // The optional right slot exists exactly while the second editor group is open.
+        if (!next.previewOpen) return closeSplitPane()
+        geometry.set(next)
+      },
       commitGeometry: () => undefined,
       mobileActivePane,
       setMobileActivePane: mobileActivePane.set,
@@ -322,12 +333,7 @@ export function DemoApp() {
   }
 
   const toggleSplitPane = useStableCallback((): void => {
-    if (secondaryGroup) {
-      setSecondaryGroup(null)
-      setActiveGroupId('primary')
-      setTsByGroup((prev) => ({ ...prev, secondary: {} }))
-      return
-    }
+    if (secondaryGroup) return closeSplitPane()
     const splitPath =
       primaryGroup.activePath === 'src/App.tsx' ? 'docs/release-notes.md' : 'src/App.tsx'
     setSecondaryGroup({
@@ -519,98 +525,94 @@ export function DemoApp() {
       ? jumpRequest
       : null
 
-  const editorArea = (
-    <div className='demo-editor-groups' data-split={!isPhone && secondaryGroup ? 'true' : 'false'}>
+  const primaryPane = (
+    <EditorGroupPane
+      group={primaryGroup}
+      isActiveGroup={effectiveGroupId === 'primary'}
+      canSplit={!isPhone && !secondaryGroup}
+      canCloseGroup={false}
+      workspace={workspace}
+      dirtyPaths={dirtyPaths}
+      editorTheme={editorTheme}
+      highlightingService={highlightingService}
+      highlightingTheme={highlightingTheme}
+      isNarrow={isPhone}
+      wordWrap={wordWrap}
+      showMinimap={showMinimap}
+      markdownMode={markdownMode}
+      diffMode={diffMode}
+      diffResetSeq={diffResetSeq}
+      largeOpenStats={largeOpenStats}
+      jumpRequest={primaryJumpRequest}
+      onConsumeJumpRequest={consumeJumpRequest}
+      onFocusGroup={() => setActiveGroupId('primary')}
+      onSelectTab={(path) => openFileInGroup(path, 'primary')}
+      onCloseTab={(path) => closeTabInGroup('primary', path)}
+      onSplitGroup={toggleSplitPane}
+      onCloseGroup={() => undefined}
+      onChangeMarkdownMode={setMarkdownMode}
+      onChangeDiffMode={setDiffMode}
+      onResetDiff={() => setDiffResetSeq((seq) => seq + 1)}
+      onJumpLargeLine={jumpToLargeLine}
+      onTriggerFind={triggerActiveFind}
+      onOpenFilePath={(path, line) => openFileInGroup(path, 'primary', line)}
+      onEditorReady={(editor) => {
+        primaryEditorRef.current = editor
+      }}
+      onCursorChange={(info) => {
+        if (effectiveGroupId === 'primary') setCursorInfo(info)
+      }}
+      onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
+      onTypeScriptStatus={(path, status, diagnostics) => {
+        recordTypeScriptStatus('primary', path, status, diagnostics)
+      }}
+    />
+  )
+
+  const secondaryPane =
+    !isPhone && secondaryGroup ? (
       <EditorGroupPane
-        group={primaryGroup}
-        isActiveGroup={effectiveGroupId === 'primary'}
-        canSplit={!isPhone && !secondaryGroup}
-        canCloseGroup={false}
+        group={secondaryGroup}
+        isActiveGroup={effectiveGroupId === 'secondary'}
+        canSplit={false}
+        canCloseGroup
         workspace={workspace}
         dirtyPaths={dirtyPaths}
         editorTheme={editorTheme}
         highlightingService={highlightingService}
         highlightingTheme={highlightingTheme}
-        isNarrow={isPhone}
+        isNarrow={false}
         wordWrap={wordWrap}
-        showMinimap={showMinimap}
+        showMinimap={false}
         markdownMode={markdownMode}
         diffMode={diffMode}
         diffResetSeq={diffResetSeq}
         largeOpenStats={largeOpenStats}
-        jumpRequest={primaryJumpRequest}
+        jumpRequest={secondaryJumpRequest}
         onConsumeJumpRequest={consumeJumpRequest}
-        onFocusGroup={() => setActiveGroupId('primary')}
-        onSelectTab={(path) => openFileInGroup(path, 'primary')}
-        onCloseTab={(path) => closeTabInGroup('primary', path)}
+        onFocusGroup={() => setActiveGroupId('secondary')}
+        onSelectTab={(path) => openFileInGroup(path, 'secondary')}
+        onCloseTab={(path) => closeTabInGroup('secondary', path)}
         onSplitGroup={toggleSplitPane}
-        onCloseGroup={() => undefined}
+        onCloseGroup={closeSplitPane}
         onChangeMarkdownMode={setMarkdownMode}
         onChangeDiffMode={setDiffMode}
         onResetDiff={() => setDiffResetSeq((seq) => seq + 1)}
         onJumpLargeLine={jumpToLargeLine}
         onTriggerFind={triggerActiveFind}
-        onOpenFilePath={(path, line) => openFileInGroup(path, 'primary', line)}
+        onOpenFilePath={(path, line) => openFileInGroup(path, 'secondary', line)}
         onEditorReady={(editor) => {
-          primaryEditorRef.current = editor
+          secondaryEditorRef.current = editor
         }}
         onCursorChange={(info) => {
-          if (effectiveGroupId === 'primary') setCursorInfo(info)
+          if (effectiveGroupId === 'secondary') setCursorInfo(info)
         }}
         onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
         onTypeScriptStatus={(path, status, diagnostics) => {
-          recordTypeScriptStatus('primary', path, status, diagnostics)
+          recordTypeScriptStatus('secondary', path, status, diagnostics)
         }}
       />
-
-      {!isPhone && secondaryGroup ? (
-        <>
-          <div className='demo-split-divider' role='separator' aria-orientation='vertical' />
-          <EditorGroupPane
-            group={secondaryGroup}
-            isActiveGroup={effectiveGroupId === 'secondary'}
-            canSplit={false}
-            canCloseGroup
-            workspace={workspace}
-            dirtyPaths={dirtyPaths}
-            editorTheme={editorTheme}
-            highlightingService={highlightingService}
-            highlightingTheme={highlightingTheme}
-            isNarrow={false}
-            wordWrap={wordWrap}
-            showMinimap={false}
-            markdownMode={markdownMode}
-            diffMode={diffMode}
-            diffResetSeq={diffResetSeq}
-            largeOpenStats={largeOpenStats}
-            jumpRequest={secondaryJumpRequest}
-            onConsumeJumpRequest={consumeJumpRequest}
-            onFocusGroup={() => setActiveGroupId('secondary')}
-            onSelectTab={(path) => openFileInGroup(path, 'secondary')}
-            onCloseTab={(path) => closeTabInGroup('secondary', path)}
-            onSplitGroup={toggleSplitPane}
-            onCloseGroup={toggleSplitPane}
-            onChangeMarkdownMode={setMarkdownMode}
-            onChangeDiffMode={setDiffMode}
-            onResetDiff={() => setDiffResetSeq((seq) => seq + 1)}
-            onJumpLargeLine={jumpToLargeLine}
-            onTriggerFind={triggerActiveFind}
-            onOpenFilePath={(path, line) => openFileInGroup(path, 'secondary', line)}
-            onEditorReady={(editor) => {
-              secondaryEditorRef.current = editor
-            }}
-            onCursorChange={(info) => {
-              if (effectiveGroupId === 'secondary') setCursorInfo(info)
-            }}
-            onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
-            onTypeScriptStatus={(path, status, diagnostics) => {
-              recordTypeScriptStatus('secondary', path, status, diagnostics)
-            }}
-          />
-        </>
-      ) : null}
-    </div>
-  )
+    ) : undefined
 
   const activeTs = activePath ? tsByGroup[effectiveGroupId][activePath] : undefined
   const tsLabel = activeTs ? formatTypeScriptLabel(activeTs.status, activeTs.diagnostics) : null
@@ -768,13 +770,18 @@ export function DemoApp() {
               id: 'editor',
               label: 'Editor',
               icon: <StrokeIcon name='file' />,
-              content: editorArea,
+              content: primaryPane,
               keepMounted: true,
             },
           ]}
         />
       ) : (
-        <DesktopSplitGrid layout={layout} explorer={explorerPane} editor={editorArea} />
+        <DesktopSplitGrid
+          layout={layout}
+          explorer={explorerPane}
+          editor={primaryPane}
+          preview={secondaryPane}
+        />
       )}
     </WorkbenchShell>
   )

@@ -160,6 +160,20 @@ describe('snippet insertion', () => {
     return resolveSelection(change.snapshot, selection).affinity
   }
 
+  it.each(['type', 'paste'])(
+    'drops outgoing snippet mirrors before the first %s after clear',
+    (source) => {
+      insertSnippet('${1:a}-${1:a}')
+      expect(editor.materializeFullText()).toBe('a-a')
+      editor.clear()
+      if (source === 'paste') paste('abc')
+      else type('a', 'b', 'c')
+      editor.setSelection(0, 1)
+      type('x')
+      expect(editor.materializeFullText()).toBe('xbc')
+    },
+  )
+
   it('selects the first placeholder as the snippet lands', () => {
     insertSnippet('log(${1:message}, ${2:level})')
 

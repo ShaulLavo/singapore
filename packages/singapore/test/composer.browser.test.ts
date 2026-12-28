@@ -16,7 +16,6 @@ function mount(options: ReturnType<typeof composer>): Editor {
   host.style.width = '480px'
   document.body.append(host)
   editor = new Editor(host, options)
-  editor.setText('')
   editor.focus()
   return editor
 }

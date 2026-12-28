@@ -522,3 +522,328 @@ it('invalidates an existing package import after its alias is deleted and resolv
   })
   expect(await diagnosticCodes(session, 'file:///repo/main.ts')).not.toContain(2307)
 })
+
+it('uses the nearest matching config for open and unopened sources, including JS', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const text = 'export function read(value) { return value }'
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'tsconfig.json', text: '{"compilerOptions":{"strict":false}}' },
+      { path: 'web/tsconfig.json', text: '{"compilerOptions":{"strict":true}}' },
+      { path: 'tools/jsconfig.json', text: '{"compilerOptions":{"checkJs":true}}' },
+      { path: 'tools/script.js', text: 'const n = "text"; n.notAStringMember()' },
+      { path: 'src/main.ts', text },
+      { path: 'web/main.ts', text },
+    ],
+  })
+  expect(await diagnosticCodes(session, 'file:///src/main.ts')).not.toContain(7006)
+  expect(await diagnosticCodes(session, 'file:///web/main.ts')).toContain(7006)
+  expect(await diagnosticCodes(session, 'file:///tools/script.js')).toContain(2339)
+  open(session, 'file:///web/draft.ts', text)
+  expect(await diagnosticCodes(session, 'file:///web/draft.ts')).toContain(7006)
+  session.notify(DELETE_WORKSPACE_FILES, { paths: ['web/tsconfig.json'] })
+  expect(await diagnosticCodes(session, 'file:///web/draft.ts')).not.toContain(7006)
+})
+
+it('applies includes, excludes and inherited options without leaking globals from open files', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const main = 'file:///web/src/main.ts'
+  const excluded = 'file:///web/src/generated/out.ts'
+  const declarations = 'declare const outside: number'
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'base.json', text: '{"compilerOptions":{"strict":true}}' },
+      {
+        path: 'web/tsconfig.json',
+        text: '{"extends":"../base.json","include":["src/**/*.ts"],"exclude":["src/generated"]}',
+      },
+      {
+        path: 'web/src/main.ts',
+        text: 'export function read(arg) { return arg + outside + extra }',
+      },
+      { path: 'web/src/generated/out.ts', text: declarations },
+      { path: 'web/tests/setup.ts', text: 'declare const extra: number' },
+    ],
+  })
+  const codes = await diagnosticCodes(session, main)
+  expect(codes.filter((code) => code === 2304)).toHaveLength(2)
+  expect(codes).toContain(7006)
+  open(session, excluded, declarations)
+  expect((await diagnosticCodes(session, main)).filter((code) => code === 2304)).toHaveLength(2)
+  session.notify(UPSERT_WORKSPACE_FILES, {
+    files: [
+      { path: 'base.json', text: '{"compilerOptions":{"strict":false}}' },
+      { path: 'web/src/ambient.d.ts', text: declarations },
+    ],
+  })
+  expect(await diagnosticCodes(session, main)).not.toContain(7006)
+  expect((await diagnosticCodes(session, main)).filter((code) => code === 2304)).toHaveLength(1)
+  session.notify(DELETE_WORKSPACE_FILES, { paths: ['web/src/ambient.d.ts'] })
+  expect((await diagnosticCodes(session, main)).filter((code) => code === 2304)).toHaveLength(2)
+})
+
+it('keeps imports outside the root glob and reports each cross-project edit once', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const uri = 'file:///shared/source.ts'
+  const consumer = "import { value } from '../shared/source'; export const result: number = value"
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'a/tsconfig.json', text: '{}' },
+      { path: 'b/tsconfig.json', text: '{}' },
+      { path: 'a/use.ts', text: consumer },
+      { path: 'b/use.ts', text: consumer },
+      { path: 'shared/source.ts', text: 'export const value = 1' },
+    ],
+  })
+  const params = { textDocument: { uri }, position: { line: 0, character: 13 } }
+  const request = { ...params, context: { includeDeclaration: true } }
+  const refs = await session.request<lsp.Location[]>('textDocument/references', request)
+  expect(refs).toHaveLength(5)
+  const rename = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    ...params,
+    newName: 'answer',
+  })
+  expect(rename.changes?.[uri]).toHaveLength(1)
+  expect(rename.changes?.['file:///a/use.ts']).toHaveLength(2)
+  expect(rename.changes?.['file:///b/use.ts']).toHaveLength(2)
+  const symbols = await session.request<lsp.SymbolInformation[]>('workspace/symbol', {
+    query: 'value',
+  })
+  expect(symbols.filter((s) => s.location.uri === uri)).toHaveLength(1)
+  open(session, uri, 'export const value = "wrong"')
+  expect(await diagnosticCodes(session, 'file:///a/use.ts')).toContain(2322)
+  expect(await diagnosticCodes(session, 'file:///b/use.ts')).toContain(2322)
+  session.notify('textDocument/didClose', { textDocument: { uri } })
+  expect(await diagnosticCodes(session, 'file:///a/use.ts')).not.toContain(2322)
+})
+
+it('routes an excluded file through its importer, while unrelated excluded files stay out', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const error = 'export const problem: string = true'
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'tsconfig.json', text: '{"include":["src"]}' },
+      { path: 'src/app.ts', text: 'import "../opt/inside"' },
+      { path: 'opt/inside.ts', text: error },
+      { path: 'opt/outside.ts', text: error },
+    ],
+  })
+  expect(await diagnosticCodes(session, 'file:///opt/inside.ts')).toContain(2322)
+  expect(await diagnosticCodes(session, 'file:///opt/outside.ts')).toEqual([])
+})
+
+it('follows a namespace use through the declaration to callers in sibling programs', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const text = "import * as shared from '../shared/source'; export const result = shared.value"
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'a/tsconfig.json', text: '{}' },
+      { path: 'b/tsconfig.json', text: '{}' },
+      { path: 'a/use.ts', text },
+      { path: 'b/use.ts', text },
+      { path: 'shared/source.ts', text: 'export const value = 1' },
+    ],
+  })
+  const params = {
+    textDocument: { uri: 'file:///a/use.ts' },
+    position: { line: 0, character: text.indexOf('value') },
+  }
+  const refs = await session.request<lsp.Location[]>('textDocument/references', {
+    ...params,
+    context: { includeDeclaration: true },
+  })
+  const uris = refs.map((ref) => ref.uri)
+  uris.sort()
+  expect(uris).toEqual(['file:///a/use.ts', 'file:///b/use.ts', 'file:///shared/source.ts'])
+  const edits = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    ...params,
+    newName: 'total',
+  })
+  expect(edits.changes?.['file:///b/use.ts']).toHaveLength(1)
+  expect(edits.changes?.['file:///shared/source.ts']).toHaveLength(1)
+})
+
+it('keeps imported files in their configured program when an editor opens them', async () => {
+  const session = rawSession()
+  await initialize(session)
+  const text = 'export function read(arg) {return arg}'
+  const uri = 'file:///opt/inside.ts'
+  session.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: 'tsconfig.json', text: '{"compilerOptions":{"strict":false},"include":["src"]}' },
+      { path: 'src/app.ts', text: 'import "../opt/inside"' },
+      { path: 'opt/inside.ts', text },
+    ],
+  })
+  expect(await diagnosticCodes(session, uri)).not.toContain(7006)
+  open(session, uri, text)
+  expect(await diagnosticCodes(session, uri)).not.toContain(7006)
+})
+
+it('publishes both documents when a second file opens during library loading', async () => {
+  const session = rawSession({ disk: false })
+  await initialize(session, { libraryFiles: 'host', compilerOptions: { lib: ['es5'] } })
+  open(session, 'file:///a.ts', 'export const n: string = 1')
+  const request = await waitFor(() =>
+    session.posted.find((packet) => packet.method === LIBRARY_FILES_REQUEST),
+  )
+  open(session, 'file:///b.ts', 'export const n: number = false')
+  session.send({ jsonrpc: '2.0', id: request.id, result: { files: { 'lib.es5.d.ts': '' } } })
+  const reports = () =>
+    session.posted.filter((packet) => packet.method === 'textDocument/publishDiagnostics')
+  await waitFor(() => reports()[1])
+  expect(reports()).toHaveLength(2)
+  for (const uri of ['file:///a.ts', 'file:///b.ts']) {
+    expect(reports()).toContainEqual(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          uri,
+          diagnostics: expect.arrayContaining([expect.objectContaining({ code: 2322 })]),
+        }),
+      }),
+    )
+  }
+})
+
+function themeCaller(specifier: string): string {
+  return `import * as theme from '${specifier}'; export const color = theme.base`
+}
+
+async function checkThemeRename(files: Record<string, string>, origin: string, ...peers: string[]) {
+  const session = rawSession()
+  await initialize(session)
+  const workspace = Object.entries(files).map(([path, text]) => ({ path, text }))
+  session.notify(SET_WORKSPACE_FILES, { files: workspace })
+
+  async function expectClean() {
+    for (const { path } of workspace) {
+      if (!path.endsWith('.ts')) continue
+      expect(await diagnosticCodes(session, `file://${path}`), path).toEqual([])
+    }
+  }
+
+  function location(path: string): lsp.Location {
+    const start = { line: 0, character: files[path]!.indexOf('base') }
+    const end = { line: 0, character: start.character + 'base'.length }
+    return { uri: `file://${path}`, range: { start, end } }
+  }
+
+  await expectClean()
+  const source = location(origin)
+  const targets = [source].concat(peers.map(location))
+  const params = { textDocument: { uri: source.uri }, position: source.range.start }
+  const refs = await session.request<lsp.Location[]>('textDocument/references', {
+    ...params,
+    context: { includeDeclaration: true },
+  })
+  const newName = 'primary'
+  const rename = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+    ...params,
+    newName,
+  })
+  expect(refs).toHaveLength(targets.length)
+  expect(refs).toEqual(expect.arrayContaining(targets))
+  expect(rename).toEqual({
+    changes: Object.fromEntries(
+      targets.map(({ uri, range }) => [uri, [{ range, newText: newName }]]),
+    ),
+  })
+
+  const updates = workspace.flatMap(({ path, text }) => {
+    const edit = rename.changes?.[`file://${path}`]?.[0]
+    if (!edit) return []
+    const { start, end } = edit.range
+    const updated = text.slice(0, start.character) + edit.newText + text.slice(end.character)
+    return [{ path, text: updated }]
+  })
+  session.notify(UPSERT_WORKSPACE_FILES, { files: updates })
+  await expectClean()
+}
+
+it.each([
+  ['/app/use.ts', '/app/theme.ts'],
+  ['/other.ts', '/theme.ts'],
+])('limits references and rename to the @theme selected by %s', async (caller, declaration) => {
+  const compilerOptions = { paths: { '@theme': ['./theme.ts'] } }
+  const files = {
+    '/tsconfig.json': JSON.stringify({ compilerOptions, include: ['*.ts', 'app/use.ts'] }),
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions }),
+    '/theme.ts': 'export const base = 1',
+    '/app/theme.ts': 'export const base = 2',
+    '/other.ts': themeCaller('@theme'),
+    '/app/use.ts': themeCaller('@theme'),
+  }
+  await checkThemeRename(files, caller, declaration)
+})
+
+function themeWorkspace(preserveSymlinks = false) {
+  return {
+    '/core/tsconfig.json': '{}',
+    '/app/tsconfig.json': JSON.stringify({ compilerOptions: { preserveSymlinks } }),
+    '/other/tsconfig.json': '{}',
+    '/core/package.json': '{"name":"theme","types":"theme.ts"}',
+    '/core/theme.ts': 'export const base = 1',
+    '/app/use.ts': themeCaller('theme'),
+    '/other/use.ts': themeCaller('../core/theme'),
+  }
+}
+
+it.each([false, true])(
+  'finds both package and relative uses with preserveSymlinks=%s',
+  async (preserveSymlinks) => {
+    await checkThemeRename(
+      themeWorkspace(preserveSymlinks),
+      '/core/theme.ts',
+      '/app/use.ts',
+      '/other/use.ts',
+    )
+  },
+)
+
+it('a real dependency shadows a generated package path until its deletion', async () => {
+  const dependency = { path: '/node_modules/theme/theme.ts', text: 'export const base = "dark"' }
+  const files = Object.entries(themeWorkspace()).map(([path, text]) => ({ path, text }))
+  async function load(additional: typeof files) {
+    const session = rawSession()
+    await initialize(session)
+    session.notify(SET_WORKSPACE_FILES, { files: files.concat(additional) })
+    return session
+  }
+  async function snapshot(session: RawSession) {
+    const target = 'file:///core/theme.ts'
+    const caller = themeCaller('theme')
+    const definitions = await session.request<lsp.Location[]>('textDocument/definition', {
+      textDocument: { uri: 'file:///app/use.ts' },
+      position: { line: 0, character: caller.indexOf('base') },
+    })
+    const edit = await session.request<lsp.WorkspaceEdit>('textDocument/rename', {
+      textDocument: { uri: target },
+      position: { line: 0, character: 13 },
+      newName: 'primary',
+    })
+    const edits = Object.keys(edit.changes!)
+    edits.sort()
+    return { definition: definitions[0]?.uri, edits }
+  }
+  const session = await load([])
+  const shared = await snapshot(session)
+  expect(shared.edits).toEqual([
+    'file:///app/use.ts',
+    'file:///core/theme.ts',
+    'file:///other/use.ts',
+  ])
+  session.notify(UPSERT_WORKSPACE_FILES, { files: [dependency] })
+  const separate = await snapshot(await load([dependency]))
+  expect(separate).toEqual({
+    definition: 'file://' + dependency.path,
+    edits: ['file:///core/theme.ts', 'file:///other/use.ts'],
+  })
+  expect(await snapshot(session)).toEqual(separate)
+  session.notify(DELETE_WORKSPACE_FILES, { paths: [dependency.path] })
+  expect(await snapshot(session)).toEqual(shared)
+})

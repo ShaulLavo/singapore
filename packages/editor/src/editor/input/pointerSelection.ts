@@ -36,7 +36,7 @@ import type { VirtualizedTextHitPosition } from '../../virtualization/virtualize
 import { eventStartMs } from '../timing'
 import type { EditorCommandContext, EditorCommandId } from '../commands'
 import type { InputEditing } from './inputEditing'
-import { type BrowserInput, traceInput } from './browserInput'
+import { type BrowserInput, canTypeText, traceInput } from './browserInput'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 import { readLineAt, resolvedSelections, primaryResolvedSelection } from './inputSelectionReads'
 
@@ -48,6 +48,7 @@ type PointerSelectionOptions = Pick<
   | 'getLanguageId'
   | 'notifyViewContributions'
   | 'canEditDocument'
+  | 'acceptsText'
   | 'claimPress'
   | 'beginPointerJump'
   | 'finishPointerJump'
@@ -122,8 +123,20 @@ export class PointerSelection {
   dispose(): void {
     this.touchSelection.dispose()
     this.options.el.removeEventListener('mousedown', this.handleMouseDown)
-    this.#stopMouseSelectionDrag('cancel', false)
-    this.#stopMouseTextMoveDrag('cancel', false)
+    this.resetMouseSelection()
+  }
+
+  releaseDocument(): void {
+    this.resetMouseSelection()
+    this.touchSelection.clearSelection()
+  }
+
+  /** A drag or Shift-click anchor holds offsets into the text where it started. */
+  resetMouseSelection(): void {
+    this.#mouseSelectionAnchor = null
+    this.#columnSelection?.reset()
+    if (this.#mouseSelectionDrag) this.#stopMouseSelectionDrag('cancel', false)
+    if (this.#mouseTextMoveDrag) this.#stopMouseTextMoveDrag('cancel', false)
   }
 
   selectionChanged(
@@ -140,11 +153,6 @@ export class PointerSelection {
 
   setHasPressParticipants(hasParticipants: boolean): void {
     this.touchSelection.setHasPressParticipants(hasParticipants)
-  }
-
-  clearSelectionHighlight(): void {
-    this.touchSelection.clearSelection()
-    this.options.view.clearSelection()
   }
 
   #placeTouchCaret(position: VirtualizedTextHitPosition): void {
@@ -579,18 +587,19 @@ export class PointerSelection {
       }
 
       this.options.cancelPointerJump?.()
+      if (!drag.drop || !canTypeText(this.options)) {
+        if (session === this.session) this.browser.syncSessionSelectionHighlight()
+        return
+      }
 
       // The modifier is read here rather than at the press, because it can be taken up or let go at
       // any point while the text is in flight and what it says at the release is the user's answer.
-      const move =
-        drag.drop === null
-          ? null
-          : mouseTextMove(
-              drag.source,
-              readPieceTableTextRange(session.getSnapshot(), drag.source.start, drag.source.end),
-              drag.drop.offset,
-              event.altKey || event.ctrlKey,
-            )
+      const move = mouseTextMove(
+        drag.source,
+        readPieceTableTextRange(session.getSnapshot(), drag.source.start, drag.source.end),
+        drag.drop.offset,
+        event.altKey || event.ctrlKey,
+      )
       if (!move) {
         this.browser.syncSessionSelectionHighlight()
         return

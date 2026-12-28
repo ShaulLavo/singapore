@@ -35,5 +35,7 @@ export function createEditContext(element: HTMLElement): EditorEditContext | nul
 }
 
 export function attachEditContext(element: HTMLElement, context: EditorEditContext | null): void {
-  ;(element as EditContextHost).editContext = context
+  const host = element as EditContextHost
+  // Reassigning the current context ends a native composition in Chromium.
+  if (host.editContext !== context) host.editContext = context
 }
