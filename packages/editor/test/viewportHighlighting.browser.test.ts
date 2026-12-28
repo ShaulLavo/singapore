@@ -4,6 +4,7 @@ import { editorElement } from './editorElement'
 import type { EditorToken } from '@singapore-editor/core'
 import {
   Editor,
+  multiCursor,
   createFoldingPlugin as folding,
   syntaxHighlighting,
   type EditorPlugin,
@@ -106,6 +107,26 @@ test('cancels language-specific highlighting and clears colors on language chang
   editor.setLanguage('markdown')
   expect(painted(editor)).toEqual([])
   expect(calls).toHaveLength(2)
+})
+
+test('restores inferred syntax after changing plugins while rows are suspended', async () => {
+  const highlight = vi.fn(async () => ({ tokens: [token(0, 5)] }))
+  const editor = mount('const x = 1', [
+    syntaxHighlighting({ service: { highlight }, language: 'typescript' }),
+  ])
+  await expect.poll(() => painted(editor)).toEqual(['const'])
+  const pane = editor.mountContentView(document.createElement('div'), () => {})
+  const tool = editor.add(multiCursor())
+  expect(editor.getState().languageId).toBe('typescript')
+  pane.dispose()
+  expect(editor.getState().languageId).toBe('typescript')
+  await expect.poll(() => painted(editor)).toEqual(['const'])
+  editor.setLanguage(null)
+  const second = editor.mountContentView(document.createElement('div'), () => {})
+  tool.dispose()
+  second.dispose()
+  expect(editor.getState().languageId).toBeNull()
+  expect(painted(editor)).toEqual([])
 })
 
 test('reports a failing source factory once and retries on a different source', async () => {

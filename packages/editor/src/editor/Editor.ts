@@ -1180,6 +1180,7 @@ export class Editor {
     if (this.disposed) return
     this.view.setRowsSuspended(false)
     this.pluginHost.setRowsSuspended(false)
+    this.syncPluginLanguage()
     this.notifyViewContributions('document')
     this.viewportNotifications.notifyContentHeight(this.getContentHeight())
     if (focused) this.focus()

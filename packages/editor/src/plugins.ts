@@ -1082,10 +1082,15 @@ export class EditorPluginHost implements EditorDisposable {
     return names
   }
 
+  // A content view suspends row painting without uninstalling its language.
+  private installedLanguage(plugin: EditorPlugin, state: InstalledEditorPlugin) {
+    if (state.active || (this.rowsSuspended && plugin.requiresRows)) return plugin.primaryLanguage
+  }
+
   /** A language plugin can defer registration until its first parser request. */
   public hasLanguagePlugin(languageId: EditorSyntaxLanguageId): boolean {
     for (const [plugin, state] of this.installedPlugins) {
-      if (state.active && plugin.primaryLanguage?.id === languageId) return true
+      if (this.installedLanguage(plugin, state)?.id === languageId) return true
     }
     return false
   }
@@ -1095,8 +1100,8 @@ export class EditorPluginHost implements EditorDisposable {
     const file = filename?.split(/[?#]/, 1)[0]?.split(/[/\\]/).at(-1)
     let selected: EditorSyntaxLanguageId | null = null
     for (const [plugin, state] of this.installedPlugins) {
-      const language = plugin.primaryLanguage
-      if (!state.active || !language) continue
+      const language = this.installedLanguage(plugin, state)
+      if (!language) continue
       if (
         file &&
         !language.filenames?.includes(file) &&
