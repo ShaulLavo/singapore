@@ -76,6 +76,29 @@ describe('Solid Editor', () => {
     expect(mounted.editor()).toBe(editor)
   })
 
+  it('keeps IME text after an unchanged selection arrives during composition', async () => {
+    const [value, setValue] = createSignal('alpha', { equals: false })
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      onChange: setValue,
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+    })
+    await expect.poll(mounted.text).toBe('alpha')
+    setValue('')
+    await expect.poll(mounted.text).toBe('')
+    const input = mounted.editor().querySelector('textarea')!
+    input.focus()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    setValue('')
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+    await expect.poll(mounted.text).toBe('日本語')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('日本語x')
+  })
+
   it('dispatches edits to the current controlled callback', async () => {
     const [value, setValue] = createSignal('alpha')
     const first = vi.fn((text: string) => setValue(text))

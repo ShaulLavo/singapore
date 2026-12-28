@@ -68,6 +68,7 @@ import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/te
 import { createFoldMap } from '../src/foldMap'
 
 import type { VirtualizedTextView } from '../src/virtualization'
+import { createCompositionEvent } from './factories/beforeInput'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { readAll } from './factories/snapshotText'
 import {
@@ -523,12 +524,6 @@ function createDragLeaveEvent(relatedTarget: EventTarget | null): DragEvent {
 /** Where the editor is drawing the caret, which is how a drop target shows itself. */
 function caretTransform(): string {
   return (document.querySelector('.editor-virtualized-caret') as HTMLElement).style.transform
-}
-
-function createCompositionEvent(type: string, data = ''): CompositionEvent {
-  const event = new Event(type, { bubbles: true }) as CompositionEvent
-  Object.defineProperty(event, 'data', { configurable: true, value: data })
-  return event
 }
 
 function createCopyEvent(): {

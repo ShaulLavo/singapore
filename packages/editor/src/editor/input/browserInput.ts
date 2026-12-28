@@ -1,4 +1,4 @@
-import { beforeInputText, DeleteInput } from './domInput'
+import { beforeInputText, DeleteInput, isCompositionInput } from './domInput'
 import { trackCompositionTarget, type CompositionTarget } from './compositionTarget'
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
@@ -899,13 +899,7 @@ export class BrowserInput {
 
   #discardInput(event: InputEvent): boolean {
     if (this.#discardedComposition === 'attached') return true
-    if (!this.#discardedComposition) return false
-    return (
-      event.isComposing ||
-      event.inputType === 'insertFromComposition' ||
-      event.inputType === 'insertCompositionText' ||
-      event.inputType === 'deleteCompositionText'
-    )
+    return this.#discardedComposition === 'detached' && isCompositionInput(event)
   }
 
   #handleBeforeInput = traceInput(

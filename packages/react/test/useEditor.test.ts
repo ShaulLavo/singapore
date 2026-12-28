@@ -33,7 +33,7 @@ import {
   type ReactEditorStoreSnapshot,
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
-import { insertTextEvent } from '../../editor/test/factories/beforeInput'
+import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 
 class MockHighlight extends Set<Range> {}
 
@@ -249,13 +249,13 @@ describe('useEditor', () => {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
       act(() => {
-        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
       })
       const document = { defaultText: 'alpha', languageId: 'plaintext' }
       mounted.render({ document, selection: { anchor: 2, head: 4 } })
       await act(async () => {
         mounted.controller.commands.setText('bravo')
-        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
         await Promise.resolve()
       })
       mounted.render({ document, selection })
@@ -334,10 +334,10 @@ describe('useEditor', () => {
       }
       try {
         const input = editor.getInputElement()
-        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
         mounted.render({ document, selection: { anchor: 1, head: 2 }, onChange, onTextChange })
         expect(reacted).toBe(false)
-        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
         await Promise.resolve()
         expect(reacted).toBe(true)
         input.dispatchEvent(insertTextEvent('x'))
@@ -358,7 +358,7 @@ describe('useEditor', () => {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
       act(() => {
-        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
       })
       mounted.render({
         document: { defaultText: 'alpha', languageId: 'plaintext' },
@@ -369,7 +369,7 @@ describe('useEditor', () => {
       })
       expect(editor.materializeFullText()).toBe('alpha')
       await act(async () => {
-        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
         await Promise.resolve()
       })
       expect(editor.materializeFullText()).toBe('bravo')
@@ -385,13 +385,13 @@ describe('useEditor', () => {
       const editor = mounted.controller.getEditor()!
       const input = editor.getInputElement()
       act(() => {
-        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
       })
       mounted.render({ document: { text: 'alpha' }, selection: { anchor: 2, head: 4 } })
       mounted.render({ document: { text: 'alpha' }, selection: { anchor: 1, head: 3 } })
       expect(editor.materializeFullText()).toBe('a')
       await act(async () => {
-        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+        input.dispatchEvent(createCompositionEvent('compositionend', '語'))
         await Promise.resolve()
       })
       expect(editor.materializeFullText()).toBe('alpha')
@@ -410,13 +410,8 @@ describe('useEditor', () => {
       const mounted = mountReactEditor({ ...options, document: { text } })
       try {
         const editor = mounted.controller.getEditor()!
-        const input = editor.getInputElement()
         if (action === 'clear') mounted.render({ ...options, document: { text: '' } })
-        for (const key of action === 'clear' ? 'abcd' : 'xyz') {
-          input.dispatchEvent(insertTextEvent(key))
-          const suffix = key === 'x' ? '!' : ''
-          mounted.render({ ...options, document: { text: editor.materializeFullText() + suffix } })
-        }
+        typeAndEcho(mounted, options, action === 'clear' ? 'abcd' : 'xyz')
         const expected = action === 'clear' ? 'abcd' : 'axyz!'
         expect(editor.materializeFullText()).toBe(expected)
         mounted.render({
@@ -430,6 +425,30 @@ describe('useEditor', () => {
       }
     },
   )
+
+  it('does not restore an inherited range after a render during composition', async () => {
+    const options = {
+      selection: { anchor: 1, head: 3 },
+      inputRoute: 'textarea',
+      onTextChange: vi.fn(),
+    } as const
+    const mounted = mountReactEditor({ ...options, document: { text: 'alpha' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      const input = editor.getInputElement()
+      mounted.render({ ...options, document: { text: '' } })
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      mounted.render({ ...options, document: { text: '' } })
+      input.dispatchEvent(createCompositionEvent('compositionend', '日本語'))
+      await Promise.resolve()
+      expect(editor.materializeFullText()).toBe('日本語')
+      mounted.render({ ...options, document: { text: '日本語' } })
+      input.dispatchEvent(insertTextEvent('x'))
+      expect(editor.materializeFullText()).toBe('日本語x')
+    } finally {
+      mounted.dispose()
+    }
+  })
 
   it('restores an unchanged controlled range after text temporarily contracts', () => {
     const selection = { anchor: 1, head: 3 }
@@ -1881,4 +1900,13 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 
 function textSnapshotReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
   return diagnostics.filter((diagnostic) => diagnostic.name === 'textSnapshot.materializeFullText')
+}
+
+function typeAndEcho(mounted: MountedEditor, options: ReactEditorOptions, keys: string): void {
+  const editor = mounted.controller.getEditor()!
+  for (const key of keys) {
+    editor.getInputElement().dispatchEvent(insertTextEvent(key))
+    const suffix = key === 'x' ? '!' : ''
+    mounted.render({ ...options, document: { text: editor.materializeFullText() + suffix } })
+  }
 }

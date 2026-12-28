@@ -17,7 +17,7 @@ import {
   type SolidEditorDocument,
   type SolidEditorSelection,
 } from '../src'
-import { insertTextEvent } from '../../editor/test/factories/beforeInput'
+import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 
 class MockHighlight extends Set<Range> {}
 
@@ -405,12 +405,12 @@ describe('createEditor', () => {
     try {
       const editor = mounted.controller.editor()!
       const input = editor.getInputElement()
-      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
       setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
       setSelection({ anchor: 2, head: 4 })
       await flushEffects()
       mounted.controller.commands.setText('bravo')
-      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+      input.dispatchEvent(createCompositionEvent('compositionend', '語'))
       await flushEffects()
       setSelection(next)
       await flushEffects()
@@ -494,13 +494,13 @@ describe('createEditor', () => {
         const editor = mounted.controller.editor()!
         const scroll = vi.spyOn(editor, 'setScrollPosition')
         const input = editor.getInputElement()
-        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
         setDoc(textChanged ? { text: 'alpha!' } : { defaultText: 'alpha', languageId: 'plaintext' })
         setSelection({ anchor: 1, head: 2 })
         setScroll({ top: 6, left: 0 })
         await flushEffects()
         expect(reacted).toBe(false)
-        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+        input.dispatchEvent(createCompositionEvent('compositionend', ''))
         await flushEffects()
         expect(reacted).toBe(true)
         expect(scroll).toHaveBeenCalledWith({ top: 6, left: 0 })
@@ -531,12 +531,12 @@ describe('createEditor', () => {
     try {
       const editor = mounted.controller.editor()!
       const input = editor.getInputElement()
-      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
       setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
       setSelection({ anchor: 1, head: 2 })
       await flushEffects()
       expect(editor.materializeFullText()).toBe('alpha')
-      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+      input.dispatchEvent(createCompositionEvent('compositionend', ''))
       await flushEffects()
       expect(editor.materializeFullText()).toBe('bravo')
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 5, headOffset: 5 }])
@@ -626,13 +626,13 @@ describe('createEditor', () => {
     try {
       const editor = mounted.controller.editor()!
       const input = editor.getInputElement()
-      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
       batch(() => {
         setSelection({ anchor: 1, head: 3 })
         setText('alpha')
       })
       expect(editor.materializeFullText()).toBe('a')
-      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+      input.dispatchEvent(createCompositionEvent('compositionend', '語'))
       await flushEffects()
       expect(editor.materializeFullText()).toBe('alpha')
       expect(editor.getSelections()).toMatchObject([{ anchorOffset: 1, headOffset: 3 }])
@@ -660,10 +660,7 @@ describe('createEditor', () => {
         const input = editor.getInputElement()
         if (action === 'clear') setText('')
         await flushEffects()
-        for (const key of action === 'clear' ? 'abcd' : 'xyz') {
-          input.dispatchEvent(insertTextEvent(key))
-          await flushEffects()
-        }
+        await typeKeys(input, action === 'clear' ? 'abcd' : 'xyz')
         expect(editor.materializeFullText()).toBe(action === 'clear' ? 'abcd' : 'axyz!')
         setSelection({ anchor: 0, head: 1 })
         await flushEffects()
@@ -673,6 +670,31 @@ describe('createEditor', () => {
       }
     },
   )
+
+  it('does not restore an inherited range after a render during composition', async () => {
+    const [doc, setDoc] = createSignal({ text: 'alpha' })
+    const mounted = mountInRoot({
+      document: doc,
+      inputRoute: 'textarea',
+      selection: { anchor: 1, head: 3 },
+      onTextChange: vi.fn(),
+    })
+    try {
+      const editor = mounted.controller.editor()!
+      const input = editor.getInputElement()
+      setDoc({ text: '' })
+      input.dispatchEvent(createCompositionEvent('compositionstart'))
+      setDoc({ text: '' })
+      input.dispatchEvent(createCompositionEvent('compositionend', '日本語'))
+      await flushEffects()
+      expect(editor.materializeFullText()).toBe('日本語')
+      setDoc({ text: '日本語' })
+      await typeKeys(input, 'x')
+      expect(editor.materializeFullText()).toBe('日本語x')
+    } finally {
+      mounted.dispose()
+    }
+  })
 
   it('waits for the controlled text to contain the requested range', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)
@@ -846,4 +868,11 @@ function fullTextReads(diagnostics: readonly Diagnostic[]): readonly Diagnostic[
 function viewText(controller: SolidEditorController): string | undefined {
   const source = controller.snapshot()?.textSnapshot
   return source?.readRange(0, source.length)
+}
+
+async function typeKeys(input: HTMLElement, keys: string): Promise<void> {
+  for (const key of keys) {
+    input.dispatchEvent(insertTextEvent(key))
+    await flushEffects()
+  }
 }

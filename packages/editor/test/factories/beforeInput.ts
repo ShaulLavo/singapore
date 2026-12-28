@@ -16,3 +16,10 @@ export function insertLineBreakEvent(): InputEvent {
     inputType: 'insertLineBreak',
   })
 }
+
+/** Happy DOM aliases CompositionEvent to Event, which ignores the data initializer. */
+export function createCompositionEvent(type: string, data = ''): CompositionEvent {
+  const event = new Event(type, { bubbles: true }) as CompositionEvent
+  Object.defineProperty(event, 'data', { configurable: true, value: data })
+  return event
+}

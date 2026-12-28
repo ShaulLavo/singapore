@@ -54,6 +54,26 @@ describe('React Editor', () => {
     expect(mounted.editor()).toBe(editor)
   })
 
+  it('keeps IME text after an unchanged selection arrives during composition', async () => {
+    const selection = { anchor: 1, head: 3 }
+    function render(value: string, id = 'draft'): void {
+      mounted.render({ id, inputRoute: 'textarea', value, selection, onChange: render })
+    }
+    const mounted = mount({ inputRoute: 'textarea', value: 'alpha', selection, onChange: render })
+    await expect.poll(mounted.text).toBe('alpha')
+    render('')
+    await expect.poll(mounted.text).toBe('')
+    const input = mounted.editor().querySelector('textarea')!
+    input.focus()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    render('', 'during-composition')
+    await expect.poll(() => mounted.editor().parentElement?.id).toBe('during-composition')
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+    await expect.poll(mounted.text).toBe('日本語')
+    await userEvent.keyboard('x')
+    expect(mounted.text()).toBe('日本語x')
+  })
+
   it('edits and switches live sessions with storeSync disabled', async () => {
     const first = createDocumentSession('alpha')
     const second = createDocumentSession('beta')

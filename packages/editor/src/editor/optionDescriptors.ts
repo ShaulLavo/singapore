@@ -124,7 +124,7 @@ export type EditorOptionSync = {
 
 type OptionRequest = {
   readonly value: EditorControlledOptionValue
-  state: 'pending' | 'applied' | 'consumed'
+  state: 'queued' | 'unresolved' | 'applied' | 'consumed'
 }
 
 /**
@@ -414,15 +414,16 @@ export function createEditorOptionTracker() {
     const previous = latest[descriptor.id]
     const request: OptionRequest = {
       value,
-      state: previous && descriptor.equals(previous.value, value) ? previous.state : 'pending',
+      state: previous && descriptor.equals(previous.value, value) ? previous.state : 'queued',
     }
     latest[descriptor.id] = request
 
     return (editor: EditorOptionTarget) => {
-      if (request.state !== 'pending' || request !== latest[descriptor.id]) return
-      // A rejected or canceled value must remain eligible on the next render.
-      if (descriptor.applyTo(editor, value) && request.state === 'pending')
-        request.state = 'applied'
+      if (request !== latest[descriptor.id]) return
+      const before = request.state
+      if (before === 'applied' || before === 'consumed') return
+      const accepted = descriptor.applyTo(editor, value)
+      if (request.state === before) request.state = accepted ? 'applied' : 'unresolved'
     }
   }
 
@@ -444,9 +445,11 @@ export function createEditorOptionTracker() {
 
   // A host can supply an empty value while waiting for a file. Once the user
   // edits it, growing the text must never select the newly typed characters.
-  function consumeSelection(keepPending: boolean) {
+  function consumeSelection(composing: boolean) {
     const request = selectionRequest()
-    if (!request || (keepPending && request.state === 'pending')) return
+    // Only a new range queued for the incoming value can outlive this commit.
+    // Rendering an old, unresolved range again does not make it a new request.
+    if (!request || (composing && request.state === 'queued')) return
     request.state = 'consumed'
   }
 
@@ -454,7 +457,7 @@ export function createEditorOptionTracker() {
     const request = selectionRequest()
     if (request?.state !== 'applied') return
     const selection = validateSelection(request.value)
-    if (selection && !selectionFits(selection, length)) request.state = 'pending'
+    if (selection && !selectionFits(selection, length)) request.state = 'unresolved'
   }
 
   return { apply, prepare, reset, consumeSelection, invalidateMissingRange }
