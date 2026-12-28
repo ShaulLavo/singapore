@@ -1,7 +1,12 @@
 import type { EditorDisposable } from '@singapore-editor/core'
 import type { LspClient } from '@singapore-editor/lsp'
-import { sourcePathToFileName } from './paths'
-import { workspaceUpdates, type TypeScriptLspSourceFile } from './worker/workspaceMessages'
+import {
+  canonicalPathsFrom,
+  workspaceFileName,
+  workspaceFilesFrom,
+  workspaceUpdates,
+  type TypeScriptLspSourceFile,
+} from './worker/workspaceMessages'
 import {
   SET_WORKSPACE_FILES,
   UPSERT_WORKSPACE_FILES,
@@ -19,15 +24,14 @@ type ClientState = {
 /** One source-file set shared by document plugins borrowing the same worker connection. */
 export class TypeScriptLspWorkspace {
   private readonly clients = new Map<LspClient, ClientState>()
-  private readonly files = new Map<string, string>()
+  private files = new Map<string, string>()
   private revision = 0
   private aliases?: Readonly<Record<string, string>> | null
 
   /** The first plugin fixes the logical file identities shared by every connection. */
   public bindCanonicalPaths(paths?: Readonly<Record<string, string>>) {
-    const entries = Object.entries(paths ?? {}).map(
-      ([alias, target]) => [sourcePathToFileName(alias), sourcePathToFileName(target)] as const,
-    )
+    const normalized = canonicalPathsFrom(paths)
+    const entries = Object.entries(normalized ?? {})
     if (this.aliases !== undefined) {
       if (
         paths &&
@@ -37,50 +41,35 @@ export class TypeScriptLspWorkspace {
         throw new Error('A shared TypeScript workspace requires the same canonical paths.')
       return this.aliases ?? undefined
     }
-    if (!entries.length) {
-      this.aliases = null
-      return
-    }
-    this.aliases = Object.freeze(Object.fromEntries(entries))
-    const initial = Array.from(this.files)
-    this.files.clear()
-    for (const [path, text] of initial) this.files.set(sourcePathToFileName(path), text)
-    return this.aliases
+    this.aliases = entries.length && normalized ? Object.freeze(normalized) : null
+    return this.aliases ?? undefined
   }
 
   public setWorkspaceFiles(files: readonly TypeScriptLspSourceFile[]): void {
-    this.files.clear()
-    for (const file of files)
-      this.files.set(this.aliases ? sourcePathToFileName(file.path) : file.path, file.text)
+    this.files = workspaceFilesFrom(files)
     this.revision++
     for (const client of this.clients.keys()) this.syncClient(client)
   }
 
   public upsertWorkspaceFiles(files: readonly TypeScriptLspSourceFile[]): void {
-    const changed = this.changes(files)
-    if (changed.length === 0) return
-    for (const file of changed) this.files.set(file.path, file.text)
+    const updates = workspaceUpdates(files, this.files, (path) => this.aliases?.[path])
+    let changed = false
+    for (const [path, text] of updates) {
+      if (this.files.get(path) !== text) {
+        this.files.set(path, text)
+        changed = true
+      } else if (!this.aliases) updates.delete(path)
+    }
+    if (!changed) return
     this.revision++
+    // An unchanged explicit source must still take precedence over a changed alias.
     this.notifyClients(UPSERT_WORKSPACE_FILES, {
-      files: changed.map(({ path, text }) => ({ path, text })),
+      files: Array.from(updates, ([path, text]) => ({ path, text })),
     })
   }
 
-  private changes(files: readonly TypeScriptLspSourceFile[]) {
-    const aliases = this.aliases
-    if (!aliases) return files.filter((file) => this.files.get(file.path) !== file.text)
-    const updates = workspaceUpdates(files, this.files, (path) => aliases[path])
-    // Keep both names in the message even if the explicit target didn't change.
-    for (const [path, text] of updates) {
-      if (this.files.get(path) !== text)
-        return Array.from(updates, ([path, text]) => ({ path, text }))
-    }
-    return []
-  }
-
   public deleteWorkspaceFiles(paths: readonly string[]): void {
-    const names = this.aliases ? paths.map(sourcePathToFileName) : paths
-    const removed = names.filter((path) => this.files.delete(path))
+    const removed = paths.map(workspaceFileName).filter((path) => this.files.delete(path))
     if (removed.length === 0) return
     this.revision++
     this.notifyClients(DELETE_WORKSPACE_FILES, { paths: removed })

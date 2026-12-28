@@ -1,31 +1,56 @@
+import { fileUriToPath } from '@singapore-editor/lsp'
 import { sourcePathToFileName } from '../paths'
 import { isRecord } from './protocol'
 
 export type TypeScriptLspSourceFile = { readonly path: string; readonly text: string }
 
+// A URL parser removes encoded dot segments before the workspace can validate them.
+export function workspaceFileName(input: string): string {
+  const path = /^file:/i.test(input) ? fileUriToPath(input) : input
+  if (!path || /[\0\uD800-\uDFFF]/u.test(path)) throw new RangeError('Invalid workspace path')
+  const name = sourcePathToFileName(path)
+  if (!/\/\.{0,2}(?:\/|$)/.test(name)) return name
+  const parts: string[] = []
+  for (const part of name.split('/')) {
+    if (!part || part === '.') continue
+    if (part !== '..') parts.push(part)
+    else if (!parts.pop()) throw new RangeError('Path escapes the workspace')
+  }
+  if (!parts.length) throw new RangeError('Invalid workspace path')
+  return '/' + parts.join('/')
+}
+
+export function workspaceFilesFrom(
+  files: readonly TypeScriptLspSourceFile[],
+  normalize: (path: string) => string = workspaceFileName,
+): Map<string, string> {
+  const sources = new Map<string, string>()
+  for (const { path, text } of files) sources.set(normalize(path), text)
+  return sources
+}
+
 export function canonicalPathsFrom(value: unknown) {
   if (!isRecord(value)) return
   return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
+    Object.entries(value)
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+      .map(([name, target]) => [workspaceFileName(name), workspaceFileName(target)] as const),
   )
 }
 
-// A write through an existing logical name changes the backing file as well.
-// A real file newly installed over a generated package link is independent.
+// Supplied aliases write through to their source, even on first use. A generated
+// package mirror is not in this map, so installing a real dependency still wins.
 export function workspaceUpdates(
   files: readonly TypeScriptLspSourceFile[],
   existing: ReadonlyMap<string, string>,
   targetOf: (path: string) => string | undefined,
-  normalize: (path: string) => string = sourcePathToFileName,
+  normalize: (path: string) => string = workspaceFileName,
 ): Map<string, string> {
-  const updates = new Map<string, string>()
-  for (const { path, text } of files) updates.set(normalize(path), text)
+  const updates = workspaceFilesFrom(files, normalize)
   let targets: Map<string, string> | undefined
   for (const [name, text] of updates) {
     const target = targetOf(name)
-    if (!target || !existing.has(name) || !existing.has(target)) continue
+    if (!target || (!existing.has(target) && !updates.has(target))) continue
     targets ??= new Map()
     targets.set(target, updates.get(target) ?? text)
   }

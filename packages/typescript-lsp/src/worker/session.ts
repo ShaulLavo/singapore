@@ -47,6 +47,8 @@ import {
   filesFromParams,
   pathsFromParams,
   canonicalPathsFrom,
+  workspaceFileName,
+  workspaceFilesFrom,
   workspaceUpdates,
 } from './workspaceMessages'
 import { isProjectShapeFile } from './project'
@@ -457,9 +459,7 @@ export function createTypeScriptLanguageSession(
   }
 
   function handleSetWorkspaceFiles(params: unknown): void {
-    workspaceFiles = new Map(
-      filesFromParams(params).map((file) => [sourcePathToFileName(file.path), file.text]),
-    )
+    workspaceFiles = workspaceFilesFrom(filesFromParams(params))
     invalidateService()
     workspaceChanged()
   }
@@ -477,7 +477,7 @@ export function createTypeScriptLanguageSession(
 
   function handleDeleteFiles(params: unknown): void {
     const fileNames = pathsFromParams(params)
-      .map(sourcePathToFileName)
+      .map(workspaceFileName)
       .filter((fileName) => workspaceFiles.has(fileName))
     for (const fileName of fileNames) workspaceFiles.delete(fileName)
     applyWorkspaceChange(fileNames, true)

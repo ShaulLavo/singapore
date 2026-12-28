@@ -149,7 +149,7 @@ describe('createTypeScriptLspPlugin', () => {
       await initializeWorker(worker)
       await expect.poll(() => sentMethods(worker)).toContain('editor/typescript/setWorkspaceFiles')
       first?.dispose()
-      const files = [{ path: 'lib.ts', text: 'changed while idle' }]
+      const files = [{ path: '/lib.ts', text: 'changed while idle' }]
       workspace.upsertWorkspaceFiles(files)
       const offset = worker.sent.length
       const second = attach()
@@ -507,7 +507,7 @@ describe('createTypeScriptLspPlugin', () => {
 
     const workspaceMessage = worker.sent.findLast(hasMethod('editor/typescript/setWorkspaceFiles'))
     expect(message(workspaceMessage).params).toEqual({
-      files: [{ path: 'src/other.ts', text: 'export const other = 1;' }],
+      files: [{ path: '/src/other.ts', text: 'export const other = 1;' }],
     })
   })
 

@@ -243,6 +243,35 @@ describe('TypeScript worker session', () => {
     })
     expect(await diagnosticCodes(session, uri)).not.toContain(2322)
   })
+  it.each(['source', 'alias'])(
+    'keeps explicit source text when adding a new alias with the %s first',
+    async (first) => {
+      const session = rawSession()
+      const source = { path: '/src/value.ts', text: 'export const value = 1' }
+      const alias = { path: '/link.ts', text: 'export const value = "other"' }
+      const main = {
+        path: '/main.ts',
+        text: 'import {value} from "./src/value"; export const n: number = value',
+      }
+      const uri = 'file:///main.ts'
+      await initialize(session, { canonicalPaths: { [alias.path]: source.path } })
+      session.notify(SET_WORKSPACE_FILES, { files: [source, main] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      const files = first === 'source' ? [source, alias] : [alias, source]
+      session.notify(UPSERT_WORKSPACE_FILES, { files })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      const config = { path: '/tsconfig.json', text: '{}' }
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+
+      session.notify(SET_WORKSPACE_FILES, { files: [main] })
+      expect(await diagnosticCodes(session, uri)).toContain(2307)
+      session.notify(UPSERT_WORKSPACE_FILES, { files })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+      session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+      expect(await diagnosticCodes(session, uri)).toEqual([])
+    },
+  )
   it('pushes diagnostics to a client that does not pull', async () => {
     const session = rawSession()
     await initialize(session)
