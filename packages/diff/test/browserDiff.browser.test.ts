@@ -901,3 +901,33 @@ test('captures inline diff tint from the same readonly viewport paint', () => {
     ]),
   })
 })
+
+test('captures inline tints in document coordinates before scroll reconciliation', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:640px;height:240px'
+  document.body.append(host)
+  cleanup.push(() => host.remove())
+  const tail = '\nunchanged'.repeat(100)
+  const diff = createDiffPlugin({
+    source: {
+      kind: 'snapshot',
+      contextLines: 100,
+      original: 'const value = 1' + tail,
+      modified: 'const value = 2' + tail,
+    },
+  })
+  const editor = new Editor(host, { plugins: [diff, createPaintSnapshotPlugin()] })
+  cleanup.push(() => editor.dispose())
+  const scroll = host.querySelector<HTMLElement>('.editor-virtualized')!
+  await expect.poll(() => scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight)
+  scroll.scrollTop = 96
+  const captured = editor.captureSnapshot()
+  expect(captured).not.toBeNull()
+  const layers = JSON.parse(captured!.paint).layers as {
+    id: string
+    rectangles: { top: number }[]
+  }[]
+  const tint = layers.find((layer) => layer.id === 'diff-inline-stacked')!
+  expect(tint.rectangles.length).toBeGreaterThan(0)
+  expect(tint.rectangles[0]!.top).toBeGreaterThanOrEqual(0)
+})

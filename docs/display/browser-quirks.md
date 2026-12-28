@@ -21,6 +21,20 @@ Related inline workarounds already documented at their call sites:
   during 60 wheel events from about 300 ms to about 120 ms. Verified 2026-11-24
   with Chromium 156.
 
+## WebKit includes the translated spacer in the native scroll height
+
+Verified on December 28, 2026. In WebKit, create an editor inside an iframe
+scaled to zero, load 500,001 rows at 20 pixels each, restore the scale and
+reveal the final row. With the sticky frame positioned at the first mounted
+row, WebKit reported 19,999,400 pixels of scroll height for a 10,000,020
+pixel document. A clip path alone still allowed the full spacer to contribute
+overflow below the frame.
+
+The virtualized text and gutter clips use `overflow: clip` to bound that
+overflow without adding a scroll container. Page scrolling keeps its
+unclipped layout. The [large document tests](../../packages/editor/test/defaultLargeDocument.browser.test.ts)
+check the extent and hit-test the final row. No upstream issue was filed.
+
 ## Reapplying an unchanged document selection resets the textarea caret
 
 Verified 2026-12-27 in Chromium 153 and WebKit 26.6 on Linux. Focus an editor

@@ -347,6 +347,14 @@ export class DiffPane {
     snapshot: EditorViewSnapshot,
   ): EditorVisiblePaintCapture {
     const viewport = view.scrollElement.getBoundingClientRect()
+    // Native scrolling can move a mounted row before the next viewport notification.
+    // Measure the paint origin once, in the same coordinate space as the inline ranges.
+    const first = snapshot.visibleRows[0]
+    const anchor = first && view.getRowPresentation(first.index)
+    const origin = anchor
+      ? anchor.element.getBoundingClientRect().top - first.top
+      : viewport.top - snapshot.viewport.scrollTop
+    anchor?.dispose()
     const rectangles = snapshot.visibleRows.flatMap((visible) => {
       if (visible.source !== 'document') return []
       const mapping = this.rows?.bufferRow(visible.bufferRow)
@@ -361,7 +369,7 @@ export class DiffPane {
         return [
           {
             left: rect.left - viewport.left + snapshot.viewport.scrollLeft,
-            top: rect.top - viewport.top + snapshot.viewport.scrollTop,
+            top: rect.top - origin,
             width: rect.width,
             height: rect.height,
             backgroundColor: INLINE_STYLE.backgroundColor,
