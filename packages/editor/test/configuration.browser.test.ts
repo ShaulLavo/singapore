@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createEditorBufferSession } from '@singapore-editor/core'
+import type { MarkdownMode } from '../../markdown/src/plugin'
 import {
   Editor,
   createEditorCapabilityToken,
@@ -361,7 +362,7 @@ it('keeps successful siblings active when a factory fails and retries a changed 
 it('reconciles a shared plugin independently per editor and preserves the owned document', () => {
   const events: string[] = []
   let activeSubscriptions = 0
-  const presentation = definePlugin<{ mode: 'source' | 'reveal' | 'preview'; preview: boolean }>({
+  const presentation = definePlugin<{ mode: MarkdownMode; preview: boolean }>({
     name: 'presentation',
     restartOn: ['preview'],
     setup(scope, options) {
@@ -375,7 +376,7 @@ it('reconciles a shared plugin independently per editor and preserves the owned 
       })
     },
   })
-  const recipe = (mode: 'source' | 'reveal' | 'preview') => ({
+  const recipe = (mode: MarkdownMode) => ({
     languageId: 'markdown' as const,
     wordWrap: true,
     plugins: [presentation({ mode, preview: mode === 'preview' })],
@@ -405,7 +406,8 @@ it('reconciles a shared plugin independently per editor and preserves the owned 
     editor.update(recipe('source'))
     expect(events).toEqual([])
     editor.update(recipe('reveal'))
-    expect(events).toEqual(['show reveal'])
+    editor.update(recipe('visual'))
+    expect(events).toEqual(['show reveal', 'show visual'])
     events.length = 0
     editor.update(recipe('preview'))
     expect(events).toEqual(['release source', 'activate preview', 'show preview'])

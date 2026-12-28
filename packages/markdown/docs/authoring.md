@@ -1,7 +1,8 @@
 # Authoring commands
 
-Set `authoring: true` in `createMarkdownPlugin()` to use these commands in Source or Reveal. Preview disables authoring.
-Source mode starts the parser when the first command needs structural records.
+Set `authoring: true` in `createMarkdownPlugin()` to use these commands in Source, Reveal or Visual.
+The `markdownEditor()` preset enables them by default. Preview always disables authoring.
+Source starts the parser when the first command needs structural records.
 
 | command                  | does                                                                 |
 | ------------------------ | -------------------------------------------------------------------- |
@@ -18,7 +19,7 @@ Source mode starts the parser when the first command needs structural records.
 | `markdown.quote`         | block quote                                                          |
 | `markdown.codeBlock`     | fenced code block                                                    |
 
-the default keymap binds Mod+B, Mod+I and Mod+Shift+K to bold, italic and link. Tab and Shift+Tab indent and outdent list items, outside code blocks
+The preset includes `markdownPack` for keyboard shortcuts. With the standalone plugin, add that pack to the editor's keymap. Mod+B, Mod+I and Mod+Shift+K apply bold, italic and link. Outside code blocks, Tab and Shift+Tab indent and outdent list items.
 
 ## how they edit
 
@@ -28,6 +29,6 @@ they read the parser's current records, so a command can remove the mark around 
 
 toggling a nonempty selection removes marks that intersect it and leaves formatting outside it alone. an unmarked selection gets marks on each nonblank line. italics use asterisks, so a partial-word selection stays valid markdown
 
-## Reveal details
+## Reveal and Visual
 
-pipe tables keep the width of hidden syntax as spacing, so formatted cells stay in their columns. rendered links carry their destination as `href` and as a tooltip
+Pipe tables reserve space for hidden markup so cells stay in their columns. Rendered links carry their destination as `href` and as a tooltip.

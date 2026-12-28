@@ -6,13 +6,23 @@ import {
 } from '@singapore-editor/core'
 import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/dom'
 import { markdownAuthoringPlugin } from './authoringPlugin'
+import { MarkerReveal } from './inlineStyles'
 import { PreviewMount } from './preview'
 import { MarkdownProjection } from './projection'
 
 export const MARKDOWN_PLUGIN_NAME = 'singapore.markdown'
 
-/** Source shows Markdown as typed. Reveal shows the source near the selection. Preview presents a read-only article. */
-export type MarkdownMode = 'source' | 'reveal' | 'preview'
+export const MarkdownMode = {
+  /** Edit Markdown as typed. */
+  source: 'source',
+  /** Edit formatted text and show markup near the selection. This is the default. */
+  reveal: 'reveal',
+  /** Edit formatted text without revealing markers at the selection. */
+  visual: 'visual',
+  /** Read a rendered article without editing it. */
+  preview: 'preview',
+} as const
+export type MarkdownMode = (typeof MarkdownMode)[keyof typeof MarkdownMode]
 
 export type MarkdownPluginOptions = {
   /** Defaults to reveal. */
@@ -85,19 +95,13 @@ export class MarkdownPlugin implements EditorPlugin {
 function configuration(options: MarkdownPluginOptions): Configuration {
   return {
     ...options,
-    mode: options.mode ?? 'reveal',
-    authoring: options.mode !== 'preview' && (options.authoring ?? false),
+    mode: options.mode ?? MarkdownMode.reveal,
+    authoring: options.mode !== MarkdownMode.preview && (options.authoring ?? false),
   }
 }
 
-// Workbench 0.1.26 passes 'visual' through its JavaScript composer.
-function markerReveal(mode: MarkdownMode | 'visual') {
-  if (mode === 'visual') return 'never'
-  return 'touch'
-}
-
 class MarkdownMount implements EditorDisposable {
-  private options = configuration({ mode: 'source' })
+  private options = configuration({ mode: MarkdownMode.source })
   private readonly cleanup = new EditorDisposableStore()
   private readonly syntax = this.cleanup.add(new MutableEditorDisposable())
   private readonly authoring = this.cleanup.add(new MutableEditorDisposable())
@@ -113,16 +117,16 @@ class MarkdownMount implements EditorDisposable {
     this.options = next
     if (next.authoring !== previous.authoring) this.configureAuthoring(next.authoring)
     if (
-      next.mode === 'preview' ||
+      next.mode === MarkdownMode.preview ||
       next.mode !== previous.mode ||
       next.openLink !== previous.openLink
     )
       this.configureProjection(next)
-    if (next.mode !== 'source') this.ensureSyntax()
+    if (next.mode !== MarkdownMode.source) this.ensureSyntax()
   }
 
   private configureProjection(options: Configuration): void {
-    if (options.mode === 'preview') {
+    if (options.mode === MarkdownMode.preview) {
       if (this.preview) return this.preview.configure(options)
       this.projection = null
       this.presentation.value = null
@@ -134,7 +138,7 @@ class MarkdownMount implements EditorDisposable {
       this.preview = null
       this.presentation.value = null
     }
-    if (options.mode === 'source') {
+    if (options.mode === MarkdownMode.source) {
       this.projection = null
       this.presentation.value = null
       return
@@ -143,9 +147,8 @@ class MarkdownMount implements EditorDisposable {
       this.projection = new MarkdownProjection(this.context)
       this.presentation.value = this.projection
     }
-    this.projection.configure(markerReveal(options.mode), {
-      openLink: options.openLink,
-    })
+    const reveal = options.mode === MarkdownMode.visual ? MarkerReveal.never : MarkerReveal.touch
+    this.projection.configure(reveal, { openLink: options.openLink })
   }
 
   private configureAuthoring(enabled: boolean): void {

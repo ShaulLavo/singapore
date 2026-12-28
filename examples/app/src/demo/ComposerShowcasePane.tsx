@@ -66,6 +66,7 @@ const STREAM_INTERVAL_MS = 24
 
 const PRESENTATION_MODES = [
   { id: 'reveal', label: 'Reveal' },
+  { id: 'visual', label: 'Visual' },
   { id: 'source', label: 'Source' },
 ] as const
 

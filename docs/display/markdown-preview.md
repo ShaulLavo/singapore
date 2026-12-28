@@ -3,7 +3,7 @@
 In the [split demo](../../examples/app/src/demo/MarkdownEditorPane.tsx), Source and
 Preview share a text buffer. Each pane has its own focus, selection and scroll position.
 Preview also works with plain `setText`. See the [package guide](../../packages/markdown/README.md)
-for setup, stream options and the migration from `visual`.
+for setup and stream options.
 
 ## Mode and view lifetime
 
@@ -11,11 +11,12 @@ for setup, stream options and the migration from `visual`.
 | ---------------- | ------------------------------------------------- | ---------- |
 | Source           | Virtualized Markdown as typed                     | Yes        |
 | Reveal (default) | Formatted rows with markers near the selection    | Yes        |
+| Visual           | Formatted rows with markers hidden at the caret   | Yes        |
 | Preview          | A semantic article with native selection and copy | No         |
 
-[MarkdownMount](../../packages/markdown/src/plugin.ts) keeps Source and Reveal on
-the editor's row surface. Workbench 0.1.26 still sends `visual` from JavaScript.
-It retains the editable projection with markers hidden, outside the public mode union.
+[MarkdownMount](../../packages/markdown/src/plugin.ts) keeps Source, Reveal and Visual on
+the editor's rows. Reveal and Visual share the same [projection](../../packages/markdown/src/projection.ts).
+Only Reveal shows the underlying markup when the selection touches it.
 
 [PreviewMount](../../packages/markdown/src/preview.ts) observes document presence
 and language. It activates a nested plugin only for Markdown. MDX stays in its

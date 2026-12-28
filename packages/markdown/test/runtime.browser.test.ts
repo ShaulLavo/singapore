@@ -103,13 +103,8 @@ it('loads Markdown on demand and switches presentation in place', async () => {
   await expect.poll(() => terminate.mock.calls.length).toBe(1)
 })
 
-const workbenchOptions: MarkdownPluginOptions = {
-  // @ts-expect-error Workbench 0.1.26 sends this value at runtime only.
-  mode: 'visual',
-}
-
-it('keeps Workbench 0.1.26 editable with markers hidden on creation and reconfiguration', async () => {
-  const view = mount(workbenchOptions)
+it('keeps markers hidden while editing in visual mode before and after reconfiguration', async () => {
+  const view = mount({ mode: 'visual' })
   const { editor, configure, heading } = view
   const firstRow = () => heading()?.textContent
   try {
@@ -123,7 +118,7 @@ it('keeps Workbench 0.1.26 editable with markers hidden on creation and reconfig
     configure({})
     await expect.poll(firstRow).toBe('# Title!')
     await expect.poll(() => heading()?.getAttribute('role')).toBe('heading')
-    configure(workbenchOptions)
+    configure({ mode: 'visual' })
     await expect.poll(firstRow).toBe('Title!')
     editor.edit({ from: 7, to: 8, text: '?' })
     expect(editor.materializeFullText()).toBe('# Title?')

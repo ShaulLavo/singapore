@@ -20,11 +20,21 @@ const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
 })
 editor.setText('# Notes\n\nSome **bold** text.', { languageId: 'markdown' })
 
-markdown.configure({ mode: 'source', authoring: true })
+markdown.configure({ mode: 'visual', authoring: true })
 ```
 
-`source` shows Markdown as typed. The default, `reveal`, formats it and shows markup near the
-selection. `preview` renders a read-only article for Markdown. MDX keeps the host's source view
+All four modes use the same Markdown text. Call `configure` with the full options to switch
+modes without losing the selection or undo history.
+
+| Mode               | What you see                                             | Editable |
+| ------------------ | -------------------------------------------------------- | -------- |
+| `source`           | Markdown as typed                                        | Yes      |
+| `reveal` (default) | Formatted text with markup near the selection            | Yes      |
+| `visual`           | Formatted text with markers hidden even at the selection | Yes      |
+| `preview`          | A rendered article with native text selection            | No       |
+
+For example, select the word in `**bold**`. Reveal shows the asterisks. Visual keeps them
+hidden while you edit. Both save the same Markdown. MDX keeps the host's source view
 and editability.
 
 ## Preview
@@ -61,13 +71,5 @@ Preview view takes a read-only hold. Switching back releases that hold.
   entire article until those grammars load.
 - Above 131,072 UTF-16 units the reader shows read-only source. Shrink the same document below
   122,880 units to resume the article. Full-page printing requires a current, ended article.
-
-## Migrating from `visual`
-
-Use `reveal` for writing and `preview` for reading. Update stored mode preferences and calls to
-`createMarkdownPlugin`, `configure`, `markdownFeature` and `markdownEditor` accordingly.
-
-Workbench 0.1.26 can still pass `visual` at runtime and gets its previous
-editable behavior with markers hidden. New TypeScript callers use the three modes above.
 
 [Authoring commands](docs/authoring.md) · [API reference](https://singapore.shaulavo.dev/docs/reference/api/markdown/overview/)

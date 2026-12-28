@@ -4,7 +4,7 @@ export {
   createMarkdownPlugin,
   reconfigureMarkdownPlugin,
   MARKDOWN_PLUGIN_NAME,
-  type MarkdownMode,
+  MarkdownMode,
   type MarkdownPlugin,
   type MarkdownPluginOptions,
 } from './plugin'
