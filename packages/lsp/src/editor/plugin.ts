@@ -194,7 +194,7 @@ export type LanguageServerAdapterPluginOptions = LanguageServerLaneHostOptions &
      */
     readonly formatOnType?: boolean
     readonly hoverDefinition?: {
-      /** Require a matching name for modifier links back to an enclosing declaration. */
+      /** Check document highlights for references back to an enclosing declaration on modifier hover or click. */
       readonly matchEnclosingName?: boolean
       readonly linkHighlightNameNamespace?: string
       readonly tooltipClassNamespace?: string

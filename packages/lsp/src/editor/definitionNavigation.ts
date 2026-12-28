@@ -61,6 +61,7 @@ export type NavigationEditor = {
 }
 
 const SET_SELECTION_TIMING_NAME = 'lspPlugin.goToDefinition'
+const DOCUMENT_HIGHLIGHT = 'textDocument/documentHighlight'
 
 const REQUEST_METHODS: Record<Exclude<LanguageServerNavigationKind, 'references'>, string> = {
   definition: 'textDocument/definition',
@@ -87,42 +88,63 @@ export async function requestNavigationTargets(
 ): Promise<DefinitionResult> {
   if (request.kind === 'references') return requestReferences(client, request)
 
+  const params = {
+    textDocument: { uri: request.uri },
+    position: offsetToLspPositionInSnapshot(request.document, request.offset),
+  } satisfies lsp.TextDocumentPositionParams
+  const options = request.signal ? { signal: request.signal } : undefined
   const raw = await client.request<lsp.Location[] | lsp.Location | lsp.LocationLink[] | null>(
     REQUEST_METHODS[request.kind],
-    {
-      textDocument: { uri: request.uri },
-      position: offsetToLspPositionInSnapshot(request.document, request.offset),
-    } satisfies lsp.TextDocumentPositionParams,
-    request.signal ? { signal: request.signal } : undefined,
+    params,
+    options,
   )
-  const items = definitionLocations(raw)
-  const links = request.matchEnclosingName
-    ? items.filter((item) => !isEnclosingRedirect(request, item))
-    : items
+  let links = definitionLocations(raw)
+  if (request.matchEnclosingName && !request.signal?.aborted) {
+    const enclosing = links.filter((item) => enclosesOrigin(item, params))
+    if (enclosing.length && client.hasReady('documentHighlights', DOCUMENT_HIGHLIGHT)) {
+      const marks = await client.request<lsp.DocumentHighlight[] | null>(
+        DOCUMENT_HIGHLIGHT,
+        params,
+        options,
+      )
+      links = links.filter((item) => !enclosing.includes(item) || isReference(item, marks))
+    }
+  }
   const sourceRange = definitionSourceRange(links, request)
   return { targets: links.flatMap(definitionTarget), ...(sourceRange ? { sourceRange } : {}) }
 }
 
-// The link carries both the declaration and the name to select. A recursive reference
-// sits inside that declaration too, but spells the name it points to.
-function isEnclosingRedirect(request: DefinitionRequest, item: lsp.Location | lsp.LocationLink) {
+function precedes(left: lsp.Position, right: lsp.Position): boolean {
+  return left.line < right.line || (left.line === right.line && left.character < right.character)
+}
+
+function contains(outer: lsp.Range, inner: lsp.Range): boolean {
+  return !precedes(inner.start, outer.start) && !precedes(outer.end, inner.end)
+}
+
+function enclosesOrigin(
+  item: lsp.Location | lsp.LocationLink,
+  params: lsp.TextDocumentPositionParams,
+): boolean {
   if (!('targetUri' in item) || !item.originSelectionRange) return false
-  if (!sameFileUri(request.uri, item.targetUri)) return false
+  const origin = item.originSelectionRange
+  if (precedes(params.position, origin.start) || precedes(origin.end, params.position)) return false
+  if (!sameFileUri(params.textDocument.uri, item.targetUri)) return false
+  return contains(item.targetRange, origin) && !contains(origin, item.targetSelectionRange)
+}
 
-  const { document } = request
-  const start = lspPositionToOffsetInSnapshot(document, item.originSelectionRange.start)
-  const end = lspPositionToOffsetInSnapshot(document, item.originSelectionRange.end)
-  if (request.offset < start || request.offset > end) return false
-  if (start < lspPositionToOffsetInSnapshot(document, item.targetRange.start)) return false
-  if (end > lspPositionToOffsetInSnapshot(document, item.targetRange.end)) return false
-
-  const nameStart = lspPositionToOffsetInSnapshot(document, item.targetSelectionRange.start)
-  const nameEnd = lspPositionToOffsetInSnapshot(document, item.targetSelectionRange.end)
-  if (end - start !== nameEnd - nameStart) return true
-  if (start === nameStart) return false
+// A keyword can spell its method's name, while an indexed reference may include quotes.
+// Only a real reference puts both the origin and the declaration in one occurrence group.
+function isReference(
+  item: lsp.Location | lsp.LocationLink,
+  marks: readonly lsp.DocumentHighlight[] | null,
+): boolean {
+  if (!('targetUri' in item) || !item.originSelectionRange || !marks) return false
+  const origin = item.originSelectionRange
+  if (contains(item.targetSelectionRange, origin)) return false
   return (
-    document.textSnapshot.readRange(start, end) !==
-    document.textSnapshot.readRange(nameStart, nameEnd)
+    marks.some(({ range }) => contains(origin, range)) &&
+    marks.some(({ range }) => contains(item.targetSelectionRange, range))
   )
 }
 

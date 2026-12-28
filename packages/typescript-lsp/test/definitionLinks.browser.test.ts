@@ -18,7 +18,7 @@ const uri = 'file:///main.ts'
 
 const versions = [TypeScriptVersion.Six, TypeScriptVersion.Seven]
 
-async function mount(version: TypeScriptVersion) {
+async function mount(version: TypeScriptVersion, text = source) {
   let view: EditorViewContributionContext | undefined
   const inspector: EditorPlugin = {
     name: 'test.pointer',
@@ -64,7 +64,7 @@ async function mount(version: TypeScriptVersion) {
     editor.dispose()
     host.remove()
   })
-  editor.setText(source, { languageId: 'typescript' })
+  editor.setText(text, { languageId: 'typescript' })
   await expect.poll(() => ready).toBe(true)
   if (!view || !connected) throw new Error('Missing view or connection')
   const context = view
@@ -76,7 +76,9 @@ async function mount(version: TypeScriptVersion) {
     expect(index).toBeGreaterThanOrEqual(0)
     const result = await requests.mock.results[index]!.value
     expect(result).toHaveLength(hasTarget ? 1 : 0)
-    // The editor handles the same reply in its promise continuations before the next frame.
+    // Let the controller process the reply and await any follow-up occurrence query.
+    await new Promise(requestAnimationFrame)
+    await Promise.allSettled(requests.mock.results.map((response) => response.value))
     await new Promise(requestAnimationFrame)
     expect(errors).toEqual([])
   }
@@ -126,5 +128,50 @@ test.each(versions)(
       })
     }
     expect(opened).toEqual(['file:///helper.ts'])
+  },
+)
+
+const counter = [
+  'class Counter {',
+  '  return(n: number): number {',
+  '    return n ? this["return"](n - 1) : 0',
+  '  }',
+  '  "bounce"(n: number): number { return n ? this.bounce(n - 1) : 0 }',
+  "  tick(n: number): number { return n ? this['tick'](n - 1) : 0 }",
+  '  next(n: number): number { return n ? this.next(n - 1) : 0 }',
+  '}',
+].join('\n')
+
+test.each(versions)(
+  'TypeScript %i separates a return statement from a recursive property',
+  async (version) => {
+    const { context, dispatch, editor, link } = await mount(version, counter)
+    editor.setSelection(0)
+    const statement = pointAt(context, counter.indexOf('return n') + 2)
+    await dispatch(new PointerEvent('pointermove', statement))
+    expect.soft(context.scrollElement.style.cursor).not.toBe('pointer')
+    expect.soft(link()?.size ?? 0).toBe(0)
+    await dispatch(new MouseEvent('mousedown', statement))
+    expect.soft(editor.getSelections()[0]!.headOffset).toBe(0)
+
+    const references = [
+      ['"return"', 'return'],
+      ['bounce', '"bounce"'],
+      ["'tick'", 'tick'],
+      ['next', 'next'],
+    ] as const
+    for (const [use, name] of references) {
+      editor.setSelection(0)
+      const access = pointAt(context, counter.lastIndexOf(use) + 2)
+      await dispatch(new PointerEvent('pointermove', access))
+      expect.soft(context.scrollElement.style.cursor, use).toBe('pointer')
+      expect.soft(Array.from(link() ?? [], String), use).toEqual([use])
+      await dispatch(new MouseEvent('mousedown', access))
+      const start = counter.indexOf(name)
+      expect.soft(editor.getSelections()[0], use).toMatchObject({
+        startOffset: start,
+        endOffset: start + name.length,
+      })
+    }
   },
 )
