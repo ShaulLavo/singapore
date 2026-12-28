@@ -215,7 +215,15 @@ export class LspConnectionPool {
     entry.connection = new LspConnection(
       {
         ...options,
-        createTransport: this.#gatedFactory(entry, (signal) => options.createTransport(signal)),
+        createTransport: this.#gatedFactory(entry, (signal) => {
+          // The first lease joins after connect() returns. Defer only thrown errors
+          // so that lease hears them and successful transports still attach immediately.
+          try {
+            return options.createTransport(signal)
+          } catch (error) {
+            return Promise.reject(error)
+          }
+        }),
         notificationHandlers: this.#dispatchers(entry, notificationMethods),
         serverRequestHandlers: requestDispatchers(entry, options.serverRequestHandlers ?? {}),
       },

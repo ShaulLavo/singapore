@@ -529,6 +529,32 @@ describe('LspConnectionPool', () => {
     expect(restarted).toBe(1)
   })
 
+  it('reports a synchronous worker startup error to the first borrower and allows retry', async () => {
+    const provider = pool.provider(KEY)
+    const failure = new Error('Worker could not start')
+    const listener = callbacks()
+    const createTransport = createWorkerLspTransportFactory(() => {
+      throw failure
+    })
+
+    const first = provider.acquire(connectionOptions({ createTransport }), listener)
+    expect(listener.onStatusChange).not.toHaveBeenCalled()
+    expect(listener.onUnavailable).not.toHaveBeenCalled()
+    expect(listener.onError).not.toHaveBeenCalled()
+    await flush()
+
+    expect(listener.onStatusChange).toHaveBeenCalledWith('error')
+    expect(listener.onUnavailable).toHaveBeenCalledTimes(1)
+    expect(listener.onError).toHaveBeenCalledExactlyOnceWith(failure)
+
+    const next = callbacks()
+    const retry = provider.acquire(connectionOptions(), next)
+    expect(retry.connection).not.toBe(first.connection)
+    completeHandshake(FakeTransport.created[0]!)
+    await flush()
+    expect(next.onConnected).toHaveBeenCalledTimes(1)
+  })
+
   it('gives a borrower that retries on a failed connection a new one', async () => {
     let starts = 0
     let retry: LspConnectionLease | null = null
