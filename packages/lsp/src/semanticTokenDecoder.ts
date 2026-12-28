@@ -1,5 +1,6 @@
 import type { SemanticTokenSpan } from '@singapore-editor/core'
 import type * as lsp from 'vscode-languageserver-protocol'
+import type { LspLineStarts } from './types'
 
 /**
  * What the decoder threw away, one count per rejection rule.
@@ -25,10 +26,8 @@ export type SemanticTokenDecodeDrops = {
    * than the `lineStarts` and `textLength` it was decoded against, i.e. the host's own snapshot has
    * moved. Counting that under `zeroLength` would point the host at the server.
    *
-   * The character axis is checked against `lineStarts[line + 1]`, not against `textLength`. Clamped
-   * to the document alone, a `character` past the end of line 1 of a long file is still a valid
-   * offset — one somewhere on line 3 — so the tuple decoded to a plausible span over unrelated text
-   * and reported nothing.
+   * Check the character against the next line's start. A stale character offset on a shortened
+   * line can otherwise point into a later line and paint unrelated text without a reported drop.
    */
   readonly pastEndOfDocument: number
   /** Rule 3: modifier bits beyond the legend's length. The SPAN SURVIVES; only the bits are lost. */
@@ -47,8 +46,8 @@ export type SemanticTokenDecodeResult = {
 }
 
 export type SemanticTokenDecodeDocument = {
-  /** Offset of the first character of every line, ascending. */
-  readonly lineStarts: readonly number[]
+  /** Pass the snapshot's line index directly or an array of ascending UTF-16 offsets. */
+  readonly lineStarts: Pick<LspLineStarts, 'length' | 'at'>
   /** Length of the document text in UTF-16 code units. Every offset is clamped to it. */
   readonly textLength: number
 }
@@ -100,6 +99,7 @@ export function decodeSemanticTokens(
   const tokenTypes = legend.tokenTypes
   const tokenModifiers = legend.tokenModifiers
   const lineStarts = document.lineStarts
+  const lineCount = lineStarts.length
   const textLength = document.textLength
   const modifierCache = new Map<number, DecodedModifiers>()
 
@@ -110,7 +110,8 @@ export function decodeSemanticTokens(
   let malformedTuple = 0
 
   let line = 0
-  let character = 0
+  let offset = 0
+  let lineEnd = 0
   let index = 0
 
   for (; index + TUPLE_LENGTH <= data.length; index += TUPLE_LENGTH) {
@@ -133,15 +134,21 @@ export function decodeSemanticTokens(
       break
     }
 
-    // Advance first, unconditionally: every rule below may reject the tuple, and a rejection that
-    // skipped the advance would shift every span after it.
     line += deltaLine
-    character = deltaLine === 0 ? character + deltaStartChar : deltaStartChar
-
-    if (line >= lineStarts.length) {
+    if (line >= lineCount) {
       pastEndOfDocument += 1
       continue
     }
+
+    // Same-line deltas advance the previous start, even if that tuple was rejected.
+    // Only a new line needs an index lookup. An adjacent line starts at the previous end.
+    if (deltaLine !== 0 || index === 0) {
+      const adjacent = deltaLine === 1 && index !== 0
+      offset = adjacent ? lineEnd : (lineOffset(lineStarts, line) ?? textLength)
+      const nextLine = line + 1
+      lineEnd = nextLine < lineCount ? (lineOffset(lineStarts, nextLine) ?? textLength) : textLength
+    }
+    offset += deltaStartChar
     if (length === 0) {
       zeroLength += 1
       continue
@@ -154,16 +161,8 @@ export function decodeSemanticTokens(
       continue
     }
 
-    const lineStart = lineStarts[line] as number
-    // Where the line the tuple addresses actually stops. LSP's own `Position` rule says a character
-    // past the end of a line means the end of that line, so a `character` beyond it describes text
-    // that is not there — and clamping only to `textLength` cannot see that: `lineStart + character`
-    // lands on a perfectly valid offset somewhere further down the file. A stale host snapshot after
-    // a line was shortened produced exactly that, and the span painted on an unrelated line with
-    // every drop counter still reading zero.
-    const lineEnd = lineStarts[line + 1] ?? textLength
-    const start = clampOffset(lineStart + character, textLength)
-    const end = clampOffset(lineStart + character + length, textLength)
+    const start = Math.max(0, offset)
+    const end = Math.min(textLength, offset + length)
     // A tuple that clamped away to nothing is not a zero-length tuple — it arrived with a real
     // length and began past the end of the text it addresses. Same failure as `deltaLine`
     // overrunning, one axis over, so it is counted the same way. `end` is deliberately NOT clamped
@@ -198,6 +197,13 @@ export function decodeSemanticTokens(
   }
 }
 
+function lineOffset(
+  starts: SemanticTokenDecodeDocument['lineStarts'],
+  line: number,
+): number | undefined {
+  return Array.isArray(starts) ? starts[line] : starts.at(line)
+}
+
 function decodeModifiers(
   bitset: number,
   tokenModifiers: readonly string[],
@@ -229,9 +235,4 @@ function decodeModifiers(
 
 function isUnsignedInteger(value: number): boolean {
   return Number.isInteger(value) && value >= 0
-}
-
-function clampOffset(offset: number, textLength: number): number {
-  if (offset < 0) return 0
-  return offset > textLength ? textLength : offset
 }

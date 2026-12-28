@@ -32,6 +32,49 @@ function lineStartsOf(text: string): readonly number[] {
 }
 
 describe('decodeSemanticTokens', () => {
+  it('reads only the line boundaries needed by a distant viewport, once each', () => {
+    const reads: number[] = []
+    const lineStarts = {
+      length: 7_200,
+      at(line: number) {
+        reads.push(line)
+        return line * 10
+      },
+    }
+    const tuples = [
+      [7_196, 1, 2, 0, 0],
+      [0, 5, 7, 1, 0], // crosses the next line boundary
+      [0, 4, 1, 0, 0], // starts on that boundary
+      [1, 1, 0, 0, 0], // rejected, but advances the cursor
+      [0, 2, 1, 2, 0],
+      [2, 0, 8, 0, 0], // last line ends inside the span
+      [1, 0, 1, 0, 0], // past the last line
+      [-1, 0, 1, 0, 0], // malformed
+    ]
+    const result = decodeSemanticTokens(tuples.flat(), LEGEND, { lineStarts, textLength: 71_995 })
+
+    expect(result.spans).toEqual([
+      { start: 71_961, end: 71_963, tokenType: 'variable' },
+      { start: 71_966, end: 71_973, tokenType: 'function' },
+      { start: 71_973, end: 71_974, tokenType: 'keyword' },
+      { start: 71_990, end: 71_995, tokenType: 'variable' },
+    ])
+    expect(result.drops).toEqual({
+      ...NO_DROPS,
+      pastEndOfDocument: 2,
+      zeroLength: 1,
+      malformedTuple: 1,
+    })
+    expect(reads).toEqual([7_196, 7_197, 7_198, 7_199])
+  })
+
+  it('starts from the document origin when the first delta is one line', () => {
+    const result = decodeSemanticTokens([1, 0, 5, 9, 0, 0, 6, 5, 0, 0], LEGEND, DOCUMENT)
+
+    expect(result.spans).toEqual([{ start: 22, end: 27, tokenType: 'variable' }])
+    expect(result.drops).toEqual({ ...NO_DROPS, outOfLegendType: 1 })
+  })
+
   it('walks the relative cursor into absolute offsets', () => {
     const result = decodeSemanticTokens(
       [
@@ -176,7 +219,7 @@ describe('decodeSemanticTokens', () => {
 
   /**
    * The half of the character axis that `textLength` alone cannot see, and the reason the check is
-   * against `lineStarts[line + 1]`.
+   * against the next line's start.
    *
    * Line 0 is fifteen characters long and the document is forty-seven, so a tuple placed at line 0
    * character 40 — what a host holding a snapshot from before that line was shortened sends —
