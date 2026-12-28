@@ -26,7 +26,7 @@ export {
   type HighlightSource,
   type HighlightingOptions,
 } from './viewportHighlighting'
-export { createFoldingPlugin } from './foldingPlugin'
+export { acquireFoldMarkers, createFoldingPlugin } from './foldingPlugin'
 export { multiCursor } from './multiCursorPlugin'
 export { inlineReplacements } from './inlineReplacements'
 export {

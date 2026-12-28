@@ -8,6 +8,7 @@
 '@singapore-editor/lsp': minor
 '@singapore-editor/plugin-ui': minor
 '@singapore-editor/spellcheck': minor
+'@singapore-editor/scope-lines': patch
 '@singapore-editor/dom': minor
 '@singapore-editor/singapore': minor
 '@singapore-editor/gutters': minor
@@ -25,6 +26,8 @@ Code, Markdown, composer and diff presets now return ordinary options. Pass `new
 Use `editor.get(token)` and `scope.view.get(token)` in place of `getFeature`. Find owns its controls. Use `editor.get(find)?.open()` instead of `editor.openFind()`. React and Solid can look up those controls on the mounted editor or toggle Find with `commands.dispatchCommand('find')`. Plugin authors can expose per-view controls with `scope.provideCapability` and insert text at all carets with `scope.insertText`.
 
 Folding is opt-in. Install `folding()` for fold controls or `folding({ gutter: false })` for commands alone. The code preset and existing `createFoldGutterPlugin()` install the folding controller automatically. Setting `folding: true` alone no longer enables it.
+
+Sticky headers and indent guides automatically share syntax and indentation ranges. They work without a separate folding plugin. Only a folding owner can collapse rows. Removing it shows the rows and keeps the guides active.
 
 The composer passes the submitted text as its first argument. Read the intent from `context.intent`. The diff preset accepts `{ original, modified }` as well as an explicit source.
 

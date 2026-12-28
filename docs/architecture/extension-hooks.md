@@ -115,6 +115,13 @@ with `editor.get(token)` from an application or `scope.get(token)` from another
 plugin. The registration ends with the scope. `scope.insertText` respects the
 view's text gates, composition and read-only state.
 
+Use `acquireFoldMarkers(context)` from `@singapore-editor/dom` in a low-level
+plugin's `activate` hook to read syntax or indentation ranges through
+`snapshot.foldMarkers`. The [sticky headers](../../packages/scope-lines/src/stickyScroll.ts)
+and [guides](../../packages/scope-lines/src/index.ts) share one range index in
+each view. A folding plugin adds commands. Removing the last command owner
+reveals the collapsed rows and keeps the index while a reader still needs it.
+
 A viewport highlighter returns an `EditorTokenStore` in document coordinates, clipped to
 the requested ranges, or `null` for an unsupported language. It runs during paint and must
 avoid layout reads, editor mutations and unbounded scans. The editor calls it on mounted

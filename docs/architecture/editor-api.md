@@ -53,8 +53,10 @@ React and Solid now use one [command implementation](../../packages/editor/src/e
 The [change event tests](../../packages/singapore/test/changeEvents.browser.test.ts)
 separate local text notifications from selection, loads and peer updates.
 The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover
-late installation, shared owners and restoration of collapsed regions. Both package
-roots now expose one [constructor and plugin type](../../packages/singapore/test/root.browser.test.ts).
+late installation, shared owners and restoration of collapsed regions. The
+[scope tests](../../packages/scope-lines/test/stickyScroll.test.ts) check that
+sticky headers and guides can share indentation ranges without enabling commands.
+Both package roots expose one [constructor and plugin type](../../packages/singapore/test/root.browser.test.ts).
 The [Markdown input tests](../../packages/singapore/test/markdownInput.browser.test.ts)
 exercise wrapping, IME input, directional selection, copy, resizing and row recycling.
 

@@ -29,7 +29,7 @@ import { EditorInlinePresentation } from './view/inlinePresentation'
 import { EditorDisplayProjections } from './view/displayProjections'
 import type { EditorFolds } from './editorFolds'
 import { EDITOR_MULTI_CURSOR } from './input/multiCursorSupport'
-import { EDITOR_FOLDING } from './folding/support'
+import { EDITOR_FOLDING, EDITOR_FOLD_MARKERS } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
@@ -849,9 +849,10 @@ export class Editor {
   private syncOptionalControllers(): void {
     if (this.disposed) return
     this.inputSelection.setMultiCursor(this.get(EDITOR_MULTI_CURSOR))
-    const Controller = this.get(EDITOR_FOLDING)
+    const commands = this.get(EDITOR_FOLDING)
+    const Controller = commands ?? this.get(EDITOR_FOLD_MARKERS)
     if (!Controller) return this.releaseFolding()
-    if (this.folds) return
+    if (this.folds) return this.folds.setInteractive(commands !== null)
     const ranges = this.syntaxFoldRanges()
     this.dormantFolds = null
     const folds = new Controller(
@@ -862,6 +863,7 @@ export class Editor {
       this.announcer,
       this.secondaryWork,
       this.foldingEnabled,
+      commands !== null,
       {
         preparingDocument: () => this.presentation.preparing,
         syntax: () => this.syntax,

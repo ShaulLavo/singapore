@@ -87,6 +87,7 @@ export class EditorFolds {
     private readonly announcer: EditorAnnouncer,
     scheduler: EditorSecondaryWorkScheduler,
     folding: boolean,
+    private interactive: boolean,
     private readonly hooks: FoldHooks,
   ) {
     this.folding = folding
@@ -96,7 +97,7 @@ export class EditorFolds {
       () => this.foldCommandLocations().map((location) => location.row),
       (collapsedRegions) => {
         const session = editorBufferSession(this.document.session)
-        if (!session || this.hooks.preparingDocument()) return
+        if (!this.interactive || !session || this.hooks.preparingDocument()) return
         session.view.setFoldState({
           ...session.view.getFoldState(),
           collapsedRegions,
@@ -137,6 +138,20 @@ export class EditorFolds {
 
   private folding: boolean
 
+  /** Readers keep the ranges while only a folding owner can hide rows. */
+  setInteractive(enabled: boolean): void {
+    if (enabled === this.interactive) return
+    this.interactive = enabled
+    if (enabled) {
+      this.restoreViewFolds(editorBufferSession(this.document.session)?.view.getFoldState())
+    } else {
+      this.dropManualFolds()
+      this.foldState.clear()
+      this.foldState.setFoldProjections(this.foldProjections(), this.fallbackFolds.index)
+    }
+    this.hooks.layoutChanged()
+  }
+
   // Set once a parse has described a fold for this document, and never for a language whose grammar
   // ships no fold query. Cleared with the document rather than with the parse.
   private grammarDescribedFolds = false
@@ -169,7 +184,7 @@ export class EditorFolds {
   }
 
   foldAll(): boolean {
-    if (!this.document.session) return false
+    if (!this.interactive || !this.document.session) return false
 
     this.flushFallbackFoldProjection()
     const changed = this.foldState.foldAll()
@@ -186,7 +201,7 @@ export class EditorFolds {
   }
 
   unfoldAll(): boolean {
-    if (!this.document.session) return false
+    if (!this.interactive || !this.document.session) return false
 
     const changed = this.foldState.unfoldAll()
     if (changed) {
@@ -293,7 +308,7 @@ export class EditorFolds {
   }
 
   handleFoldToggle = (marker: VirtualizedFoldMarker): void => {
-    if (!this.foldState.toggle(marker)) return
+    if (!this.interactive || !this.foldState.toggle(marker)) return
 
     this.hooks.layoutChanged()
     this.telemetry.log({
@@ -304,6 +319,7 @@ export class EditorFolds {
   }
 
   applyFoldCommand(command: EditorFoldCommandId): boolean {
+    if (!this.interactive) return false
     this.flushFallbackFoldProjection()
     if (command === 'editor.foldAll') return this.foldAll()
     if (command === 'editor.unfoldAll') return this.unfoldAll()
@@ -461,7 +477,7 @@ export class EditorFolds {
 
   restoreViewFolds(state: EditorViewFoldState | undefined): void {
     const session = editorBufferSession(this.document.session)
-    if (!session || !state) return
+    if (!this.interactive || !session || !state) return
     session.view.setFoldState(state)
     this.manualFolds = resolveManualFolds(session.getSnapshot(), state.manualFolds)
     this.foldState.restore(state.collapsedRegions)
@@ -495,6 +511,7 @@ export class EditorFolds {
   }
 
   private applyFoldOperation(operation: FoldOperation, offset?: number): boolean {
+    if (!this.interactive) return false
     this.flushFallbackFoldProjection()
     const location = this.foldLocation(offset)
     if (!location) return false

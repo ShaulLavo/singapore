@@ -1,4 +1,5 @@
 import {
+  acquireFoldMarkers,
   scheduleFrame,
   type ScheduledFrame,
   type VirtualizedFoldMarker,
@@ -100,10 +101,12 @@ export function createScopeLinesPlugin(options: ScopeLinesPluginOptions = {}): E
     name: 'scope-lines',
     requiresRows: true,
     activate(context) {
-      return context.registerViewContribution({
+      const markers = resolved.enabled ? acquireFoldMarkers(context) : null
+      const view = context.registerViewContribution({
         createContribution: (contributionContext) =>
           createScopeLinesContribution(contributionContext, resolved),
       })
+      return markers ? [markers, view] : view
     },
   }
 }

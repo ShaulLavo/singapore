@@ -1,7 +1,18 @@
 import './editor/folding/placeholder.css'
 import type { EditorGutterContribution, EditorPlugin, EditorPluginContext } from './plugins'
 import { EditorFolds } from './editor/editorFolds'
-import { EDITOR_FOLDING } from './editor/folding/support'
+import { EDITOR_FOLDING, EDITOR_FOLD_MARKERS } from './editor/folding/support'
+
+function registerFoldMarkers(context: EditorPluginContext) {
+  return context.registerCapabilityContribution({
+    createContribution: (editor) => editor.registerFeature(EDITOR_FOLD_MARKERS, EditorFolds),
+  })
+}
+
+/** Request syntax and indentation ranges for a view without adding fold commands or a gutter. */
+export function acquireFoldMarkers(context: EditorPluginContext) {
+  return context.acquireViewResource(registerFoldMarkers)
+}
 
 function registerFolding(context: EditorPluginContext) {
   return context.registerCapabilityContribution({
