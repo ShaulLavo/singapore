@@ -163,14 +163,18 @@ export function createEditorDocumentOptionSync() {
 
   // A synchronous echo can replace the queue before we see a caret move.
   // Compare the actual session and its selections independently of that queue.
-  function checkSelection(session: EditorBufferSession | null) {
+  function checkSelection(
+    session: EditorBufferSession | null,
+    source: 'document' | 'control' = 'document',
+  ) {
     if (!caret) return
     const sameSession = session && identity(session) === caret.session
     if (sameSession && identity(session.getSelections()) === caret.selections) return
     caret = undefined
-    if (sameSession) return controls.consumeSelection()
-    // A new document can still receive a fresh request from a cancelled write.
-    controls.consumeInheritedSelection()
+    // A document echo only rereads the previous props. A separate selection
+    // update can explicitly request the cancelled range on the new document.
+    if (source === 'control' && !sameSession) return controls.consumeInheritedSelection()
+    controls.consumeSelection()
   }
 
   function rememberSelection(session: EditorBufferSession | null, input: unknown) {
@@ -290,7 +294,7 @@ export function createEditorDocumentOptionSync() {
         const state = key === NO_DOCUMENT ? editor.getPresentationState() : 'live'
         if (state === 'provisional') return
         if (state === 'empty') return controls.recordDraftSelection(input)
-        checkSelection(editor.getBufferSession())
+        checkSelection(editor.getBufferSession(), 'control')
       }
       prepareControl(descriptor, input)(editor)
     },
