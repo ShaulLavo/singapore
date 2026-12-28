@@ -1,5 +1,4 @@
 import type ts from 'typescript-api'
-import { documentUriToFileName } from '../paths'
 import { projectLayout, type ProjectLayout } from './configFiles'
 import type { WorkerDocument } from './context'
 import { libraryLoader, type LibraryFileReader } from './libraries'
@@ -15,7 +14,7 @@ export class WorkspaceProjects {
   readonly #programs = new Map<ProjectKey, Promise<WorkspaceProgram | undefined>>()
   readonly #packages
   readonly #packageInputs: ReadonlySet<string>
-  readonly #paths: Record<string, string>
+  readonly #mirrors: Record<string, string> = {}
   readonly #libraries
   #layout: ProjectLayout
   #disposed = false
@@ -28,17 +27,17 @@ export class WorkspaceProjects {
     canonicalPaths: Readonly<Record<string, string>>,
     readLibraries: LibraryFileReader,
   ) {
-    this.#paths = { ...canonicalPaths }
     const { packages, inputs } = workspacePackages(workspace, (name) => canonicalPaths[name])
     this.#packages = packages
     this.#packageInputs = inputs
-    this.host = new ProjectHost(workspace, this.#paths)
+    this.host = new ProjectHost(workspace, canonicalPaths, this.#mirrors)
     if (this.#packages.length) {
       for (const [path, text] of workspace) this.#updateMirrors(path, text)
     }
     this.#libraries = libraryLoader(readLibraries)
+    for (const document of documents.values())
+      this.host.setOpen(document.fileName, document.text, document.uri)
     this.#layout = this.#readLayout()
-    for (const document of documents.values()) this.open(document)
   }
 
   updateFile(path: string) {
@@ -55,16 +54,18 @@ export class WorkspaceProjects {
       if (this.workspace.has(alias)) continue
       if (text === undefined) {
         this.host.deleteFile(alias)
-        delete this.#paths[alias]
+        delete this.#mirrors[alias]
         continue
       }
-      this.#paths[alias] = this.host.canonical(path)
+      this.#mirrors[alias] = path
       this.host.setFile(alias, text)
     }
   }
 
   #readLayout() {
-    const open = new Set(Array.from(this.documents.values(), (doc) => doc.fileName))
+    const open = new Set(
+      Array.from(this.documents.values(), (doc) => this.host.canonical(doc.fileName)),
+    )
     return projectLayout(
       this.workspace,
       open,
@@ -86,20 +87,14 @@ export class WorkspaceProjects {
   }
 
   open(document: WorkerDocument) {
-    this.host.setOpen(
-      documentUriToFileName(document.uri) ?? document.fileName,
-      document.text,
-      document.uri,
-    )
-    if (!this.#layout.owners.has(document.fileName)) this.refreshRoots()
+    this.host.setOpen(document.fileName, document.text, document.uri)
+    if (!this.#layout.owners.has(this.host.canonical(document.fileName))) this.refreshRoots()
   }
 
   close(document: WorkerDocument) {
-    this.host.closeOpen(documentUriToFileName(document.uri) ?? document.fileName, document.uri)
-    if (
-      !this.workspace.has(document.fileName) ||
-      this.#layout.owners.get(document.fileName) === null
-    )
+    this.host.closeOpen(document.fileName, document.uri)
+    const fileName = this.host.canonical(document.fileName)
+    if (!this.workspace.has(fileName) || this.#layout.owners.get(fileName) === null)
       this.refreshRoots()
   }
 
