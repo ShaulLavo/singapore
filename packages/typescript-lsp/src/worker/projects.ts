@@ -32,6 +32,7 @@ export class WorkspaceProjects {
   readonly #programs = new Map<ProjectKey, Promise<WorkspaceProgram | undefined>>()
   readonly #packages
   readonly #packageInputs: ReadonlySet<string>
+  readonly #mirrors: Readonly<Record<string, string>>
   readonly #libraries
   #layout: ProjectLayout
   #disposed = false
@@ -47,9 +48,9 @@ export class WorkspaceProjects {
     const { packages, inputs } = workspacePackages(workspace, (name) => canonicalPaths[name])
     this.#packages = packages
     this.#packageInputs = inputs
-    const mirrors = packageMirrors(workspace, packages)
-    this.host = new ProjectHost(workspace, canonicalPaths, mirrors)
-    for (const [alias, path] of Object.entries(mirrors))
+    this.#mirrors = packageMirrors(workspace, packages)
+    this.host = new ProjectHost(workspace, canonicalPaths, this.#mirrors)
+    for (const [alias, path] of Object.entries(this.#mirrors))
       this.host.setFile(alias, workspace.get(path)!)
     this.#libraries = libraryLoader(readLibraries)
     for (const document of documents.values())
@@ -59,8 +60,12 @@ export class WorkspaceProjects {
 
   updateFile(path: string) {
     const text = this.workspace.get(path)
-    if (text === undefined) this.host.deleteFile(path)
-    else this.host.setFile(path, text)
+    if (text === undefined) return this.host.deleteFile(path)
+    this.host.setFile(path, text)
+    // An explicit canonical path can point back at the generated package file.
+    for (const alias of mirrorPaths(this.#packages, path)) {
+      if (this.#mirrors[alias] === path) this.host.setFile(alias, text)
+    }
   }
 
   #readLayout() {

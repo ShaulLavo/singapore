@@ -176,3 +176,27 @@ it('keeps the selected supplier through text changes when two packages share a n
   await client.notify(UPSERT_WORKSPACE_FILES, { files: [{ ...second, text: changed }] })
   await checkTarget(client, owner, null, 1)
 })
+
+it('refreshes a generated mirror used as the canonical target on text updates', async () => {
+  const client = await connect({ '/link/index.ts': '/node_modules/pkg/index.ts' })
+  const path = '/link/index.ts'
+  const main = {
+    path: '/main.ts',
+    text: 'import { value } from "pkg"; export const n: number = value',
+  }
+  const text = 'export const value = 1'
+  const diagnostics = () =>
+    client.request('textDocument/diagnostic', {
+      textDocument: { uri: 'file:///main.ts' },
+    })
+  await client.notify(SET_WORKSPACE_FILES, {
+    files: [{ path: '/link/package.json', text: '{"name":"pkg"}' }, { path, text }, main],
+  })
+  expect(await diagnostics()).toMatchObject({ items: [] })
+  await client.notify(UPSERT_WORKSPACE_FILES, {
+    files: [{ path, text: 'export const value = "changed"' }],
+  })
+  expect(await diagnostics()).toMatchObject({ items: [{ code: 2322 }] })
+  await client.notify(UPSERT_WORKSPACE_FILES, { files: [{ path, text }] })
+  expect(await diagnostics()).toMatchObject({ items: [] })
+})
