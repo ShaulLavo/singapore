@@ -302,7 +302,7 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
     const provider = shared!
     const operation = provider.operation
     const before = reloads
-    const primary = editor.addPlugin(createTreeSitterSyntaxPlugin(provider))
+    const primary = editor.add(createTreeSitterSyntaxPlugin(provider))
     await Promise.resolve()
     expect(provider.operation).toBe(operation)
     expect(reloads).toBe(before)

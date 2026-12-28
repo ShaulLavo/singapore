@@ -118,16 +118,16 @@ it('applies the latest configuration requested during activation and teardown', 
     name: 'reentrant',
     activate() {
       events.push('activate')
-      mounted.reconfigure({ languageId: 'typescript', wordWrap: false })
+      mounted.update({ languageId: 'typescript', wordWrap: false, plugins: [] })
       return { dispose: () => events.push('release') }
     },
     dispose() {
       events.push('dispose')
-      mounted.reconfigure({ languageId: 'markdown', wordWrap: true })
+      mounted.update({ languageId: 'markdown', wordWrap: true, plugins: [] })
     },
   }
   mounted.setText('test')
-  mounted.reconfigure({ languageId: 'javascript', wordWrap: true, plugins: [plugin] })
+  mounted.update({ languageId: 'javascript', wordWrap: true, plugins: [plugin] })
 
   expect(events).toEqual(['activate', 'release', 'dispose'])
   expect(mounted.getState().languageId).toBe('markdown')
@@ -141,7 +141,7 @@ it('releases a plugin that removes itself from its initial view', () => {
     view(scope) {
       events.push('mount')
       scope.onDispose(() => events.push('release'))
-      scope.editor.reconfigure({ languageId: 'markdown' })
+      scope.editor.update({ languageId: 'markdown', plugins: [] })
     },
   })
   editor = new Editor(host, { plugins: [plugin], defaultText: 'initial' })

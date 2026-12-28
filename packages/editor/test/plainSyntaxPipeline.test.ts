@@ -131,7 +131,7 @@ test('a highlighter added to a plain editor takes the document over and paints i
   editor.setText('const value = 1\n')
   await vi.advanceTimersByTimeAsync(200)
 
-  editor.addPlugin(highlighterPlugin(5))
+  editor.add(highlighterPlugin(5))
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(controller.EditorSyntaxController)
@@ -151,7 +151,7 @@ test('a highlighter added while the text paint is announced settles once, as pai
       events.push(event)
       statuses.push(editor['syntax'].initialHighlightStatus)
       // Built here, so the editor is still on the plain pipeline when the text paint is announced.
-      if (event.phase === 'text') editor.addPlugin(highlighterPlugin(5))
+      if (event.phase === 'text') editor.add(highlighterPlugin(5))
     },
   })
   editor.setText('const value = 1\n')
@@ -182,8 +182,8 @@ test('a replacement highlighter ignores the removed provider’s pending control
   expect(staleLoad).toHaveBeenCalledTimes(1)
   expect(paintPhases(paints)).toEqual([['text', undefined]])
 
-  editor.addPlugin(highlighterPlugin(5, { load: () => current.promise }))
-  editor.removePlugin(initial)
+  editor.add(highlighterPlugin(5, { load: () => current.promise }))
+  editor.update({ plugins: [] })
   stale.resolve(staleFactory)
   await vi.advanceTimersByTimeAsync(0)
   expect(staleFactory).not.toHaveBeenCalled()
@@ -227,7 +227,7 @@ test('a reentrant edit during controller construction keeps the current document
     return syntax
   }
   editor.setText('const older = 1\n')
-  editor.addPlugin(highlighterPlugin(5, { load: async () => create }, ready.promise))
+  editor.add(highlighterPlugin(5, { load: async () => create }, ready.promise))
   await vi.advanceTimersByTimeAsync(0)
 
   expect(editor.materializeFullText()).toBe('const newer = 2\n')
@@ -260,7 +260,7 @@ test('disposing during controller construction disposes the uninstalled controll
     return syntax
   }
   editor.setText('const value = 1\n')
-  editor.addPlugin(highlighterPlugin(5, { load: async () => create }))
+  editor.add(highlighterPlugin(5, { load: async () => create }))
   const phases = paintPhases(paints)
   await vi.advanceTimersByTimeAsync(200)
 
@@ -276,7 +276,7 @@ test('a highlighter registered without a controller factory reports an activatio
     plugins: [{ activate: (context) => context.registerLogger((event) => logged.push(event)) }],
   })
   editor.setText('const value = 1\n')
-  editor.addPlugin(highlighterPlugin(4, false))
+  editor.add(highlighterPlugin(4, false))
   await vi.advanceTimersByTimeAsync(200)
 
   const failure = logged.find((event) => event.action === 'editor.plugin.activation_failed')
@@ -315,7 +315,7 @@ test('creating an operation does not install analysis in another editor', async 
   const editor = second.mount()
   editor.setText('const value = 1\n')
   expect(syntaxOf(editor)).toBeInstanceOf(second.pipeline.EditorPlainSyntax)
-  editor.addPlugin(second.highlighterPlugin(3))
+  editor.add(second.highlighterPlugin(3))
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(second.controller.EditorSyntaxController)

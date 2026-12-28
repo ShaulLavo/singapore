@@ -60,7 +60,7 @@ function fixture(fileName = 'main.ts', useDocumentMetadata = false) {
     },
   })
   const editor = new Editor(host)
-  editor.addPlugin(plugin)
+  editor.add(plugin)
   cleanup.push(() => {
     editor.dispose()
     host.remove()

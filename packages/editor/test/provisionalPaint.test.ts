@@ -127,7 +127,7 @@ test('a snapshot offered before the paint plugin is installed shows when offered
   editor.setSnapshot(saved.paint, 'file-a')
   expect(editor.getPresentationState()).toBe('empty')
 
-  editor.addPlugin(createPaintSnapshotPlugin())
+  editor.add(createPaintSnapshotPlugin())
   editor.setSnapshot(saved.paint, 'file-a')
   expect(editor.getPresentationState()).toBe('provisional')
   expect(host.textContent).toContain('saved paint')

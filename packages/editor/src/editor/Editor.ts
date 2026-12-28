@@ -5,6 +5,7 @@ import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration, initialViewOptions } from './viewConfiguration'
 import { VIEW_SETTINGS, type ViewSettings } from './optionDescriptors'
 import {
+  APPLY_BINDING_OPTIONS,
   EditorConfiguration,
   editorEditability,
   validateEditorOptions,
@@ -1305,7 +1306,7 @@ export class Editor {
     this.runInOperation(() => {
       this.optionConfiguration.patch(this, patch)
       const changed = this.document.patchDefaults(patch)
-      if (plugins) this.setPlugins(plugins)
+      if (plugins) this.replacePlugins(plugins)
       else if (changed) this.lifecycle.configure({})
       if (changed && !this.session) this.diagnostics.checkLanguage()
     })
@@ -1317,8 +1318,8 @@ export class Editor {
     this.configureDocument({ languageId })
   }
 
-  /** Apply a complete snapshot of plugins and view options. Use update to change individual fields. */
-  reconfigure(options: EditorConfigurationOptions): void {
+  /** @internal */
+  [APPLY_BINDING_OPTIONS](options: EditorConfigurationOptions): void {
     if (this.disposed) return
     validateEditorOptions(options)
     this.pluginReconciler.reconcile(options, (next, reconcilePlugins) => {
@@ -1381,23 +1382,7 @@ export class Editor {
     this.diagnostics.checkLanguage()
   }
 
-  addPlugin(plugin: EditorPlugin): EditorDisposable {
-    const registration = this.pluginHost.addPlugin(plugin)
-    if (!plugin.primaryLanguage) return registration
-    this.syncPluginLanguage()
-    return disposableOnce(() => {
-      registration.dispose()
-      this.syncPluginLanguage()
-    })
-  }
-
-  removePlugin(plugin: EditorPlugin): boolean {
-    const removed = this.pluginReconciler.removePlugin(plugin)
-    if (removed && plugin.primaryLanguage) this.syncPluginLanguage()
-    return removed
-  }
-
-  setPlugins(plugins: readonly EditorPlugin[]): void {
+  private replacePlugins(plugins: readonly EditorPlugin[]): void {
     if (this.disposed) return
     this.pluginReconciler.setPlugins(plugins)
     this.syncPluginLanguage()

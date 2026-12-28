@@ -447,7 +447,7 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
     await flushUntil(() => pane(plugin).tokens[0]?.style.color === 'blue')
     expect(pane(plugin).tokens.every((token) => token.style.color === 'blue')).toBe(true)
     expect(createSession).toHaveBeenCalledTimes(sessions)
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     expect(listeners.size).toBe(0)
   })
 
@@ -554,7 +554,7 @@ describe('diff plugin — host-owned document (§C3, §C6)', () => {
 
   it('clears its projection when the plugin is removed', () => {
     const { editor, plugin } = mountDiff({ file: singleHunkDiff() })
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
     expect(plugin.getProjection()).toBeNull()
   })
 })

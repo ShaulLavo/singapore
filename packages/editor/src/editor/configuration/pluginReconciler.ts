@@ -153,25 +153,6 @@ export class EditorPluginReconciler {
     const current = this.pending?.options ?? this.applying ?? this.options
     this.reconcile({ ...current, plugins }, this.pending?.apply)
   }
-
-  removePlugin(plugin: EditorPlugin): boolean {
-    const retained = Array.from(this.groups).some((group) => group.plugins.includes(plugin))
-    const removed = this.host.removePlugin(plugin, retained)
-    const explicit = this.options.plugins ?? []
-    const plugins = explicit.filter((entry) => entry !== plugin)
-    if (plugins.length !== explicit.length) {
-      this.setPlugins(plugins)
-      return true
-    }
-
-    if (!removed) return false
-    for (const [name, entry] of this.active) {
-      if (entry.plugin !== plugin) continue
-      this.active.delete(name)
-      this.dirty = true
-    }
-    return true
-  }
 }
 
 function resolvedPlugins(

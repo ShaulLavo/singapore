@@ -43,17 +43,17 @@ describe('editor plugin lifecycle', () => {
     cleanupDom = null
   })
 
-  test('retains plugin identity across repeated setPlugins calls', () => {
+  test('retains plugin identity across repeated list updates', () => {
     const editor = createEditor()
     const lifecycle = createLifecyclePlugin()
 
-    editor.setPlugins([lifecycle.plugin])
-    editor.setPlugins([lifecycle.plugin])
+    editor.update({ plugins: [lifecycle.plugin] })
+    editor.update({ plugins: [lifecycle.plugin] })
 
     expect(lifecycle.activations).toBe(1)
     expect(lifecycle.disposals).toBe(0)
 
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
 
     expect(lifecycle.disposals).toBe(1)
     editor.dispose()
@@ -65,7 +65,7 @@ describe('editor plugin lifecycle', () => {
     const first = createContextCapturePlugin(contexts)
     const second = createContextCapturePlugin(contexts)
 
-    editor.setPlugins([first, second])
+    editor.update({ plugins: [first, second] })
 
     expect(contexts).toHaveLength(2)
     expect(contexts[0]).not.toBe(contexts[1])
@@ -87,9 +87,9 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    editor.setPlugins([plugin])
+    editor.update({ plugins: [plugin] })
     expect(editor.getKeymapContext()['probe.visible']).toBe(true)
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
 
     expect(editor.getKeymapContext()['probe.visible']).toBeUndefined()
     expect(editor['viewInputs']['typedTextListeners'].size).toBe(0)
@@ -110,10 +110,10 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    editor.setPlugins([plugin])
+    editor.update({ plugins: [plugin] })
     for (const register of later) register()
     expect(editor.getKeymapContext()['probe.late']).toBe(true)
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
 
     expect(editor.getKeymapContext()['probe.late']).toBeUndefined()
     editor.dispose()
@@ -137,24 +137,25 @@ describe('editor plugin lifecycle', () => {
       },
     }
 
-    editor.setPlugins([plugin])
+    editor.update({ plugins: [plugin] })
     await Promise.resolve()
     await Promise.resolve()
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(true)
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
 
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(false)
     expect(calls).toBe(1)
     editor.dispose()
   })
 
-  test('removePlugin removes managed and manual ownership', () => {
+  test('releasing a list leaves a separately added owner active', () => {
     const editor = createEditor()
     const lifecycle = createLifecyclePlugin()
-    const lease = editor.addPlugin(lifecycle.plugin)
+    const lease = editor.add(lifecycle.plugin)
 
-    editor.setPlugins([lifecycle.plugin])
-    expect(editor.removePlugin(lifecycle.plugin)).toBe(true)
+    editor.update({ plugins: [lifecycle.plugin] })
+    editor.update({ plugins: [] })
+    expect(lifecycle.disposals).toBe(0)
     lease.dispose()
 
     expect(lifecycle.activations).toBe(1)
@@ -162,18 +163,18 @@ describe('editor plugin lifecycle', () => {
     editor.dispose()
   })
 
-  test('duplicate manual plugin add does not create reference-counted ownership', () => {
+  test('the last owner of a shared plugin releases its installation', () => {
     const editor = createEditor()
     const lifecycle = createLifecyclePlugin()
-    const firstLease = editor.addPlugin(lifecycle.plugin)
-    const duplicateLease = editor.addPlugin(lifecycle.plugin)
+    const firstLease = editor.add(lifecycle.plugin)
+    const duplicateLease = editor.add(lifecycle.plugin)
 
     expect(lifecycle.activations).toBe(1)
 
-    duplicateLease.dispose()
+    firstLease.dispose()
     expect(lifecycle.disposals).toBe(0)
 
-    firstLease.dispose()
+    duplicateLease.dispose()
     expect(lifecycle.disposals).toBe(1)
     editor.dispose()
   })
@@ -252,7 +253,7 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    editor.addPlugin(plugin)
+    editor.add(plugin)
 
     expect(updates).toEqual(['document'])
     editor.dispose()
@@ -290,7 +291,7 @@ describe('editor plugin lifecycle', () => {
       activate: (context) => context.registerGutterContribution(contribution),
     }
 
-    const lease = editor.addPlugin(plugin)
+    const lease = editor.add(plugin)
     syncEditorViewport(editor, 320, 120)
     const cells = findGutterCells('test-gutter')
 
@@ -361,10 +362,10 @@ describe('editor plugin lifecycle', () => {
       },
     }
 
-    const lease = editor.addPlugin(plugin)
+    const lease = editor.add(plugin)
 
     expect(findGutterCells('failing-gutter')).toHaveLength(0)
-    expect(editor.removePlugin(plugin)).toBe(false)
+    expect(editor.inspect().plugins).not.toContain('failing-plugin')
     expect(events.some((event) => event.action === 'editor.plugin.activation_failed')).toBe(true)
 
     lease.dispose()
@@ -383,8 +384,8 @@ describe('editor plugin lifecycle', () => {
     )
     const conflicting = createCapabilityPlugin(conflictingToken, 'conflicting')
 
-    editor.addPlugin(owner)
-    editor.addPlugin(conflicting)
+    editor.add(owner)
+    editor.add(conflicting)
 
     expect(readCapabilityOwner(editor, token)).toBe('owner')
     expect(events.some((event) => event.action === 'editor.contribution.factory_failed')).toBe(true)
@@ -400,8 +401,8 @@ describe('editor plugin lifecycle', () => {
     const owner = createCommandPlugin('owner')
     const conflicting = createCommandPlugin('conflicting')
 
-    editor.addPlugin(owner.plugin)
-    editor.addPlugin(conflicting.plugin)
+    editor.add(owner.plugin)
+    editor.add(conflicting.plugin)
 
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(true)
     expect(owner.calls).toBe(1)
@@ -419,8 +420,8 @@ describe('editor plugin lifecycle', () => {
     const owner = createGutterPlugin('duplicate-gutter')
     const conflicting = createGutterPlugin('duplicate-gutter')
 
-    editor.addPlugin(owner)
-    editor.addPlugin(conflicting)
+    editor.add(owner)
+    editor.add(conflicting)
     syncEditorViewport(editor, 320, 120)
 
     expect(findGutterCells('duplicate-gutter').length).toBeGreaterThan(0)
@@ -441,8 +442,8 @@ describe('editor plugin lifecycle', () => {
       'conflicting-row',
     )
 
-    editor.addPlugin(owner)
-    editor.addPlugin(conflicting)
+    editor.add(owner)
+    editor.add(conflicting)
 
     const firstRow = findVirtualRow(0)
     expect(firstRow?.className).toContain('owner-row')
@@ -467,7 +468,7 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    const lease = editor.addPlugin(plugin)
+    const lease = editor.add(plugin)
 
     expect(events.some((event) => event.action === 'editor.plugin.activation_failed')).toBe(false)
     expect(events.some((event) => event.action === 'editor.contribution.factory_failed')).toBe(true)
@@ -499,7 +500,7 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    editor.addPlugin(plugin)
+    editor.add(plugin)
     editor.edit({ from: 0, to: 0, text: 'x' })
     editor.edit({ from: 0, to: 0, text: 'y' })
 
@@ -527,7 +528,7 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    const lease = editor.addPlugin(plugin)
+    const lease = editor.add(plugin)
     lease.dispose()
 
     expect(events.some((event) => event.action === 'editor.contribution.dispose_failed')).toBe(true)
@@ -554,7 +555,7 @@ describe('editor plugin lifecycle', () => {
         }),
     }
 
-    const lease = editor.addPlugin(plugin)
+    const lease = editor.add(plugin)
 
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(true)
     expect(calls).toBe(1)
@@ -633,7 +634,7 @@ describe('editor plugin lifecycle', () => {
     let captured: EditorPluginContext | null = null
     let created = 0
     let disposed = 0
-    editor.addPlugin({
+    editor.add({
       name: 'late-registration',
       activate: (context) => {
         captured = context
@@ -970,7 +971,7 @@ function readCapabilityOwner(
       }),
   }
 
-  const lease = editor.addPlugin(plugin)
+  const lease = editor.add(plugin)
   lease.dispose()
   return owner
 }

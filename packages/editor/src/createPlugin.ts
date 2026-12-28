@@ -144,7 +144,7 @@ export type EditorViewState<T> = {
  * released with the view or the plugin.
  */
 export type EditorViewScope = {
-  /** The live editor. Unstable: calling setPlugins, dispose or openDocument from a listener is unsupported. */
+  /** The live editor for low-level hooks. Prefer the scoped operations in definePlugin. */
   readonly editor: Editor
   /** The view's DOM, geometry and highlight surface, for what the scope does not wrap. */
   readonly view: EditorViewContributionContext

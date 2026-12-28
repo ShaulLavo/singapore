@@ -31,7 +31,7 @@ export function previewOptions(
 }
 
 export function connectMarkdownScroll(writer: Editor, preview: HTMLElement) {
-  const link = writer.addPlugin({
+  const link = writer.add({
     name: 'demo.markdown.scroll',
     activate: (context) =>
       context.registerViewContribution({

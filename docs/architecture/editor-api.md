@@ -783,6 +783,13 @@ apply external values without echo, defer conflicting host updates during compos
 and dispose on unmount. Repeated renders with fresh arrays must keep the live editor,
 its workers and imperative registrations.
 
+Keep framework snapshot subscriptions and the original diff pane's renderer in
+their own registrations. Replacing the app's plugin list must leave those owners
+intact. The [React](../../packages/react/test/useEditor.test.ts),
+[Solid](../../packages/solid/test/createEditor.test.ts) and
+[split diff](../../packages/diff/test/splitMode.test.ts) tests exercise this
+through `editor.update({ plugins: [] })` and the next text or syntax update.
+
 Apply host settings first, then the document, then its controls. A new read-only file
 must already reject edits from its first change callback. A selection for a pending
 file waits until its offsets fit the text. The same range can apply again when a new
@@ -1020,15 +1027,18 @@ implementations.
 The [published DOM package 0.2.21](https://registry.npmjs.org/@singapore-editor/dom/-/dom-0.2.21.tgz)
 declares 99 distinct public method names on `Editor`. In autocomplete, `focus()`
 competes with rendering methods such as `setInlineMap()`. To reproduce the count,
-inspect `package/dist/editor/Editor.d.ts` in that archive. Count public instance
-method names once per name, excluding the constructor and duplicate overloads.
+inspect `package/dist/editor/Editor.d.ts` in that archive. Count each public
+instance method with a string name once. Exclude constructors, duplicate overloads
+and internal symbol keys.
 
 The first implementation grew to 110 methods by adding everyday names alongside
-their predecessors. The current declarations expose **86 public methods**.
-Of these, 20 start with `set`. Sixteen display and input setters have moved off
+their predecessors. The current declarations expose **82 named public methods**.
+Of these, 19 start with `set`. Sixteen display and input setters have moved off
 the editor. Applications use `update`, and framework bindings share the same
 [option descriptors](../../packages/editor/src/editor/optionDescriptors.ts).
 Eight Find actions moved to [Find controls](../../packages/find/src/types.ts).
+The editor also dropped `addPlugin`, `removePlugin`, `setPlugins` and `reconfigure`.
+Only the bindings reconcile complete prop snapshots through an internal symbol.
 The [migration guide](../base-editor.md#updating-display-settings) lists the replacements.
 
 Keep everyday text, history, focus, selection, language, configuration and lifetime
@@ -1042,7 +1052,8 @@ autocomplete.
 The [clean consumer](../../scripts/release-consumer/editor-options.ts) verifies
 that `getText`, `undo`, `redo`, `focus` and `setLanguage` are available. It also
 checks that `setInlineMap`, `setInlineReplacementProvider`, `setFontSize`,
-`setWordWrap`, `setHeight`, `openFind` and `getFeature` are absent.
+`setWordWrap`, `setHeight`, `openFind`, `getFeature` and the four old configuration
+methods are absent.
 Review changes to that list by purpose. Use the historical count for comparison
 without imposing a method limit.
 

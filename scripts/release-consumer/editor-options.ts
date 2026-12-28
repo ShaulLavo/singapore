@@ -113,6 +113,14 @@ export async function checkMarkdownTypes(records: Uint32Array) {
 }
 
 export function invalidSetups(host: HTMLElement, editor: Editor) {
+  // @ts-expect-error A live patch goes through update.
+  editor.reconfigure({ fontSize: 16 })
+  // @ts-expect-error Replace the list with update({ plugins }).
+  editor.setPlugins([])
+  // @ts-expect-error Use the handle returned by add.
+  editor.addPlugin(find())
+  // @ts-expect-error Each owner releases its own handle.
+  editor.removePlugin(find())
   // @ts-expect-error Find controls belong to the plugin.
   editor.openFind()
   // @ts-expect-error The factory identifies the controls, not an installation request.

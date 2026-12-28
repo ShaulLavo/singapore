@@ -235,7 +235,7 @@ describe('fold collapse durability', () => {
   })
 
   async function openWithFold(delivery: FoldDelivery, text = TEXT): Promise<void> {
-    editor.addPlugin(createSyntaxPlugin(() => createFoldSyntaxSession(delivery)))
+    editor.add(createSyntaxPlugin(() => createFoldSyntaxSession(delivery)))
     editor.openDocument({
       documentId: 'main.ts',
       languageId: 'typescript',

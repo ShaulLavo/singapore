@@ -265,14 +265,14 @@ describe('fold commands', () => {
     setHighlightRegistry(undefined)
   })
 
-  let syntaxRegistration: ReturnType<Editor['addPlugin']> | undefined
+  let syntaxRegistration: ReturnType<Editor['add']> | undefined
   async function open(
     text: string,
     folds: readonly FoldRange[],
     documentId = 'main.ts',
   ): Promise<void> {
     syntaxRegistration?.dispose()
-    syntaxRegistration = editor.addPlugin(createSyntaxPlugin(() => createFoldSyntaxSession(folds)))
+    syntaxRegistration = editor.add(createSyntaxPlugin(() => createFoldSyntaxSession(folds)))
     editor.openDocument({ documentId, languageId: 'typescript', text })
     await vi.waitFor(() => expect(editor.getState().syntaxStatus).toBe('ready'))
   }

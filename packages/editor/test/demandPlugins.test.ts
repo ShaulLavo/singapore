@@ -28,12 +28,12 @@ test('the command comes and goes with the last provider in its own editor', () =
   expect(pressCommand(editor)).toBe(false)
   expect(load).not.toHaveBeenCalled()
 
-  const namedOnly = editor.addPlugin(participant(namedDemand))
+  const namedOnly = editor.add(participant(namedDemand))
   const other = mount([participant(namedDemand)])
   expect(pressCommand(editor)).toBe(false)
   expect(load).not.toHaveBeenCalled()
 
-  const scoped = editor.addPlugin(participant(demand))
+  const scoped = editor.add(participant(demand))
   expect(pressCommand(editor)).toBe(true)
   expect(other.dispatchCommand(command)).toBe(false)
   expect(load).toHaveBeenCalledOnce()
@@ -60,7 +60,7 @@ test('synchronous demand during construction mounts one view contribution', () =
   )
   const editor = mount([participant(demand)])
   expect(view).toHaveBeenCalledOnce()
-  editor.setPlugins([])
+  editor.update({ plugins: [] })
   expect(dispose).toHaveBeenCalledOnce()
 })
 
@@ -88,9 +88,9 @@ test('two editors share the pending factory load and get independent plugin inst
   expect(first.dispatchCommand(command)).toBe(false)
   expect(second.dispatchCommand(command)).toBe(true)
 
-  first.setPlugins([])
+  first.update({ plugins: [] })
   expect(dispose).toHaveBeenCalledOnce()
-  const readded = first.addPlugin(participant(demand))
+  const readded = first.add(participant(demand))
   expect(load).toHaveBeenCalledOnce()
   expect(create).toHaveBeenCalledTimes(3)
   expect(first.dispatchCommand(command)).toBe(true)
@@ -106,10 +106,10 @@ test('removal, readdition, and disposal while loading affect only the current de
   const removed = mount([participant(demand)])
   const destroyed = mount([participant(demand)])
   const readded = mount([participant(demand)])
-  removed.setPlugins([])
+  removed.update({ plugins: [] })
   destroyed.dispose()
-  readded.setPlugins([])
-  readded.setPlugins([participant(demand)])
+  readded.update({ plugins: [] })
+  readded.update({ plugins: [participant(demand)] })
 
   pending.resolve(create)
   await vi.waitFor(() => expect(create).toHaveBeenCalledOnce())
@@ -132,13 +132,13 @@ test('a rejected load is reported only to surviving demand and can be retried', 
   const demand = createEditorLanguageFeatureToken<object>(id, load)
   const editor = mount([participant(demand), reportTo(failures)])
   const removed = mount([reportTo(removedFailures)])
-  removed.addPlugin(participant(demand)).dispose()
+  removed.add(participant(demand)).dispose()
 
   pending.reject(new Error('load failed'))
   await vi.waitFor(() => expect(failures).toHaveBeenCalledWith('load failed'))
   expect(removedFailures).not.toHaveBeenCalled()
   expect(editor.dispatchCommand(command)).toBe(false)
-  editor.addPlugin(participant(demand))
+  editor.add(participant(demand))
   expect(load).toHaveBeenCalledTimes(2)
   expect(editor.dispatchCommand(command)).toBe(true)
 })
@@ -147,7 +147,7 @@ test('a feature that removes its own demand during activation is disposed', asyn
   const pending = Promise.withResolvers<() => EditorPlugin>()
   const demand = createEditorLanguageFeatureToken<object>(id, () => pending.promise)
   const editor = mount()
-  const registration = editor.addPlugin(participant(demand))
+  const registration = editor.add(participant(demand))
   const dispose = vi.fn()
 
   pending.resolve(() => ({
@@ -165,7 +165,7 @@ test('returning demand during activation waits for the displaced plugin to relea
   const pending = Promise.withResolvers<() => EditorPlugin>()
   const demand = createEditorLanguageFeatureToken<object>(id, () => pending.promise)
   const editor = mount()
-  const registration = editor.addPlugin(participant(demand))
+  const registration = editor.add(participant(demand))
   const dispose = vi.fn()
   const create = vi.fn(() => commandPlugin())
   create.mockImplementationOnce(() =>
@@ -176,7 +176,7 @@ test('returning demand during activation waits for the displaced plugin to relea
         scope.handle(command, () => false)
         scope.onDispose(dispose)
         registration.dispose()
-        editor.addPlugin(participant(demand))
+        editor.add(participant(demand))
       },
     }),
   )

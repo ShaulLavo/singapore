@@ -28,7 +28,7 @@ export async function qualifyPlainEditorLanguageServer(): Promise<boolean> {
 async function connectEditor(editor: Editor, uri: string): Promise<LspClient> {
   const ready = Promise.withResolvers<void>()
   const connection = Promise.withResolvers<LspClient>()
-  editor.addPlugin(
+  editor.add(
     createTypeScriptLspPlugin({
       uri,
       onConnectionCreated: ({ client }) => {

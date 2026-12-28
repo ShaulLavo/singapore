@@ -149,11 +149,11 @@ export function mountApp(): void {
   main.append(outlinePanel.element, historyPanel.element)
   controller = new SourceController(topBar, sidebar, statusBar, editor, typeScriptLsp, liveDiff, {
     showEditor: () => {
-      editor.setPlugins(editPlugins)
+      editor.update({ plugins: editPlugins })
       editorPane.editorHost.hidden = false
     },
     showDiff: () => {
-      editor.setPlugins(diffPlugins)
+      editor.update({ plugins: diffPlugins })
       editorPane.editorHost.hidden = false
     },
   })

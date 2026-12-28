@@ -252,9 +252,9 @@ it('suspends early and late row plugins and leaves native Find unclaimed', async
       }
     },
   })
-  editor.addPlugin(rows('early'))
+  editor.add(rows('early'))
   set('# Title')
-  editor.addPlugin(rows('late'))
+  editor.add(rows('late'))
   expect(active.size).toBe(0)
   const event = new KeyboardEvent('keydown', {
     bubbles: true,
@@ -451,7 +451,7 @@ it('retries a failed read once and accepts new records for the same source', asy
     expect(reads.get(initial)).toBe(2)
     expect(Math.max(...reads.values())).toBe(2)
     expect(editor.getState().editability).toBe('readonly')
-    editor.addPlugin(createHighlightingPlugin())
+    editor.add(createHighlightingPlugin())
     await expect.poll(() => text('p'), { timeout: 5000 }).toBe('**unfinished')
     expect(host.querySelector('.editor-markdown-fallback')).toBeNull()
   } finally {

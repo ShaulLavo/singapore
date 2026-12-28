@@ -114,7 +114,7 @@ it('reports the clipped row window and releases its rows when scrolled offscreen
   clip.append(parent)
   mounted[mounted.length - 1]!.parent = clip
   let viewport: EditorViewportSnapshot | undefined
-  editor.addPlugin({
+  editor.add({
     name: 'page-viewport-proof',
     activate: (context) =>
       context.registerViewContribution({
@@ -204,8 +204,8 @@ it('lets explicit height override the old alias and maps the old static editor t
   editor.setText('row\n'.repeat(200))
   await frames()
   expect(scroller(host).dataset.editorScrollMode).toBe('virtualized')
-  editor.reconfigure({ scrollMode: 'static' })
-  expect(scroller(host).dataset.editorScrollMode).toBe('virtualized')
+  const legacy = mount(390, { scrollMode: 'static' })
+  expect(scroller(legacy.host).dataset.editorScrollMode).toBe('virtualized')
   editor.update({ height: 'content', maxHeight: 80 })
   await frames()
   expect(scroller(host).clientHeight).toBe(80)

@@ -22,6 +22,7 @@ import {
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import {
+  APPLY_BINDING_OPTIONS,
   createEditorBindingCommands,
   type EditorBindingCommands,
 } from '@singapore-editor/dom/internals'
@@ -151,7 +152,7 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     setLastChange,
     setUpdateKind,
   } satisfies SolidEditorRuntime
-  const configuration = bindConfigurationOptions(options, createSolidSyncPlugin(runtime))
+  const configuration = bindConfigurationOptions(options)
   const documentState = createEditorDocumentOptionSync()
   let warnedUnheardTextEdit = false
   const optionSync = createEditorOptionSync()
@@ -251,6 +252,7 @@ function mountEditor(
     element,
     createConstructorOptions(options, runtime, documentState, configuration, warnUnheardEdit),
   )
+  instance.add(createSolidSyncPlugin(runtime))
 
   batch(() => {
     runtime.setEditor(instance)
@@ -365,7 +367,7 @@ type ResolvedConfiguration = {
   -readonly [Name in keyof EditorConfigurationOptions]: EditorConfigurationOptions[Name]
 }
 
-function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin: EditorPlugin) {
+function bindConfigurationOptions(options: SolidEditorConfiguration) {
   function bind<Name extends keyof EditorConfigurationOptions>(name: Name) {
     const input = () => readReactive<EditorConfigurationOptions[Name]>(options[name])
     let read = input
@@ -387,7 +389,6 @@ function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin:
     read(): EditorConfigurationOptions {
       const resolved: ResolvedConfiguration = {}
       for (const binding of bindings) binding.read(resolved)
-      resolved.plugins = [syncPlugin, resolved.plugins]
       return resolved
     },
   }
@@ -403,7 +404,7 @@ function createReactiveEffects(
   createEffect(() => {
     const instance = runtime.getEditor()
     const next = configuration()
-    untrack(() => instance?.reconfigure(next))
+    untrack(() => instance?.[APPLY_BINDING_OPTIONS](next))
   })
   createEffect(() => documentState.sync(runtime.getEditor(), readReactive(options.document)))
   // One effect per descriptor, so each option tracks only the source it was given.

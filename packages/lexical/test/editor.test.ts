@@ -83,7 +83,7 @@ test('registrations attach and detach on the open text and stay local to a view'
   left.editor.attachSession(createEditorBufferSession(buffer))
   right.editor.attachSession(createEditorBufferSession(buffer))
   expect(left.snapshot().tokens.length).toBe(0)
-  const handle = left.editor.addPlugin(plugin)
+  const handle = left.editor.add(plugin)
   expect(left.snapshot().tokens.toTokens()).toEqual(expected)
   handle.dispose()
   expect(left.snapshot().tokens.length).toBe(0)

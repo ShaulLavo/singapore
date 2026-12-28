@@ -206,7 +206,7 @@ test('measures a combined row decoration on the monospace path', async () => {
   try {
     editor.setText('abcdefgh')
     editor.setRowDecorations(new Map([[0, { className: 'test-paint-decoration' }]]))
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerDecorationContribution({
           createContribution: (decoration) => {

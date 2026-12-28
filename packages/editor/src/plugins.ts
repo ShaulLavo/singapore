@@ -878,8 +878,8 @@ export class EditorPluginHost implements EditorDisposable {
     return disposableOnce(() => this.removeManualPlugin(plugin))
   }
 
-  public removePlugin(plugin: EditorPlugin, keepManaged = false): boolean {
-    const removedManaged = !keepManaged && this.removeManagedPlugin(plugin)
+  public removePlugin(plugin: EditorPlugin): boolean {
+    const removedManaged = this.removeManagedPlugin(plugin)
     const removedManual = this.removeManualPlugin(plugin)
     return removedManaged || removedManual
   }

@@ -66,7 +66,7 @@ describe('createDiffPlugin (overlay mode)', () => {
       'more',
     )
 
-    editor.removePlugin(plugin)
+    editor.update({ plugins: [] })
 
     expect(container.querySelector('.editor-diff-row-deletion')).toBeNull()
     expect(container.querySelector('.editor-diff-row-addition')).toBeNull()

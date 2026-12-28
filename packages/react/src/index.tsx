@@ -18,10 +18,12 @@ import {
   type EditorContributionChange,
   type EditorInitialPaintEvent,
   type EditorPlugin,
+  type PluginRegistration,
   EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import {
+  APPLY_BINDING_OPTIONS,
   createEditorBindingCommands,
   type EditorBindingCommands,
 } from '@singapore-editor/dom/internals'
@@ -227,6 +229,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   public readonly store = new ReactEditorStore()
   public readonly commands: ReactEditorCommands
   private readonly reactSyncPlugin: EditorPlugin
+  private storeRegistration: PluginRegistration | null = null
   private readonly documentState = createEditorDocumentOptionSync()
   private readonly optionSync: EditorOptionSync = createEditorOptionSync()
   private syncedSnapshotEligibility: ReactEditorSnapshotEligibility | null = null
@@ -301,6 +304,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       this.suspendedStoreFields?.editor?.dispose()
       this.suspendedStoreFields = null
       disposeEditor(this.store)
+      this.storeRegistration = null
       this.mountedElement = null
       this.documentState.clear()
       this.optionSync.reset()
@@ -389,10 +393,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     const editor = this.getEditor()
     if (!editor) return
 
-    editor.reconfigure({
-      ...this.options,
-      plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
-    })
+    this.syncStorePlugin(editor)
+    editor[APPLY_BINDING_OPTIONS](this.options)
     // A saved paint can become eligible when its plugin is added.
     const pending = this.syncedSnapshotEligibility
     if (pending?.snapshot) editor.setSnapshot(pending.snapshot, pending.documentKey)
@@ -437,6 +439,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     this.editorIncarnation += 1
     const editorIncarnation = this.editorIncarnation
     const instance = new Editor(element, this.createConstructorOptions(editorIncarnation))
+    this.syncStorePlugin(instance)
     this.syncedSnapshotEligibility = snapshotEligibility(this.options)
 
     this.store.update({
@@ -457,7 +460,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       onInitialPaint: _onInitialPaint,
       onPresentationChange: _onPresentationChange,
       onTextChange: _onTextChange,
-      plugins: _plugins,
       scrollPosition: _scrollPosition,
       selection: _selection,
       storeSync: _storeSync,
@@ -475,7 +477,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       snapshot: snapshotEligibility(this.options).snapshot,
       hiddenCharacters,
       theme,
-      plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
       get onTextChange() {
         return text.listener
       },
@@ -577,8 +578,17 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     }
   }
 
+  private syncStorePlugin(editor: Editor): void {
+    if (this.shouldSyncStore()) {
+      this.storeRegistration ??= editor.add(this.reactSyncPlugin)
+      return
+    }
+    this.storeRegistration?.dispose()
+    this.storeRegistration = null
+  }
+
   private shouldSyncStore(): boolean {
-    return reactEditorStoreSyncMode(this.options) === 'full'
+    return this.options.storeSync !== 'none'
   }
 }
 
@@ -730,19 +740,6 @@ function createReactSyncPlugin(controller: ReactEditorControllerImplementation):
         }),
       }),
   }
-}
-
-function editorPluginsForOptions(
-  reactSyncPlugin: EditorPlugin,
-  options: ReactEditorOptions,
-): EditorOptions['plugins'] {
-  if (reactEditorStoreSyncMode(options) === 'none') return options.plugins ?? []
-
-  return [reactSyncPlugin, options.plugins]
-}
-
-function reactEditorStoreSyncMode(options: ReactEditorOptions): ReactEditorStoreSyncMode {
-  return options.storeSync ?? 'full'
 }
 
 function disposeEditor(store: ReactEditorStore): void {

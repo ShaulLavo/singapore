@@ -74,7 +74,7 @@ const editor = new Editor(host)
 editor.setText(workingText)
 const options = { source: { kind: 'live', original, path: 'src/index.ts' } } as const
 const diff = createDiffPlugin(options)
-const registration = editor.addPlugin(diff)
+const registration = editor.add(diff)
 diff.configure({ ...options, mode: 'split' })
 registration.dispose()
 ```

@@ -133,6 +133,7 @@ describe('public API facade', () => {
     expect(dom.syntaxHighlighting).toBeTypeOf('function')
     // First-party seams only; nothing here is re-exported from the public root.
     expect(Object.keys(domInternals).toSorted()).toEqual([
+      'APPLY_BINDING_OPTIONS',
       'alignSequences',
       'createEditorBindingCommands',
       'createPluginFactory',
@@ -149,6 +150,7 @@ describe('public API facade', () => {
     expect(dom).not.toHaveProperty('alignSequences')
     expect(dom).not.toHaveProperty('createPluginFactory')
     expect(dom).not.toHaveProperty('createEditorBindingCommands')
+    expect(dom).not.toHaveProperty('APPLY_BINDING_OPTIONS')
     expect(dom).not.toHaveProperty('defineEditorFeature')
     expect(dom.definePlugin).toBeTypeOf('function')
     expect(internals).not.toHaveProperty('createEditorSyntaxController')
@@ -161,6 +163,7 @@ describe('public API facade', () => {
   it('declares exactly the locked dom/internals names, types included', () => {
     const source = readFileSync(`${import.meta.dirname}/../src/internals.ts`, 'utf8')
     expect(reExportedNames(source).toSorted()).toEqual([
+      'APPLY_BINDING_OPTIONS',
       'AlignedRegion',
       'EditorBindingCommands',
       'EditorBindingComponentDocumentProps',

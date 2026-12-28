@@ -154,7 +154,7 @@ test.for([false, true])(
       const settledPaints = paints.length
       if (overlap) {
         replacement.arm()
-        editor.addPlugin({
+        editor.add({
           activate: (context) =>
             context.registerSyntaxProvider(structural, createEditorSyntaxController),
         })

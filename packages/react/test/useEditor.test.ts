@@ -81,6 +81,21 @@ afterEach(() => {
 })
 
 describe('useEditor', () => {
+  it('publishes fresh snapshots after the app replaces its plugin list', () => {
+    const mounted = mountReactEditor({ document: { defaultText: 'abc' } })
+    try {
+      const editor = mounted.controller.getEditor()!
+      editor.update({ plugins: [] })
+      editor.setSelection(1)
+      editor.insertText('!')
+      const snapshot = mounted.controller.getSnapshot()
+      expect(viewText(mounted.controller)).toBe('a!bc')
+      expect(snapshot?.selections[0]?.headOffset).toBe(2)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('moves selector subscriptions to a replacement controller', () => {
     const first = mountReactEditor({ document: { text: 'alpha', documentId: 'a.ts' } })
     const second = mountReactEditor({ document: { text: 'beta', documentId: 'b.ts' } })
@@ -705,6 +720,28 @@ describe('useEditor', () => {
     expect(mounted.controller.getSnapshot()).toBeNull()
 
     mounted.dispose()
+  })
+
+  it('can suspend and resume the store independently of the app plugin list', () => {
+    const document = { defaultText: 'a' }
+    const mounted = mountReactEditor({ document, storeSync: 'none' })
+    try {
+      const editor = mounted.controller.getEditor()!
+      editor.update({ plugins: [] })
+      mounted.render({ document, storeSync: 'full' })
+      editor.insertText('b')
+      expect(viewText(mounted.controller)).toBe('ab')
+      mounted.render({ document, storeSync: 'none' })
+      const paused = mounted.controller.getSnapshot()
+      editor.insertText('c')
+      expect(mounted.controller.getSnapshot()).toBe(paused)
+      mounted.render({ document, storeSync: 'full' })
+      editor.insertText('d')
+      expect(mounted.controller.getEditor()).toBe(editor)
+      expect(viewText(mounted.controller)).toBe('abcd')
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('keeps local edits when defaultText changes and opens a new documentId', () => {

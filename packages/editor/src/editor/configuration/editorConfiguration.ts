@@ -7,6 +7,9 @@ import type { EditorOptions } from '../types'
 
 const DOCUMENT_OPTIONS = new Set(['rangeDecorations', 'selection', 'scrollPosition'])
 
+/** Framework renders supply the complete controlled option set, including removals. */
+export const APPLY_BINDING_OPTIONS = Symbol('apply binding options')
+
 export type EditorConfigurationOptions = Pick<
   EditorOptions,
   | 'plugins'

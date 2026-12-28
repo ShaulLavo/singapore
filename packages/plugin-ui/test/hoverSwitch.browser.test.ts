@@ -562,7 +562,7 @@ async function mountEditor(
   return {
     editor,
     setPlugins: (plugins: readonly EditorPlugin[]) =>
-      editor.setPlugins([testPlugin].concat(plugins)),
+      editor.update({ plugins: [testPlugin].concat(plugins) }),
     computeCount: () => computeCount,
     tokenRect,
     rowBounds,

@@ -210,15 +210,14 @@ describe('language feature providers', () => {
         }),
     }
 
-    editor = new Editor(container, {
-      plugins: [createSourcePlugin('ambient', { language: '*' }), connected],
-    })
-    editor.addPlugin(createConsumerPlugin(seen))
+    const ambient = createSourcePlugin('ambient', { language: '*' })
+    editor = new Editor(container, { plugins: [ambient, connected] })
+    editor.add(createConsumerPlugin(seen))
     editor.setText('const value = 1', { languageId: 'typescript' })
 
     expect(latestSourceNames(seen)).toEqual(['connected', 'ambient'])
 
-    editor.removePlugin(connected)
+    editor.update({ plugins: [ambient] })
     editor.edit({ from: 0, to: 0, text: 'x' })
 
     expect(latestSourceNames(seen)).toEqual(['ambient'])
@@ -270,7 +269,7 @@ describe('language feature providers', () => {
     editor = new Editor(container, {
       plugins: [abandoned, createSourcePlugin('ambient', { language: '*' })],
     })
-    editor.addPlugin(createConsumerPlugin(seen))
+    editor.add(createConsumerPlugin(seen))
     editor.setText('const value = 1', { languageId: 'typescript' })
 
     expect(latestSourceNames(seen)).toEqual(['ambient'])
@@ -278,15 +277,14 @@ describe('language feature providers', () => {
 
   it('drops a source when the plugin that registered it goes away', () => {
     const snippets = createSourcePlugin('snippets', { language: '*' })
-    editor = new Editor(container, {
-      plugins: [createSourcePlugin('server', { language: 'typescript' }), snippets],
-    })
-    editor.addPlugin(createConsumerPlugin(seen))
+    const server = createSourcePlugin('server', { language: 'typescript' })
+    editor = new Editor(container, { plugins: [server, snippets] })
+    editor.add(createConsumerPlugin(seen))
 
     editor.setText('const value = 1', { languageId: 'typescript' })
     expect(latestSourceNames(seen)).toEqual(['server', 'snippets'])
 
-    editor.removePlugin(snippets)
+    editor.update({ plugins: [server] })
     editor.edit({ from: 0, to: 0, text: 'x' })
 
     expect(latestSourceNames(seen)).toEqual(['server'])
@@ -309,7 +307,7 @@ describe('language feature providers', () => {
     editor.edit({ from: 0, to: 0, text: 'x' })
     expect(seen.at(-1)).toBe(first)
 
-    editor.addPlugin(createSourcePlugin('snippets', { language: '*' }))
+    editor.add(createSourcePlugin('snippets', { language: '*' }))
     editor.edit({ from: 0, to: 0, text: 'y' })
 
     expect(seen.at(-1)).not.toBe(first)

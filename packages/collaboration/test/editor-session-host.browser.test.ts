@@ -47,8 +47,8 @@ test('one session projects to independent views and stays live after they detach
     const editor = new Editor(element)
     editors.push(editor)
     editor.setText('seed')
-    editor.addPlugin(plugin)
-    return { editor, element }
+    const participation = editor.add(plugin)
+    return { editor, element, participation }
   }
 
   try {
@@ -76,8 +76,8 @@ test('one session projects to independent views and stays live after they detach
     expect(second.editor.materializeFullText()).toBe('seed two')
     await expect.poll(() => other.editor.materializeFullText()).toBe('seed two')
 
-    first.editor.removePlugin(localPlugin)
-    second.editor.removePlugin(localPlugin)
+    first.participation.dispose()
+    second.participation.dispose()
     expect(closes).toBe(0)
     other.editor.edit({ from: 8, to: 8, text: ' remote' })
     await expect.poll(() => host.document.confirmedSnapshot().buffer.length).toBe(15)
@@ -86,7 +86,7 @@ test('one session projects to independent views and stays live after they detach
     expect(second.editor.materializeFullText()).toBe('seed two')
     expect(host.session.status).toBe('stable')
 
-    second.editor.addPlugin(localPlugin)
+    second.editor.add(localPlugin)
     expect(second.editor.materializeFullText()).toBe('seed two remote')
     second.editor.edit({ from: 15, to: 15, text: ' reattached' })
     await expect.poll(() => other.editor.materializeFullText()).toBe('seed two remote reattached')
@@ -147,9 +147,9 @@ test.for(['first', 'second'] as const)(
       first.setText('seed')
       const buffer = first.getBufferSession()!.buffer
       second.attachSession(createEditorBufferSession(buffer))
-      first.addPlugin(firstPlugin)
-      second.addPlugin(secondPlugin)
-      other.addPlugin(
+      const firstParticipation = first.add(firstPlugin)
+      const secondParticipation = second.add(secondPlugin)
+      other.add(
         createCollaborationPlugin({
           host: remote,
           presence: { displayName: 'remote', colour: '#c57537' },
@@ -159,7 +159,7 @@ test.for(['first', 'second'] as const)(
       const closing = closeFirst === 'first' ? first : second
       const survivor = closeFirst === 'first' ? second : first
       const survivorName = closeFirst === 'first' ? 'second' : 'first'
-      const survivorPlugin = closeFirst === 'first' ? secondPlugin : firstPlugin
+      const participation = closeFirst === 'first' ? secondParticipation : firstParticipation
       closing.focus()
       closing.setSelection(4)
       await commands.editorType('!')
@@ -188,7 +188,7 @@ test.for(['first', 'second'] as const)(
 
       other.edit({ from: 0, to: 0, text: 'remote ' })
       await expect.poll(() => survivor.materializeFullText()).toBe('remote seed!?')
-      survivor.removePlugin(survivorPlugin)
+      participation.dispose()
       expect(released).toEqual(new Set(['first', 'second']))
       expect(buffer.getSnapshot().charIds).toBeNull()
       await expect.poll(() => remote.presence.states).toEqual([])

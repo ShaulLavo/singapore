@@ -60,7 +60,7 @@ describe('visible fold marker batches', () => {
     expect(container.querySelector('.editor-virtualized-fold-placeholder')).toBeNull()
 
     headers.mockClear()
-    editor.addPlugin({
+    editor.add({
       activate: (context) => context.registerGutterContribution(createFoldGutterContribution()),
     })
     expect(headers).toHaveBeenCalled()

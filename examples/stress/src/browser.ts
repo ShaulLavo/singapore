@@ -222,13 +222,14 @@ async function reloadInputDocument(multiple = current().editors.length === 3) {
     sourceIdentity: createInputSourceIdentity(buffer.getDocumentSyncPoint()),
   }
   for (const editor of editors) {
-    if (consumers && consumers !== previous.consumers) editor.setPlugins(consumers.plugins)
+    if (consumers && consumers !== previous.consumers) editor.update({ plugins: consumers.plugins })
     if (!consumers)
-      editor.setPlugins(
-        fixture === 'ordinary'
-          ? [typeScript(), createEditorFindPlugin()]
-          : [createEditorFindPlugin()],
-      )
+      editor.update({
+        plugins:
+          fixture === 'ordinary'
+            ? [typeScript(), createEditorFindPlugin()]
+            : [createEditorFindPlugin()],
+      })
     editor.attachSession(createEditorBufferSession(buffer), {
       analysis,
       documentId: fixture,

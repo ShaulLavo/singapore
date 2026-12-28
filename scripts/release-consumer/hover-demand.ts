@@ -27,11 +27,11 @@ async function qualifyParticipants(later: Editor) {
       'The first hover did not apply the registered hover color',
     )
 
-    const extra = first.editor.addPlugin(participant('Another participant'))
-    const late = later.addPlugin(participant('Later participant'))
+    const extra = first.editor.add(participant('Another participant'))
+    const late = later.add(participant('Later participant'))
     await showHover(later, 'Later participant')
     check(dialogs().length === 2, 'Multiple participants must share one hover per editor')
-    first.editor.setPlugins([])
+    first.editor.update({ plugins: [] })
     check(dialogs().length === 2, 'Removing one participant removed its editor hover')
     extra.dispose()
     check(dialogs().length === 1, 'The last participant did not remove its editor hover')
@@ -43,7 +43,7 @@ async function qualifyParticipants(later: Editor) {
     late.dispose()
     check(dialogs().length === 0, 'An editor hover survived its last participant')
 
-    const readded = later.addPlugin(participant('Readded participant'))
+    const readded = later.add(participant('Readded participant'))
     await showHover(later, 'Readded participant')
     later.dispose()
     readded.dispose()

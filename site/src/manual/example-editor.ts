@@ -70,8 +70,8 @@ export function mountExample(
     // Activation focuses the input; only a deliberate caret or keyboard action changes the ink.
     interaction.abort()
     element.dataset.exampleInteracted = ''
-    editor.addPlugin(createBracketMatchPlugin())
-    editor.addPlugin(createOccurrenceHighlightPlugin())
+    editor.add(createBracketMatchPlugin())
+    editor.add(createOccurrenceHighlightPlugin())
   }
   element.addEventListener('pointerdown', interact, { capture: true, signal: interaction.signal })
   element.addEventListener('keydown', interact, { capture: true, signal: interaction.signal })

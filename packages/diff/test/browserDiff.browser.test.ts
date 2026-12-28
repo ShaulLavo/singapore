@@ -56,23 +56,23 @@ const snapshot = {
 } as const
 
 test('keeps the host read-only when its snapshot diff is removed', () => {
-  const { editor, diff: live } = mount({ source: { kind: 'live', original } }, modified)
-  editor.removePlugin(live)
-  editor.reconfigure({ editability: 'editable', plugins: [createDiffPlugin({ source: snapshot })] })
+  const { editor } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ plugins: [] })
+  editor.update({ readOnly: false, plugins: [createDiffPlugin({ source: snapshot })] })
   expect(editor.getState().editability).toBe('readonly')
-  editor.reconfigure({ editability: 'readonly' })
+  editor.update({ readOnly: true, plugins: [] })
   editor.openDocument({ text: 'protected' })
   editor.edit({ from: 0, to: 0, text: 'changed ' })
   expect(editor.getState().editability).toBe('readonly')
   expect(editor.materializeFullText()).toBe('protected')
-  editor.setEditability('editable')
+  editor.update({ readOnly: false })
   editor.edit({ from: 0, to: 0, text: 'changed ' })
   expect(editor.materializeFullText()).toBe('changed protected')
 })
 
 test('closes a split removed from its own mount notification', () => {
-  const { editor, host, diff: initial } = mount({ source: { kind: 'live', original } }, modified)
-  editor.removePlugin(initial)
+  const { editor, host } = mount({ source: { kind: 'live', original } }, modified)
+  editor.update({ plugins: [] })
   const states: ('mounted' | 'closed')[] = []
   const plugin = createDiffPlugin({
     source: { kind: 'live', original },
@@ -80,7 +80,7 @@ test('closes a split removed from its own mount notification', () => {
     splitLayout: {
       onPaneStateChange(state) {
         states.push(state ? 'mounted' : 'closed')
-        if (state) editor.reconfigure({})
+        if (state) editor.update({ plugins: [] })
       },
     },
   })
@@ -113,7 +113,7 @@ test('disposes both panes when the editor is disposed from the initial split cal
   expect(host.childNodes).toHaveLength(0)
 })
 
-test.each(['configure', 'addPlugin'] as const)(
+test.each(['configure', 'add'] as const)(
   'cancels a custom layout when renderPanes disposes the editor during %s',
   (entry) => {
     const source = { kind: 'live', original } as const
@@ -138,8 +138,8 @@ test.each(['configure', 'addPlugin'] as const)(
     if (entry === 'configure') {
       expect(diff.configure(options)).toBe(true)
     } else {
-      editor.removePlugin(existing)
-      editor.addPlugin(diff)
+      editor.update({ plugins: [] })
+      editor.add(diff)
     }
 
     expect(renders).toBe(1)
@@ -575,7 +575,7 @@ test('persists wrap on a document replaced during a split', () => {
 
   const session = editor.getBufferSession()
   if (!session) throw new Error('Expected the replacement buffer and view')
-  editor.removePlugin(diff)
+  editor.update({ plugins: [] })
   expect(editor.isWordWrapEnabled()).toBe(true)
   editor.detachSession()
 
@@ -688,7 +688,8 @@ test.each(['unified', 'split'] as const)(
       left.setSelection(0, oldProjection.text.length)
       expect(copy(left)).toBe(oldProjection.text)
     }
-    expect(editor.removePlugin(diff)).toBe(true)
+    editor.update({ plugins: [] })
+    expect(diff.getProjection()).toBeNull()
     expect(released.filter((value) => value.startsWith('abort:'))).toHaveLength(loans.length)
     expect(released.filter((value) => value === 'old' || value === 'new')).toHaveLength(2)
   },
@@ -854,7 +855,8 @@ test('keeps the live editor and undo across custom split, unified and removal', 
   expect(editor.dispatchCommand('undo')).toBe(true)
   expect(editor.materializeFullText()).toBe('head\ntail\nlast')
   expect(host.querySelector('.editor-diff-row-deletion')?.textContent).toContain('removed')
-  expect(editor.removePlugin(diff)).toBe(true)
+  editor.update({ plugins: [] })
+  expect(diff.getProjection()).toBeNull()
   expect(host.querySelector('.editor-diff-row-deletion')).toBeNull()
   expect(editor.dispatchCommand('redo')).toBe(true)
   expect(editor.materializeFullText()).toBe('head\nT\nlast')

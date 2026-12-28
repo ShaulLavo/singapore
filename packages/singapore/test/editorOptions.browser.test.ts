@@ -145,7 +145,7 @@ test('a single grammar colors unnamed text, ambiguity and explicit plain text st
   expect(editor.getState().languageId).toBeNull()
 })
 
-test('a patch leaves manual plugin registrations alone', () => {
+test('replacing the app list preserves a separately added owner', () => {
   const events: string[] = []
   const plugin: EditorPlugin = {
     activate() {
@@ -154,11 +154,11 @@ test('a patch leaves manual plugin registrations alone', () => {
     },
   }
   editor = new Editor(host, { defaultText: 'hello', plugins: [[plugin], plugin] })
-  const manual = editor.addPlugin(plugin)
+  const group = editor.add(plugin)
   editor.update({ wordWrap: true })
   editor.update({ plugins: [] })
   expect(events).toEqual(['start'])
-  manual.dispose()
+  group.dispose()
   expect(events).toEqual(['start', 'stop'])
 })
 

@@ -265,7 +265,7 @@ function featureTextRecorder(): { readonly plugin: EditorPlugin; readonly featur
 
 /** Colors `aa`, `bb` and `cc` on the first parse, then never answers again. */
 async function openColoredRowsThatStallAfterFirstParse(editor: Editor): Promise<void> {
-  editor.addPlugin(
+  editor.add(
     createSyntaxPlugin(() =>
       createMockSyntaxRuntime({
         analyze: (read) =>
@@ -761,7 +761,7 @@ async function openCollapsedBlock(editor: Editor): Promise<void> {
         ),
     }),
   )
-  editor.addPlugin(syntaxPlugin1)
+  editor.add(syntaxPlugin1)
   editor.openDocument({
     documentId: 'main.ts',
     languageId: 'typescript',
@@ -1068,7 +1068,7 @@ describe('Editor', () => {
         sessions += 1
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin2)
+      editor.add(syntaxPlugin2)
       editor.dispose()
 
       editor.openDocument({
@@ -1164,7 +1164,7 @@ describe('Editor', () => {
       })
       editor.dispose()
       editor = createVisibleEditor(container, { plugins: withTestLanguagePlugins(plugin) })
-      editor.addPlugin(createSyntaxPlugin(() => createMockSyntaxRuntime()))
+      editor.add(createSyntaxPlugin(() => createMockSyntaxRuntime()))
       openRetainedDocument('const a = 1;\nconst b = 2;')
       await vi.waitFor(() => expect(editor.getState().initialHighlightStatus).toBe('painted'))
       editor.syncText('const a = 1;!\nconst b = 2;', { languageId: 'typescript' })
@@ -1193,7 +1193,7 @@ describe('Editor', () => {
         theme,
       })
       const syntaxPlugin4 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin4)
+      editor.add(syntaxPlugin4)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -1218,7 +1218,7 @@ describe('Editor', () => {
         theme: { backgroundColor: '#ffffff' },
       })
       const syntaxPlugin5 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin5)
+      editor.add(syntaxPlugin5)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -1683,7 +1683,7 @@ describe('Editor', () => {
   describe('merge conflicts', () => {
     it('resolves an adjacent conflict at its opening marker', () => {
       const conflict = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n'
-      editor.addPlugin(createMergeConflictPlugin())
+      editor.add(createMergeConflictPlugin())
       editor.setText(conflict + conflict)
       editor.setSelection(conflict.length)
 
@@ -1692,7 +1692,7 @@ describe('Editor', () => {
     })
 
     const mergeConflicts = () => {
-      editor.addPlugin(createMergeConflictPlugin())
+      editor.add(createMergeConflictPlugin())
       return editor.get(EDITOR_MERGE_CONFLICT_FEATURE)!
     }
 
@@ -2328,7 +2328,7 @@ describe('Editor', () => {
       expect(rowsContainingText('draft')).toHaveLength(0)
       expect(rowsContainingText('updated')).toHaveLength(1)
 
-      editor.setPlugins([])
+      editor.update({ plugins: [] })
 
       expect(invalidationDisposed).toBe(true)
       expect(rowsContainingText('updated')).toHaveLength(0)
@@ -5986,7 +5986,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin6)
+      editor.add(syntaxPlugin6)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6025,7 +6025,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin7)
+      editor.add(syntaxPlugin7)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6055,7 +6055,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin8)
+      editor.add(syntaxPlugin8)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6102,7 +6102,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin9)
+      editor.add(syntaxPlugin9)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6145,7 +6145,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin10)
+      editor.add(syntaxPlugin10)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6170,7 +6170,7 @@ describe('Editor', () => {
           { start: range.startIndex, end: range.startIndex + 5, style: { color: '#00ff00' } },
         ]),
       )
-      editor.addPlugin(createSyntaxPlugin(() => createMockSyntaxRuntime({ queryRange })))
+      editor.add(createSyntaxPlugin(() => createMockSyntaxRuntime({ queryRange })))
       editor.setText('const line = 1;\n'.repeat(100_000), { languageId: 'typescript' })
       await flushSyntaxUntilSettled(() => queryRange.mock.calls.length)
       const syntax = syntaxControllerFrom(editor)
@@ -6203,7 +6203,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin11)
+      editor.add(syntaxPlugin11)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6248,7 +6248,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin12)
+      editor.add(syntaxPlugin12)
       editor.dispose()
       editor = createVisibleEditor(container, {
         plugins: [syntaxPlugin12].concat(withTestLanguagePlugins(plugin)),
@@ -6293,7 +6293,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin13)
+      editor.add(syntaxPlugin13)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6319,7 +6319,7 @@ describe('Editor', () => {
       const asked: EditorSyntaxRange[] = []
       const signals: (PortableAbortSignal | undefined)[] = []
       const previousAborted: boolean[] = []
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin(() =>
           createMockSyntaxRuntime({
             analyze: async () => createSyntaxResult([]),
@@ -6382,7 +6382,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin14)
+      editor.add(syntaxPlugin14)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6423,7 +6423,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin15)
+      editor.add(syntaxPlugin15)
       const text = Array.from(
         { length: 60000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6464,7 +6464,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin16)
+      editor.add(syntaxPlugin16)
       const text = Array.from(
         { length: 60000 },
         (_, index) => `const line${index} = ${index};`,
@@ -6529,7 +6529,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin17)
+      editor.add(syntaxPlugin17)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6587,7 +6587,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin18)
+      editor.add(syntaxPlugin18)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6758,7 +6758,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin19)
+      editor.add(syntaxPlugin19)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6821,7 +6821,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin20)
+      editor.add(syntaxPlugin20)
       const text = Array.from(
         { length: 20000 },
         (_value, index) => `const line${index} = ${index};`,
@@ -6859,7 +6859,7 @@ describe('Editor', () => {
     it('applies static syncText through exact canonical syntax reads', async () => {
       const reads: DocumentRead[] = []
       const deltas: { readonly edits: readonly TextEdit[] | null }[] = []
-      editor.addPlugin(
+      editor.add(
         createSyntaxPlugin((context) => {
           let analysed = context.initialRead
           return createMockSyntaxRuntime({
@@ -6897,7 +6897,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin22)
+      editor.add(syntaxPlugin22)
 
       editor.openDocument({ documentId: 'main.ts', text: 'const a = 1;' })
       await flushMicrotasks()
@@ -6927,7 +6927,7 @@ describe('Editor', () => {
             createSyntaxResult([{ start: 0, end: 5, style: { color: '#ff0000' } }]),
         })
       })
-      editor.addPlugin(syntaxPlugin23)
+      editor.add(syntaxPlugin23)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6956,7 +6956,7 @@ describe('Editor', () => {
         theme: { syntax: { keyword: '#cf222e' } },
       })
       const syntaxPlugin24 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin24)
+      editor.add(syntaxPlugin24)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -6994,7 +6994,7 @@ describe('Editor', () => {
         },
       })
       const syntaxPlugin25 = createSyntaxPlugin(() => createMockSyntaxRuntime())
-      editor.addPlugin(syntaxPlugin25)
+      editor.add(syntaxPlugin25)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7122,7 +7122,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin26)
+      editor.add(syntaxPlugin26)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7161,7 +7161,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin27)
+      editor.add(syntaxPlugin27)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7221,7 +7221,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin28)
+      editor.add(syntaxPlugin28)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7270,7 +7270,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin29)
+      editor.add(syntaxPlugin29)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7329,7 +7329,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin30)
+      editor.add(syntaxPlugin30)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7381,7 +7381,7 @@ describe('Editor', () => {
             ),
         }),
       )
-      editor.addPlugin(syntaxPlugin31)
+      editor.add(syntaxPlugin31)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7540,7 +7540,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin32)
+      editor.add(syntaxPlugin32)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7585,7 +7585,7 @@ describe('Editor', () => {
           },
         })
       })
-      editor.addPlugin(syntaxPlugin33)
+      editor.add(syntaxPlugin33)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7615,7 +7615,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin34)
+      editor.add(syntaxPlugin34)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7701,7 +7701,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin37)
+      editor.add(syntaxPlugin37)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7770,7 +7770,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin38)
+      editor.add(syntaxPlugin38)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7832,7 +7832,7 @@ describe('Editor', () => {
               : (() => editResult.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin39)
+      editor.add(syntaxPlugin39)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7870,7 +7870,7 @@ describe('Editor', () => {
                 })(read),
         }),
       )
-      editor.addPlugin(syntaxPlugin40)
+      editor.add(syntaxPlugin40)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7900,7 +7900,7 @@ describe('Editor', () => {
               : (() => editResults.shift()!.promise)(),
         }),
       )
-      editor.addPlugin(syntaxPlugin41)
+      editor.add(syntaxPlugin41)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -7947,7 +7947,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin42)
+      editor.add(syntaxPlugin42)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8000,7 +8000,7 @@ describe('Editor', () => {
           analyze: () => Promise.resolve(createSyntaxResult([])),
         }),
       )
-      editor.addPlugin(syntaxPlugin43)
+      editor.add(syntaxPlugin43)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -8044,7 +8044,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin44)
+      editor.add(syntaxPlugin44)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8089,7 +8089,7 @@ describe('Editor', () => {
               : (async () => createSyntaxResult([]))(),
         }),
       )
-      editor.addPlugin(syntaxPlugin45)
+      editor.add(syntaxPlugin45)
 
       openRetainedDocument('const a = 1;')
       await flushMicrotasks()
@@ -8123,7 +8123,7 @@ describe('Editor', () => {
           analyze: async () => createSyntaxResult([]),
         }),
       )
-      editor.addPlugin(syntaxPlugin46)
+      editor.add(syntaxPlugin46)
 
       editor.openDocument({
         documentId: 'main.ts',
@@ -8142,7 +8142,7 @@ describe('Editor', () => {
         created.push(options)
         return createMockSyntaxRuntime()
       })
-      editor.addPlugin(syntaxPlugin47)
+      editor.add(syntaxPlugin47)
 
       editor.openDocument({ documentId: 'README', text: 'hello' })
       await flushMicrotasks()
@@ -8182,7 +8182,7 @@ describe('Editor', () => {
           },
         }),
       )
-      editor.addPlugin(syntaxPlugin48)
+      editor.add(syntaxPlugin48)
       editor.dispose()
       editor = createVisibleEditor(container, {
         plugins: [syntaxPlugin48].concat([

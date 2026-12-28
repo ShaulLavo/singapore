@@ -307,7 +307,7 @@ describe('exact plugin transactions on the simple API', () => {
     expect(transactions.map((event) => event.origin)).toEqual(['local', 'undo', 'redo'])
     expect(transactions[1]!.edits).toEqual([{ from: 1, to: 3, text: 'b' }])
     expect(transactions[2]!.edits).toEqual([{ from: 1, to: 2, text: 'XY' }])
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
     editor.edit({ from: 0, to: 0, text: '!' })
     expect(transactions).toHaveLength(3)
   })

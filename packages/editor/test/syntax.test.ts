@@ -165,7 +165,7 @@ it.each(['ready', 'error'] as const)(
     try {
       editor.openDocument({ documentId: 'overlap.ts', languageId: 'typescript', text: TEXT })
       await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
-      editor.addPlugin(syntaxPlugin(syntaxSession(structure)))
+      editor.add(syntaxPlugin(syntaxSession(structure)))
       expect(editor.getState().initialHighlightStatus).toBe('loading')
       editor.edit({ from: 0, to: 0, text: '// pending\n' })
       expect(editor.materializeFullText()).toBe('// pending\n' + TEXT)
@@ -347,7 +347,7 @@ describe('authoritative initial paint', () => {
     editor.openDocument({ documentId: 'replace.ts', text: TEXT })
     expect(events).toHaveLength(2)
 
-    editor.addPlugin(
+    editor.add(
       highlighterPlugin({
         analyze: (_read, signal) => {
           result.markStarted()
@@ -582,7 +582,7 @@ describe('authoritative initial paint', () => {
     expect(events.filter(isTextPaint)).toHaveLength(1)
     expect(events.filter(isHighlightSettled).map((event) => event.status)).toEqual(['plain'])
 
-    editor.addPlugin(highlighterPlugin(highlighterSession(replacement)))
+    editor.add(highlighterPlugin(highlighterSession(replacement)))
     await nextTask()
     const loadingSnapshot = snapshots.lastIndexOf('loading')
     editor.update({ theme: { foregroundColor: '#abcdef' } })
@@ -630,7 +630,7 @@ describe('authoritative initial paint', () => {
     editor.openDocument({ documentId: 'provider-theme.ts', languageId: 'typescript', text: TEXT })
     expect(events.filter(isHighlightSettled)).toHaveLength(1)
 
-    editor.addPlugin(
+    editor.add(
       highlighterPlugin(
         {
           analyze: (read, signal) =>
@@ -701,7 +701,7 @@ describe('authoritative initial paint', () => {
     const editor = new Editor(container, { plugins: [themeSnapshotPlugin(snapshots)] })
     editor.openDocument({ documentId: 'removed-theme.ts', languageId: 'typescript', text: TEXT })
 
-    const registration = editor.addPlugin(
+    const registration = editor.add(
       highlighterPlugin(highlighterSession(highlight), () => theme.promise),
     )
     await nextTask()
@@ -772,7 +772,7 @@ describe('authoritative initial paint', () => {
     expect(snapshots.slice(-2)).toEqual(['loading', 'painted'])
     expect(events.filter(isHighlightSettled)).toHaveLength(1)
 
-    editor.addPlugin(syntaxPlugin(syntaxSession(syntax)))
+    editor.add(syntaxPlugin(syntaxSession(syntax)))
     await vi.waitFor(() => expect(editor.getState().initialHighlightStatus).toBe('painted'))
     expect(events.filter(isHighlightSettled)).toHaveLength(2)
     syntax.resolve(createEmptySyntaxResult())
@@ -798,7 +798,7 @@ describe('authoritative initial paint', () => {
     initial.resolve({ tokens: EditorTokenStore.empty() })
     await nextTask()
 
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerSyntaxProvider(
           {
@@ -833,7 +833,7 @@ describe('authoritative initial paint', () => {
       timeout: 3_000,
     })
 
-    editor.addPlugin({
+    editor.add({
       activate: (context) =>
         context.registerSyntaxProvider(
           {
@@ -881,7 +881,7 @@ describe('authoritative initial paint', () => {
     })
     await nextTask()
 
-    editor.addPlugin(syntaxPlugin(syntaxSession(structure)))
+    editor.add(syntaxPlugin(syntaxSession(structure)))
     await nextTask()
     structure.reject(new Error('structural parse failed'))
     await vi.waitFor(() => expect(editor.getState().initialHighlightStatus).toBe('painted'))
@@ -916,7 +916,7 @@ describe('authoritative initial paint', () => {
     await nextTask()
     expect(refresh).toHaveBeenCalledTimes(1)
 
-    editor.addPlugin(syntaxPlugin(syntaxSession(deferred<EditorSyntaxResult>())))
+    editor.add(syntaxPlugin(syntaxSession(deferred<EditorSyntaxResult>())))
     await nextTask()
 
     expect(refresh).toHaveBeenCalledTimes(1)
@@ -1644,7 +1644,7 @@ async function verifyRestartSyntaxClearsTokensOnEdit(
         structuralConfigurationTag: ['enabled'],
       })
     }
-    const registration = editor.addPlugin(
+    const registration = editor.add(
       mode === 'highlighter'
         ? highlighterPlugin(highlighterSession(highlight))
         : syntaxPlugin(syntaxSession(syntax)),

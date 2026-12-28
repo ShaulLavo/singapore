@@ -29,7 +29,7 @@ test('the root editor can borrow a worker service for the mounted viewport', asy
     await expect.poll(() => painted('const'), { timeout: 10000 }).toBe(true)
     editor.setSelection(editor.getState().length)
     await expect.poll(() => painted('class'), { timeout: 10000 }).toBe(true)
-    editor.removePlugin(colors)
+    editor.update({ plugins: [] })
     expect(painted('class')).toBe(false)
     expect(service.inspect().disposed).toBe(false)
     expect(failures).toEqual([])

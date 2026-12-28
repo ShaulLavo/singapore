@@ -230,6 +230,8 @@ Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and
 
 Replace `{ kit: codeEditor() }` with `codeEditor()`. Put optional grammars, language services and the minimap in `plugins`. The React and Solid components accept the same properties with `<Editor {...codeEditor()} />`.
 
+Replace `setPlugins(list)` with `update({ plugins: list })` and `addPlugin(plugin)` with `add(plugin)`. Keep the returned handle to replace or dispose that group independently. To reset a setting in a patch, pass `undefined`. The [migration table](../../docs/base-editor.md#update-a-mounted-editor) covers removal and complete list updates.
+
 The composer delivers `onSubmit(text, context)`. Read the submit intent from `context.intent`. A snapshot diff accepts `diff({ original, modified })` and the explicit `source` form. Add `diffPlugin({ source: { kind: 'live', original } })` to a plugin list for a live comparison.
 
 ## Write a plugin in the checkout

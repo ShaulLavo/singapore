@@ -55,6 +55,19 @@ last call releases Find. Each operation preserves the text and undo history.
 Use `editor.inspect('fontSize')` to see the requested size, its source and the
 effective size. `editor.inspect().diagnostics` lists active setup problems.
 
+Use `update` to change the configuration your app owns. For a separate owner,
+keep the handle from `add`. Calling `replace([])` on a handle turns its group
+off. Calling `replace([find(), lineNumbers()])` on the same handle brings it
+back. Calling `dispose()` releases that owner permanently. A plugin that another
+group still needs stays active.
+
+| Removed call                  | Replacement                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `editor.reconfigure(options)` | `editor.update(patch)`. Set an unwanted setting to `undefined` to reset it.            |
+| `editor.setPlugins(list)`     | `editor.update({ plugins: list })`                                                     |
+| `editor.addPlugin(plugin)`    | `const tools = editor.add(plugin)`                                                     |
+| `editor.removePlugin(plugin)` | `tools.dispose()` for that registration or pass a list without the plugin to `update`. |
+
 For a complete code, Markdown, diff or composer setup, see the
 [copyable presets](../packages/singapore/README.md#use-a-preset-or-add-a-plugin).
 

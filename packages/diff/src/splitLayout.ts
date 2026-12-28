@@ -90,8 +90,11 @@ export function mountDiffSplit(
       ariaLabel: originalAppearance?.ariaLabel ?? originalAppearance?.inputLabel ?? 'Original',
       keymap: originalAppearance?.keymap ?? diffOptions.keymap,
       keymapContext: originalAppearance?.keymapContext ?? diffOptions.keymapContext,
-      plugins: (originalAppearance?.plugins ?? []).concat(pane.plugin('singapore.diff.original')),
     })
+    if (!canMount()) return null
+
+    // Replacing the caller's syntax plugins must leave the pane attached.
+    original.add(pane.plugin('singapore.diff.original'))
     if (!canMount()) return null
 
     scroll = linkScroll(original, scope.editor)

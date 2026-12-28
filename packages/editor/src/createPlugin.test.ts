@@ -93,7 +93,7 @@ describe('createPlugin view scope', () => {
     const calls: string[] = []
     const editor = createEditor((scope) => registerFailingScopeCleanup(scope, calls))
 
-    expect(() => editor.setPlugins([])).not.toThrow()
+    expect(() => editor.update({ plugins: [] })).not.toThrow()
     expect(calls).toEqual(['newest', 'throwing', 'owned', 'oldest'])
     editor.setText('still usable')
     expect(editor.getTextSnapshot().readRange(0, 12)).toBe('still usable')
@@ -152,7 +152,7 @@ describe('createPlugin view scope', () => {
     })
 
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(true)
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
 
     expect(editor.dispatchCommand('editor.action.goToDefinition')).toBe(false)
     expect(jumps).toBe(1)
@@ -166,7 +166,7 @@ describe('createPlugin view scope', () => {
       scope.own({ dispose: () => released.push('own') })
       scope.onDispose(() => released.push('cleanup'))
     })
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
     texts = 0
 
     editor.edit({ from: 0, to: 0, text: 'x' })
@@ -223,7 +223,7 @@ describe('createPlugin view scope', () => {
     expect(seen.at(-1)).toEqual(['lint', 'spell'])
     setSpell!('typo')
     expect(seen.at(-1)).toEqual(['lint', 'typo'])
-    editor.setPlugins([gutter, spell])
+    editor.update({ plugins: [gutter, spell] })
     expect(seen.at(-1)).toEqual(['typo'])
   })
 
@@ -276,9 +276,9 @@ describe('createPlugin view scope', () => {
     const editor = createEditorWith([first, second])
 
     expect(activations).toBe(1)
-    editor.setPlugins([second])
+    editor.update({ plugins: [second] })
     expect(disposals).toBe(0)
-    editor.setPlugins([])
+    editor.update({ plugins: [] })
     expect(disposals).toBe(1)
   })
 
@@ -303,7 +303,7 @@ describe('createPlugin view scope', () => {
     expect(ran).toEqual(['first', 'second'])
     expect(first.getCommandIds().includes('test.align.run')).toBe(true)
 
-    first.setPlugins([])
+    first.update({ plugins: [] })
     expect(first.dispatchCommand('test.align.run')).toBe(false)
     expect(first.getCommandIds().includes('test.align.run')).toBe(false)
   })

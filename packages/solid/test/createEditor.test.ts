@@ -42,6 +42,22 @@ afterEach(() => {
 })
 
 describe('createEditor', () => {
+  it('publishes fresh snapshots after the app replaces its plugin list', async () => {
+    const mounted = mountInRoot({ document: { defaultText: 'abc' } })
+    try {
+      const editor = mounted.controller.editor()!
+      editor.update({ plugins: [] })
+      editor.setSelection(1)
+      editor.insertText('!')
+      await flushEffects()
+      const snapshot = mounted.controller.snapshot()
+      expect(viewText(mounted.controller)).toBe('a!bc')
+      expect(snapshot?.selections[0]?.headOffset).toBe(2)
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('accepts a ref callback and waits until its host is attached', () => {
     const container = document.createElement('div')
     document.body.append(container)
