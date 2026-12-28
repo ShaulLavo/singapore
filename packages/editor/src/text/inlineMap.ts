@@ -61,6 +61,12 @@ export type InlineReplacementSpec = {
   /** Deletes take the whole span, and caret motion never rests strictly inside it. */
   readonly atomic?: boolean
   /**
+   * The span is all or part of a run of one character whose length gives it its meaning, as a `*`
+   * fence is. An edit that changes the length of the run drops the group until its provider runs
+   * again.
+   */
+  readonly delimiter?: boolean
+  /**
    * Identity of a rendered node across maps. A replacement whose key a live mount already holds keeps
    * that node, so an id derived from an offset does not remount the widget on every edit before it.
    */
@@ -96,6 +102,7 @@ export type InlineReplacementRange = {
     readonly offsets: TextOffsetRange
   }
   readonly atomic?: boolean
+  readonly delimiter?: boolean
   readonly key?: string
   readonly metadata?: unknown
 }
@@ -181,9 +188,9 @@ const REWRITE_SEARCH_CHARS = 16_384
 /**
  * {@link inlineSpecsAtSnapshot}, plus the replacements an edit rewrote away: one on a line the edit
  * put back word for word nearby, as moving lines does, follows that line. A replacement whose text
- * the edit changed is dropped, so typed text shows until the next parse. Groups stay whole: all
- * carried, all moved with their lines, or gone. `source` is the text the map was built on and
- * `text` the text at `snapshot`.
+ * or {@link InlineReplacementSpec.delimiter} run the edit changed is dropped, so typed text shows
+ * until the next parse. Groups stay whole: all carried, all moved with their lines, or gone.
+ * `source` is the text the map was built on and `text` the text at `snapshot`.
  */
 export const inlineSpecsAfterRewrite = (
   map: Pick<InlineMap, 'snapshot' | 'candidates'>,
@@ -229,9 +236,31 @@ function unchangedSpecs(
   return carried.filter((spec) => {
     if (spec.passthrough) return true
     const old = before.get(spec.id)
-    const was = old ? source.readRange(old.startOffset, old.endOffset) : null
-    return was === text.readRange(spec.startIndex, spec.endIndex)
+    if (!old) return false
+    const read = spec.delimiter ? delimiterRun : readSpan
+    return (
+      read(source, old.startOffset, old.endOffset) === read(text, spec.startIndex, spec.endIndex)
+    )
   })
+}
+
+const readSpan = (text: TextReadSnapshot, start: number, end: number): string =>
+  text.readRange(start, end)
+
+/** The whole run a delimiter span belongs to. One character either side usually bounds it. */
+function delimiterRun(text: TextReadSnapshot, start: number, end: number): string {
+  for (let reach = 1; ; reach *= 2) {
+    const from = Math.max(0, start - reach)
+    const to = Math.min(text.length, end + reach)
+    const around = text.readRange(from, to)
+    const character = around[start - from]
+    let first = start - from
+    while (first > 0 && around[first - 1] === character) first -= 1
+    let last = end - from
+    while (last < around.length && around[last] === character) last += 1
+    const bounded = (first > 0 || from === 0) && (last < around.length || to === text.length)
+    if (bounded) return around.slice(first, last)
+  }
 }
 
 /** `specs` without any group that lost a member the map had, which would paint half a pair. */
@@ -307,6 +336,7 @@ const inlineSpecFromRange = (range: InlineReplacementRange): InlineReplacementSp
   ...(range.reveal === undefined ? {} : { reveal: range.reveal }),
   ...(range.revealRange === undefined ? {} : { revealRange: range.revealRange.offsets }),
   ...(range.atomic === undefined ? {} : { atomic: range.atomic }),
+  ...(range.delimiter === undefined ? {} : { delimiter: range.delimiter }),
   ...(range.key === undefined ? {} : { key: range.key }),
   ...(range.metadata === undefined ? {} : { metadata: range.metadata }),
 })
@@ -738,6 +768,7 @@ const inlineRangeFromSpec = (
       ? { revealRange: { ...revealAnchors, offsets: spec.revealRange } }
       : {}),
     ...(spec.atomic === true ? { atomic: true } : {}),
+    ...(spec.delimiter === true ? { delimiter: true } : {}),
     ...(spec.key === undefined ? {} : { key: scope?.(spec.key) ?? spec.key }),
     ...(spec.metadata === undefined ? {} : { metadata: spec.metadata }),
   }

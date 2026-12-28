@@ -290,6 +290,89 @@ describe('inlineSpecsAfterRewrite', () => {
     expect(specs).toEqual([])
   })
 
+  describe('delimiter runs', () => {
+    const carriedIds = (
+      source: string,
+      specs: readonly InlineReplacementSpec[],
+      edits: Parameters<typeof applyBatchToPieceTable>[1],
+    ) => {
+      const before = createPieceTableSnapshot(source)
+      const after = applyBatchToPieceTable(before, edits)
+      return inlineSpecsAfterRewrite(
+        createInlineMap(before, specs),
+        createDocumentTextSnapshot(before),
+        after,
+        createDocumentTextSnapshot(after),
+      ).map((spec) => spec.id)
+    }
+    const fence = (name: string, open: number, close: number, length: number) =>
+      [open, close].map((startIndex, index): InlineReplacementSpec => ({
+        id: `${name}-${index}`,
+        startIndex,
+        endIndex: startIndex + length,
+        text: '',
+        groupId: name,
+        delimiter: true,
+      }))
+    const bold = fence('bold', 2, 8, 2)
+
+    it.each([
+      ['before the opening fence', 2],
+      ['inside the opening fence', 3],
+      ['after the opening fence', 4],
+      ['before the closing fence', 8],
+      ['after the closing fence', 10],
+    ])('drops the group when the fence character is typed %s', (_, at) => {
+      expect(carriedIds(BOLD_LINE, bold, [{ from: at, to: at, text: '*' }])).toEqual([])
+    })
+
+    it.each([
+      ['before the opening fence', 2],
+      ['after the opening fence', 4],
+      ['before the closing fence', 8],
+      ['after the closing fence', 10],
+    ])('carries the group when another character is typed %s', (_, at) => {
+      expect(carriedIds(BOLD_LINE, bold, [{ from: at, to: at, text: '_' }])).toEqual([
+        'bold-0',
+        'bold-1',
+      ])
+    })
+
+    it('drops only the constructs whose fences share the changed run', () => {
+      const source = '***a*** *b*\n'
+      const nested = fence('em', 0, 6, 1).concat(fence('strong', 1, 4, 2))
+      const specs = nested.concat(fence('other', 8, 10, 1))
+
+      expect(carriedIds(source, specs, [])).toHaveLength(6)
+      expect(carriedIds(source, specs, [{ from: 7, to: 7, text: '*' }])).toEqual([
+        'other-0',
+        'other-1',
+      ])
+      expect(carriedIds(source, specs, [{ from: 4, to: 5, text: '' }])).toEqual([
+        'other-0',
+        'other-1',
+      ])
+    })
+
+    it('measures a run longer than one read', () => {
+      const stars = '*'.repeat(100)
+      const specs = fence('inner', 98, 101, 2)
+      const at = (offset: number) => [{ from: offset, to: offset, text: '*' }]
+      expect(carriedIds(`${stars}a${stars}b*c`, specs, at(203))).toHaveLength(2)
+      expect(carriedIds(`${stars}a${stars}b*c`, specs, at(201))).toEqual([])
+      expect(carriedIds(`${stars}a${stars}b*c`, specs, at(0))).toEqual([])
+    })
+
+    it('moves with its line and leaves replacements that are not delimiters alone', () => {
+      const moved = [{ from: 0, to: BOLD_LINE.length, text: `x\n${BOLD_LINE}` }]
+      expect(carriedIds(BOLD_LINE, bold, moved)).toEqual(['bold-0', 'bold-1'])
+      expect(carriedIds(BOLD_LINE, boldSpecs(), [{ from: 10, to: 10, text: '*' }])).toEqual([
+        'open',
+        'close',
+      ])
+    })
+  })
+
   it('keeps a group whole when one of its lines moves and the other changes', () => {
     // One group across two lines: `[one` opens on the first, `](url)` closes on the second.
     const text = '[one\ntwo](url)\n[one\ntwo](url)\n'

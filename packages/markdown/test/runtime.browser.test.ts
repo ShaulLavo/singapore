@@ -133,6 +133,29 @@ it('keeps Workbench 0.1.26 editable with markers hidden on creation and reconfig
   }
 })
 
+it('steps through every column of a ** typed just before the worker parses it', async () => {
+  const view = mount({ mode: 'reveal' })
+  const { editor, heading } = view
+  try {
+    editor.setText('**@App*', { languageId: 'markdown' })
+    await expect.poll(() => heading()?.querySelector('.editor-markdown-emphasis')).toBeTruthy()
+
+    // No await until the caret has moved, so the worker cannot answer in between.
+    editor.edit({ from: 7, to: 7, text: '*' }, { selection: { anchor: 8 } })
+    expect(editor.getSyntaxRecords()).toBeNull()
+    expect(heading()?.textContent).toBe('**@App**')
+    editor.dispatchCommand('cursorLeft')
+    expect(editor.getSelections()[0]?.headOffset).toBe(7)
+    editor.dispatchCommand('cursorLeft')
+    expect(editor.getSelections()[0]?.headOffset).toBe(6)
+
+    await expect.poll(() => heading()?.querySelector('.editor-markdown-strong')).toBeTruthy()
+    expect(heading()?.textContent).toBe('**@App**')
+  } finally {
+    view.dispose()
+  }
+})
+
 it('enables authoring independently and parses the first structural command in source', async () => {
   const workers = vi.spyOn(globalThis, 'Worker')
   const view = mount({ mode: 'source', authoring: true })
