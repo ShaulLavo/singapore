@@ -70,6 +70,37 @@ test.each(['direct', 'dependency'])('demand shares and protects a %s read-only r
   expect(editor.inspect('readOnly').holds).toBe(0)
 })
 
+test('a synchronous demand protects later setup and takes over an outgoing hold', () => {
+  const lock = definePlugin({ name: 'test.demand-lock', requiresReadOnly: true, setup() {} })
+  const demand = createEditorLanguageFeatureToken<object>(id, () => lock)
+  const prior = definePlugin({ name: 'test.prior', requiresReadOnly: true, setup() {} })
+  const states: string[] = []
+  const writes: boolean[] = []
+  const writer = definePlugin({
+    name: 'test.writer',
+    setup(scope) {
+      writes.push(scope.insertText('!'))
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const editor = createVisibleEditor(host, {
+    defaultText: 'draft',
+    plugins: [prior()],
+    onStateChange: (state) => states.push(state.editability),
+  })
+  editors.push(editor)
+  editor.update({ plugins: [participant(demand), writer()] })
+  expect(states).not.toContain('editable')
+  expect(writes).toEqual([false])
+  expect(editor.inspect('readOnly').holds).toBe(1)
+  editor.update({ plugins: [] })
+  expect(editor.inspect('readOnly').holds).toBe(0)
+  editor.update({ plugins: [participant(demand), writer()] })
+  expect(writes).toEqual([false, false])
+  expect(editor.getText()).toBe('draft')
+})
+
 test('synchronous demand during construction mounts one view contribution', () => {
   const view = vi.fn()
   const dispose = vi.fn()

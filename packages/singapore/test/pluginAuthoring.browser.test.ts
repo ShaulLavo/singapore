@@ -145,6 +145,52 @@ test('a throwing text watcher retires its plugin and a changed request recovers'
   expect(editor.inspect().diagnostics).toEqual([])
 })
 
+test('a retired text watcher cannot fail the replacement it installed', () => {
+  const control = createEditorCapabilityToken<string>('example.replacement')
+  const watch = definePlugin<{ label: string }>({
+    name: control.id,
+    restartOn: ['label'],
+    setup(scope, options) {
+      const label = options.get('label')
+      scope.provideCapability(control, label)
+      scope.watch(textInput, (text) => {
+        if (label !== 'first' || text.length !== 1) return
+        editor.update({ plugins: [watch({ label: 'second' })] })
+        throw new Error('retired')
+      })
+    },
+  })
+  editor = new Editor(host, { plugins: [watch({ label: 'first' })] })
+  editor.insertText('x')
+  expect(editor.get(control)).toBe('second')
+  expect(editor.inspect().diagnostics).toEqual([])
+  editor.update({ plugins: [watch({ label: 'second' })] })
+  expect(editor.get(control)).toBe('second')
+})
+
+test('options kept by a retired scope cannot subscribe again', () => {
+  const events: string[] = []
+  let subscribe = () => {}
+  const tool = definePlugin<{ label: string }>({
+    name: 'example.late',
+    requiresRows: true,
+    setup(_scope, options) {
+      subscribe = () => options.watch('label', (value) => events.push(value))
+    },
+  })
+  editor = new Editor(host, { plugins: [tool({ label: 'first' })] })
+  const stale = subscribe
+  const pane = editor.mountContentView(document.createElement('div'), () => {})
+  stale()
+  pane.dispose()
+  stale()
+  subscribe()
+  editor.update({ plugins: [tool({ label: 'second' })] })
+  editor.update({ plugins: [] })
+  subscribe()
+  expect(events).toEqual(['first', 'second'])
+})
+
 test('a requested read-only projection protects the source through failure and conflict', () => {
   const reports: EditorDiagnostic[] = []
   const writes: boolean[] = []

@@ -36,30 +36,22 @@ export interface PluginRegistration extends EditorDisposable {
 }
 
 export class PluginGroup implements PluginRegistration {
-  private entries: EditorPlugin[] = []
   constructor(
     readonly name: string,
-    private changed?: (group: PluginGroup, removed: boolean) => void,
+    private changed?: (group: PluginGroup, plugins: readonly EditorPlugin[] | null) => void,
   ) {}
 
-  get plugins(): readonly EditorPlugin[] {
-    return this.entries
-  }
-
   replace(input: PluginInput): void {
-    if (!this.changed) return
-    this.entries = flattenPlugins(input)
-    this.changed(this, false)
+    this.changed?.(this, flattenPlugins(input))
   }
 
   dispose(): void {
     const changed = this.changed
     this.detach()
-    changed?.(this, true)
+    changed?.(this, null)
   }
 
   detach(): void {
     this.changed = undefined
-    this.entries = []
   }
 }

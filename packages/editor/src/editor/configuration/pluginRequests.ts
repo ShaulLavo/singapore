@@ -33,6 +33,24 @@ export type PluginRequest = {
 const requests = new WeakMap<EditorPlugin, PluginRequest>()
 const dependencies = new WeakMap<EditorPlugin, readonly EditorPlugin[]>()
 
+export function requestedHolds(plugins: readonly EditorPlugin[]): ReadonlySet<string> {
+  const names = new Set<string>()
+  const collect = (plugin: EditorPlugin) => {
+    const request = requests.get(plugin)
+    if (request?.requiresReadOnly) names.add(request.name)
+  }
+  for (const plugin of plugins) {
+    collect(plugin)
+    dependencies.get(plugin)?.forEach(collect)
+  }
+  return names
+}
+
+export function retainsDependencies(plugin: EditorPlugin, retained: ReadonlyMap<string, unknown>) {
+  const required = dependencies.get(plugin)
+  return !required || required.every((entry) => retained.has(requests.get(entry)!.name))
+}
+
 /** Factory requests share the editor's ownership pass. Other dependencies use host leases. */
 export function pluginDependencies(plugin: EditorPlugin, uses: readonly EditorPlugin[] = []) {
   const shared = uses.flatMap((entry) =>

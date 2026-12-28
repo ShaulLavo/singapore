@@ -59,8 +59,16 @@ class LiveOptions<T extends object> implements PluginOptions<T> {
     }
   }
 
-  clear(): void {
-    this.listeners.clear()
+  bind(scope: PluginScope): PluginOptions<T> {
+    let active = true
+    scope.onDispose(() => {
+      active = false
+      this.listeners.clear()
+    })
+    return {
+      get: (key) => this.get(key),
+      watch: (key, listener) => (active ? this.watch(key, listener) : { dispose() {} }),
+    }
   }
 }
 
@@ -111,9 +119,8 @@ function mount<T extends object>(
   setup: PluginDefinition<T>['setup'],
   onSetupFailure: () => void,
 ) {
-  scope.onDispose(() => options.clear())
   try {
-    const cleanup = setup(scope, options)
+    const cleanup = setup(scope, options.bind(scope))
     if (cleanup) scope.onDispose(cleanup)
   } catch (error) {
     onSetupFailure()

@@ -142,6 +142,86 @@ it.each(['remove', 'dispose'])(
   },
 )
 
+it.each(['remove', 'dispose'])(
+  'keeps a restarted provider alive during consumer cleanup on %s',
+  (how) => {
+    const token = createEditorCapabilityToken<string>('test.restarted')
+    const cleanup: (string | null)[] = []
+    const service = definePlugin<{ label?: string }>({
+      name: token.id,
+      restartOn: ['label'],
+      setup(scope, options) {
+        scope.provideCapability(token, options.get('label') ?? 'initial')
+        return () => cleanup.push('provider')
+      },
+    })
+    const consumer = createPlugin({
+      name: 'test.reader',
+      uses: [service()],
+      view: (scope) => scope.onDispose(() => cleanup.push(scope.view.get(token))),
+    })
+    editor = new Editor(host, { plugins: [consumer] })
+    editor.update({ plugins: [consumer, service({ label: 'updated' })] })
+    expect(editor.get(token)).toBe('updated')
+    cleanup.length = 0
+    if (how === 'dispose') editor.dispose()
+    else editor.update({ plugins: [] })
+    expect(cleanup).toEqual(['updated', 'provider'])
+  },
+)
+
+it('applies each group replacement at its original position among queued patches', () => {
+  const writes: boolean[] = []
+  const writer = definePlugin({
+    name: 'test.writer',
+    setup(scope) {
+      writes.push(scope.insertText('unexpected'))
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft' })
+  const current = editor
+  const group = current.add([])
+  const first = definePlugin({ name: 'test.first', setup() {} })
+  const trigger = definePlugin({
+    name: 'test.trigger',
+    setup() {
+      group.replace(first())
+      current.update({ readOnly: true })
+      group.replace(writer())
+    },
+  })
+  current.update({ plugins: [trigger()] })
+  expect(writes).toEqual([false])
+  expect(current.getText()).toBe('draft')
+})
+
+it('protects a queued group immediately, through installation and until its queued release', () => {
+  const writes: boolean[] = []
+  const lock = definePlugin({ name: 'test.lock', requiresReadOnly: true, setup() {} })
+  const writer = definePlugin({
+    name: 'test.writer',
+    setup(scope) {
+      writes.push(scope.insertText('unexpected'))
+    },
+  })
+  editor = new Editor(host, { defaultText: 'draft' })
+  const current = editor
+  const trigger = definePlugin({
+    name: 'test.trigger',
+    setup(scope) {
+      const group = current.add(lock())
+      writes.push(scope.insertText('unexpected'))
+      current.update({ plugins: [writer()] })
+      group.dispose()
+    },
+  })
+  current.update({ plugins: [trigger()] })
+  expect(writes).toEqual([false, false])
+  expect(current.getText()).toBe('draft')
+  expect(current.inspect('readOnly').holds).toBe(0)
+  expect(current.insertText('!')).toBe(true)
+})
+
 it.each(['remove', 'restart'])(
   'releases an outgoing capability before a retained watcher on %s',
   (how) => {

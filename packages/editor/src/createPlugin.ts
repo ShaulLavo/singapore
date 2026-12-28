@@ -430,7 +430,8 @@ function createScopeContribution(
       notify(watcher, snapshot, force)
     } catch (error) {
       if (settingUp || !onUpdateFailure) throw error
-      onUpdateFailure(error)
+      // A listener can synchronously replace its own installation.
+      if (active) onUpdateFailure(error)
     }
   }
 
