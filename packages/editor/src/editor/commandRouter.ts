@@ -1,3 +1,9 @@
+import type { EditorAnnouncer } from './announce'
+import type { EditorFolds } from './editorFolds'
+import type { InputSelectionController } from './input/inputSelectionController'
+import type { EditorNavigationHistory } from './navigationHistory'
+import type { SelectionRangeStore } from './editing/selectionRanges'
+import type { EditorViewConfiguration } from './viewConfiguration'
 import { ClipboardCommand, HistoryCommand } from './input/inputCommands'
 import type { EditorCommandHandler } from '../plugins'
 import {
@@ -143,4 +149,48 @@ export class EditorCommandRouter {
   ): boolean | null {
     return this.#commandHandlers.get(command)?.(context) ?? null
   }
+}
+
+export function createEditorCommandRouter(
+  input: InputSelectionController,
+  history: EditorNavigationHistory,
+  ranges: SelectionRangeStore,
+  configuration: EditorViewConfiguration,
+  announcer: EditorAnnouncer,
+  getFolds: () => EditorFolds | null,
+): EditorCommandRouter {
+  return new EditorCommandRouter({
+    newline: (context) => input.applyNewlineCommand(context),
+    clipboard: (command, context) => input.applyClipboardCommand(command, context),
+    history: (command, context) => input.applyHistoryCommand(command, context),
+    cursorHistory: (command) => history.applyCursorHistory(command),
+    jumpHistory: (command) => history.applyJumpHistory(command),
+    delete: (direction, context) => input.applyDeleteCommand(direction, context),
+    indent: (direction, context) => input.applyIndentCommand(direction, context),
+    editAction: (command, context) => input.applyEditActionCommand(command, context),
+    fold: (command) => getFolds()?.applyFoldCommand(command) ?? false,
+    inlineSuggest: (command, context) => input.applyInlineSuggestCommand(command, context),
+    selectAll: (context) => input.applySelectAllCommand(context),
+    smartSelect: (direction) => ranges.apply(direction),
+    addNextOccurrence: (context) =>
+      input.multiCursor?.applyAddNextOccurrenceCommand(context) ?? false,
+    clearSecondarySelections: (context) => input.applyClearSecondarySelections(context),
+    insertCursor: (direction, context) =>
+      input.multiCursor?.applyInsertCursorCommand(direction, context) ?? false,
+    selectExactOccurrences: (command, context) =>
+      input.multiCursor?.applySelectExactOccurrencesCommand(command, context) ?? false,
+    moveSelectionToNextOccurrence: (context) =>
+      input.multiCursor?.applyMoveSelectionToNextOccurrenceCommand(context) ?? false,
+    toggleWordWrap: () => {
+      configuration.setWordWrap(!configuration.wordWrapPreference)
+      return true
+    },
+    toggleTabFocusMode: () => {
+      const moves = configuration.setTabMovesFocus(!configuration.isTabMovesFocusEnabled())
+      // Announce the next Tab action for screen reader users.
+      announcer.alert(moves ? 'Tab moves focus out of the editor' : 'Tab inserts indentation')
+      return true
+    },
+    navigation: (command, context) => input.applyNavigationCommand(command, context),
+  })
 }

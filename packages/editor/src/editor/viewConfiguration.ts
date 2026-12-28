@@ -27,6 +27,31 @@ import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 
 type ViewOptions = Pick<EditorOptions, 'wordWrap' | 'detectIndentation' | 'tabMovesFocus' | 'theme'>
 
+export function initialViewOptions(options: EditorOptions, initialTabSize: number) {
+  return {
+    gutterLeadingInset: options.gutterLeadingInset,
+    gutterScroll: options.gutterScroll,
+    cursorLineHighlight: options.cursorLineHighlight,
+    hiddenCharacters: options.hiddenCharacters,
+    fontSize: options.fontSize,
+    fontFamily: options.fontFamily,
+    lineHeight: options.lineHeight,
+    rowGap: options.rowGap,
+    rowPositioning: options.rowPositioning,
+    tokenPainting: options.tokenPainting,
+    sizing: editorSizing(options.height, options.maxHeight, options.scrollMode),
+    tabSize: initialTabSize,
+    textMetrics: options.textMetrics,
+    theme: options.theme ?? null,
+    inputRoute: options.inputRoute,
+    inputLabel: options.ariaLabel ?? options.inputLabel,
+    inputKind: options.inputKind,
+    scrollPastEnd: options.scrollPastEnd,
+    wrap: options.wordWrap ?? false,
+    wrapBreak: options.wordWrapBreak,
+  }
+}
+
 export class EditorViewConfiguration {
   constructor(
     private readonly document: EditorDocumentController,

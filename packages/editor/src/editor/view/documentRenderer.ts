@@ -8,6 +8,8 @@ import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../synta
 import { createTextEditBatch, type TextEditBatch } from '../../syntax/textEditBatch'
 import {
   measureEditorPerformance,
+  createError,
+  type EditorBufferSession,
   recordEditorPerformanceDiagnostic,
   documentSessionChangeTextSnapshot,
   type DocumentSessionChange,
@@ -33,7 +35,40 @@ export class EditorDocumentRenderer {
     private readonly syntaxInstallation: EditorSyntaxInstallation,
     private readonly telemetry: EditorLifecycleLogger,
     private readonly contentChanged: () => void,
+    private readonly runInOperation: (run: () => void) => void,
   ) {}
+
+  editBufferSession(
+    session: EditorBufferSession,
+    operation: string,
+    edits: readonly TextEdit[],
+    tokens: EditorTokenStore | null,
+  ): void {
+    // The same gate edit() applies, so a read-only or still-provisional view cannot write the buffer.
+    if (this.view.isProvisional || !this.document.canEditDocument()) {
+      throw createError({
+        code: 'EDITOR_NOT_EDITABLE',
+        status: 409,
+        message: `${operation} cannot edit the buffer through an editor that is not editable`,
+        why: 'The editor is read-only, or is still showing saved paint in place of its document.',
+        fix: 'Make the editor editable, or wait until it has finished opening the document.',
+        internal: {
+          operation,
+          provisional: this.view.isProvisional,
+          editability: this.document.editability,
+          documentMode: this.document.documentMode,
+        },
+      })
+    }
+    // Tokens are adopted inside the edit's operation: its listeners run when it ends, and one of
+    // them may open another document that these tokens do not describe.
+    this.runInOperation(() => {
+      const change = session.applyEdits(edits)
+      if (change.kind !== DocumentSessionChangeKind.none)
+        this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
+      if (tokens) this.adoptTokens(tokens)
+    })
+  }
 
   renderContent(text: string | TextSnapshot, tokens?: EditorTokenStore): void {
     const folds = this.getFolds()

@@ -6,8 +6,8 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
-  EditorViewContributionUpdateKind,
 } from './plugins'
+import { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 import { serializeTokenStyle } from './style-utils'
 
 export type HighlightRequest = {
@@ -168,7 +168,11 @@ class ViewportHighlights implements EditorViewContribution {
     const rows = visibleText(snapshot)
     if (this.snapshot === snapshot.textSnapshot && sameWindow(rows, this.rows)) return
     this.request?.abort()
-    if (this.snapshot && kind !== 'document' && kind !== 'clear')
+    if (
+      this.snapshot &&
+      kind !== EditorViewContributionUpdateKind.document &&
+      kind !== EditorViewContributionUpdateKind.clear
+    )
       retainColors(this.rows, rows, this.snapshot, snapshot.textSnapshot)
     this.snapshot = snapshot.textSnapshot
     this.rows = rows

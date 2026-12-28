@@ -1,10 +1,7 @@
 import type { EditorDisposable } from '@singapore-editor/core'
 
-import type {
-  EditorDemandPluginLoader,
-  EditorLanguageFeatureRegistry,
-  EditorPluginHost,
-} from '../plugins'
+import type { EditorLanguageFeatureRegistry } from './language/featureRegistry'
+import type { EditorDemandPluginLoader, EditorPluginHost } from '../plugins'
 
 type EditorPluginFactory = Awaited<ReturnType<EditorDemandPluginLoader>>
 

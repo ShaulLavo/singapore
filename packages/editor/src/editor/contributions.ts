@@ -1,3 +1,8 @@
+import type { EditorDocumentAnchors } from './document/documentAnchors'
+import type { EditorViewInputContributions } from './input/viewInputContributions'
+import type { EditorInlinePresentation } from './view/inlinePresentation'
+import type { EditorViewportNotifications } from './view/viewportNotifications'
+import type { EditorViewConfiguration } from './viewConfiguration'
 import type { EditorDocumentBufferBinding } from './document/documentBufferBinding'
 import type {
   DocumentSessionChange,
@@ -16,6 +21,7 @@ import {
 import type { EditorViewContributionController } from './view/viewContributions'
 import type {
   EditorPluginHost,
+  EditorPluginHostEvents,
   EditorCapabilityContributionContext,
   EditorCapabilityContributionProvider,
   EditorCommandContributionContext,
@@ -45,10 +51,38 @@ function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
 
 type ViewContributionRegistration = { contribution: EditorViewContribution | null }
 
-type CreateViewContext = (
-  container: HTMLElement,
-  owner: () => EditorViewContribution | null,
-) => EditorInternalViewContributionContext
+type ContributionEditor = Pick<
+  EditorInternalViewContributionContext,
+  | 'authorEdits'
+  | 'onDidTransaction'
+  | 'reconcile'
+  | 'registerKeymapNode'
+  | 'getFeature'
+  | 'setScrollPosition'
+  | 'rowAtPoint'
+  | 'markerAtPoint'
+> & { focus(): void }
+
+type ViewHost = Pick<
+  EditorInternalViewContributionContext,
+  | 'highlightPrefix'
+  | 'workScheduler'
+  | 'requireReadOnly'
+  | 'getSnapshot'
+  | 'revealLine'
+  | 'prepareLineReveal'
+  | 'announce'
+  | 'setSelection'
+  | 'setSelections'
+> & {
+  readonly editor: ContributionEditor
+  readonly configuration: EditorViewConfiguration
+  readonly anchors: EditorDocumentAnchors
+  readonly inline: EditorInlinePresentation
+  readonly viewInputs: EditorViewInputContributions
+  readonly viewportNotifications: EditorViewportNotifications
+  requestViewUpdate(contribution: EditorViewContribution | null): void
+}
 
 export class EditorContributions {
   private disposed = false
@@ -65,7 +99,7 @@ export class EditorContributions {
     private readonly rowDecorations: EditorRowDecorations,
     private readonly decorations: EditorDecorationStore,
     private readonly getViewContributions: () => EditorViewContributionController,
-    private readonly viewContext: CreateViewContext,
+    private readonly host: ViewHost,
   ) {
     this.commandContributions = new EditorContributionProviders(
       'command',
@@ -85,6 +119,31 @@ export class EditorContributions {
       (provider: EditorEditContributionProvider) =>
         provider.createContribution(this.createEditContributionContext()),
     )
+  }
+
+  providerEvents(syncOptionalControllers: () => void): EditorPluginHostEvents {
+    return {
+      onViewContributionProviderAdded: (provider) => this.addViewContributionProvider(provider),
+      onViewContributionProviderRemoved: (provider) =>
+        this.removeViewContributionProvider(provider),
+      onCommandContributionProviderAdded: (provider) => this.commandContributions.add(provider),
+      onCommandContributionProviderRemoved: (provider) =>
+        this.commandContributions.remove(provider),
+      onCapabilityContributionProviderAdded: (provider) => {
+        this.capabilityContributions.add(provider)
+        syncOptionalControllers()
+      },
+      onCapabilityContributionProviderRemoved: (provider) => {
+        this.capabilityContributions.remove(provider)
+        syncOptionalControllers()
+      },
+      onEditContributionProviderAdded: (provider) => this.editContributions.add(provider),
+      onEditContributionProviderRemoved: (provider) => this.editContributions.remove(provider),
+      onDecorationContributionProviderAdded: (provider) =>
+        this.addDecorationContributionProvider(provider),
+      onDecorationContributionProviderRemoved: (provider) =>
+        this.removeDecorationContributionProvider(provider),
+    }
   }
 
   installDocumentProviders(host: EditorPluginHost): void {
@@ -164,10 +223,102 @@ export class EditorContributions {
   ): EditorViewContribution | null {
     let owner: EditorViewContribution | null = null
     const contribution = this.contributionLifetime.create('view', () =>
-      provider.createContribution(this.viewContext(this.container, () => owner)),
+      provider.createContribution(this.createViewContributionContext(() => owner)),
     )
     owner = contribution
     return contribution
+  }
+
+  private createViewContributionContext(
+    owner: () => EditorViewContribution | null,
+  ): EditorInternalViewContributionContext {
+    const { editor, viewInputs, configuration, anchors, inline, viewportNotifications } = this.host
+    const claims = this.contributionLifetime.currentClaims()
+    return {
+      unstableEditor: editor,
+      requireReadOnly: this.host.requireReadOnly,
+      suspendWordWrap: () => configuration.suspendWordWrap(),
+      getSelections: () => this.inputSelection.resolveViewSelections(),
+      applyEdits: (edits, timingName, selection, options) =>
+        this.inputSelection.applyFindEdits(edits, timingName, selection, options),
+      registerCommand: (command, handler) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          this.registerCommandHandler(command, handler),
+        ),
+      refreshInputs: () => this.getViewContributions()?.refreshInputs(),
+      registerTextGate: (accepts) =>
+        this.contributionLifetime.withClaims(claims, () => viewInputs.registerTextGate(accepts)),
+      setCursorStyle: (style) => viewInputs.setCursorStyle(style),
+      container: this.container,
+      scrollElement: this.view.scrollElement,
+      contentElement: this.view.contentElement,
+      viewportOverlayElement: this.view.viewportOverlayElement,
+      highlightPrefix: this.host.highlightPrefix,
+      workScheduler: this.host.workScheduler,
+      hasDocument: () => this.bufferBinding.hasDocument,
+      getSnapshot: this.host.getSnapshot,
+      getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
+      getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
+      requestViewUpdate: () => this.host.requestViewUpdate(owner()),
+      authorEdits: (author) =>
+        this.contributionLifetime.withClaims(claims, () => editor.authorEdits(author)),
+      onDidTransaction: (listener) =>
+        this.contributionLifetime.withClaims(claims, () => editor.onDidTransaction(listener)),
+      reconcile: (base, batches, options) => editor.reconcile(base, batches, options),
+      onDidType: (listener) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          viewInputs.addTypedTextListener(listener),
+        ),
+      registerPressParticipant: (participant) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          viewInputs.registerPressParticipant(participant, this.inputSelection),
+        ),
+      registerNonCaretRows: (isNonCaret) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          viewInputs.registerNonCaretRows(isNonCaret),
+        ),
+      registerKeymapNode: (options) =>
+        this.contributionLifetime.withClaims(claims, () => editor.registerKeymapNode(options)),
+      registerKeymapContextKey: (key, read) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          viewInputs.registerKeymapContextKey(key, read),
+        ),
+      getFeature: (key) => editor.getFeature(key),
+      getProviders: (token, languageId) =>
+        this.capabilities.languageFeatures.ordered(token, languageId),
+      registerProvider: (token, selector, provider) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
+        ),
+      log: (event) => this.telemetry.log(event),
+      getRowTopForOffset: (offset) => this.view.topForOffset(offset),
+      revealLine: this.host.revealLine,
+      prepareLineReveal: this.host.prepareLineReveal,
+      announce: this.host.announce,
+      focusEditor: () => editor.focus(),
+      setSelection: this.host.setSelection,
+      setSelections: this.host.setSelections,
+      reserveOverlayWidth: (side, width) => configuration.reserveOverlayWidth(side, width),
+      getReservedOverlayWidth: (side) => this.view.reservedOverlayWidth(side),
+      onDidChangeReservedOverlayWidth: (listener) =>
+        this.contributionLifetime.withClaims(claims, () =>
+          viewportNotifications.addReservedWidthListener(listener),
+        ),
+      setScrollPosition: (position) => editor.setScrollPosition(position),
+      getRowPresentation: (displayRow) => this.view.getRowPresentation(displayRow),
+      rowAtPoint: (clientX, clientY) => editor.rowAtPoint(clientX, clientY),
+      markerAtPoint: (clientX, clientY) => editor.markerAtPoint(clientX, clientY),
+      textOffsetFromPoint: (clientX, clientY) =>
+        this.inputSelection.textOffsetFromPoint(clientX, clientY),
+      getRangeClientRect: (start, end) => this.inputSelection.rangeClientRect(start, end),
+      trackPoint: (anchor) => anchors.trackDocumentPoint(anchor),
+      trackRanges: (ranges, bias) => anchors.trackDocumentRanges(ranges, bias),
+      setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
+      clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
+      requestSyntaxCaptures: () => inline.requestSyntaxCaptures(),
+      getSyntaxCaptures: () => inline.getCurrentCaptures(),
+      getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
+    }
   }
 
   private createInitialDecorationContributions(

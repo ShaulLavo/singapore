@@ -29,11 +29,6 @@
       "key": "cd40f933dce6e61f",
       "allowance": 1,
       "reason": "Kept: the tree-sitter worker's parse and edit handlers repeat this flatten step and result copy inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile"
-    },
-    {
-      "key": "e8c3e8a3117f8d3c",
-      "allowance": 1,
-      "reason": "Literal option-to-editor-call contract tables in packages/react/test/controlledOptions.test.ts:109-131 and packages/solid/test/controlledOptions.test.ts:106-128 spell out each binding's contract independently, so a change to one binding cannot silently change the other's expectations"
     }
   ]
 }

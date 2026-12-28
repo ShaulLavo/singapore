@@ -6,12 +6,12 @@ import {
   EDITOR_SNIPPET_TOKENS_FEATURE,
 } from './language/snippetTokensFeature'
 import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
-import {
-  EditorLanguageFeatureRegistry,
-  type EditorPluginHost,
-  type EditorCapabilityToken,
-  type EditorLanguageFeatureSelector,
-  type EditorLanguageFeatureToken,
+import { EditorLanguageFeatureRegistry } from './language/featureRegistry'
+import type {
+  EditorPluginHost,
+  EditorCapabilityToken,
+  EditorLanguageFeatureSelector,
+  EditorLanguageFeatureToken,
 } from '../plugins'
 
 export class EditorCapabilities {

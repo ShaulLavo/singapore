@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import type { VscodeTheme } from '@singapore-editor/core'
 import { lineNumbers } from '@singapore-editor/singapore'
-import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
+import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 
 const cleanups: (() => void)[] = []
 
@@ -32,8 +32,18 @@ describe('language plugin theme', () => {
   it('commits wrapper chrome and editor theme atomically across delayed theme switches', async () => {
     const gateB = createDeferred<VscodeTheme>()
     const gateC = createDeferred<VscodeTheme>()
+    const delayed = new Map([
+      ['theme-b', gateB.promise],
+      ['theme-c', gateC.promise],
+    ])
     let activeId = 'theme-a'
     const listeners = new Set<() => void>()
+    const requests = new Set<string>()
+    const switchTheme = async (id: string) => {
+      activeId = id
+      for (const listener of listeners) listener()
+      await expect.poll(() => requests.has(id), { timeout: browserPollTimeout }).toBe(true)
+    }
     const themes: Record<string, VscodeTheme> = {
       'theme-a': keywordTheme('theme-a', '#ff2222', '#111111'),
       'theme-b': keywordTheme('theme-b', '#22ff22', '#112211'),
@@ -54,13 +64,12 @@ describe('language plugin theme', () => {
       },
       plugins: [
         lineNumbers({ minWidth: 40 }),
-        createTreeSitterLanguagePlugin([], {
+        tsx({
           theme: {
             current: () => ({ format: 'vscode', theme: activeId }),
             resolveTheme: async (id) => {
-              if (id === 'theme-b') return gateB.promise
-              if (id === 'theme-c') return gateC.promise
-              return themes[id]!
+              requests.add(id)
+              return delayed.get(id) ?? themes[id]!
             },
             onThemeChanged: (listener) => {
               listeners.add(listener)
@@ -71,21 +80,20 @@ describe('language plugin theme', () => {
       ],
     })
     cleanups.push(() => editor.dispose())
-    editor.setText('export const demo = 1\n', { languageId: 'tsx' })
+    editor.setText('export const demo = 1\n')
 
     await vi.waitFor(
       () => {
+        expect(editor.getState().languageId).toBe('tsx')
+        expect(editor.getState().initialHighlightStatus).toBe('painted')
         expect(pane.dataset.workbenchTheme).toBe('theme-a')
         expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111111')
       },
       { timeout: browserPollTimeout },
     )
 
-    activeId = 'theme-b'
-    for (const listener of listeners) listener()
-    activeId = 'theme-c'
-    for (const listener of listeners) listener()
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await switchTheme('theme-b')
+    await switchTheme('theme-c')
     expect(pane.dataset.workbenchTheme).toBe('theme-a')
 
     gateC.resolve(themes['theme-c']!)
@@ -98,7 +106,8 @@ describe('language plugin theme', () => {
     )
 
     gateB.resolve(themes['theme-b']!)
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await gateB.promise
+    await new Promise(requestAnimationFrame)
     expect(pane.dataset.workbenchTheme).toBe('theme-c')
     expect(committed.includes('theme-b')).toBe(false)
   })

@@ -49,7 +49,7 @@ Markdown, composer and diff as plain options. The public kit and feature types h
 The [text tests](../../packages/singapore/test/textOperations.browser.test.ts) cover
 selection edits, shared history and read-only writes. The [setup tests](../../packages/singapore/test/setupFeedback.browser.test.ts)
 cover grammar selection, host sizing, recovery and warning deduplication.
-React and Solid now use one [command implementation](../../packages/editor/src/editor/bindingCommands.ts).
+React and Solid now use one [command implementation](../../packages/editor/src/editor/configuration/bindingCommands.ts).
 The [change event tests](../../packages/singapore/test/changeEvents.browser.test.ts)
 separate local text notifications from selection, loads and peer updates.
 The [folding tests](../../packages/singapore/test/folding.browser.test.ts) cover

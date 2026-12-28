@@ -1,5 +1,5 @@
-import type { Editor } from './Editor'
-import type { EditorDocumentOptionSync } from './documentOptionSync'
+import type { Editor } from '../Editor'
+import type { EditorDocumentOptionSync } from '../documentOptionSync'
 
 export type EditorBindingCommands = Pick<
   Editor,

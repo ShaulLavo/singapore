@@ -2,7 +2,7 @@ import { ContentView } from './view/contentView'
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
-import { EditorViewConfiguration } from './viewConfiguration'
+import { EditorViewConfiguration, initialViewOptions } from './viewConfiguration'
 import { VIEW_SETTINGS, type ViewSettings } from './optionDescriptors'
 import {
   EditorConfiguration,
@@ -32,7 +32,6 @@ import { EDITOR_FOLDING } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
-import { editorSizing } from '../virtualization/viewport/editorHeight'
 import { nowMs, type EditorSyntaxRecords } from '@singapore-editor/core/internals'
 import {
   beginEditorPerformanceCommand,
@@ -56,7 +55,6 @@ import {
   type EditorDisposable,
   type EditorSyntaxLanguageId,
   type FoldRange,
-  type EditorTokenStore,
   toEditorTokenStore,
   type EditorTokenInput,
   type EditorDocument,
@@ -79,7 +77,7 @@ import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
 import type { EditorCommandContext } from './commands'
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorDemandPlugins } from './demandPlugins'
-import { EditorCommandRouter } from './commandRouter'
+import { createEditorCommandRouter, type EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore } from './view/decorationStore'
@@ -123,7 +121,6 @@ import {
   type EditorPlugin,
   type EditorSelectionRange,
   type EditorViewContribution,
-  type EditorInternalViewContributionContext,
   type EditorViewportSnapshot,
 } from '../plugins'
 import {
@@ -178,7 +175,6 @@ export class Editor {
   private readonly syntaxInstallation: EditorSyntaxInstallation
   private readonly viewInputs: EditorViewInputContributions
   private readonly inputSelection: InputSelectionController
-  private readonly selectionRanges: SelectionRangeStore
   private readonly telemetry: EditorLifecycleLogger
   private readonly announcer: EditorAnnouncer
   private readonly themeCommitEvents = new EditorEventSource<EditorThemeCommitEvent>({
@@ -278,30 +274,11 @@ export class Editor {
     this.view = new VirtualizedTextView(container, {
       className: 'editor',
       highlightRegistry: getHighlightRegistry(),
-      gutterLeadingInset: options.gutterLeadingInset,
-      gutterScroll: options.gutterScroll,
-      cursorLineHighlight: options.cursorLineHighlight,
-      hiddenCharacters: options.hiddenCharacters,
-      fontSize: options.fontSize,
-      fontFamily: options.fontFamily,
-      lineHeight: options.lineHeight,
-      rowGap: options.rowGap,
-      rowPositioning: options.rowPositioning,
-      tokenPainting: options.tokenPainting,
-      sizing: editorSizing(options.height, options.maxHeight, options.scrollMode),
-      tabSize: initialTabSize,
-      textMetrics: options.textMetrics,
-      theme: options.theme ?? null,
-      inputRoute: options.inputRoute,
-      inputLabel: options.ariaLabel ?? options.inputLabel,
-      inputKind: options.inputKind,
-      scrollPastEnd: options.scrollPastEnd,
+      ...initialViewOptions(options, initialTabSize),
       workScheduler: this.workScheduler,
       onContentHeightChange: (height) => {
         if (!this.contentView) this.viewportNotifications.notifyContentHeight(height)
       },
-      wrap: options.wordWrap ?? false,
-      wrapBreak: options.wordWrapBreak,
       onFoldToggle: (marker) => this.folds?.handleFoldToggle(marker),
       prepareMountedTokens: () => this.viewportSyntax?.prepareMountedTokens(),
       onViewportChange: (prepared) => {
@@ -441,6 +418,7 @@ export class Editor {
           null,
           this.syntaxInstallation.viewportHighlighter ? ['tokens'] : [],
         ),
+      (run) => this.runInOperation(run),
     )
     try {
       this.pluginReconciler.reconcile(options)
@@ -574,7 +552,7 @@ export class Editor {
       () => this.getScrollPosition(),
       () => this.disposed,
     )
-    this.selectionRanges = new SelectionRangeStore({
+    const selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
       getLanguageId: () => this.languageId,
       getSyntaxFolds: () => this.syntaxFoldRanges(),
@@ -582,49 +560,14 @@ export class Editor {
       setSelections: (selections, timingName, revealOffset) =>
         this.applyRequestedSelections(selections, timingName, revealOffset),
     })
-    this.commandRouter = new EditorCommandRouter({
-      newline: (context) => this.inputSelection.applyNewlineCommand(context),
-      clipboard: (command, context) => this.inputSelection.applyClipboardCommand(command, context),
-      history: (command, context) => this.inputSelection.applyHistoryCommand(command, context),
-      cursorHistory: (command) => this.navigationHistory.applyCursorHistory(command),
-      jumpHistory: (command) => this.navigationHistory.applyJumpHistory(command),
-      delete: (direction, context) => this.inputSelection.applyDeleteCommand(direction, context),
-      indent: (direction, context) => this.inputSelection.applyIndentCommand(direction, context),
-      editAction: (command, context) =>
-        this.inputSelection.applyEditActionCommand(command, context),
-      fold: (command) => this.folds?.applyFoldCommand(command) ?? false,
-      inlineSuggest: (command, context) =>
-        this.inputSelection.applyInlineSuggestCommand(command, context),
-      selectAll: (context) => this.inputSelection.applySelectAllCommand(context),
-      smartSelect: (direction) => this.selectionRanges.apply(direction),
-      addNextOccurrence: (context) =>
-        this.inputSelection.multiCursor?.applyAddNextOccurrenceCommand(context) ?? false,
-      clearSecondarySelections: (context) =>
-        this.inputSelection.applyClearSecondarySelections(context),
-      insertCursor: (direction, context) =>
-        this.inputSelection.multiCursor?.applyInsertCursorCommand(direction, context) ?? false,
-      selectExactOccurrences: (command, context) =>
-        this.inputSelection.multiCursor?.applySelectExactOccurrencesCommand(command, context) ??
-        false,
-      moveSelectionToNextOccurrence: (context) =>
-        this.inputSelection.multiCursor?.applyMoveSelectionToNextOccurrenceCommand(context) ??
-        false,
-      toggleWordWrap: () => {
-        this.configuration.setWordWrap(!this.configuration.wordWrapPreference)
-        return true
-      },
-      toggleTabFocusMode: () => {
-        const moves = this.configuration.setTabMovesFocus(!this.isTabMovesFocusEnabled())
-        // Said, not shown: the reader this key exists for is the one who cannot see an indicator
-        // change, and the next press of Tab is about to do something other than what it did.
-        this.announcer.alert(
-          moves ? 'Tab moves focus out of the editor' : 'Tab inserts indentation',
-        )
-        return true
-      },
-      navigation: (command, context) =>
-        this.inputSelection.applyNavigationCommand(command, context),
-    })
+    this.commandRouter = createEditorCommandRouter(
+      this.inputSelection,
+      this.navigationHistory,
+      selectionRanges,
+      this.configuration,
+      this.announcer,
+      () => this.folds,
+    )
     if (this.syntax.providerTheme || this.syntax.theme) this.configuration.applyResolvedTheme()
     if (this.pluginHost.hasHighlighterProviders() || this.pluginHost.hasSyntaxProviders()) {
       this.syntax.refreshHighlighterTheme()
@@ -641,7 +584,29 @@ export class Editor {
       this.projections.rowDecorations,
       this.decorations,
       () => this.viewContributions,
-      (element, owner) => this.createViewContributionContext(element, owner),
+      {
+        editor: this,
+        viewInputs: this.viewInputs,
+        configuration: this.configuration,
+        anchors: this.anchors,
+        inline: this.inline,
+        viewportNotifications: this.viewportNotifications,
+        highlightPrefix: this.highlightPrefix,
+        workScheduler: this.workScheduler,
+        requireReadOnly: () => this.requireReadOnly(),
+        getSnapshot: () => this.snapshots.captureView(),
+        requestViewUpdate: (contribution) => this.requestViewUpdate(contribution),
+        revealLine: (row) => {
+          if (this.contentView) return this.contentView.revealLine(row)
+          this.view.scrollToRow(row)
+        },
+        prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
+        announce: (message) => this.announcer.status(message),
+        setSelection: (anchor, head, timingName, options) =>
+          this.applyRequestedSelection(anchor, head, timingName, options),
+        setSelections: (selections, timingName, revealOffset) =>
+          this.applyRequestedSelections(selections, timingName, revealOffset),
+      },
     )
     this.contributions.installDocumentProviders(this.pluginHost)
     this.syncOptionalControllers()
@@ -678,34 +643,11 @@ export class Editor {
       },
       onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
-      onViewContributionProviderAdded: (provider) =>
-        this.contributions.addViewContributionProvider(provider),
-      onViewContributionProviderRemoved: (provider) =>
-        this.contributions.removeViewContributionProvider(provider),
-      onCommandContributionProviderAdded: (provider) =>
-        this.contributions.commandContributions.add(provider),
-      onCommandContributionProviderRemoved: (provider) =>
-        this.contributions.commandContributions.remove(provider),
+      ...this.contributions.providerEvents(() => this.syncOptionalControllers()),
       onContributedCommandsChanged: () => {
         if (this.disposed) return
         this.keymap.updateCommands(this.getCommandIds())
       },
-      onCapabilityContributionProviderAdded: (provider) => {
-        this.contributions.capabilityContributions.add(provider)
-        this.syncOptionalControllers()
-      },
-      onCapabilityContributionProviderRemoved: (provider) => {
-        this.contributions.capabilityContributions.remove(provider)
-        this.syncOptionalControllers()
-      },
-      onEditContributionProviderAdded: (provider) =>
-        this.contributions.editContributions.add(provider),
-      onEditContributionProviderRemoved: (provider) =>
-        this.contributions.editContributions.remove(provider),
-      onDecorationContributionProviderAdded: (provider) =>
-        this.contributions.addDecorationContributionProvider(provider),
-      onDecorationContributionProviderRemoved: (provider) =>
-        this.contributions.removeDecorationContributionProvider(provider),
       onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
       onInjectedTextRowProvidersChanged: () =>
         this.projections.handleInjectedTextRowProvidersChanged(),
@@ -788,7 +730,7 @@ export class Editor {
       return
     }
     const to = session.getSnapshot().length
-    this.editBufferSession(session, 'setContent', [{ from: 0, to, text }], null)
+    this.renderer.editBufferSession(session, 'setContent', [{ from: 0, to, text }], null)
   }
 
   setTokens(tokens: EditorTokenInput): void {
@@ -810,39 +752,7 @@ export class Editor {
       this.renderer.renderEdit(edit, toEditorTokenStore(tokens), textSnapshot)
       return
     }
-    this.editBufferSession(session, 'applyEdit', [edit], toEditorTokenStore(tokens))
-  }
-
-  private editBufferSession(
-    session: EditorBufferSession,
-    operation: string,
-    edits: readonly TextEdit[],
-    tokens: EditorTokenStore | null,
-  ): void {
-    // The same gate edit() applies, so a read-only or still-provisional view cannot write the buffer.
-    if (this.view.isProvisional || !this.document.canEditDocument()) {
-      throw createError({
-        code: 'EDITOR_NOT_EDITABLE',
-        status: 409,
-        message: `${operation} cannot edit the buffer through an editor that is not editable`,
-        why: 'The editor is read-only, or is still showing saved paint in place of its document.',
-        fix: 'Make the editor editable, or wait until it has finished opening the document.',
-        internal: {
-          operation,
-          provisional: this.view.isProvisional,
-          editability: this.document.editability,
-          documentMode: this.document.documentMode,
-        },
-      })
-    }
-    // Tokens are adopted inside the edit's operation: its listeners run when it ends, and one of
-    // them may open another document that these tokens do not describe.
-    this.runInOperation(() => {
-      const change = session.applyEdits(edits)
-      if (change.kind !== DocumentSessionChangeKind.none)
-        this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
-      if (tokens) this.renderer.adoptTokens(tokens)
-    })
+    this.renderer.editBufferSession(session, 'applyEdit', [edit], toEditorTokenStore(tokens))
   }
 
   setDocument(document: EditorDocument): void {
@@ -1642,105 +1552,6 @@ export class Editor {
 
   private log(event: EditorLogInput): void {
     this.telemetry.log(event)
-  }
-
-  private createViewContributionContext(
-    container: HTMLElement,
-    owner: () => EditorViewContribution | null,
-  ): EditorInternalViewContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
-    return {
-      unstableEditor: this,
-      requireReadOnly: () => this.requireReadOnly(),
-      suspendWordWrap: () => this.configuration.suspendWordWrap(),
-      getSelections: () => this.inputSelection.resolveViewSelections(),
-      applyEdits: (edits, timingName, selection, options) =>
-        this.inputSelection.applyFindEdits(edits, timingName, selection, options),
-      registerCommand: (command, handler) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.contributions.registerCommandHandler(command, handler),
-        ),
-      refreshInputs: () => this.viewContributions?.refreshInputs(),
-      registerTextGate: (accepts) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerTextGate(accepts),
-        ),
-      setCursorStyle: (style) => this.viewInputs.setCursorStyle(style),
-      container,
-      scrollElement: this.el,
-      contentElement: this.view.contentElement,
-      viewportOverlayElement: this.view.viewportOverlayElement,
-      highlightPrefix: this.highlightPrefix,
-      workScheduler: this.workScheduler,
-      hasDocument: () => this.session !== null,
-      getSnapshot: () => this.snapshots.captureView(),
-      getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
-      getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
-      requestViewUpdate: () => this.requestViewUpdate(owner()),
-      authorEdits: (author) =>
-        this.contributionLifetime.withClaims(claims, () => this.authorEdits(author)),
-      onDidTransaction: (listener) =>
-        this.contributionLifetime.withClaims(claims, () => this.onDidTransaction(listener)),
-      reconcile: (base, batches, options) => this.reconcile(base, batches, options),
-      onDidType: (listener) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.addTypedTextListener(listener),
-        ),
-      registerPressParticipant: (participant) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerPressParticipant(participant, this.inputSelection),
-        ),
-      registerNonCaretRows: (isNonCaret) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerNonCaretRows(isNonCaret),
-        ),
-      registerKeymapNode: (options) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerKeymapNode(options)),
-      registerKeymapContextKey: (key, read) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewInputs.registerKeymapContextKey(key, read),
-        ),
-      getFeature: (key) => this.getFeature(key),
-      getProviders: (token, languageId) =>
-        this.capabilities.languageFeatures.ordered(token, languageId),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
-        ),
-      log: (event) => this.log(event),
-      getRowTopForOffset: (offset) => this.view.topForOffset(offset),
-      revealLine: (row) => {
-        if (this.contentView) return this.contentView.revealLine(row)
-        this.view.scrollToRow(row)
-      },
-      prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
-      announce: (message) => this.announcer.status(message),
-      focusEditor: () => this.focus(),
-      setSelection: (anchor, head, timingName, options) =>
-        this.applyRequestedSelection(anchor, head, timingName, options),
-      setSelections: (selections, timingName, revealOffset) =>
-        this.applyRequestedSelections(selections, timingName, revealOffset),
-      reserveOverlayWidth: (side, width) => this.configuration.reserveOverlayWidth(side, width),
-      getReservedOverlayWidth: (side) => this.view.reservedOverlayWidth(side),
-      onDidChangeReservedOverlayWidth: (listener) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.viewportNotifications.addReservedWidthListener(listener),
-        ),
-      setScrollPosition: (position) => this.applyScrollPosition(position),
-      getRowPresentation: (displayRow) => this.view.getRowPresentation(displayRow),
-      rowAtPoint: (clientX, clientY) => this.rowAtPoint(clientX, clientY),
-      markerAtPoint: (clientX, clientY) => this.markerAtPoint(clientX, clientY),
-      textOffsetFromPoint: (clientX, clientY) =>
-        this.inputSelection.textOffsetFromPoint(clientX, clientY),
-      getRangeClientRect: (start, end) => this.inputSelection.rangeClientRect(start, end),
-      trackPoint: (anchor) => this.anchors.trackDocumentPoint(anchor),
-      trackRanges: (ranges, bias) => this.anchors.trackDocumentRanges(ranges, bias),
-      setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
-      clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
-      requestSyntaxCaptures: () => this.inline.requestSyntaxCaptures(),
-      getSyntaxCaptures: () => this.inline.getCurrentCaptures(),
-      getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
-    }
   }
 
   private notifyViewContributions(
