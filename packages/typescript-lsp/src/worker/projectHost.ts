@@ -116,11 +116,11 @@ export class ProjectHost {
     const owners = this.#openOwners.get(canonical) ?? new Map<string, OpenOverlay>()
     const overlay = { owner, path: fileName, text }
     const priorOwner = owners.get(owner)
+    const priorActive = this.openOverlay(this.canonical(fileName))
     owners.delete(owner)
     owners.set(owner, overlay)
     this.#openOwners.set(canonical, owners)
     this.#addDirectories(fileName)
-    const priorActive = this.#open.get(canonical)
     this.#open.set(canonical, overlay)
     if (priorOwner?.text !== text || priorActive?.text !== text) this.#changed(canonical)
   }

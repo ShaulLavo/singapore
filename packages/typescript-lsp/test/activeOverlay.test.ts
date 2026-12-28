@@ -9,14 +9,14 @@ const alias = 'file:///alias.ts'
 const initial = 'export const other = 1'
 const changed = '\nexport const value = 2'
 
-async function openAliases() {
+async function connect(canonicalPaths: Record<string, string>) {
   const worker = new InProcessTypeScriptWorker()
   const client = new LspClient({
     rootUri: 'file:///',
     capabilities: { workspace: { workspaceEdit: { documentChanges: true } } },
     initializationOptions: {
       compilerOptions: { noLib: true },
-      canonicalPaths: { '/alias.ts': '/source.ts' },
+      canonicalPaths,
     },
   })
   onTestFinished(() => {
@@ -24,6 +24,11 @@ async function openAliases() {
     worker.terminate()
   })
   await client.connect(createWorkerLspTransport(worker))
+  return client
+}
+
+async function openAliases() {
+  const client = await connect({ '/alias.ts': '/source.ts' })
   await client.notify('textDocument/didOpen', {
     textDocument: { uri: source, languageId: 'typescript', version: 3, text: initial },
   })
@@ -82,4 +87,28 @@ it('moves edit ownership even when a change matches the active text', async () =
     contentChanges: [{ text: changed }],
   })
   await checkTarget(client, source, 4, 1)
+})
+
+it('refreshes offsets when a same-text change replaces a mirror while the source is absent', async () => {
+  const link = 'file:///link/index.ts'
+  const mirror = 'file:///node_modules/pkg/index.ts'
+  const client = await connect({ '/link/index.ts': '/source.ts', '/other.ts': '/source.ts' })
+  await client.notify(SET_WORKSPACE_FILES, {
+    files: [
+      { path: '/link/package.json', text: '{"name":"pkg"}' },
+      { path: '/link/index.ts', text: initial },
+    ],
+  })
+  for (const uri of [link, mirror, 'file:///other.ts']) {
+    const text = uri === mirror ? '\n' + initial : initial
+    await client.notify('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'typescript', version: 1, text },
+    })
+  }
+  await checkTarget(client, mirror, 1, 1)
+  await client.notify('textDocument/didChange', {
+    textDocument: { uri: link, version: 2 },
+    contentChanges: [{ text: initial }],
+  })
+  await checkTarget(client, link, 2, 0)
 })
