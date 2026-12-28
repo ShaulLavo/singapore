@@ -427,9 +427,7 @@ export function createTypeScriptLanguageSession(
       version: textDocument.version,
       text: textDocument.text,
     }
-    documents.set(document.uri, document)
-    projects?.open(document)
-    documentChanged(document.uri)
+    documentChanged(document)
   }
 
   function handleDidChange(params: unknown): void {
@@ -444,9 +442,7 @@ export function createTypeScriptLanguageSession(
       version: change.version,
       text: applyContentChanges(current.text, change.contentChanges),
     }
-    documents.set(document.uri, document)
-    projects?.open(document)
-    documentChanged(document.uri)
+    documentChanged(document)
   }
 
   function handleDidClose(params: unknown): void {
@@ -510,7 +506,12 @@ export function createTypeScriptLanguageSession(
     scheduleDiagnosticRefresh()
   }
 
-  function documentChanged(uri: lsp.DocumentUri): void {
+  function documentChanged(document: WorkerDocument): void {
+    // A project rebuild replays these documents in order. The last edit wins across aliases.
+    const { uri } = document
+    documents.delete(uri)
+    documents.set(uri, document)
+    projects?.open(document)
     projectRevision += 1
     if (pushesDiagnostics()) {
       scheduleDiagnostics(uri)
@@ -552,7 +553,7 @@ export function createTypeScriptLanguageSession(
       const [project] = await state.forFile(scheduledDocument.fileName)
       if (state !== projects || !project) return
       const currentDocument = openDocumentForUri(uri)
-      if (!isCurrentDocument(scheduledDocument, currentDocument)) return
+      if (!isCurrentDocument(scheduledDocument, currentDocument, state)) return
 
       const diagnostics = collectDiagnostics(project, currentDocument.fileName)
       postDiagnostics(currentDocument.uri, currentDocument.version, diagnostics)
@@ -615,7 +616,7 @@ export function createTypeScriptLanguageSession(
     const project = programs[0]
     if (state !== projects || !project) return empty
     const current = documentForUri(requested.uri)
-    if (!current || !isCurrentDocument(requested, current)) return empty
+    if (!isCurrentDocument(requested, current, state)) return empty
     if (isCancelled(id)) return empty
 
     return run(
@@ -646,6 +647,7 @@ export function createTypeScriptLanguageSession(
     const state = workspaceProjects()
     const [project] = await state.forFile(document.fileName)
     if (state !== projects || !project || isCancelled(id)) return params
+    if (!isCurrentDocument(document, documentForUri(document.uri), state)) return params
     return run(serviceContext(project, id, formatBase))
   }
 
@@ -698,7 +700,7 @@ export function createTypeScriptLanguageSession(
 
   function textOf(project: ProjectService, fileName: string): string | null {
     const workspaceName = canonicalName(sourcePathToFileName(fileName))!
-    const openDocument = documentForFileName(workspaceName)
+    const openDocument = workspaceProjects().host.openOverlay(workspaceName)
     if (openDocument) return openDocument.text
 
     const workspaceText = workspaceFiles.get(workspaceName)
@@ -723,7 +725,8 @@ export function createTypeScriptLanguageSession(
 
   function uriOf(fileName: string): lsp.DocumentUri {
     const workspaceName = canonicalName(sourcePathToFileName(fileName))!
-    return documentForFileName(workspaceName)?.uri ?? fileNameToDocumentUri(workspaceName)
+    const overlay = workspaceProjects().host.openOverlay(workspaceName)
+    return overlay?.owner ?? fileNameToDocumentUri(workspaceName)
   }
 
   // Keep the URI's path on the overlay. Its compiler name can change while it stays open.
@@ -740,8 +743,9 @@ export function createTypeScriptLanguageSession(
 
     const path = documentUriToFileName(uri)
     if (!path || !workspaceFiles.has(path)) return null
-    const fileName = workspaceProjects().host.canonical(path)
-    const text = documentForFileName(fileName)?.text ?? workspaceFiles.get(fileName)
+    const { host } = workspaceProjects()
+    const fileName = host.canonical(path)
+    const text = host.openOverlay(fileName)?.text ?? workspaceFiles.get(fileName)
     if (text === undefined) return null
 
     return { uri, fileName, languageId: 'typescript', version: 0, text }
@@ -750,14 +754,6 @@ export function createTypeScriptLanguageSession(
   function canonicalName(fileName: string | null): string | null {
     if (fileName === null) return null
     return workspaceProjects().host.canonical(fileName)
-  }
-
-  function documentForFileName(fileName: string): WorkerDocument | null {
-    const { host } = workspaceProjects()
-    for (const document of documents.values()) {
-      if (host.canonical(document.fileName) === fileName) return document
-    }
-    return null
   }
 
   function workspaceProjects(): WorkspaceProjects {
@@ -879,9 +875,13 @@ export function createTypeScriptLanguageSession(
 function isCurrentDocument(
   scheduled: WorkerDocument,
   current: WorkerDocument | undefined | null,
+  state: WorkspaceProjects,
 ): current is WorkerDocument {
   if (!current) return false
+  // An edit in another view can replace the compiler text without changing this URI's version.
+  const overlay = state.host.openOverlay(current.fileName)
   return (
+    (!overlay || overlay.text === current.text) &&
     current.uri === scheduled.uri &&
     current.fileName === scheduled.fileName &&
     current.version === scheduled.version &&

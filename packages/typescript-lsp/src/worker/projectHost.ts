@@ -2,6 +2,12 @@ import ts from 'typescript-api'
 
 const ROOT = '/'
 
+type OpenOverlay = {
+  readonly owner: string
+  readonly path: string
+  readonly text: string
+}
+
 /** What request handlers read: the language service and the program's view of one file. */
 export type ProjectService = {
   readonly languageService: ts.LanguageService
@@ -26,8 +32,8 @@ export class ProjectHost {
   readonly #registry = ts.createDocumentRegistry(true, ROOT)
   readonly #services = new Set<ts.LanguageService>()
   readonly #logicalFiles = new Map<string, Map<string, string>>()
-  readonly #openOwners = new Map<string, Map<string, { path: string; text: string }>>()
-  readonly #open = new Map<string, string>()
+  readonly #openOwners = new Map<string, Map<string, OpenOverlay>>()
+  readonly #open = new Map<string, OpenOverlay>()
   readonly #versions = new Map<string, number>()
   readonly #directories = new Set<string>([ROOT])
   #projectVersion = 0
@@ -107,16 +113,16 @@ export class ProjectHost {
   public setOpen(fileName: string, text: string, owner = fileName): void {
     const canonical = this.#owner(fileName)
     if (!this.#exists(fileName, canonical)) this.#clearResolutions()
-    const owners =
-      this.#openOwners.get(canonical) ?? new Map<string, { path: string; text: string }>()
-    const previous = owners.get(owner)
+    const owners = this.#openOwners.get(canonical) ?? new Map<string, OpenOverlay>()
+    const overlay = { owner, path: fileName, text }
+    const priorOwner = owners.get(owner)
     owners.delete(owner)
-    owners.set(owner, { path: fileName, text })
+    owners.set(owner, overlay)
     this.#openOwners.set(canonical, owners)
     this.#addDirectories(fileName)
-    if (previous?.text === text && this.#open.get(canonical) === text) return
-    this.#open.set(canonical, text)
-    this.#changed(canonical)
+    const priorActive = this.#open.get(canonical)
+    this.#open.set(canonical, overlay)
+    if (priorOwner?.text !== text || priorActive?.text !== text) this.#changed(canonical)
   }
 
   public closeOpen(fileName: string, owner = fileName): void {
@@ -124,7 +130,7 @@ export class ProjectHost {
     const owners = this.#openOwners.get(canonical)
     if (!owners?.delete(owner)) return
     const remaining = [...owners.values()].at(-1)
-    if (remaining) this.#open.set(canonical, remaining.text)
+    if (remaining) this.#open.set(canonical, remaining)
     else {
       this.#openOwners.delete(canonical)
       this.#open.delete(canonical)
@@ -150,18 +156,23 @@ export class ProjectHost {
     return target && this.#exists(target) ? target : path
   }
 
+  public openOverlay(canonical: string): OpenOverlay | undefined {
+    const owner = this.#owner(canonical)
+    if (owner === canonical) return this.#open.get(owner)
+
+    // Each surviving supplier and its mirrors keep their own bytes until the target returns.
+    let active: OpenOverlay | undefined
+    for (const overlay of this.#openOwners.get(owner)?.values() ?? []) {
+      if ((this.mirrors[overlay.path] ?? overlay.path) === canonical) active = overlay
+    }
+    return active
+  }
+
   #text(fileName: string): string | undefined {
     const owner = this.#owner(fileName)
     if (!this.#exists(fileName, owner)) return undefined
     const path = owner === fileName ? fileName : this.canonical(fileName)
-    if (path === owner) return this.#open.get(owner) ?? this.#logicalFiles.get(owner)?.get(owner)
-
-    // Each surviving supplier and its mirrors keep their own bytes until the target returns.
-    let text = this.#logicalFiles.get(owner)?.get(path)
-    for (const overlay of this.#openOwners.get(owner)?.values() ?? []) {
-      if ((this.mirrors[overlay.path] ?? overlay.path) === path) text = overlay.text
-    }
-    return text
+    return this.openOverlay(path)?.text ?? this.#logicalFiles.get(owner)?.get(path)
   }
 
   #exists(fileName: string, owner = this.#owner(fileName)): boolean {
