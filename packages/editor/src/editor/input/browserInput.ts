@@ -1,5 +1,9 @@
 import { beforeInputText, DeleteInput, isCompositionInput } from './domInput'
-import { trackCompositionTarget, type CompositionTarget } from './compositionTarget'
+import {
+  recordCompositionCommit,
+  trackCompositionTarget,
+  type CompositionTarget,
+} from './compositionTarget'
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
 import {
@@ -1094,6 +1098,7 @@ export class BrowserInput {
     const selectionChange = this.selectionChangeBeforeEdit()
     const edit = textUpdateEdit(written, { text, rangeStart: range.start, rangeEnd: range.end })
     const textChange = this.editing.replaceAroundSelections(session, edit)
+    recordCompositionCommit(textChange)
     this.transitionInputState({ type: 'transaction-committed' })
     this.editing.applyKeyboardChange(
       session,
@@ -1109,6 +1114,7 @@ export class BrowserInput {
       this.selectionChangeBeforeEdit(),
     )
     const textChange = measureEditorPerformance('session.applyText', () => session.applyText(text))
+    recordCompositionCommit(textChange)
     this.transitionInputState({ type: 'transaction-committed' })
     this.editing.applyKeyboardChange(
       session,

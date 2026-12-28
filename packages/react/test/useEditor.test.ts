@@ -35,6 +35,8 @@ import {
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
+  beforeCompositionEnds,
+  queuedSelectionCases,
   selectionCallback,
   selectionCallbacks,
 } from '../../editor/test/factories/controlledSelection'
@@ -527,25 +529,32 @@ describe('useEditor', () => {
     }
   })
 
-  it('respects a caret move made after the parent queued a different selection', async () => {
-    const mounted = mountReactEditor({ document: { defaultText: 'alpha' }, inputRoute: 'textarea' })
-    try {
-      const editor = mounted.controller.getEditor()!
-      const input = editor.getInputElement()
-      input.dispatchEvent(createCompositionEvent('compositionstart'))
-      mounted.render({
-        document: { defaultText: 'alpha', languageId: 'plaintext' },
-        selection: { anchor: 1, head: 2 },
+  it.each(queuedSelectionCases)(
+    'resolves a queued selection after %s',
+    async (action, expected) => {
+      const mounted = mountReactEditor({
+        document: { defaultText: 'alpha' },
+        inputRoute: 'textarea',
       })
-      mounted.controller.commands.setSelection(4)
-      input.dispatchEvent(createCompositionEvent('compositionend'))
-      await Promise.resolve()
-      input.dispatchEvent(insertTextEvent('x'))
-      expect(editor.materializeFullText()).toBe('alphxa')
-    } finally {
-      mounted.dispose()
-    }
-  })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        mounted.render({
+          document: { defaultText: 'alpha', languageId: 'plaintext' },
+          selection: { anchor: 1, head: 3 },
+        })
+        const text = beforeCompositionEnds(editor, action)
+        input.dispatchEvent(createCompositionEvent('compositionend', text))
+        await Promise.resolve()
+        input.dispatchEvent(insertTextEvent('x'))
+        input.dispatchEvent(insertTextEvent('y'))
+        expect(editor.materializeFullText()).toBe(expected)
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('restores an unchanged controlled range after text temporarily contracts', () => {
     const selection = { anchor: 1, head: 3 }

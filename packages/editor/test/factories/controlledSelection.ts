@@ -4,7 +4,34 @@ type CallbackEditor = {
   setText(text: string): void
   setSelection(offset: number): void
   edit(edit: TextEdit, options: DocumentSessionApplyEditsOptions): void
-  onDidTransaction(listener: () => void): void
+  onDidTransaction(listener: () => void): { dispose(): void }
+  getBufferSession(): { setSelection(offset: number): void } | null
+}
+
+export const queuedSelectionCases = [
+  ['editor move', 'xyalpha'],
+  ['session move', 'xyalpha'],
+  ['edit and move', 'xyalpha!'],
+  ['move on commit', 'xyalpha語'],
+  ['commit alone', 'axyha語'],
+] as const
+
+export function beforeCompositionEnds(
+  editor: CallbackEditor,
+  action: (typeof queuedSelectionCases)[number][0],
+): string {
+  if (action === 'editor move') editor.setSelection(0)
+  if (action === 'session move') editor.getBufferSession()!.setSelection(0)
+  if (action === 'edit and move')
+    editor.edit({ from: 5, to: 5, text: '!' }, { selection: { anchor: 0 } })
+  if (action === 'move on commit') {
+    const once = editor.onDidTransaction(() => {
+      once.dispose()
+      editor.setSelection(0)
+    })
+    return '語'
+  }
+  return action === 'commit alone' ? '語' : ''
 }
 
 export const selectionCallbacks = [

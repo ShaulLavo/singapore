@@ -465,16 +465,16 @@ export function createEditorOptionTracker() {
       settingSelection = false
       return
     }
-    consumeSelection(false)
+    consumeSelection()
   }
 
-  function consumeSelection(deferred: boolean) {
+  function consumeSelection() {
     const request = selectionRequest()
-    if (!request) return
-    // Only a fresh range for incoming text survives the IME commit. A later
-    // caret move always supersedes the queued range.
-    if (deferred && request.state === 'queued') return
-    request.state = 'consumed'
+    if (request) request.state = 'consumed'
+  }
+
+  function consumeInheritedSelection() {
+    if (selectionRequest()?.state !== 'queued') consumeSelection()
   }
 
   function invalidateMissingRange(length: number) {
@@ -484,7 +484,15 @@ export function createEditorOptionTracker() {
     if (selection && !selectionFits(selection, length)) request.state = 'unresolved'
   }
 
-  return { apply, prepare, reset, caretMoved, consumeSelection, invalidateMissingRange }
+  return {
+    apply,
+    prepare,
+    reset,
+    caretMoved,
+    consumeSelection,
+    consumeInheritedSelection,
+    invalidateMissingRange,
+  }
 }
 
 function selectionFits(selection: EditorControlledSelection, length: number): boolean {

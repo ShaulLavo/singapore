@@ -19,6 +19,8 @@ import {
 } from '../src'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
+  beforeCompositionEnds,
+  queuedSelectionCases,
   selectionCallback,
   selectionCallbacks,
 } from '../../editor/test/factories/controlledSelection'
@@ -759,25 +761,28 @@ describe('createEditor', () => {
     }
   })
 
-  it('respects a caret move made after the parent queued a different selection', async () => {
-    const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
-    const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
-    const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
-    try {
-      const editor = mounted.controller.editor()!
-      const input = editor.getInputElement()
-      input.dispatchEvent(createCompositionEvent('compositionstart'))
-      setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
-      setSelection({ anchor: 1, head: 2 })
-      mounted.controller.commands.setSelection(4)
-      input.dispatchEvent(createCompositionEvent('compositionend'))
-      await flushEffects()
-      await typeKeys(input, 'x')
-      expect(editor.materializeFullText()).toBe('alphxa')
-    } finally {
-      mounted.dispose()
-    }
-  })
+  it.each(queuedSelectionCases)(
+    'resolves a queued selection after %s',
+    async (action, expected) => {
+      const [doc, setDoc] = createSignal<SolidEditorDocument>({ defaultText: 'alpha' })
+      const [selection, setSelection] = createSignal({ anchor: 5, head: 5 })
+      const mounted = mountInRoot({ document: doc, selection, inputRoute: 'textarea' })
+      try {
+        const editor = mounted.controller.editor()!
+        const input = editor.getInputElement()
+        input.dispatchEvent(createCompositionEvent('compositionstart'))
+        setDoc({ defaultText: 'alpha', languageId: 'plaintext' })
+        setSelection({ anchor: 1, head: 3 })
+        const text = beforeCompositionEnds(editor, action)
+        input.dispatchEvent(createCompositionEvent('compositionend', text))
+        await flushEffects()
+        await typeKeys(input, 'xy')
+        expect(editor.materializeFullText()).toBe(expected)
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('waits for the controlled text to contain the requested range', async () => {
     const [doc, setDoc] = createSignal<SolidEditorDocument | null>(null)

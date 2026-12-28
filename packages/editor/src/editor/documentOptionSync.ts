@@ -9,6 +9,7 @@ import {
   type TextSnapshot,
 } from '@singapore-editor/core'
 import type { Editor } from './Editor'
+import { selectionBeforeComposition } from './input/compositionTarget'
 import { createEditorOptionTracker, type EditorOptionDescriptor } from './optionDescriptors'
 import type {
   EditorDocumentConfiguration,
@@ -160,11 +161,17 @@ export function createEditorDocumentOptionSync() {
 
   // A direct session move or a load can replace the view's selection without
   // sending a selection event. Never replay an inherited range into that view.
-  function checkSelection(session: EditorBufferSession | null) {
+  function checkSelection(session: EditorBufferSession | null, queue: DeferredControls | null) {
     if (selectionId === undefined) return
     if (session && identity(session.getSelections()) === selectionId) return
     selectionId = undefined
-    controls.consumeSelection(true)
+    if (queue) return controls.consumeSelection()
+    // A load cancels the pending write. A fresh request can still be sent again.
+    controls.consumeInheritedSelection()
+  }
+
+  function rememberSelection(session: EditorBufferSession | null, input: unknown) {
+    selectionId = input && session ? identity(session.getSelections()) : undefined
   }
 
   function prepareControl(descriptor: EditorOptionDescriptor, input: unknown) {
@@ -172,9 +179,55 @@ export function createEditorDocumentOptionSync() {
     if (descriptor.name !== 'selection') return apply
     return (editor: Editor) => {
       apply(editor)
-      const session = editor.getBufferSession()
-      selectionId = input && session ? identity(session.getSelections()) : undefined
+      rememberSelection(editor.getBufferSession(), input)
     }
+  }
+
+  function queueControl(
+    queue: DeferredControls,
+    editor: Editor,
+    descriptor: EditorOptionDescriptor,
+    input: unknown,
+  ) {
+    if (descriptor.name === 'selection') {
+      const session = editor.getBufferSession()
+      checkSelection(session, queue)
+      rememberSelection(session, input)
+    }
+    queue.set(descriptor, prepareControl(descriptor, input))
+  }
+
+  function noteEdit(change: DocumentSessionChange) {
+    if (applying && isHostEdit(applying, change)) {
+      if (selectionId !== undefined) selectionId = identity(change.selections)
+      return
+    }
+    // Only this composition's own commit can carry a new range across the edit.
+    const before = deferred && selectionBeforeComposition(change)
+    if (!before || identity(before) !== selectionId) return controls.consumeSelection()
+    selectionId = identity(change.selections)
+    controls.consumeInheritedSelection()
+  }
+
+  function syncDocumentValue(
+    editor: Editor,
+    text: string | undefined,
+    configuration: EditorDocumentConfiguration,
+    current: () => boolean,
+  ) {
+    if (text === undefined || (text === knownText && hasKnownSource(editor))) {
+      applyDocumentText(() => editor.configureDocument(configuration))
+      return
+    }
+    const write = () => {
+      knownText = text
+      const previous = editor.getTextSnapshot()
+      editor.syncText(text, configuration)
+      if (!current()) return
+      knownSource = editor.getTextSnapshot()
+      if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
+    }
+    applyDocumentText(write, editor.getBufferSession())
   }
 
   function replayControls(editor: Editor, queued: DeferredControls, current: () => boolean) {
@@ -201,24 +254,11 @@ export function createEditorDocumentOptionSync() {
       deferred = null
       // A callback can replace the document without changing the binding's key.
       const session = editor.getBufferSession()
-      checkSelection(session)
+      checkSelection(session, queued)
       const current = () => requested === generation && session === editor.getBufferSession()
-      const needsText =
-        pendingText !== undefined && (pendingText !== knownText || !hasKnownSource(editor))
-      applyDocumentText(
-        () => {
-          if (!needsText) return editor.configureDocument(configuration)
-          knownText = pendingText
-          const previous = editor.getTextSnapshot()
-          editor.syncText(pendingText, configuration)
-          if (!current()) return
-          knownSource = editor.getTextSnapshot()
-          if (previous !== knownSource) controls.invalidateMissingRange(knownSource.length)
-        },
-        needsText ? session : null,
-      )
+      syncDocumentValue(editor, pendingText, configuration, current)
       if (requested !== generation) return
-      if (!current()) return controls.consumeSelection(false)
+      if (!current()) return controls.consumeSelection()
       if (queued) replayControls(editor, queued, current)
     }
     editor.runWhenCompositionEnds(apply, discard)
@@ -232,24 +272,16 @@ export function createEditorDocumentOptionSync() {
       if (!change) return
       // A change listener can move the caret even while the host is supplying text.
       if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
-      if (!change.edits.length) return
-      if (applying && isHostEdit(applying, change)) {
-        if (selectionId !== undefined) selectionId = identity(change.selections)
-        return
-      }
-      controls.consumeSelection(deferred !== null)
+      if (change.edits.length) noteEdit(change)
     },
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
-      if (deferred) {
-        deferred.set(descriptor, prepareControl(descriptor, input))
-        return
-      }
+      if (deferred) return queueControl(deferred, editor, descriptor, input)
       // A saved preview and the zero-offset draft cannot resolve a pending file's range.
       if (descriptor.name === 'selection') {
         if (pending) return
         if (key === NO_DOCUMENT && editor.getPresentationState() !== 'live') return
-        checkSelection(editor.getBufferSession())
+        checkSelection(editor.getBufferSession(), null)
       }
       prepareControl(descriptor, input)(editor)
     },

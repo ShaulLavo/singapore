@@ -2,6 +2,7 @@ import {
   DocumentSessionChangeKind,
   resolveSelection,
   type DocumentSession,
+  type DocumentSessionChange,
   type EditorTextBufferChange,
   type SelectionSet,
 } from '@singapore-editor/core'
@@ -18,6 +19,23 @@ export type CompositionTarget = {
 
 type CompositionReach = { readonly before: number; readonly after: number }
 type Targets = SelectionSet<PieceTableAnchor>['selections']
+
+// Plain typing and IME commits both use applyText. Retain the origin through
+// operation batching without keeping any transaction or buffer alive.
+const compositionCommits = new WeakSet<NonNullable<DocumentSessionChange['transaction']>>()
+
+export function recordCompositionCommit(change: DocumentSessionChange): void {
+  if (change.transaction) compositionCommits.add(change.transaction)
+}
+
+export function selectionBeforeComposition(change: DocumentSessionChange) {
+  const { transaction } = change
+  if (change.kind !== DocumentSessionChangeKind.edit || !transaction) return
+  if (!compositionCommits.has(transaction)) return
+  if (transaction.selectionAfter !== change.selections) return
+  if (transaction.edits.length !== change.edits.length) return
+  return transaction.selectionBefore
+}
 
 // A controlled host can echo the selection with fresh ids while the IME is open.
 // Check every directed range, including secondary carets, against the live snapshot.
