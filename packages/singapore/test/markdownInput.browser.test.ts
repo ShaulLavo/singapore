@@ -1,6 +1,7 @@
 import { Editor, lineNumbers } from '@singapore-editor/singapore'
-import { markdown, markdownEditor } from '@singapore-editor/singapore/markdown'
+import { MarkdownMode, markdown, markdownEditor } from '@singapore-editor/singapore/markdown'
 import { expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
 
 function copy(editor: Editor) {
   const clipboardData = new DataTransfer()
@@ -69,6 +70,46 @@ test('one view keeps its Markdown selection and undo through composition, reflow
     expect(editor.getSelections()).toEqual(selected)
     expect(editor.getState().canRedo).toBe(true)
     expect(changes).toHaveLength(2)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
+test('visual mode edits formatted text with the keyboard and restores authoring after preview', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:320px;height:240px'
+  document.body.append(host)
+  const editor = new Editor(host, markdownEditor({ mode: 'visual' }))
+  const row = () => host.querySelector('[data-editor-virtual-row="0"]')?.textContent
+  const mac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`)
+  const bold = mac ? '{Meta>}b{/Meta}' : '{Control>}b{/Control}'
+  try {
+    editor.setText('word')
+    editor.setSelection(0, 4)
+    editor.focus()
+    await userEvent.keyboard(bold)
+    await expect.poll(() => editor.getText()).toBe('**word**')
+    await expect.poll(() => host.querySelector('.editor-markdown-strong')?.textContent).toBe('word')
+    expect(row()).toBe('word')
+    const selections = editor.getSelections()
+
+    editor.update(markdownEditor({ mode: 'preview', authoring: true }))
+    await expect.poll(() => host.querySelector('article strong')?.textContent).toBe('word')
+    expect(editor.insertText('x')).toBe(false)
+    expect(editor.dispatchCommand('markdown.bold')).toBe(false)
+    expect(editor.getText()).toBe('**word**')
+
+    editor.update(markdownEditor({ mode: MarkdownMode.visual }))
+    await expect.poll(row).toBe('word')
+    expect(editor.getSelections()).toEqual(selections)
+    editor.focus()
+    await userEvent.keyboard(bold)
+    await expect.poll(() => editor.getText()).toBe('word')
+    expect(editor.undo()).toBe(true)
+    expect(editor.getText()).toBe('**word**')
+    expect(editor.undo()).toBe(true)
+    expect(editor.getText()).toBe('word')
   } finally {
     editor.dispose()
     host.remove()

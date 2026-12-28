@@ -113,6 +113,25 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
       expect(labelStyle.fontWeight).toBe(editorStyle.fontWeight)
     })
 
+    it.each([
+      { width: undefined, target: 10, gap: 8 },
+      { width: 16, target: 16, gap: 8 },
+      { width: 0, target: 0, gap: 0 },
+    ])('separates the fold button from the text at width $width', ({ width, target, gap }) => {
+      view!.setGutterContributions([
+        createLineGutterContribution(),
+        createFoldGutterContribution({ width }),
+      ])
+      setFoldableText(view!)
+      view!.setScrollMetrics(0, 80, 360)
+
+      const button = container.querySelector('[data-editor-fold-state="expanded"]')!
+      const bounds = button.getBoundingClientRect()
+      const text = view!.createRange(0, 1, { scrollIntoView: false })!.getBoundingClientRect()
+      expect(bounds.width).toBe(target)
+      expect(text.left - bounds.right).toBeCloseTo(gap)
+    })
+
     it('keeps fold gutter cursor-line backgrounds above fold button base styles', () => {
       view?.dispose()
       view = new VirtualizedTextView(container, {
@@ -128,17 +147,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
         '--editor-cursor-line-gutter-background',
         'rgb(12, 34, 56)',
       )
-      view!.setText('alpha\nbeta\ngamma')
-      view!.setFoldMarkers([
-        {
-          key: 'fold-0',
-          startOffset: 0,
-          endOffset: 10,
-          startRow: 0,
-          endRow: 1,
-          collapsed: false,
-        },
-      ])
+      setFoldableText(view!)
       view!.setSelection(0, 0)
       view!.setScrollMetrics(0, 80)
 
@@ -168,17 +177,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
       hiddenFoldStyle.textContent = '.editor-virtualized-fold-toggle[hidden] { display: none; }'
       document.head.appendChild(hiddenFoldStyle)
 
-      view!.setText('alpha\nbeta\ngamma')
-      view!.setFoldMarkers([
-        {
-          key: 'fold-0',
-          startOffset: 0,
-          endOffset: 10,
-          startRow: 0,
-          endRow: 1,
-          collapsed: false,
-        },
-      ])
+      setFoldableText(view!)
       view!.setScrollMetrics(0, 80, 360)
 
       const foldableLineNumber = container.querySelector<HTMLElement>(
@@ -631,6 +630,20 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
     })
   },
 )
+
+function setFoldableText(view: VirtualizedTextView): void {
+  view.setText('alpha\nbeta\ngamma')
+  view.setFoldMarkers([
+    {
+      key: 'fold-0',
+      startOffset: 0,
+      endOffset: 10,
+      startRow: 0,
+      endRow: 1,
+      collapsed: false,
+    },
+  ])
+}
 
 async function browserFrames(count: number): Promise<void> {
   for (let index = 0; index < count; index++) {

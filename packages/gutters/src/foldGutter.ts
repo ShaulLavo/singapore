@@ -28,6 +28,7 @@ export type FoldGutterIcon =
   | ((context: FoldGutterIconContext) => string | Node)
 
 export type FoldGutterPluginOptions = {
+  /** Button width in CSS pixels. The gutter adds an 8px gap after the button unless width is zero. */
   readonly width?: number
   readonly expandedIndicator?: string
   readonly collapsedIndicator?: string
@@ -56,7 +57,10 @@ type FoldGutterRenderOptions = {
   readonly iconClassName?: string
 }
 
-const DEFAULT_FOLD_GUTTER_WIDTH = 10
+const FOLD_GUTTER_ID = 'fold-gutter'
+const FOLD_GUTTER_SNAPSHOT_VERSION = 2
+const DEFAULT_FOLD_BUTTON_WIDTH = 10
+const FOLD_GUTTER_GAP_PX = 8
 const DEFAULT_EXPANDED_INDICATOR = 'v'
 const DEFAULT_COLLAPSED_INDICATOR = '>'
 const FOLD_GUTTER_CELL_CLASS = 'editor-virtualized-fold-gutter-cell'
@@ -77,7 +81,8 @@ export function createFoldGutterPlugin(options: FoldGutterPluginOptions = {}): E
 export function createFoldGutterContribution(
   options: FoldGutterPluginOptions = {},
 ): EditorGutterContribution {
-  const width = normalizeNonNegativeNumber(options.width, DEFAULT_FOLD_GUTTER_WIDTH)
+  const buttonWidth = normalizeNonNegativeNumber(options.width, DEFAULT_FOLD_BUTTON_WIDTH)
+  const gap = buttonWidth > 0 ? FOLD_GUTTER_GAP_PX : 0
   const renderOptions: FoldGutterRenderOptions = {
     expandedIndicator: options.expandedIndicator ?? DEFAULT_EXPANDED_INDICATOR,
     collapsedIndicator: options.collapsedIndicator ?? DEFAULT_COLLAPSED_INDICATOR,
@@ -88,18 +93,19 @@ export function createFoldGutterContribution(
   }
 
   return {
-    id: 'fold-gutter',
+    id: FOLD_GUTTER_ID,
     interactive: true,
-    snapshotRenderer: createFoldSnapshotRenderer(options, renderOptions, width),
+    snapshotRenderer: createFoldSnapshotRenderer(options, renderOptions, buttonWidth, gap),
     createCell(document) {
       const cell = document.createElement('span')
       const button = createFoldButton(document, options.buttonClassName)
       cell.className = FOLD_GUTTER_CELL_CLASS
+      cell.style.paddingRight = `${gap}px`
       cell.appendChild(button)
       return cell
     },
     width() {
-      return width
+      return buttonWidth + gap
     },
     updateCell(element, row) {
       const button = foldButtonFromCell(element)
@@ -117,7 +123,8 @@ export function createFoldGutterContribution(
 function createFoldSnapshotRenderer(
   options: FoldGutterPluginOptions,
   renderOptions: FoldGutterRenderOptions,
-  width: number,
+  buttonWidth: number,
+  gap: number,
 ): EditorGutterContribution['snapshotRenderer'] {
   if (
     [options.icon, options.expandedIcon, options.collapsedIcon].some(
@@ -126,7 +133,14 @@ function createFoldSnapshotRenderer(
   )
     return undefined
   return {
-    key: JSON.stringify(['fold-gutter', 1, width, options.buttonClassName, renderOptions]),
+    key: JSON.stringify([
+      FOLD_GUTTER_ID,
+      FOLD_GUTTER_SNAPSHOT_VERSION,
+      buttonWidth,
+      gap,
+      options.buttonClassName,
+      renderOptions,
+    ]),
     capture: captureFoldPaint,
     restore: (element, paint) => restoreFoldPaint(element, paint, renderOptions),
   }

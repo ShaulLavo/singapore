@@ -23,6 +23,7 @@ export type DefinitionRequest = {
   readonly document: LspTextDocumentSnapshot
   readonly offset: number
   readonly signal?: PortableAbortSignal
+  readonly matchEnclosingName?: boolean
 }
 
 export type NavigationRequest = DefinitionRequest & {
@@ -60,6 +61,7 @@ export type NavigationEditor = {
 }
 
 const SET_SELECTION_TIMING_NAME = 'lspPlugin.goToDefinition'
+const DOCUMENT_HIGHLIGHT = 'textDocument/documentHighlight'
 
 const REQUEST_METHODS: Record<Exclude<LanguageServerNavigationKind, 'references'>, string> = {
   definition: 'textDocument/definition',
@@ -86,16 +88,64 @@ export async function requestNavigationTargets(
 ): Promise<DefinitionResult> {
   if (request.kind === 'references') return requestReferences(client, request)
 
+  const params = {
+    textDocument: { uri: request.uri },
+    position: offsetToLspPositionInSnapshot(request.document, request.offset),
+  } satisfies lsp.TextDocumentPositionParams
+  const options = request.signal ? { signal: request.signal } : undefined
   const raw = await client.request<lsp.Location[] | lsp.Location | lsp.LocationLink[] | null>(
     REQUEST_METHODS[request.kind],
-    {
-      textDocument: { uri: request.uri },
-      position: offsetToLspPositionInSnapshot(request.document, request.offset),
-    } satisfies lsp.TextDocumentPositionParams,
-    request.signal ? { signal: request.signal } : undefined,
+    params,
+    options,
   )
-  const sourceRange = definitionSourceRange(raw, request)
-  return { targets: definitionTargets(raw), ...(sourceRange ? { sourceRange } : {}) }
+  let links = definitionLocations(raw)
+  if (request.matchEnclosingName && !request.signal?.aborted) {
+    const enclosing = links.filter((item) => enclosesOrigin(item, params))
+    if (enclosing.length && client.hasReady('documentHighlights', DOCUMENT_HIGHLIGHT)) {
+      const marks = await client.request<lsp.DocumentHighlight[] | null>(
+        DOCUMENT_HIGHLIGHT,
+        params,
+        options,
+      )
+      links = links.filter((item) => !enclosing.includes(item) || isReference(item, marks))
+    }
+  }
+  const sourceRange = definitionSourceRange(links, request)
+  return { targets: links.flatMap(definitionTarget), ...(sourceRange ? { sourceRange } : {}) }
+}
+
+function precedes(left: lsp.Position, right: lsp.Position): boolean {
+  return left.line < right.line || (left.line === right.line && left.character < right.character)
+}
+
+function contains(outer: lsp.Range, inner: lsp.Range): boolean {
+  return !precedes(inner.start, outer.start) && !precedes(outer.end, inner.end)
+}
+
+function enclosesOrigin(
+  item: lsp.Location | lsp.LocationLink,
+  params: lsp.TextDocumentPositionParams,
+): boolean {
+  if (!('targetUri' in item) || !item.originSelectionRange) return false
+  const origin = item.originSelectionRange
+  if (precedes(params.position, origin.start) || precedes(origin.end, params.position)) return false
+  if (!sameFileUri(params.textDocument.uri, item.targetUri)) return false
+  return contains(item.targetRange, origin) && !contains(origin, item.targetSelectionRange)
+}
+
+// A keyword can spell its method's name, while an indexed reference may include quotes.
+// Only a real reference puts both the origin and the declaration in one occurrence group.
+function isReference(
+  item: lsp.Location | lsp.LocationLink,
+  marks: readonly lsp.DocumentHighlight[] | null,
+): boolean {
+  if (!('targetUri' in item) || !item.originSelectionRange || !marks) return false
+  const origin = item.originSelectionRange
+  if (contains(item.targetSelectionRange, origin)) return false
+  return (
+    marks.some(({ range }) => contains(origin, range)) &&
+    marks.some(({ range }) => contains(item.targetSelectionRange, range))
+  )
 }
 
 async function requestReferences(
@@ -113,7 +163,7 @@ async function requestReferences(
     } satisfies lsp.ReferenceParams,
     request.signal ? { signal: request.signal } : undefined,
   )
-  return { targets: definitionTargets(raw) }
+  return { targets: definitionLocations(raw).flatMap(definitionTarget) }
 }
 
 /**
@@ -238,20 +288,17 @@ function rangesOverlap(left: OffsetRange, right: OffsetRange): boolean {
   return left.start < right.end && right.start < left.end
 }
 
-function definitionTargets(
+function definitionLocations(
   result: lsp.Location[] | lsp.Location | lsp.LocationLink[] | null,
-): readonly LanguageServerDefinitionTarget[] {
+): readonly (lsp.Location | lsp.LocationLink)[] {
   if (!result) return []
-  const items = Array.isArray(result) ? result : [result]
-  return items.flatMap(definitionTarget)
+  return Array.isArray(result) ? result : [result]
 }
 
 function definitionSourceRange(
-  result: lsp.Location[] | lsp.Location | lsp.LocationLink[] | null,
+  items: readonly (lsp.Location | lsp.LocationLink)[],
   request: DefinitionRequest,
 ): OffsetRange | null {
-  if (!result) return null
-  const items = Array.isArray(result) ? result : [result]
   for (const item of items) {
     if (!('originSelectionRange' in item) || !item.originSelectionRange) continue
     const start = lspPositionToOffsetInSnapshot(request.document, item.originSelectionRange.start)

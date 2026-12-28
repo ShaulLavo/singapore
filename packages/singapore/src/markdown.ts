@@ -7,17 +7,18 @@ import {
 import { createPluginFactory } from '@singapore-editor/dom/internals'
 import {
   MARKDOWN_PLUGIN_NAME,
+  MarkdownMode,
   createMarkdownPlugin,
   reconfigureMarkdownPlugin,
   type MarkdownPluginOptions,
 } from '@singapore-editor/markdown'
 
-export type { MarkdownMode, MarkdownPluginOptions } from '@singapore-editor/markdown'
+export { MarkdownMode, type MarkdownPluginOptions }
 
 /** Markdown projection and commands without changing the caller's view settings. */
 export const markdown = createPluginFactory<MarkdownPluginOptions>({
   name: MARKDOWN_PLUGIN_NAME,
-  requiresReadOnly: ({ mode }) => mode === 'preview',
+  requiresReadOnly: ({ mode }) => mode === MarkdownMode.preview,
   create: createMarkdownPlugin,
   reconfigure: reconfigureMarkdownPlugin,
 })
@@ -34,7 +35,7 @@ export function markdownEditor(options: MarkdownPluginOptions = {}): {
   keymap: EditorKeymapOptions
   plugins: EditorPlugin[]
 } {
-  const authoring = options.mode !== 'preview' && (options.authoring ?? true)
+  const authoring = options.mode !== MarkdownMode.preview && (options.authoring ?? true)
   return {
     languageId: 'markdown',
     inputKind: 'prose',

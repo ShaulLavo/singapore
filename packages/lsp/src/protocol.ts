@@ -65,6 +65,14 @@ export class LspRequestCancelledError extends Error {
   }
 }
 
+/** The client stopped waiting for a reply to this method. */
+export class LspRequestTimeoutError extends Error {
+  public constructor(public readonly method: string) {
+    super(`LSP request timed out: ${method}`)
+    this.name = 'LspRequestTimeoutError'
+  }
+}
+
 export const createRequestMessage = (
   id: LspRequestId,
   method: string,

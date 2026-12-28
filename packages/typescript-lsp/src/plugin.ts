@@ -102,6 +102,8 @@ export function createTypeScriptLspPlugin(
       acceptOnCommitCharacter: true,
     },
     hoverDefinition: {
+      // TypeScript also points declaration and control keywords at the enclosing symbol.
+      matchEnclosingName: true,
       linkHighlightNameNamespace: 'typescript-lsp',
       tooltipClassNamespace: 'typescript-lsp',
       navigationTimingNamePrefix: 'typescriptLsp',

@@ -13,7 +13,7 @@ import {
   markdownHeadings,
   type MarkdownHeadings,
 } from './headings'
-import { MARKDOWN_INLINE_PRIORITY } from './inlineStyles'
+import { MARKDOWN_INLINE_PRIORITY, MarkerReveal } from './inlineStyles'
 import type { MarkdownLinkOptions } from './linkRender'
 import { markdownInlineReplacements } from './replacements'
 
@@ -24,7 +24,7 @@ export class MarkdownProjection {
   private readonly replacements: EditorInlineReplacementRegistration
   private headings: MarkdownHeadings | null = null
   private records: Uint32Array | undefined
-  private reveal: InlineReplacementReveal = 'touch'
+  private reveal: InlineReplacementReveal = MarkerReveal.touch
   private options: MarkdownLinkOptions = {}
   private decorate: ((rows: ReadonlyMap<number, VirtualizedTextRowDecoration>) => void) | null =
     null
@@ -94,7 +94,7 @@ export class MarkdownProjection {
       this.headings = markdownHeadings(context)
       this.records = records.data
     }
-    if (this.reveal === 'touch') return replacements
+    if (this.reveal === MarkerReveal.touch) return replacements
     for (let index = 0; index < replacements.length; index++) {
       const spec = replacements[index]!
       if (spec.reveal !== this.reveal) replacements[index] = { ...spec, reveal: this.reveal }

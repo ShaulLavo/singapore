@@ -84,6 +84,7 @@ function renderModeControls(props: EditorGroupPaneProps): ReactNode {
   if (meta?.kind === 'markdown') {
     const modes: readonly { readonly id: MarkdownPaneMode; readonly label: string }[] = [
       { id: 'reveal', label: 'Reveal' },
+      { id: 'visual', label: 'Visual' },
       { id: 'preview', label: 'Preview' },
       { id: 'source', label: 'Source' },
       { id: 'split', label: 'Split' },
