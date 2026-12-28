@@ -16,6 +16,8 @@ export function languageServerSourceConnection(
   if (previous?.initialization === initialization) return previous.connection
   const connection: LanguageServerSourceConnection = {
     generation: (previous?.connection.generation ?? 0) + 1,
+    interFileDependencies:
+      client.serverCapabilities?.diagnosticProvider?.interFileDependencies === true,
     ready: initialization,
     isCurrent: () => client.initialization === initialization && client.initialized,
   }

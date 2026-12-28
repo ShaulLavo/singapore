@@ -44,6 +44,7 @@ export type LanguageServerSourcePublication = {
 }
 
 type Observer = {
+  readonly onDependencyChange?: (uri: string) => void
   readonly deliver: (publication: LanguageServerSourcePublication) => void
   readonly onError: (error: unknown) => void
 }
@@ -60,9 +61,13 @@ export function observeLanguageServerSource(workspace: LspWorkspace, observer: O
 }
 
 function publishSource(workspace: LspWorkspace, publication: LanguageServerSourcePublication) {
+  notifyObservers(workspace, (observer) => observer.deliver(publication))
+}
+
+function notifyObservers(workspace: LspWorkspace, notify: (observer: Observer) => void) {
   for (const observer of observers.get(workspace) ?? []) {
     try {
-      observer.deliver(publication)
+      notify(observer)
     } catch (error) {
       observer.onError(error)
     }
@@ -71,6 +76,7 @@ function publishSource(workspace: LspWorkspace, publication: LanguageServerSourc
 
 export type LanguageServerSourceConnection = {
   readonly generation: number
+  readonly interFileDependencies?: boolean
   readonly ready: Promise<void>
   isCurrent(): boolean
 }
@@ -262,12 +268,21 @@ class ProtocolSource {
       point,
       edits: update.changes?.edits ?? null,
     }
+    // A reply for another document can arrive before analyze() publishes this source.
+    // Invalidate that pull as soon as the server has the edit.
+    if (previousDocument?.version !== this.document.version) this.notifyDependencyChange()
     return {
       kind: 'delivered',
       identity: update.identity,
       base: update.base,
       target: update.target,
     }
+  }
+
+  private notifyDependencyChange(): void {
+    const { connection, workspace, uri } = this.input
+    if (!connection.interFileDependencies || !connection.isCurrent()) return
+    notifyObservers(workspace, (observer) => observer.onDependencyChange?.(uri))
   }
 
   private assertCurrentConnection(): void {
@@ -284,6 +299,7 @@ class ProtocolSource {
     if (!attachment) return
     try {
       this.input.workspace.closeDocument(attachment)
+      if (!this.input.workspace.getDocument(this.input.uri)) this.notifyDependencyChange()
     } finally {
       publishSource(this.input.workspace, {
         runtimeSessionId: this.context.runtimeSessionId,
