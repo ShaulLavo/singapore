@@ -177,6 +177,11 @@ For larger files, use `getTextSnapshot().readRange(from, to)` for bounded reads
 and `getText()` once at save time. `onStateChange(state, change)` also reports
 selection and view state. `onDidTransaction` exposes individual transactions.
 
+The first range you pass to `editor.setSelections(ranges)` is primary.
+`editor.getSelections()` returns it first, followed by the other ranges in
+document order. When extending a column selection, the moving caret is primary.
+`clearSecondarySelections` keeps that caret.
+
 ## Share a buffer
 
 ```ts

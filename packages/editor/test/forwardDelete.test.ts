@@ -60,19 +60,33 @@ it('deletes at multiple carets and selected ranges while preserving a caret at E
     { anchor: 4, head: 6 },
     { anchor: 11, head: 11 },
   ])
+  const documentOrder = () =>
+    session
+      .getSelections()
+      .selections.map((selection) => resolveSelection(session.getSnapshot(), selection))
   instance.dispatchCommand('deleteForward')
   expect(instance.materializeFullText()).toBe('bc f ghi')
-  expect(instance.getSelections()).toMatchObject([
+  expect(documentOrder()).toMatchObject([
     { anchorOffset: 0, headOffset: 0 },
     { anchorOffset: 3, headOffset: 3 },
     { anchorOffset: 8, headOffset: 8 },
   ])
+  expect(instance.getSelections()).toMatchObject([
+    { anchorOffset: 8, headOffset: 8 },
+    { anchorOffset: 0, headOffset: 0 },
+    { anchorOffset: 3, headOffset: 3 },
+  ])
   instance.dispatchCommand('undo')
   expect(instance.materializeFullText()).toBe('abc def ghi')
-  expect(instance.getSelections()).toMatchObject([
+  expect(documentOrder()).toMatchObject([
     { anchorOffset: 0, headOffset: 0 },
     { anchorOffset: 4, headOffset: 6 },
     { anchorOffset: 11, headOffset: 11 },
+  ])
+  expect(instance.getSelections()).toMatchObject([
+    { anchorOffset: 11, headOffset: 11 },
+    { anchorOffset: 0, headOffset: 0 },
+    { anchorOffset: 4, headOffset: 6 },
   ])
 })
 

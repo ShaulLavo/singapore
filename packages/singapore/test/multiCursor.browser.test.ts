@@ -55,7 +55,9 @@ test('column selection reads the current tab width', () => {
     editor.update({ tabSize })
     editor.setSelection(1)
     expect(editor.dispatchCommand('cursorColumnSelectDown')).toBe(true)
-    expect(editor.getSelections().map((s) => s.headOffset)).toEqual([1, 3 + tabSize])
+    expect(editor.getSelections().map((s) => s.headOffset)).toEqual([3 + tabSize, 1])
+    expect(editor.dispatchCommand('clearSecondarySelections')).toBe(true)
+    expect(editor.getSelections().map((s) => s.headOffset)).toEqual([3 + tabSize])
   }
 })
 
@@ -64,7 +66,7 @@ test('column selection uses displayed tabs even with a different detected indent
   editor.setText('\tx\nabcdef\n  first\n    second\nend')
   editor.setSelection(1)
   expect(editor.dispatchCommand('cursorColumnSelectDown')).toBe(true)
-  expect(editor.getSelections().map((selection) => selection.headOffset)).toEqual([1, 7])
+  expect(editor.getSelections().map((selection) => selection.headOffset)).toEqual([7, 1])
   editor.insertText('!')
   expect(editor.getText()).toBe('\t!x\nabcd!ef\n  first\n    second\nend')
 })

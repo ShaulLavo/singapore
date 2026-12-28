@@ -51,6 +51,18 @@ test('insertion at multiple selections produces one undo step', () => {
   expect(editor.undo()).toBe(false)
 })
 
+test.each([true, false])(
+  'the first requested range stays primary after normalization with reveal %s',
+  (reveal) => {
+    editor = new Editor(host, { defaultText: '0123456789', plugins: [multiCursor()] })
+    editor.setSelections([{ anchor: 8 }, { anchor: 1 }, { anchor: 4 }], { reveal })
+    expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([8, 1, 4])
+    expect(editor.getState().cursor).toEqual({ row: 0, column: 8 })
+    expect(editor.dispatchCommand('clearSecondarySelections')).toBe(true)
+    expect(editor.getSelections()).toMatchObject([{ anchorOffset: 8, headOffset: 8 }])
+  },
+)
+
 test('an application sets multiple carets or ranges and can undo their edits together', () => {
   editor = new Editor(host, { defaultText: 'red\ngreen\nblue' })
   editor.setSelections([{ anchor: 3, head: 0 }, { anchor: 10 }], { reveal: false })
@@ -63,6 +75,21 @@ test('an application sets multiple carets or ranges and can undo their edits tog
   expect(editor.undo()).toBe(true)
   expect(editor.getText()).toBe('red\ngreen\nblue')
   expect(editor.undo()).toBe(false)
+})
+
+test('the primary caret moves and survives typing, undo and secondary selection removal', () => {
+  editor = new Editor(host, { defaultText: '0123456789', plugins: [multiCursor()] })
+  editor.setSelections([{ anchor: 4 }, { anchor: 8 }, { anchor: 1 }])
+  const heads = () => editor.getSelections().map(({ headOffset }) => headOffset)
+  expect(heads()).toEqual([4, 1, 8])
+  expect(editor.dispatchCommand('cursorRight')).toBe(true)
+  expect(heads()).toEqual([5, 2, 9])
+  expect(editor.insertText('!')).toBe(true)
+  expect(heads()).toEqual([7, 3, 12])
+  expect(editor.undo()).toBe(true)
+  expect(heads()).toEqual([5, 2, 9])
+  expect(editor.dispatchCommand('clearSecondarySelections')).toBe(true)
+  expect(heads()).toEqual([5])
 })
 
 test('replaceText keeps the shared buffer and history while setText opens fresh text', () => {

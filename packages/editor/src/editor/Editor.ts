@@ -1114,7 +1114,7 @@ export class Editor {
 
   /** Every selection as document offsets, primary first. */
   getSelections(): readonly EditorResolvedSelection[] {
-    return this.inputSelection.resolveViewSelections()
+    return this.inputSelection.resolveViewSelections('primary')
   }
 
   getState(): EditorState {
@@ -1208,7 +1208,9 @@ export class Editor {
       affinity,
     }))
     const reveal = selectionRevealOffset(options, ranges[0]!.head, true)
-    this.runInOperation(() => this.applyRequestedSelections(ranges, 'editor.setSelections', reveal))
+    this.runInOperation(() =>
+      this.applyRequestedSelections(ranges, 'editor.setSelections', reveal, 0),
+    )
   }
 
   jumpTo(anchor: number, head = anchor, cause: JumpCause = 'provider'): void {

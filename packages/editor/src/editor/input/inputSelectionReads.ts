@@ -56,12 +56,13 @@ export function primarySelectionHeadOffset(change: DocumentSessionChange): numbe
 
 export function resolveViewSelections(
   session: DocumentSession | null,
+  order: 'document' | 'primary' = 'document',
 ): readonly EditorResolvedSelection[] {
-  const snapshot = session?.getSnapshot()
-  const selections = session?.getSelections().selections ?? []
-  if (!snapshot) return []
+  if (!session) return []
+  const snapshot = session.getSnapshot()
+  const set = session.getSelections()
 
-  return selections.map((selection) => {
+  const ranges = set.selections.map((selection) => {
     const resolved = resolveSelection(snapshot, selection)
     return {
       anchorOffset: resolved.anchorOffset,
@@ -71,6 +72,13 @@ export function resolveViewSelections(
       affinity: resolved.affinity,
     }
   })
+  // Keep the canonical order for paint, edits and cursor history.
+  const primary = lastAddedSelectionIndex(set)
+  if (order === 'primary' && primary > 0) {
+    const [first] = ranges.splice(primary, 1)
+    if (first) ranges.unshift(first)
+  }
+  return ranges
 }
 
 export function survivingPrimarySelectionAffinity(

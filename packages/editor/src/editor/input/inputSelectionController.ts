@@ -225,8 +225,10 @@ export class InputSelectionController {
     this.options.view.clearSelection()
   }
 
-  resolveViewSelections(): readonly EditorResolvedSelection[] {
-    return resolveViewSelections(this.session)
+  resolveViewSelections(
+    order: 'document' | 'primary' = 'document',
+  ): readonly EditorResolvedSelection[] {
+    return resolveViewSelections(this.session, order)
   }
 
   applySelectAllCommand(context: EditorCommandContext): boolean {
@@ -277,9 +279,11 @@ export class InputSelectionController {
     }
 
     const snapshot = session.getSnapshot()
-    const resolvedSelections = session
-      .getSelections()
-      .selections.map((selection) => resolveSelection(snapshot, selection))
+    const current = session.getSelections()
+    const primaryIndex = lastAddedSelectionIndex(current)
+    const resolvedSelections = current.selections.map((selection) =>
+      resolveSelection(snapshot, selection),
+    )
     if (resolvedSelections.length === 0) return false
 
     const readLine = createNavigationLineReader(snapshot, session.getTextSnapshot())
@@ -298,7 +302,7 @@ export class InputSelectionController {
         atomicRanges: this.options.view.atomicRanges(),
       }),
     }))
-    const primary = navigation[0]
+    const primary = navigation[primaryIndex]
     if (!primary?.target) return false
 
     const start = context.event ? eventStartMs(context.event) : nowMs()
@@ -312,7 +316,7 @@ export class InputSelectionController {
         goal: target.goal ?? SelectionGoal.none(),
       })
     }
-    const change = session.setSelections(selections)
+    const change = session.setSelections(selectionsWithLastAddedAtEnd(selections, primaryIndex))
     this.#browser.markSessionSelectionForNextInput()
     this.options.view.revealCaret(primary.target.offset, primary.target.affinity)
     this.#editing.applyChange(change, primary.target.timingName, start)
@@ -451,10 +455,10 @@ export class InputSelectionController {
   }
 }
 
-function selectionsWithLastAddedAtEnd(
-  selections: readonly EditorSelectionRange[],
+function selectionsWithLastAddedAtEnd<T>(
+  selections: readonly T[],
   lastAddedIndex: number | undefined,
-): readonly EditorSelectionRange[] {
+): readonly T[] {
   // Session selection ids encode creation order. Replaying the saved last-added range last restores
   // that identity; callers still use the untouched array's first item for primary reveal semantics.
   if (lastAddedIndex === undefined || lastAddedIndex === selections.length - 1) return selections
