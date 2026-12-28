@@ -223,8 +223,8 @@ function appendMarker(
     if (count <= 0 || span.end - span.start <= 2 * count) return
     const start = span.start + count
     const end = span.end - count
-    specs.push(replacement(span.start, start, '', 'marker', group))
-    specs.push(replacement(end, span.end, '', 'marker', group))
+    specs.push({ ...replacement(span.start, start, '', 'marker', group), delimiter: true })
+    specs.push({ ...replacement(end, span.end, '', 'marker', group), delimiter: true })
     styles.push({ start, end, style })
     return
   }
