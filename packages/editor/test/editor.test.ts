@@ -3009,6 +3009,46 @@ describe('Editor', () => {
       ])
     })
 
+    it.each([
+      { inputType: 'deleteSoftLineBackward', before: [2, 1, 5], expected: 'c\nef', heads: [0, 2] },
+      { inputType: 'deleteHardLineForward', before: [2, 1, 5], expected: 'a\nd', heads: [1, 3] },
+      { inputType: 'deleteHardLineBackward', before: [4, 1, 2], expected: 'c\ndef', heads: [2, 0] },
+    ])(
+      'keeps the primary caret through grouped $inputType',
+      ({ inputType, before, expected, heads }) => {
+        const session = createDocumentSession('abc\nde')
+        editor.attachSession(session)
+        editor.focus()
+        // During a deferred textarea refresh, the editor handles native deletion itself.
+        editorInput().dispatchEvent(createInsertEvent('f'))
+        session.setSelections([
+          { anchor: before[1]! },
+          { anchor: before[2]! },
+          { anchor: before[0]! },
+        ])
+        const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
+        editorInput().dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(editor.getText()).toBe(expected)
+        expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual(heads)
+        expect(editor.undo()).toBe(true)
+        expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual(before)
+      },
+    )
+
+    it.each([
+      ['editor.action.insertLineBefore', 9],
+      ['editor.action.insertLineAfter', 13],
+      ['editor.action.deleteLines', 4],
+      ['deleteWordLeft', 6],
+    ] as const)('keeps the primary group through %s', (command, primary) => {
+      editor.setText('abc\nmid\ndef\ngap\nend')
+      editor.setSelections([10, 1, 2, 9, 17].map((anchor) => ({ anchor })))
+      expect(editor.dispatchCommand(command)).toBe(true)
+      expect(editor.getSelections()).toHaveLength(3)
+      expect(editor.getSelections()[0]?.headOffset).toBe(primary)
+    })
+
     it('deletes the selection a browser took away with no beforeinput to say so', () => {
       const session = createDocumentSession('alpha beta')
       session.setSelection(6, 10)

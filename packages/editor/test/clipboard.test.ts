@@ -36,6 +36,16 @@ describe('clipboard', () => {
   })
 
   describe('cut', () => {
+    it('keeps the active line when cutting several carets from one line', () => {
+      const clipboard = createClipboard()
+      editor.setText('abc\nmid\ndef\nend')
+      editor.setSelections([{ anchor: 2 }, { anchor: 1 }, { anchor: 9 }])
+      clipboard.cut()
+      expect(clipboard.text()).toBe('abc\ndef\n')
+      expect(editor.getText()).toBe('mid\nend')
+      expect(editor.getSelections().map(({ headOffset }) => headOffset)).toEqual([0, 4])
+    })
+
     it('takes the selection out of the document and onto the clipboard', () => {
       const clipboard = createClipboard()
       editor.setText('alpha beta')
@@ -315,6 +325,29 @@ describe('clipboard', () => {
 
       expect(editor.materializeFullText()).toBe('one two three\none\ntwo\nthree one\ntwo\nthree C')
     })
+
+    it.each([
+      { copyFirstOnly: false, expected: 'abc\nabc\ndef\ndef' },
+      { copyFirstOnly: true, expected: 'abc\nabc\nabc\ndef' },
+    ])(
+      'preserves the primary line on grouped paste with copyFirstOnly=$copyFirstOnly',
+      ({ copyFirstOnly, expected }) => {
+        const clipboard = createClipboard()
+        editor.setText('abc\ndef')
+        const carets = [{ anchor: 2 }, { anchor: 1 }, { anchor: 5 }]
+        editor.setSelections(copyFirstOnly ? carets.slice(0, 1) : carets)
+        clipboard.copy()
+        editor.setSelections(carets)
+        clipboard.paste()
+        expect(editor.getText()).toBe(expected)
+        const heads = () => editor.getSelections().map(({ headOffset }) => headOffset)
+        expect(heads()).toEqual([4, 12])
+        expect(editor.undo()).toBe(true)
+        expect(heads()).toEqual([2, 1, 5])
+        expect(editor.redo()).toBe(true)
+        expect(heads()).toEqual([4, 12])
+      },
+    )
 
     it('lands a payload copied off a caret as a line of its own', () => {
       const clipboard = createClipboard()

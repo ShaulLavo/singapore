@@ -5,6 +5,7 @@ import {
   type DocumentSessionChange,
   type DocumentSessionSelectionRange,
   type SelectionAffinity,
+  type TextEdit,
 } from '@singapore-editor/core'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { lastAddedSelectionIndex, type ResolvedSelection } from '@singapore-editor/core/internals'
@@ -61,14 +62,27 @@ export function primarySelectionHeadOffset(change: DocumentSessionChange): numbe
   return resolveSelection(change.snapshot, selection).headOffset
 }
 
-/** Keep the active range when an edit maps each input range to one output in document order. */
+/** One output per selection, or one per group of lines or overlapping deletions. */
 export function mappedEditSelections<T>(
   session: DocumentSession,
   ranges: readonly T[],
+  edits: readonly TextEdit[],
+  groupEdge: 'start' | 'end' = 'start',
 ): readonly T[] {
+  if (ranges.length < 2) return ranges
   const current = session.getSelections()
-  if (ranges.length !== current.selections.length) return ranges
-  return selectionsWithLastAddedAtEnd(ranges, lastAddedSelectionIndex(current))
+  if (ranges.length === current.selections.length)
+    return selectionsWithLastAddedAtEnd(ranges, lastAddedSelectionIndex(current))
+
+  // Grouped edits are ordered in the original document. A line inserted after
+  // a group is anchored at its end. Line paste and deletion use the start.
+  const primary = primaryResolvedSelection(session)
+  if (!primary || ranges.length !== edits.length) return ranges
+  const group =
+    groupEdge === 'end'
+      ? edits.findIndex(({ to }) => to >= primary.startOffset)
+      : edits.findLastIndex(({ from }) => from <= primary.startOffset)
+  return selectionsWithLastAddedAtEnd(ranges, Math.max(0, group))
 }
 
 export function resolveViewSelections(

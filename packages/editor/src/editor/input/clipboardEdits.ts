@@ -182,7 +182,7 @@ function applyPasteEdits(
 ): DocumentSessionChange {
   session.breakTypingRun()
   const change = session.applyEdits(edits, {
-    selections: mappedEditSelections(session, selections),
+    selections: mappedEditSelections(session, selections, edits),
   })
   session.breakTypingRun()
   return change
