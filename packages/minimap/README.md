@@ -30,7 +30,7 @@ editor.setText('const value = 1\n')
 
 - `createMinimapPlugin()` adds the overview.
 - In the checkout, `minimap()` creates a reusable request for a plugin list. Each editor gets its own overview.
-- `side` chooses its edge.
+- `side` chooses its edge. Updating a `minimap()` request from right to left keeps the same canvas, worker and markers.
 - `showSlider` controls the viewport marker.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/minimap/overview/)

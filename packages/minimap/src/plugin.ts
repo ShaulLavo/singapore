@@ -7,6 +7,7 @@ import {
   type EditorMinimapDecoration,
   type EditorMinimapFeature,
   type EditorPlugin,
+  type EditorPluginContext,
   type EditorViewContribution,
   type EditorViewContributionContext,
   EditorViewContributionUpdateKind,
@@ -27,27 +28,59 @@ import { canUseMinimapWorker, MinimapWorkerClient, type MinimapHost } from './wo
 export const minimap = createPluginFactory<EditorMinimapOptions>({
   name: 'minimap',
   create: createMinimapPlugin,
+  reconfigure: (plugin, options) => plugin instanceof MinimapPlugin && plugin.configure(options),
 })
 
 export function createMinimapPlugin(options: EditorMinimapOptions = {}): EditorPlugin {
-  const resolved = resolveMinimapOptions(options)
-  const decorations = new MinimapDecorationRegistry()
+  return new MinimapPlugin(resolveMinimapOptions(options))
+}
 
-  return {
-    name: 'minimap',
-    requiresRows: true,
-    activate(context) {
-      return [
-        context.registerCapabilityContribution({
-          createContribution: (contributionContext) =>
-            createMinimapFeatureContribution(contributionContext, decorations),
-        }),
-        context.registerViewContribution({
-          createContribution: (contributionContext) =>
-            createMinimapContribution(contributionContext, resolved, decorations),
-        }),
-      ]
-    },
+class MinimapPlugin implements EditorPlugin {
+  readonly name = 'minimap'
+  readonly requiresRows = true
+  private refresh?: (presentationOnly: boolean) => void
+
+  constructor(private options: ResolvedMinimapOptions) {}
+
+  configure(input: EditorMinimapOptions): boolean {
+    const previous = this.options
+    this.options = resolveMinimapOptions(input)
+    const keys = Object.keys(this.options) as (keyof ResolvedMinimapOptions)[]
+    const presentationOnly = keys.every(
+      (key) =>
+        key === 'side' ||
+        key === 'autohide' ||
+        key === 'showSlider' ||
+        previous[key] === this.options[key],
+    )
+    this.refresh?.(presentationOnly)
+    return true
+  }
+
+  activate(context: EditorPluginContext) {
+    const decorations = new MinimapDecorationRegistry()
+    const capability = context.registerCapabilityContribution({
+      createContribution: (view) => createMinimapFeatureContribution(view, decorations),
+    })
+    let contribution: MinimapContribution | null = null
+    const mount = () =>
+      context.registerViewContribution({
+        createContribution: (view) => {
+          contribution = createMinimapContribution(view, this.options, decorations)
+          return contribution
+        },
+      })
+    let view = mount()
+    this.refresh = (presentationOnly) => {
+      if (presentationOnly) return contribution?.configurePresentation(this.options)
+      view.dispose()
+      view = mount()
+    }
+    const dispose = () => {
+      this.refresh = undefined
+      view.dispose()
+    }
+    return [capability, { dispose }]
   }
 }
 
@@ -66,7 +99,7 @@ function createMinimapContribution(
   context: EditorViewContributionContext,
   options: ResolvedMinimapOptions,
   decorations: MinimapDecorationRegistry,
-): EditorViewContribution | null {
+): MinimapContribution | null {
   if (!options.enabled) return null
   if (!canUseMinimapWorker()) return null
 
@@ -77,9 +110,9 @@ const SLIDER_PREPARE_BUDGET_MS = 32
 const SLIDER_TIMEOUT_LIMIT = 2
 
 class MinimapContribution implements EditorViewContribution {
-  public readonly snapshotKey: string
+  public snapshotKey: string
   private readonly context: EditorViewContributionContext
-  private readonly options: ResolvedMinimapOptions
+  private options: ResolvedMinimapOptions
   private readonly host: MinimapHost
   private readonly client: MinimapWorkerClient
   private readonly decorationSubscription: EditorDisposable
@@ -126,6 +159,22 @@ class MinimapContribution implements EditorViewContribution {
     this.wheelScrollRegistration = registerWheelScrollTarget(context, this.host.root)
     this.installPointerHandlers()
     this.client.update(this.latestSnapshot, 'document')
+  }
+
+  public configurePresentation(options: ResolvedMinimapOptions): void {
+    if (this.disposed) return
+    const previous = this.options.side
+    this.options = options
+    this.snapshotKey = `minimap:${JSON.stringify(options)}`
+    this.host.root.className = hostClassName(options)
+    if (previous === options.side) return
+    this.host.root.style[previous] = ''
+    this.appliedReservedWidth = 0
+    this.layoutSignature = ''
+    this.scrollBox = null
+    this.context.reserveOverlayWidth(previous, 0)
+    if (this.latestSnapshot.geometryCommitted !== false && this.context.hasDocument())
+      this.synchronizeLayoutReservation()
   }
 
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {

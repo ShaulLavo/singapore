@@ -3,6 +3,7 @@ import { createDocumentSession } from '@singapore-editor/core'
 import {
   createFoldingPlugin,
   Editor,
+  EDITOR_MINIMAP_FEATURE,
   type EditorViewContributionContext,
 } from '@singapore-editor/dom'
 
@@ -32,6 +33,38 @@ afterEach(() => {
 })
 
 describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the browser', () => {
+  it('moves sides without losing decorations or replacing the canvas and worker', async () => {
+    const { editor, host } = mount('line\n'.repeat(150), minimap({ side: 'right' }))
+    await stable(1)
+    const canvas = host.querySelector('.editor-minimap-canvas')
+    const registry = editor.get(EDITOR_MINIMAP_FEATURE)!
+    const marker = {
+      startLineNumber: 2,
+      endLineNumber: 2,
+      startColumn: 1,
+      endColumn: 3,
+      position: 'inline' as const,
+      color: '#dd5522',
+    }
+    registry.setDecorations('review', [marker])
+    editor.update({ plugins: [minimap({ side: 'left' })] })
+    await stable(1)
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)).toBe(registry)
+    expect(registry.getDecorations()).toEqual([marker])
+    expect(host.querySelector('.editor-minimap-left .editor-minimap-canvas')).toBe(canvas)
+    expect(host.querySelector<HTMLElement>('.editor-minimap')!.style.right).toBe('')
+    expect(actors).toHaveLength(1)
+    editor.update({ plugins: [minimap({ side: 'right' })] })
+    expect(host.querySelector('.editor-minimap-right .editor-minimap-canvas')).toBe(canvas)
+    expect(host.querySelector<HTMLElement>('.editor-minimap')!.style.left).toBe('')
+    editor.update({ plugins: [minimap({ scale: 2 })] })
+    await stable(1)
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)).toBe(registry)
+    expect(registry.getDecorations()).toEqual([marker])
+    registry.clearDecorations('review')
+    expect(editor.get(EDITOR_MINIMAP_FEATURE)?.getDecorations()).toEqual([])
+  })
+
   it('shares equivalent requests in a view and releases each view independently', async () => {
     const options = { maxColumn: 16 }
     const request = minimap(options)
