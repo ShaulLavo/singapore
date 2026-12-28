@@ -1429,7 +1429,7 @@ export class Editor {
 
   private syncPluginLanguage(): void {
     this.lifecycle.configure({})
-    this.diagnostics.checkLanguage()
+    this.diagnostics.checkLanguage('plugins')
   }
 
   dispatchCommand(command: EditorAnyCommandId, context: EditorCommandContext = {}): boolean {

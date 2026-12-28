@@ -12,6 +12,8 @@ type SetupIssue = Exclude<
 export class EditorDiagnostics {
   private readonly issues = new Map<SetupIssue['code'], SetupIssue>()
   private disposed = false
+  private lastLanguage: string | null = null
+  private hadLanguagePlugin = false
 
   constructor(
     private readonly onDiagnostic: EditorOptions['onDiagnostic'],
@@ -33,9 +35,21 @@ export class EditorDiagnostics {
     if (dev) console.warn('[Singapore]', issue)
   }
 
-  checkLanguage(): void {
+  checkLanguage(source?: 'plugins'): void {
     if (this.disposed) return
-    if (!this.languageId) {
+    const language = this.languageId
+    const claimed = language !== null && this.plugins.hasLanguagePlugin(language)
+    // Lazy UI plugins share the document analysis queue. Registering one should
+    // not schedule a redundant language check ahead of the next text change.
+    if (
+      source === 'plugins' &&
+      this.lastLanguage === language &&
+      this.hadLanguagePlugin === claimed
+    )
+      return
+    this.lastLanguage = language
+    this.hadLanguagePlugin = claimed
+    if (!language) {
       this.issues.delete('MISSING_LANGUAGE_PROVIDER')
       return
     }
