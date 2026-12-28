@@ -296,6 +296,38 @@ describe('TypeScript worker session', () => {
       expect(await diagnosticCodes(session, uri)).toEqual([])
     },
   )
+  it('keeps canonical text when a linked manifest adds package mirrors', async () => {
+    const session = rawSession()
+    const manifest = { path: '/src/metadata.json', text: '{"name":"pkg"}' }
+    const link = { path: '/link/package.json', text: '{}' }
+    const source = { path: '/src/index.ts', text: 'export const value = 1' }
+    const alias = { path: '/link/index.ts', text: 'export const value = "stale"' }
+    const direct = {
+      path: '/main.ts',
+      text: 'import {value} from "./src/index"; export const n: number = value',
+    }
+    const viaPackage = { path: '/other.ts', text: direct.text.replace('./src/index', 'pkg') }
+    await initialize(session, {
+      canonicalPaths: { [link.path]: manifest.path, [alias.path]: source.path },
+    })
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [manifest, link, source, alias, direct, viaPackage],
+    })
+    const check = async () => {
+      expect(await diagnosticCodes(session, 'file:///main.ts')).toEqual([])
+      expect(await diagnosticCodes(session, 'file:///other.ts')).toEqual([])
+    }
+    await check()
+    // Rebuild with logical package paths so deleting the source exercises the link's own bytes.
+    const config = { path: '/tsconfig.json', text: '{"compilerOptions":{"preserveSymlinks":true}}' }
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [config] })
+    await check()
+    session.notify(DELETE_WORKSPACE_FILES, { paths: [source.path] })
+    expect(await diagnosticCodes(session, 'file:///main.ts')).toContain(2307)
+    expect(await diagnosticCodes(session, 'file:///other.ts')).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [source] })
+    await check()
+  })
   it('pushes diagnostics to a client that does not pull', async () => {
     const session = rawSession()
     await initialize(session)
