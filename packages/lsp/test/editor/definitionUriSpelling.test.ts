@@ -1,9 +1,11 @@
 import { arrayLspLineStarts, type LspTextDocumentSnapshot } from '../../src/index'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { LanguageServerSet } from '../../src/editor/connection/serverSet'
 
 import {
   preferredDefinitionTarget,
   preferredJumpableDefinitionTarget,
+  requestDefinition,
 } from '../../src/editor/definitionNavigation'
 import type { LanguageServerDefinitionTarget } from '../../src/editor/types'
 
@@ -36,6 +38,36 @@ describe('a definition target the server escaped differently from the open docum
     expect(preferredDefinitionTarget(OPENED_AS, { targets: [inNodeModules, sameDocument] })).toBe(
       sameDocument,
     )
+  })
+
+  it('only filters enclosing redirects on request and keeps other definitions', async () => {
+    const originSelectionRange = target(OPENED_AS, 0).range
+    const local = {
+      originSelectionRange,
+      targetUri: SERVER_SPELLING,
+      targetRange: { start: originSelectionRange.start, end: { line: 0, character: 15 } },
+      targetSelectionRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 11 } },
+    }
+    const other = { ...local, targetUri: 'file:///other.ts' }
+    const router = new LanguageServerSet([])
+    vi.spyOn(router, 'hasReady').mockReturnValue(true)
+    const rpc = vi
+      .spyOn(router, 'request')
+      .mockResolvedValueOnce([local, other])
+      .mockResolvedValueOnce([local, other])
+      .mockResolvedValueOnce([{ range: local.targetSelectionRange }])
+    const request = { uri: OPENED_AS, document, offset: 2 }
+    const ordinary = await requestDefinition(router, request)
+    expect(ordinary.targets.map((item) => item.uri)).toEqual([SERVER_SPELLING, other.targetUri])
+    expect(rpc).toHaveBeenCalledTimes(1)
+    const links = await requestDefinition(router, { ...request, matchEnclosingName: true })
+    expect(links.targets.map((item) => item.uri)).toEqual([other.targetUri])
+    expect(rpc.mock.calls.at(-1)?.[0]).toBe('textDocument/documentHighlight')
+
+    rpc.mockClear().mockResolvedValueOnce([other])
+    const external = await requestDefinition(router, { ...request, matchEnclosingName: true })
+    expect(external.targets).toEqual(links.targets)
+    expect(rpc).toHaveBeenCalledTimes(1)
   })
 
   it('is not offered as a jump when it is the identifier under the pointer', () => {

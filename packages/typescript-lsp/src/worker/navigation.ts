@@ -1,4 +1,4 @@
-import type ts from 'typescript-api'
+import ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { locationsOf, projectSpans, type DocumentContext } from './context'
 import type { WorkspaceProgram } from './projectHost'
@@ -8,15 +8,37 @@ const DOCUMENT_HIGHLIGHT_TEXT = 1
 const DOCUMENT_HIGHLIGHT_READ = 2
 const DOCUMENT_HIGHLIGHT_WRITE = 3
 
-export function definition(ctx: DocumentContext, params: unknown): lsp.Location[] {
+export function definition(
+  ctx: DocumentContext,
+  params: unknown,
+  linkSupport: boolean,
+): lsp.Location[] | lsp.LocationLink[] {
   const offset = requestOffset(ctx, params)
   if (offset === null) return []
 
   const service = ctx.env.languageService
   const fileName = ctx.document.fileName
   const withSpan = service.getDefinitionAndBoundSpan(fileName, offset)
-  const definitions = withSpan?.definitions ?? service.getDefinitionAtPosition(fileName, offset)
-  return locationsOf(ctx, definitions ?? [])
+  const definitions =
+    withSpan?.definitions ?? service.getDefinitionAtPosition(fileName, offset) ?? []
+  if (!linkSupport) return locationsOf(ctx, definitions)
+
+  const originSelectionRange = withSpan && ctx.lines.range(withSpan.textSpan)
+  return definitions.flatMap((item) => {
+    const lines = ctx.linesOf(item.fileName)
+    if (!lines) return []
+    const targetSelectionRange = lines.range(item.textSpan)
+    const targetRange =
+      item.contextSpan && ts.textSpanContainsTextSpan(item.contextSpan, item.textSpan)
+        ? lines.range(item.contextSpan)
+        : targetSelectionRange
+    return {
+      originSelectionRange,
+      targetUri: ctx.uriOf(item.fileName),
+      targetRange,
+      targetSelectionRange,
+    }
+  })
 }
 
 export function references(
