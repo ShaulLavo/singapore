@@ -3,7 +3,12 @@ import { protocolLanguageId } from '../paths'
 
 const ROOT = '/'
 
-type OpenFile = { path: string; text: string; kind: ts.ScriptKind }
+type OpenFile = {
+  readonly owner: string
+  readonly path: string
+  readonly text: string
+  readonly kind: ts.ScriptKind
+}
 
 function scriptKind(fileName: string, languageId = ''): ts.ScriptKind {
   const language = protocolLanguageId(languageId)
@@ -123,7 +128,7 @@ export class ProjectHost {
     const canonical = this.#owner(fileName)
     if (!this.#exists(fileName, canonical)) this.#clearResolutions()
     const owners = this.#openOwners.get(canonical) ?? new Map<string, OpenFile>()
-    const file = { path: fileName, text, kind: scriptKind(fileName, language) }
+    const file = { owner, path: fileName, text, kind: scriptKind(fileName, language) }
     const previous = owners.get(owner)
     if (
       previous?.path === fileName &&
@@ -169,6 +174,10 @@ export class ProjectHost {
     const path = this.mirrors[fileName] ?? fileName
     const target = this.canonicalPaths[path]
     return target && this.#exists(target) ? target : path
+  }
+
+  public openOverlay(fileName: string): OpenFile | undefined {
+    return this.#overlay(this.#owner(fileName), this.canonical(fileName))
   }
 
   #text(fileName: string): string | undefined {
@@ -219,9 +228,7 @@ export class ProjectHost {
       getCompilationSettings: () => options,
       getProjectVersion: () => String(this.#projectVersion),
       getScriptFileNames: roots,
-      getScriptKind: (fileName) =>
-        this.#overlay(this.#owner(fileName), this.canonical(fileName))?.kind ??
-        ts.ScriptKind.Unknown,
+      getScriptKind: (fileName) => this.openOverlay(fileName)?.kind ?? ts.ScriptKind.Unknown,
       getScriptVersion: (fileName) => String(this.#versions.get(this.#owner(fileName)) ?? 0),
       getScriptSnapshot: (fileName) => {
         const text = read(fileName)
