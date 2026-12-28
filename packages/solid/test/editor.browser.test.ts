@@ -25,6 +25,43 @@ afterEach(() => {
 })
 
 describe('Solid Editor', () => {
+  it.each(['fresh', 'already queued', 'superseded'] as const)(
+    'resolves %s selections derived from a committed composition',
+    async (when) => {
+      const [file, setFile] = createSignal({ defaultText: '', languageId: '' })
+      let controller!: ReturnType<typeof createEditor>
+      const selection = () => {
+        const length = controller.textSnapshot()?.length
+        if (length === 3 || (when === 'already queued' && file().languageId))
+          return { anchor: 0, head: 2 }
+      }
+      const mounted = mountView(() => {
+        const host = document.createElement('div')
+        controller = createEditor({
+          document: file,
+          inputRoute: 'textarea',
+          height: 'content',
+          selection,
+        })
+        controller.ref(host)
+        return host
+      })
+      const editor = controller.editor()!
+      const input = editor.getInputElement()
+      input.focus()
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      setFile({ defaultText: '', languageId: 'plaintext' })
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本語' }))
+      if (when === 'superseded') editor.setSelection(0)
+      await expect.poll(() => editor.getState().languageId).toBe('plaintext')
+      expect(editor.getSelections()).toMatchObject([
+        { anchorOffset: 0, headOffset: when === 'superseded' ? 0 : 2 },
+      ])
+      await userEvent.keyboard('xy')
+      expect(mounted.text()).toBe(when === 'superseded' ? 'xy日本語' : 'xy語')
+    },
+  )
+
   it.each(draftInputs)(
     'keeps the first draft input through a reactive read after %s',
     async (action, head, text) => {

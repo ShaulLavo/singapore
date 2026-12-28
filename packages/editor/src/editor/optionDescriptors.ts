@@ -424,14 +424,16 @@ export function createEditorOptionTracker() {
     }
   }
 
-  function prepare(descriptor: EditorOptionDescriptor, input: unknown) {
+  function prepare(descriptor: EditorOptionDescriptor, input: unknown, onNewRequest?: () => void) {
     const value = descriptor.validate(input)
     const previous = latest[descriptor.id]
+    const same = previous && descriptor.equals(previous.value, value)
     const request: OptionRequest = {
       value,
-      state: previous && descriptor.equals(previous.value, value) ? previous.state : 'queued',
+      state: same ? previous.state : 'queued',
     }
     latest[descriptor.id] = request
+    if (!same) onNewRequest?.()
 
     return (editor: EditorOptionTarget) => {
       if (request !== latest[descriptor.id]) return

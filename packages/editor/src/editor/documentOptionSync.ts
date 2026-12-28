@@ -138,6 +138,7 @@ export function createEditorDocumentOptionSync() {
   let knownSource: TextSnapshot | null = null
   let applying: DocumentWrite | null = null
   let selectionId: number | undefined
+  let queuedSnapshot: number | undefined
 
   function applyDocumentText(run: () => void, session?: EditorBufferSession | null): void {
     const previous = applying
@@ -156,6 +157,7 @@ export function createEditorDocumentOptionSync() {
   function resetControls() {
     deferred = null
     selectionId = undefined
+    queuedSnapshot = undefined
     controls.reset()
   }
 
@@ -174,30 +176,24 @@ export function createEditorDocumentOptionSync() {
     selectionId = input && session ? identity(session.getSelections()) : undefined
   }
 
-  function prepareControl(descriptor: EditorOptionDescriptor, input: unknown) {
-    const apply = controls.prepare(descriptor, input)
-    if (descriptor.name !== 'selection') return apply
+  function prepareControl(descriptor: EditorOptionDescriptor, input: unknown, queuedFrom?: Editor) {
+    if (descriptor.name !== 'selection') return controls.prepare(descriptor, input)
+    // An identical prop still describes the original request. A reactive view
+    // can ask for a new one as soon as it measures the committed text.
+    const apply = controls.prepare(descriptor, input, () => {
+      queuedSnapshot = queuedFrom && identity(queuedFrom.getTextSnapshot())
+      if (queuedFrom) rememberSelection(queuedFrom.getBufferSession(), input)
+    })
     return (editor: Editor) => {
       apply(editor)
       rememberSelection(editor.getBufferSession(), input)
     }
   }
 
-  function queueControl(
-    queue: DeferredControls,
-    editor: Editor,
-    descriptor: EditorOptionDescriptor,
-    input: unknown,
-  ) {
-    if (descriptor.name === 'selection') {
-      const session = editor.getBufferSession()
-      checkSelection(session, queue)
-      rememberSelection(session, input)
-    }
-    queue.set(descriptor, prepareControl(descriptor, input))
-  }
-
   function noteEdit(change: DocumentSessionChange) {
+    // A request based on this snapshot is already newer than the edit, even
+    // if the edit notification arrived after a layout or snapshot observer.
+    if (deferred && queuedSnapshot === identity(change.textSnapshot)) return
     if (applying && isHostEdit(applying, change)) {
       if (selectionId !== undefined) selectionId = identity(change.selections)
       return
@@ -278,7 +274,10 @@ export function createEditorDocumentOptionSync() {
     },
     applyControl(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown) {
       if (!editor) return
-      if (deferred) return queueControl(deferred, editor, descriptor, input)
+      if (deferred) {
+        deferred.set(descriptor, prepareControl(descriptor, input, editor))
+        return
+      }
       // A pending file gets its own controls when it opens. A draft already
       // owns the zero caret and must not replay its range over the first edit.
       if (descriptor.name === 'selection') {
