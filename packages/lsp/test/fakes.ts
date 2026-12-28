@@ -16,9 +16,16 @@ export class FakeTransport implements LspManagedTransport {
   public closed = false
   private readonly handlers = new Set<LspTransportHandler>()
   private readonly closeHandlers = new Set<(error?: unknown) => void>()
+  private readonly sendWaiters = new Set<() => void>()
 
   public send(message: string): void {
     this.sent.push(message)
+    for (const resolve of this.sendWaiters) resolve()
+    this.sendWaiters.clear()
+  }
+
+  public nextSend(): Promise<void> {
+    return new Promise((resolve) => this.sendWaiters.add(resolve))
   }
 
   public subscribe(handler: LspTransportHandler): void {

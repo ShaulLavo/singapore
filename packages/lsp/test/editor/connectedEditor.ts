@@ -242,11 +242,10 @@ export async function connectedEditor(
   await vi.waitUntil(() => connected, { interval: 1, timeout: 1000 })
 
   const awaitRequest = async (method: string, count = 1): Promise<void> => {
-    await vi.waitUntil(
-      () =>
-        transport.sent.map(jsonMessage).filter((sent) => sent.method === method).length >= count,
-      { interval: 1, timeout: 1000 },
-    )
+    for (let index = 0; count > 0; index++) {
+      if (index === transport.sent.length) await transport.nextSend()
+      if (jsonMessage(transport.sent[index]).method === method) count--
+    }
   }
 
   const answer = (method: string, result: unknown): void => {
