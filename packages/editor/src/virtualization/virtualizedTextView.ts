@@ -965,6 +965,7 @@ export class VirtualizedTextView {
 
   public scrollBy(delta: EditorScrollPosition): boolean {
     if (this.isPageScrolled || this.view.provisional) return false
+    if (delta.top && Number.isFinite(delta.top)) this.pendingReveal = null
     return scrollViewportBy(this.view, delta)
   }
 
@@ -1071,6 +1072,7 @@ export class VirtualizedTextView {
       this.reveal(offset, RevealBlock.nearest)
       return
     }
+    this.pendingReveal = null
     scrollToRow(this.view, rowForOffset(this.view, offset))
   }
 
