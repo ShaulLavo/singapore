@@ -4,6 +4,7 @@ import { batch, createRoot, createSignal } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { render } from 'solid-js/web'
 import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
+import { appendOutsideBinding, externalChanges } from '../../editor/test/factories/externalText'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
 import { definePlugin, type Editor, type EditorPlugin } from '@singapore-editor/dom'
@@ -285,6 +286,32 @@ describe('createEditor', () => {
 
     mounted.dispose()
   })
+
+  it.each(externalChanges)(
+    'preserves edits from %s when the controlled document recomputes',
+    async (source) => {
+      const [document, setDocument] = createSignal({ documentId: 'a.ts', text: 'one' })
+      const onTextChange = vi.fn()
+      const mounted = mountInRoot({ document, onTextChange })
+      try {
+        const editor = mounted.controller.editor()!
+        const sync = vi.spyOn(editor, 'syncText')
+        appendOutsideBinding(editor, source)
+        expect(editor.getText()).toBe('one shared')
+        setDocument({ ...document() })
+        await flushEffects()
+        expect(editor.getText()).toBe('one shared')
+        expect(sync).not.toHaveBeenCalled()
+        expect(onTextChange).not.toHaveBeenCalled()
+        setDocument({ ...document(), text: 'parent' })
+        await flushEffects()
+        expect(editor.getText()).toBe('parent')
+        expect(onTextChange).not.toHaveBeenCalled()
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
 
   it('applies controlled text as an edit and reports only user edits', async () => {
     const onTextChange = vi.fn()

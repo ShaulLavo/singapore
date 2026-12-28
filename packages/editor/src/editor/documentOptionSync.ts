@@ -137,6 +137,8 @@ export function createEditorDocumentOptionSync() {
   let generation = 0
   let knownText: string | null = null
   let knownSource: TextSnapshot | null = null
+  let renderedText: string | undefined
+  let unreportedEdits = 0
   let applying: DocumentWrite | null = null
   let caret: { readonly session: number; selections: number } | undefined
   let queuedSnapshot: number | undefined
@@ -163,6 +165,9 @@ export function createEditorDocumentOptionSync() {
     const receive = (text: string) => {
       const view = editor()
       if (!view || applying) return
+      // The local text callback accounts for this edit only. An earlier peer
+      // edit is still absent from the parent's last rendered value.
+      if (unreportedEdits > 0) unreportedEdits--
       knownText = text
       knownSource = view.getTextSnapshot()
       read()?.(text)
@@ -175,17 +180,27 @@ export function createEditorDocumentOptionSync() {
       observeChange(change: DocumentSessionChange | null) {
         if (!change) return
         if (change.kind === DocumentSessionChangeKind.selection) return controls.caretMoved()
-        if (!change.edits.length) return
-        noteEdit(change)
-        if (applying || read()) return
-        knownText = null
-        knownSource = null
+        if (change.edits.length) noteEdit(change)
+        if (applying) return
+        // Every edit reaches the state listener first. Only local edits then
+        // reach receive(). A reconciliation can also replace just the snapshot.
+        if (renderedText !== undefined) {
+          if (change.edits.length && knownSource !== change.textSnapshot) unreportedEdits++
+          knownSource = change.textSnapshot
+        }
+        if (!change.edits.length || read()) return
+        if (renderedText === undefined) {
+          knownText = null
+          knownSource = null
+        }
         warnUnheardEdit()
       },
     }
   }
 
   function resetControls() {
+    renderedText = undefined
+    unreportedEdits = 0
     deferred = null
     caret = undefined
     queuedSnapshot = undefined
@@ -274,7 +289,12 @@ export function createEditorDocumentOptionSync() {
   function applySameDocument(editor: Editor, document: EditorBindingDocument): void {
     const { text } = document
     const configuration = documentConfiguration(document)
-    const pendingText = text === knownText && hasKnownSource(editor) ? undefined : text
+    if (text !== renderedText) unreportedEdits = 0
+    renderedText = text
+    // A peer may edit between a local proposal and its echo. Neither the
+    // previous prop nor the echo is a new write against that shared revision.
+    const consumed = text === knownText || unreportedEdits > 0
+    const pendingText = consumed && hasKnownSource(editor) ? undefined : text
     const requested = generation
     let settled = false
     const discard = () => {
@@ -351,6 +371,7 @@ export function createEditorDocumentOptionSync() {
       if (nextKey !== key) {
         // An unchanged range or scroll position still belongs to the new document.
         resetControls()
+        renderedText = document?.text
         key = nextKey
         generation += 1
         knownText = null

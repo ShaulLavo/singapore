@@ -203,6 +203,11 @@ even when both editors attach the same session object. A host `syncText` update
 reaches both views without triggering either text callback. Dispose each editor
 when its host goes away.
 
+In React and Solid, a peer edit can arrive before the parent echoes your last
+local edit. Rendering the previous value or that pending echo preserves the
+peer's text. A new value from the parent still updates the document. Use
+`onStateChange` to follow edits from every view.
+
 ## Migrating the experimental base entry
 
 The two experimental `/base` subpaths have been removed from this checkout.

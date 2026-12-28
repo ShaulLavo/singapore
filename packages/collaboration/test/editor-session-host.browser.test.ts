@@ -5,7 +5,61 @@ import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import { InMemoryTransport } from '@singapore-editor/collaboration/transports'
 import { createEditorBufferSession } from '@singapore-editor/core'
-import { Editor } from '@singapore-editor/dom'
+import { createEditorDocumentOptionSync, Editor } from '@singapore-editor/dom'
+
+test('an unchanged controlled render cannot publish a reversal to another peer', async () => {
+  const transport = new InMemoryTransport<Envelope>()
+  const connect = (peer: string) =>
+    new CollaborationSession({
+      peer,
+      room: 'controlled',
+      document: 'draft',
+      epoch: '1',
+      text: 'one',
+      transport: (router) => transport.connect(router),
+    })
+  const host = connect('local')
+  const remote = connect('remote')
+  const container = document.body.appendChild(document.createElement('section'))
+  const sync = createEditorDocumentOptionSync()
+  const localChanges: string[] = []
+  const text = sync.bindTextChanges(
+    () => local,
+    () => (next) => localChanges.push(next),
+    () => {},
+  )
+  const local: Editor = new Editor(container.appendChild(document.createElement('div')), {
+    get onTextChange() {
+      return text.listener
+    },
+    onStateChange: (_state, change) => text.observeChange(change),
+  })
+  const other = new Editor(container.appendChild(document.createElement('div')), {
+    defaultText: 'one',
+  })
+  try {
+    const render = () => sync.sync(local, { documentId: 'draft', text: 'one' })
+    render()
+    local.add(createCollaborationPlugin({ host }))
+    other.add(createCollaborationPlugin({ host: remote }))
+    other.insertText(' shared')
+    await expect.poll(() => local.getText()).toBe('one shared')
+    render()
+    expect(local.getText()).toBe('one shared')
+    expect(localChanges).toEqual([])
+    local.setSelection(local.getTextSnapshot().length)
+    local.insertText('!')
+    render()
+    expect(local.getText()).toBe('one shared!')
+    await expect.poll(() => other.getText()).toBe('one shared!')
+    expect(localChanges).toEqual(['one shared!'])
+  } finally {
+    local.dispose()
+    other.dispose()
+    container.remove()
+    await Promise.all([host.dispose(), remote.dispose()])
+  }
+})
 
 test('one session projects to independent views and stays live after they detach', async () => {
   const transport = new InMemoryTransport<Envelope>()

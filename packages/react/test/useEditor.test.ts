@@ -11,6 +11,7 @@ import {
 import {
   EditorTokenStore,
   type EditorHighlightResult,
+  createPieceTableSnapshot,
   createDocumentSession,
   createEditorTextBuffer,
   createEditorViewSession,
@@ -34,6 +35,7 @@ import {
   type ReactEditorStoreSnapshot,
 } from '../src'
 import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
+import { appendOutsideBinding, externalChanges } from '../../editor/test/factories/externalText'
 import { createCompositionEvent, insertTextEvent } from '../../editor/test/factories/beforeInput'
 import {
   beforeCompositionEnds,
@@ -1198,6 +1200,104 @@ describe('useEditor', () => {
     expect(mounted.controller.materializeFullText()).toBe('reloaded')
 
     mounted.dispose()
+  })
+
+  it.each(externalChanges)(
+    'preserves edits from %s across unrelated controlled renders',
+    (source) => {
+      const onTextChange = vi.fn()
+      const document = { documentId: 'a.ts', text: 'one' }
+      const mounted = mountReactEditor({ document, onTextChange })
+      try {
+        const editor = mounted.controller.getEditor()!
+        const sync = vi.spyOn(editor, 'syncText')
+        act(() => appendOutsideBinding(editor, source))
+        expect(editor.getText()).toBe('one shared')
+        mounted.render({ document: { ...document }, fontSize: 19, onTextChange })
+        expect(editor.getText()).toBe('one shared')
+        expect(sync).not.toHaveBeenCalled()
+        expect(onTextChange).not.toHaveBeenCalled()
+        mounted.render({ document: { ...document, text: 'parent' }, onTextChange })
+        expect(editor.getText()).toBe('parent')
+        expect(onTextChange).not.toHaveBeenCalled()
+      } finally {
+        mounted.dispose()
+      }
+    },
+  )
+
+  it('preserves peer input across an unchanged render and a late echo of the last local edit', () => {
+    const onTextChange = vi.fn()
+    const options = (text: string) => ({ document: { text, documentId: 'a' }, onTextChange })
+    const mounted = mountReactEditor(options('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => {
+        editor.insertText('!')
+      })
+      expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+      act(() => appendOutsideBinding(editor, 'peer'))
+      mounted.render(options('one'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('one!'))
+      expect(editor.getText()).toBe('one! shared')
+      mounted.render(options('parent'))
+      expect(editor.getText()).toBe('parent')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('retains remote text after a content-equivalent reconciliation', () => {
+    const options = { document: { text: 'one', documentId: 'a' }, onTextChange: vi.fn() }
+    const mounted = mountReactEditor(options)
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => appendOutsideBinding(editor, 'remote'))
+      act(() => editor.reconcile(createPieceTableSnapshot('one shared'), [], { edits: [] }))
+      mounted.render({ ...options, document: { ...options.document }, fontSize: 22 })
+      expect(editor.getText()).toBe('one shared')
+      expect(options.onTextChange).not.toHaveBeenCalled()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('does not roll back a peer while the next local proposal is waiting for React', () => {
+    const onTextChange = vi.fn()
+    const render = (text: string) => ({ document: { text }, onTextChange })
+    const mounted = mountReactEditor(render('one'))
+    try {
+      const editor = mounted.controller.getEditor()!
+      act(() => appendOutsideBinding(editor, 'peer'))
+      act(() => {
+        editor.setSelection(10)
+        editor.insertText('!')
+      })
+      expect(onTextChange).toHaveBeenCalledExactlyOnceWith('one shared!')
+      mounted.render(render('one'))
+      expect(editor.getText()).toBe('one shared!')
+      mounted.render(render('one shared!'))
+      mounted.render(render('one'))
+      expect(editor.getText()).toBe('one')
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('allows a controlled parent to decline a local edit before any external change', () => {
+    const options = { document: { text: 'one' }, onTextChange: vi.fn() }
+    const mounted = mountReactEditor(options)
+    try {
+      act(() => {
+        mounted.controller.commands.insertText('!')
+      })
+      mounted.render({ ...options, document: { ...options.document }, fontSize: 18 })
+      expect(mounted.controller.materializeFullText()).toBe('one')
+      expect(options.onTextChange).toHaveBeenCalledExactlyOnceWith('one!')
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('applies a new controlled text as an edit without reopening', () => {
