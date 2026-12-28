@@ -856,6 +856,7 @@ export class FixedRowVirtualizer {
 
     const attached = this.attached
     const nativeScrollTop = Math.max(0, attached?.element.scrollTop ?? 0)
+    if (isHiddenScrollReset(attached, this.scrollTop, nativeScrollTop)) return this.scrollTop
     this.#observedNativeScrollTop = nativeScrollTop
     const geometry = this.#scrollGeometry()
     const mappedTop = nativeScrollTopForLogical(this.scrollTop, geometry)
@@ -890,7 +891,8 @@ export class FixedRowVirtualizer {
     if (this.#isHidden() || this.#nativeScrollNeedsRestore || viewportHeight === 0) {
       return this.scrollLeft
     }
-    return this.attached?.element.scrollLeft ?? this.scrollLeft
+    const left = this.attached?.element.scrollLeft ?? this.scrollLeft
+    return isHiddenScrollReset(this.attached, this.scrollLeft, left) ? this.scrollLeft : left
   }
 
   #syncAttachedNativeScrollLeft(): void {
@@ -1423,6 +1425,16 @@ export function readNativeScrollportHeight(
 
 function usedNativeScrollportHeight(element: HTMLElement): string | undefined {
   return element.ownerDocument.defaultView?.getComputedStyle(element).height
+}
+
+// A queued scroll frame can run after the host hides and before ResizeObserver reports it.
+function isHiddenScrollReset(
+  attached: AttachedScrollElement | null,
+  previous: number,
+  observed: number,
+): boolean {
+  if (observed !== 0 || previous === 0 || !attached?.scrollportHeight?.clientHeight) return false
+  return attached.element.clientHeight === 0
 }
 
 function nativeExtentClampedOffset(

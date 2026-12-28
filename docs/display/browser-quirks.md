@@ -829,6 +829,12 @@ the prior offset. A matching result preserves the logical anchor. A different
 result restores the observed input before publishing the scroll position. Stable
 scrollports skip the probe so native smooth scrolling continues.
 
+Hiding a pane can make both native offsets read zero before `ResizeObserver`
+reports the change. A queued scroll callback can then erase the saved position.
+When an offset drops to zero, the virtualizer checks whether the scrollport
+also lost its height. If so, it keeps the logical offset until the pane returns.
+A visible pane still accepts a scroll to the origin.
+
 To observe native precision, assign `80.3` to `scrollTop` on an overflowing
 element and read it back. The [million-line browser test](../../packages/editor/test/millionLinePaint.browser.test.ts)
 checks that an editor restores the requested logical offset on a capped scroller.
