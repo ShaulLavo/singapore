@@ -173,7 +173,7 @@ test('Tab moves real focus and read-only navigation survives', async () => {
   next.textContent = 'Next'
   elements.push(next)
   document.body.append(next)
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   await press('Tab')
   expect(document.activeElement).toBe(next)
   const reader = create(undefined, true)

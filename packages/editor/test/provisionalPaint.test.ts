@@ -514,8 +514,8 @@ test('snapshot admission follows suspicious character settings across views', ()
   const documentKey = 'file-a'
   const { editor } = mount({ documentKey })
   editor.openDocument({ documentId: documentKey, text: 'saved paint' })
-  editor.setSuspiciousCharacters({ ambiguous: false })
-  editor.setSuspiciousCharacters(undefined)
+  editor.update({ suspiciousCharacters: { ambiguous: false } })
+  editor.update({ suspiciousCharacters: undefined })
   const saved = editor.captureSnapshot()
   assert.isNotNull(saved)
   const options = { documentKey, snapshot: saved.paint }

@@ -1081,17 +1081,19 @@ describe('Editor', () => {
     })
   })
 
-  describe('setTheme', () => {
+  describe('updating the theme', () => {
     it('updates and clears configured editor theme variables', () => {
-      editor.setTheme({
-        backgroundColor: '#ffffff',
-        foregroundColor: '#24292e',
+      editor.update({
+        theme: {
+          backgroundColor: '#ffffff',
+          foregroundColor: '#24292e',
+        },
       })
 
       expect(editorRoot().style.getPropertyValue('--editor-background')).toBe('#ffffff')
       expect(editorRoot().style.getPropertyValue('--editor-foreground')).toBe('#24292e')
 
-      editor.setTheme(null)
+      editor.update({ theme: null })
 
       expect(editorRoot().style.getPropertyValue('--editor-background')).toBe('')
       expect(editorRoot().style.getPropertyValue('--editor-foreground')).toBe('')
@@ -1199,7 +1201,7 @@ describe('Editor', () => {
         text: 'const a = 1;',
       })
       await flushMicrotasks()
-      editor.setTheme(theme)
+      editor.update({ theme })
       await flushMicrotasks()
 
       expect(refresh).toHaveBeenCalledTimes(1)
@@ -1224,7 +1226,7 @@ describe('Editor', () => {
         text: 'const a = 1;',
       })
       await flushMicrotasks()
-      editor.setTheme({ backgroundColor: '#101010' })
+      editor.update({ theme: { backgroundColor: '#101010' } })
       await flushMicrotasks()
 
       expect(refresh).toHaveBeenCalledTimes(1)
@@ -1233,15 +1235,13 @@ describe('Editor', () => {
     })
   })
 
-  describe('setLineHeight', () => {
+  describe('updating line height', () => {
     it('updates the text view line height', () => {
-      editor.setLineHeight(28)
+      editor.update({ lineHeight: 28 })
 
       expect(editorRoot().style.getPropertyValue('--editor-row-height')).toBe('28px')
     })
 
-    // A host driving rows from props reaches this through the registry the bindings walk, never by
-    // name, so a setter left out of that list only works for a caller holding the editor itself.
     it('is in the registry a host binding drives options through', () => {
       const descriptor = EDITOR_OPTION_DESCRIPTORS.find((entry) => entry.name === 'lineHeight')
       if (!descriptor) throw new Error('lineHeight is not in the option registry')
@@ -1258,16 +1258,14 @@ describe('Editor', () => {
 
   describe('font options', () => {
     it('writes the size and face as the variables the stylesheet reads, and clears them', () => {
-      editor.setFontSize(15)
-      editor.setFontFamily('  Fira Code, monospace ')
+      editor.update({ fontSize: 15, fontFamily: '  Fira Code, monospace ' })
 
       expect(editorRoot().style.getPropertyValue('--editor-font-size')).toBe('15px')
       expect(editorRoot().style.getPropertyValue('--editor-font-family')).toBe(
         'Fira Code, monospace',
       )
 
-      editor.setFontSize(undefined)
-      editor.setFontFamily(undefined)
+      editor.update({ fontSize: undefined, fontFamily: undefined })
 
       expect(editorRoot().style.getPropertyValue('--editor-font-size')).toBe('')
       expect(editorRoot().style.getPropertyValue('--editor-font-family')).toBe('')
@@ -1285,17 +1283,17 @@ describe('Editor', () => {
     })
   })
 
-  describe('setHiddenCharacters', () => {
+  describe('updating hidden characters', () => {
     it('updates hidden character rendering for mounted rows', () => {
       editor.setText('a b\tc')
 
       expect(hiddenCharacterKinds()).toEqual([])
 
-      editor.setHiddenCharacters('show')
+      editor.update({ hiddenCharacters: 'show' })
 
       expect(hiddenCharacterKinds()).toEqual(['space', 'tab'])
 
-      editor.setHiddenCharacters('hidden')
+      editor.update({ hiddenCharacters: 'hidden' })
 
       expect(hiddenCharacterKinds()).toEqual([])
       expect(editorRoot().textContent).toBe('a b\tc')

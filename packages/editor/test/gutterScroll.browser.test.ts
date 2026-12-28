@@ -20,9 +20,9 @@ describe('horizontal gutter scrolling', () => {
     editor.setScrollPosition({ left: 20 })
     await frames()
     expect(gutter.getBoundingClientRect().left).toBe(left)
-    editor.setGutterScroll('content')
+    editor.update({ gutterScroll: 'content' })
     expect(gutter.getBoundingClientRect().left).toBeCloseTo(left - 20)
-    editor.setGutterScroll('fixed')
+    editor.update({ gutterScroll: 'fixed' })
     expect(gutter.getBoundingClientRect().left).toBe(left)
   })
 

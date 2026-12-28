@@ -24,6 +24,7 @@ import {
 
 import { act, createElement, StrictMode, useLayoutEffect, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useEditor,
@@ -1057,7 +1058,7 @@ describe('useEditor', () => {
 
     expect(instance).not.toBeNull()
 
-    const setHiddenSpy = vi.spyOn(instance as Editor, 'setHiddenCharacters')
+    const hidden = vi.spyOn(descriptorFor('hiddenCharacters'), 'applyTo')
     mounted.render({
       document: { defaultText: 'alpha', documentId: 'a.ts' },
       hiddenCharacters: 'show',
@@ -1070,7 +1071,7 @@ describe('useEditor', () => {
     expect(editorElement(mounted.host)?.style.getPropertyValue('--editor-background')).toBe(
       '#222222',
     )
-    expect(setHiddenSpy).toHaveBeenCalledWith('show')
+    expect(hidden).toHaveBeenCalledWith(instance, 'show')
     expect(mounted.controller.getSnapshot()?.selections[0]).toMatchObject({
       affinity: 'before',
       anchorOffset: 1,

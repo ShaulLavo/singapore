@@ -457,10 +457,12 @@ test.each([0, 1200])(
       documentId: 'replacement.ts',
       languageId: 'typescript',
     })
-    view.editor.setTheme({
-      backgroundColor: '#ffffff',
-      foregroundColor: '#222222',
-      syntax: { number: '#ff0000' },
+    view.editor.update({
+      theme: {
+        backgroundColor: '#ffffff',
+        foregroundColor: '#222222',
+        syntax: { number: '#ff0000' },
+      },
     })
     const releaseTimer = setTimeout(grammar.release, readinessDelayMs)
     releases.push(() => clearTimeout(releaseTimer))

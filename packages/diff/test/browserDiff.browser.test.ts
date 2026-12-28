@@ -182,7 +182,7 @@ test('applies the unified request from renderPanes without publishing a split', 
   const { editor, diff, host } = mount({ source }, modified)
   const wrapper = document.createElement('section')
   const states: string[] = []
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
 
   expect(
     diff.configure({
@@ -543,7 +543,7 @@ test('publishes matching rows after a syntax borrower edits during a live split 
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
   expect(editor.isWordWrapEnabled()).toBe(true)
 
   diff.configure({ source: { kind: 'live', original: text }, mode: 'split' })
@@ -558,7 +558,7 @@ test.each([true, false])('aligns split rows and restores a wrap preference of %s
   }
   expect(markerY(editor)).toBe(markerY(originalEditor))
   expect(editor.isWordWrapEnabled()).toBe(false)
-  if (wrap) editor.setWordWrap(true)
+  if (wrap) editor.update({ wordWrap: true })
   else expect(editor.dispatchCommand('editor.action.toggleWordWrap')).toBe(true)
   expect(editor.isWordWrapEnabled()).toBe(false)
   diff.configure({ source: { kind: 'live', original: text } })
@@ -568,7 +568,7 @@ test.each([true, false])('aligns split rows and restores a wrap preference of %s
 test('persists wrap on a document replaced during a split', () => {
   const source = { kind: 'live', original } as const
   const { editor, diff } = mount({ source }, modified)
-  editor.setWordWrap(true)
+  editor.update({ wordWrap: true })
   diff.configure({ source, mode: 'split' })
   editor.openDocument({ text: 'replacement' })
   expect(editor.isWordWrapEnabled()).toBe(false)

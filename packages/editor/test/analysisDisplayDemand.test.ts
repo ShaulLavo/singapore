@@ -237,9 +237,9 @@ describe('analysis display demand', () => {
       expect(analysis.inspectRetention().entries[0]!.displayDemand.ranges[0]).not.toEqual(
         analysis.inspectRetention().entries[0]!.displayDemand.ranges[1],
       )
-      editors[0]!.setWordWrap(true)
+      editors[0]!.update({ wordWrap: true })
       textView(editors[0]!).setScrollMetrics(240, 96, 180)
-      editors[0]!.setFontSize(18)
+      editors[0]!.update({ fontSize: 18 })
       assertFrames()
       editors[0]!.setSyntaxFolds([fold])
       textView(editors[0]!).setScrollMetrics(0, 96, 400)

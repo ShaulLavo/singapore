@@ -94,7 +94,7 @@ describe('markdown preview plugin', () => {
     const title = 'Start ' + 'long title '.repeat(40) + 'END'
     editor.setText('# ' + title + '\nplain', { languageId: 'markdown' })
     editor.setSelection(editor.materializeFullText().length)
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     await flush()
     editor.setScrollPosition({ top: 0 })
     const headings = container.querySelectorAll('[role="heading"]')

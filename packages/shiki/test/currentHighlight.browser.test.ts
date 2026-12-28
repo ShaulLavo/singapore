@@ -239,7 +239,7 @@ test.for([false, true])(
       })
       expect(editor.captureSnapshot()).toBeNull()
       expect(editor['syntax'].copyTokens.length).toBe(0)
-      editor.setTheme({ backgroundColor: '#161616' })
+      editor.update({ theme: { backgroundColor: '#161616' } })
       await annotate(
         JSON.stringify({
           state: editor.getState(),

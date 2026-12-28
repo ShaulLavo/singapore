@@ -1,3 +1,4 @@
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
 import {
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledOptionName,
@@ -25,120 +26,81 @@ type MountedEditor = {
 type OptionSample = {
   readonly initial: unknown
   readonly next: unknown
-  readonly method: keyof Editor & string
-  readonly applied: readonly unknown[]
+  readonly normalized?: unknown
 }
 
 const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
 
-/**
- * Values chosen so that nothing here can be produced by accident: each `applied` entry is the
- * literal argument list the editor must receive once the matching signal carries `next`. The
- * record is keyed by option name, so an option added without an entry is a compile error, and the
- * suite walks the descriptor list, so an option this binding never wires to a signal fails here.
- */
+// The registry supplies the list of controls. The host inputs and expected values stay
+// independent of the validators so an accidental coercion fails here.
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
-  inputKind: { initial: 'code', next: 'prose', method: 'getInputElement', applied: [] },
+  inputKind: { initial: 'code', next: 'prose' },
   wordWrapBreak: {
     initial: 'character',
     next: 'word',
-    method: 'setWordWrapBreak',
-    applied: ['word'],
   },
-  ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
+  ariaLabel: { initial: 'Notes', next: 'Draft' },
   detectIndentation: {
     initial: true,
     next: false,
-    method: 'setDetectIndentation',
-    applied: [false],
   },
   editability: {
     initial: 'editable',
     next: 'readonly',
-    method: 'setEditability',
-    applied: ['readonly'],
   },
   fontFamily: {
     initial: 'monospace',
     next: 'JetBrains Mono, monospace',
-    method: 'setFontFamily',
-    applied: ['JetBrains Mono, monospace'],
   },
-  folding: { initial: true, next: false, method: 'setFolding', applied: [false] },
-  fontSize: { initial: 12, next: 15, method: 'setFontSize', applied: [15] },
-  gutterLeadingInset: { initial: 0, next: 12, method: 'setGutterLeadingInset', applied: [12] },
+  folding: { initial: true, next: false },
+  fontSize: { initial: 12, next: 15 },
+  gutterLeadingInset: { initial: 0, next: 12 },
   gutterScroll: {
     initial: 'fixed',
     next: 'content',
-    method: 'setGutterScroll',
-    applied: ['content'],
   },
   hiddenCharacters: {
     initial: 'show-on-selection',
     next: 'hidden',
-    method: 'setHiddenCharacters',
-    applied: ['hidden'],
   },
   keymap: {
     initial: {},
     next: { packs: [] },
-    method: 'setKeymap',
-    applied: [{ packs: [] }],
   },
-  lineHeight: { initial: 18, next: 36, method: 'setLineHeight', applied: [36] },
+  lineHeight: { initial: 18, next: 36 },
   rangeDecorations: {
     initial: [],
     next: [{ start: 2, end: 5, className: 'sample' }],
-    method: 'setRangeDecorations',
-    applied: [[{ start: 2, end: 5, className: 'sample' }]],
   },
-  rowGap: { initial: 1, next: 9, method: 'setRowGap', applied: [9] },
+  rowGap: { initial: 1, next: 9 },
   height: {
     initial: 'container',
     next: 'content',
-    method: 'setHeight',
-    applied: ['content', undefined],
+    normalized: { height: 'content' },
   },
   scrollPosition: {
     initial: { top: 3, left: 1 },
     next: { top: 30, left: 7 },
-    method: 'setScrollPosition',
-    applied: [{ top: 30, left: 7 }],
   },
   selection: {
     initial: { anchor: 0, head: 0 },
     next: { affinity: 'before', anchor: 2, head: 5 },
-    method: 'setSelection',
-    applied: [
-      2,
-      5,
-      {
-        affinity: 'before',
-        reveal: undefined,
-        revealOffset: undefined,
-      },
-    ],
   },
   suspiciousCharacters: {
     initial: { ambiguous: true, invisible: true },
     next: { ambiguous: false, invisible: true },
-    method: 'setSuspiciousCharacters',
-    applied: [{ ambiguous: false, allowedCodePoints: [], allowedLocales: [], invisible: true }],
+    normalized: { ambiguous: false, allowedCodePoints: [], allowedLocales: [], invisible: true },
   },
   tabMovesFocus: {
     initial: false,
     next: true,
-    method: 'setTabMovesFocus',
-    applied: [true],
   },
-  tabSize: { initial: 2, next: 8, method: 'setTabSize', applied: [8] },
+  tabSize: { initial: 2, next: 8 },
   theme: {
     initial: { backgroundColor: '#101010' },
     next: { backgroundColor: '#303030' },
-    method: 'setTheme',
-    applied: [{ backgroundColor: '#303030' }],
   },
-  wordWrap: { initial: false, next: true, method: 'setWordWrap', applied: [true] },
+  wordWrap: { initial: false, next: true },
 }
 
 beforeEach(() => {
@@ -181,12 +143,12 @@ describe('controlled options', () => {
       }),
     )
     const instance = mounted.controller.editor()!
-    const sizing = vi.spyOn(instance, 'setHeight')
+    const sizing = vi.spyOn(descriptorFor('height'), 'applyTo')
 
     setMaxHeight(200)
     await flushEffects()
 
-    expect(sizing.mock.calls).toEqual([['content', 200]])
+    expect(sizing.mock.calls).toEqual([[instance, { height: 'content', maxHeight: 200 }]])
     mounted.dispose()
   })
 
@@ -201,16 +163,13 @@ describe('controlled options', () => {
       })
       const instance = mounted.controller.editor()
       expect(instance).not.toBeNull()
-      const spy = vi.spyOn(
-        instance as unknown as Record<string, (...args: unknown[]) => unknown>,
-        sample.method,
-      )
+      const spy = vi.spyOn(descriptor, 'applyTo')
 
       setValue(sample.next)
       await flushEffects()
 
       expect(mounted.controller.editor()).toBe(instance)
-      expect(spy.mock.calls).toContainEqual(sample.applied)
+      expect(spy).toHaveBeenCalledWith(instance, sample.normalized ?? sample.next)
 
       mounted.dispose()
     })
@@ -238,12 +197,12 @@ describe('controlled options', () => {
     await flushEffects()
     const instance = mounted.controller.editor()
     expect(instance).not.toBeNull()
-    const spy = vi.spyOn(instance as Editor, 'setWordWrap')
+    expect(instance?.isWordWrapEnabled()).toBe(false)
 
     setWordWrap(true)
     await flushEffects()
 
-    expect(spy.mock.calls).toContainEqual([true])
+    expect(instance?.isWordWrapEnabled()).toBe(true)
 
     mounted.dispose()
   })
@@ -268,8 +227,13 @@ describe('controlled options', () => {
     await flushEffects()
 
     expect(mounted.controller.editor()).not.toBe(first)
-    expect(selectionSpy.mock.calls).toContainEqual(selection.applied)
-    expect(scrollSpy.mock.calls).toContainEqual(scrollPosition.applied)
+    expect(selectionSpy).toHaveBeenCalledWith(2, 5, {
+      affinity: 'before',
+      reveal: undefined,
+      revealBlock: undefined,
+      revealOffset: undefined,
+    })
+    expect(scrollSpy).toHaveBeenCalledWith(scrollPosition.next)
 
     mounted.dispose()
   })

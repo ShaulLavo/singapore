@@ -2,6 +2,7 @@ import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
 import { definePlugin, type Editor, type EditorPlugin } from '@singapore-editor/dom'
@@ -35,6 +36,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   Reflect.deleteProperty(globalThis, 'Highlight')
   Reflect.deleteProperty(globalThis, '__EDITOR_PERFORMANCE_DIAGNOSTICS__')
 })
@@ -449,7 +451,7 @@ describe('createEditor', () => {
     })
     const instance = mounted.controller.editor()
     expect(instance).not.toBeNull()
-    const setHiddenSpy = vi.spyOn(instance as Editor, 'setHiddenCharacters')
+    const hidden = vi.spyOn(descriptorFor('hiddenCharacters'), 'applyTo')
 
     setTheme({ backgroundColor: '#222222' })
     setHiddenCharacters('show')
@@ -461,7 +463,7 @@ describe('createEditor', () => {
     expect(editorElement(mounted.host)?.style.getPropertyValue('--editor-background')).toBe(
       '#222222',
     )
-    expect(setHiddenSpy).toHaveBeenCalledWith('show')
+    expect(hidden).toHaveBeenCalledWith(instance, 'show')
     expect(mounted.controller.snapshot()?.selections[0]).toMatchObject({
       affinity: 'before',
       anchorOffset: 1,

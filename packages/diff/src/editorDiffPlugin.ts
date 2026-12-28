@@ -236,7 +236,7 @@ class DiffRuntime {
     })
     scope.watch(themeInput, (theme) => {
       if (this.options.splitLayout?.paneOptions?.original?.theme === undefined)
-        this.split?.original.setTheme(theme)
+        this.split?.original.update({ theme })
     })
   }
 

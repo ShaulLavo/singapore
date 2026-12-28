@@ -82,7 +82,7 @@ editor.setText('A line of text to read')
 
 Gutters stay aligned with virtualized rows during vertical scrolling. Word wrap keeps its usual
 text width and continuation-row labels. Set `gutterScroll: 'fixed'`, or call
-`editor.setGutterScroll('fixed')`, to keep gutters at the viewport edge.
+`editor.update({ gutterScroll: 'fixed' })`, to keep gutters at the viewport edge.
 
 ## If it doesn't work
 

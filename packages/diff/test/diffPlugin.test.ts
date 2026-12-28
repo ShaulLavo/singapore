@@ -92,7 +92,7 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
         newFile: { path: 'a.txt', text: `${'long '.repeat(200)}\nafter\n` },
       }),
     })
-    editor.setWordWrap(true)
+    editor.update({ wordWrap: true })
     const target = pane(plugin).rows.findIndex((row) => row.type === 'addition')
     const view = getTestTextView(editor)
     view.scrollToRow(target)
@@ -522,11 +522,9 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
 
 describe('diff plugin — host-owned document (§C3, §C6)', () => {
   it('applies a theme without rebuilding the editor', () => {
-    // `DiffViewOptions.theme` had no setter, so platform rebuilt the whole view on a colour-mode
-    // change (diff-view.tsx:69). `Editor.setTheme` exists.
     const { editor, host } = mountDiff({ file: singleHunkDiff() })
 
-    editor.setTheme({ foregroundColor: '#abcdef', syntax: { keyword: '#123456' } })
+    editor.update({ theme: { foregroundColor: '#abcdef', syntax: { keyword: '#123456' } } })
 
     const view = queryScrollElement(host)
     expect(view.style.getPropertyValue('--editor-foreground')).toBe('#abcdef')

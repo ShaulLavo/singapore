@@ -641,12 +641,14 @@ creates four editors using one TypeScript plugin, disposes one while loading and
 checks that all three remaining views reach `ready` with distinct text. This
 case passed. The original six-second observation remains unconfirmed.
 
-Compare one and two editors with progressively larger groups in the fresh Vite
-fixture. Try simultaneous and staggered mounts, cold and warm assets, and disposal
-during loading. Track each editor's syntax status, first painted tokens, worker
-requests and provider errors separately from language service readiness. Record
-whether each live view settles or reports an error. Save a reproducible case and
-its event sequence before choosing a fix.
+A separate Chromium check on macOS used an isolated Vite consumer and packed
+dependencies. It mounted groups of 1, 2, 8, 16 and 24 TypeScript editors on a fresh
+page and again on the same page. Cases included a shared grammar definition,
+independent definitions, staggered mounts and disposing every fourth view while
+loading. All 114 surviving views reached `ready` and `painted`, kept their own text
+and reported no diagnostics. The slowest view took 268 ms from construction.
+These timings cover short files and local grammar assets. They exclude language
+server startup and remote downloads.
 
 ### Markdown
 
@@ -973,11 +975,12 @@ competes with rendering methods such as `setInlineMap()`. To reproduce the count
 inspect `package/dist/editor/Editor.d.ts` in that archive. Count public instance
 method names once per name, excluding the constructor and duplicate overloads.
 
-The current declarations still expose **110 public methods**. Of these, 36
-start with `set`. The everyday names are easier to guess, but adding them
-alongside the existing calls has increased the list. The next reduction should
-move application callers of single-option setters to `update` and move the
-binding machinery that invokes those setters behind the option descriptors.
+The first implementation grew to 110 methods by adding everyday names alongside
+their predecessors. The current declarations expose **94 public methods**.
+Of these, 20 start with `set`. Sixteen display and input setters have moved off
+the editor. Applications use `update`, and framework bindings share the same
+[option descriptors](../../packages/editor/src/editor/optionDescriptors.ts).
+The [migration guide](../base-editor.md#updating-display-settings) lists the replacements.
 
 Keep everyday text, history, focus, selection, language, configuration and lifetime
 operations on `Editor`. The two inline-map setters have moved off the class. A
@@ -989,7 +992,8 @@ autocomplete.
 
 The [clean consumer](../../scripts/release-consumer/editor-options.ts) verifies
 that `getText`, `undo`, `redo`, `focus` and `setLanguage` are available. It also
-checks that `setInlineMap` and `setInlineReplacementProvider` are absent.
+checks that `setInlineMap`, `setInlineReplacementProvider`, `setFontSize`,
+`setWordWrap` and `setHeight` are absent.
 Review changes to that list by purpose. Use the historical count for comparison
 without imposing a method limit.
 

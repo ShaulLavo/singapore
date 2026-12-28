@@ -45,7 +45,7 @@ type EditorControlledOptions = {
   readonly folding?: boolean
   readonly fontFamily?: string
   readonly fontSize?: number
-  readonly gutterLeadingInset?: number
+  readonly gutterLeadingInset: number
   readonly gutterScroll?: EditorGutterScroll
   readonly hiddenCharacters?: HiddenCharactersMode
   readonly height: EditorSizing
@@ -67,29 +67,36 @@ type EditorControlledInputName = EditorControlledOptionName | 'maxHeight' | 'scr
 
 type EditorControlledOptionValue = EditorControlledOptions[EditorControlledOptionName]
 
-export type EditorOptionTarget = {
-  getInputElement(): HTMLElement
+// Internal to the DOM package. All public writes to these settings go through update.
+export const VIEW_SETTINGS = Symbol('view settings')
+
+export type ViewSettings = {
   setWordWrapBreak(value: EditorWrapBreak): void
   setDetectIndentation(value: boolean): void
-  setEditability(value: EditorEditability): void
-  setFolding(value: boolean): void
   setFontFamily(value: string | undefined): void
   setFontSize(value: number | undefined): void
   setGutterLeadingInset(value: number): void
   setGutterScroll(value: EditorGutterScroll): void
   setHeight(height: EditorSizing['height'], maxHeight?: number): void
   setHiddenCharacters(value: HiddenCharactersMode): void
-  setKeymap(value: EditorKeymapOptions | undefined): void
   setLineHeight(value: number | undefined): void
-  setRangeDecorations(value: readonly EditorRangeDecoration[]): void
   setRowGap(value: number): void
-  setScrollPosition(value: EditorScrollPosition): void
-  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
   setSuspiciousCharacters(value: EditorSuspiciousCharactersOptions): void
   setTabMovesFocus(value: boolean): void
   setTabSize(value: number | undefined): void
   setTheme(value: EditorTheme | null | undefined): void
   setWordWrap(value: boolean): boolean
+}
+
+export type EditorOptionTarget = {
+  readonly [VIEW_SETTINGS]: ViewSettings
+  getInputElement(): HTMLElement
+  setEditability(value: EditorEditability): void
+  setFolding(value: boolean): void
+  setKeymap(value: EditorKeymapOptions | undefined): void
+  setRangeDecorations(value: readonly EditorRangeDecoration[]): void
+  setScrollPosition(value: EditorScrollPosition): void
+  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
 }
 
 type EditorOptionDefinition<K extends EditorControlledOptionName> = {
@@ -169,7 +176,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (input === 'word' ? 'word' : 'character'),
     equals: Object.is,
     applyTo: (editor, value) => {
-      editor.setWordWrapBreak(value)
+      editor[VIEW_SETTINGS].setWordWrapBreak(value)
       return true
     },
   }),
@@ -180,7 +187,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     equals: Object.is,
     applyTo: (editor, enabled) => {
       if (enabled === undefined) return false
-      editor.setDetectIndentation(enabled)
+      editor[VIEW_SETTINGS].setDetectIndentation(enabled)
       return true
     },
   }),
@@ -216,7 +223,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (typeof input === 'string' ? input : undefined),
     equals: Object.is,
     applyTo: (editor, fontFamily) => {
-      editor.setFontFamily(fontFamily)
+      editor[VIEW_SETTINGS].setFontFamily(fontFamily)
       return true
     },
   }),
@@ -227,7 +234,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
       typeof input === 'number' && Number.isFinite(input) && input > 0 ? input : undefined,
     equals: Object.is,
     applyTo: (editor, fontSize) => {
-      editor.setFontSize(fontSize)
+      editor[VIEW_SETTINGS].setFontSize(fontSize)
       return true
     },
   }),
@@ -235,11 +242,10 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
   defineOption({
     name: 'gutterLeadingInset',
     defaultValue: 0,
-    validate: (input) =>
-      input === undefined ? undefined : normalizeGutterLeadingInset(input as number),
+    validate: (input) => normalizeGutterLeadingInset(typeof input === 'number' ? input : undefined),
     equals: Object.is,
     applyTo: (editor, inset) => {
-      editor.setGutterLeadingInset(inset ?? 0)
+      editor[VIEW_SETTINGS].setGutterLeadingInset(inset)
       return true
     },
   }),
@@ -249,7 +255,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (input === GutterScrollMode.content ? 'content' : 'fixed'),
     equals: Object.is,
     applyTo: (editor, mode) => {
-      editor.setGutterScroll(mode ?? 'fixed')
+      editor[VIEW_SETTINGS].setGutterScroll(mode ?? 'fixed')
       return true
     },
   }),
@@ -264,7 +270,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     applyTo: (editor, hiddenCharacters) => {
       if (hiddenCharacters === undefined) return false
 
-      editor.setHiddenCharacters(hiddenCharacters)
+      editor[VIEW_SETTINGS].setHiddenCharacters(hiddenCharacters)
       return true
     },
   }),
@@ -286,7 +292,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (input === undefined ? undefined : normalizeRowHeight(input as number)),
     equals: Object.is,
     applyTo: (editor, lineHeight) => {
-      editor.setLineHeight(lineHeight)
+      editor[VIEW_SETTINGS].setLineHeight(lineHeight)
       return true
     },
   }),
@@ -314,7 +320,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     applyTo: (editor, rowGap) => {
       if (rowGap === undefined) return false
 
-      editor.setRowGap(rowGap)
+      editor[VIEW_SETTINGS].setRowGap(rowGap)
       return true
     },
   }),
@@ -327,7 +333,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     },
     equals: (left, right) => left.height === right.height && left.maxHeight === right.maxHeight,
     applyTo: (editor, sizing) => {
-      editor.setHeight(sizing.height, sizing.maxHeight)
+      editor[VIEW_SETTINGS].setHeight(sizing.height, sizing.maxHeight)
       return true
     },
   }),
@@ -373,7 +379,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     applyTo: (editor, suspiciousCharacters) => {
       if (suspiciousCharacters === undefined) return false
 
-      editor.setSuspiciousCharacters(suspiciousCharacters)
+      editor[VIEW_SETTINGS].setSuspiciousCharacters(suspiciousCharacters)
       return true
     },
   }),
@@ -386,7 +392,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
       typeof input === 'number' && Number.isFinite(input) && input > 0 ? input : undefined,
     equals: Object.is,
     applyTo: (editor, tabSize) => {
-      editor.setTabSize(tabSize)
+      editor[VIEW_SETTINGS].setTabSize(tabSize)
       return true
     },
   }),
@@ -398,7 +404,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     applyTo: (editor, tabMovesFocus) => {
       if (tabMovesFocus === undefined) return false
 
-      editor.setTabMovesFocus(tabMovesFocus)
+      editor[VIEW_SETTINGS].setTabMovesFocus(tabMovesFocus)
       return true
     },
   }),
@@ -408,7 +414,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (isRecord(input) ? (input as EditorTheme) : null),
     equals: Object.is,
     applyTo: (editor, theme) => {
-      editor.setTheme(theme)
+      editor[VIEW_SETTINGS].setTheme(theme)
       return true
     },
   }),
@@ -420,7 +426,7 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     applyTo: (editor, wordWrap) => {
       if (wordWrap === undefined) return false
 
-      editor.setWordWrap(wordWrap)
+      editor[VIEW_SETTINGS].setWordWrap(wordWrap)
       return true
     },
   }),

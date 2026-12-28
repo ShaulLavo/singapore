@@ -137,7 +137,7 @@ test('wraps a padded source-backed box and keeps its native caret targets', asyn
 
     editor.setSelection(text.length)
     const lineCount = boxes().length
-    editor.setFontSize(26)
+    editor.update({ fontSize: 26 })
     expect(boxes().length).toBeGreaterThan(lineCount)
   } finally {
     editor.dispose()

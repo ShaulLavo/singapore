@@ -215,7 +215,7 @@ function mountMarkdownPane(
   state: WorkbenchState,
 ): MountedPane {
   const editor = new Editor(host, markdownOptions(host, state))
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'landing/notes.md',
     text: WORKBENCH_MARKDOWN_SAMPLE,
@@ -260,7 +260,7 @@ function mountComposerPane(
     theme: paletteTheme(host, 'code-bg'),
     ariaLabel: 'Interactive Singapore rich composer',
   })
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.setText(WORKBENCH_COMPOSER_SAMPLE)
   renderComposerLog(root, state.submitted)
   return { element: pane, editor }
@@ -313,7 +313,7 @@ function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     ],
     ariaLabel: 'Interactive Singapore live diff editor',
   })
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'landing/diff.ts',
     text: WORKBENCH_DIFF_MODIFIED,

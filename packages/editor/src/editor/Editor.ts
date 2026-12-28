@@ -3,6 +3,7 @@ import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration } from './viewConfiguration'
+import { VIEW_SETTINGS, type ViewSettings } from './optionDescriptors'
 import {
   EditorConfiguration,
   editorEditability,
@@ -31,7 +32,7 @@ import { EDITOR_FOLDING } from './folding/support'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
-import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
+import { editorSizing } from '../virtualization/viewport/editorHeight'
 import { nowMs, type EditorSyntaxRecords } from '@singapore-editor/core/internals'
 import {
   beginEditorPerformanceCommand,
@@ -55,7 +56,6 @@ import {
   type EditorDisposable,
   type EditorSyntaxLanguageId,
   type FoldRange,
-  type EditorTheme,
   type EditorTokenStore,
   toEditorTokenStore,
   type EditorTokenInput,
@@ -128,7 +128,6 @@ import {
 } from '../plugins'
 import {
   VirtualizedTextView,
-  type HiddenCharactersMode,
   type VirtualizedTextRowDecoration,
 } from '../virtualization/virtualizedTextView'
 import { observeBrowserTextMetricsInvalidation } from '../virtualization/browserMetrics'
@@ -611,11 +610,11 @@ export class Editor {
         this.inputSelection.multiCursor?.applyMoveSelectionToNextOccurrenceCommand(context) ??
         false,
       toggleWordWrap: () => {
-        this.setWordWrap(!this.configuration.wordWrapPreference)
+        this.configuration.setWordWrap(!this.configuration.wordWrapPreference)
         return true
       },
       toggleTabFocusMode: () => {
-        const moves = this.setTabMovesFocus(!this.isTabMovesFocusEnabled())
+        const moves = this.configuration.setTabMovesFocus(!this.isTabMovesFocusEnabled())
         // Said, not shown: the reader this key exists for is the one who cannot see an indicator
         // change, and the next press of Tab is about to do something other than what it did.
         this.announcer.alert(
@@ -864,26 +863,13 @@ export class Editor {
     )
   }
 
-  /** Turns soft wrap on or off. Returns the state actually in effect afterwards. */
-  setWordWrap(enabled: boolean): boolean {
-    return this.configuration.setWordWrap(enabled)
-  }
-
-  setWordWrapBreak(mode: NonNullable<EditorOptions['wordWrapBreak']>): void {
-    this.view.setWrapEnabled(this.view.isWrapEnabled(), mode)
+  /** @internal */
+  get [VIEW_SETTINGS](): ViewSettings {
+    return this.configuration
   }
 
   isWordWrapEnabled(): boolean {
     return this.configuration.isWordWrapEnabled()
-  }
-
-  /**
-   * Gives Tab back to the page, or takes it for indentation again. Returns the state in effect
-   * afterwards. Nothing is announced from here: a host writing its own controls says what it did in
-   * its own words, and the key that toggles this from inside the editor speaks for itself.
-   */
-  setTabMovesFocus(enabled: boolean): boolean {
-    return this.configuration.setTabMovesFocus(enabled)
   }
 
   getInputElement(): HTMLElement {
@@ -1353,21 +1339,9 @@ export class Editor {
     this.applyScrollPosition(scrollPosition)
   }
 
-  setTheme(theme: EditorTheme | null | undefined): void {
-    this.configuration.setTheme(theme)
-  }
-
   onDidCommitTheme(listener: (event: EditorThemeCommitEvent) => void): EditorDisposable {
     if (this.disposed) return disposableOnce(() => undefined)
     return this.themeCommitEvents.subscribe(listener)
-  }
-
-  setHiddenCharacters(mode: HiddenCharactersMode): void {
-    this.configuration.setHiddenCharacters(mode)
-  }
-
-  setSuspiciousCharacters(options: EditorOptions['suspiciousCharacters']): void {
-    this.configuration.setSuspiciousCharacters(options)
   }
 
   setKeymap(keymap: EditorOptions['keymap']): void {
@@ -1419,58 +1393,9 @@ export class Editor {
     this.projections.setRowDecorations(decorations)
   }
 
-  setLineHeight(lineHeight: number | undefined): void {
-    this.configuration.setLineHeight(lineHeight)
-  }
-
-  /** Switch all gutter lanes between the viewport edge and the horizontally scrolling text. */
-  setGutterScroll(mode: NonNullable<EditorOptions['gutterScroll']>): void {
-    this.configuration.setGutterScroll(mode)
-  }
-
-  /** Empty pixels before the first gutter lane; row decorations tint them. 0 removes the inset. */
-  setGutterLeadingInset(inset: number): void {
-    this.configuration.setGutterLeadingInset(inset)
-  }
-
-  setRowGap(rowGap: number): void {
-    this.configuration.setRowGap(rowGap)
-  }
-
-  /**
-   * Columns a tab spans, and the fallback the open document's indentation is guessed against, so a
-   * document that gave no sign of its own follows the new width. Undefined is the default, 4.
-   */
-  setTabSize(tabSize: number | undefined): void {
-    this.configuration.setTabSize(tabSize)
-  }
-
-  setDetectIndentation(enabled: boolean): void {
-    this.configuration.setDetectIndentation(enabled)
-  }
-
   setFolding(enabled: boolean): void {
     this.foldingEnabled = enabled
     this.folds?.setFolding(enabled)
-  }
-
-  /** Undefined hands the size back to the stylesheet. */
-  setFontSize(fontSize: number | undefined): void {
-    this.configuration.setFontSize(fontSize)
-  }
-
-  /** A CSS `font-family` list; undefined hands the face back to the stylesheet. */
-  setFontFamily(fontFamily: string | undefined): void {
-    this.configuration.setFontFamily(fontFamily)
-  }
-
-  setHeight(height: EditorHeight, maxHeight?: number): void {
-    this.configuration.setHeight(height, maxHeight)
-  }
-
-  /** @deprecated Use `setHeight`. */
-  setScrollMode(scrollMode: EditorOptions['scrollMode']): void {
-    this.setHeight(editorSizing(undefined, undefined, scrollMode).height)
   }
 
   setTokenPainting(mode: EditorOptions['tokenPainting']): void {

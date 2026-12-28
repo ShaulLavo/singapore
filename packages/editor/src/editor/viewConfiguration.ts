@@ -103,6 +103,10 @@ export class EditorViewConfiguration {
     return this.isWordWrapEnabled()
   }
 
+  setWordWrapBreak(mode: NonNullable<EditorOptions['wordWrapBreak']>): void {
+    this.view.setWrapEnabled(this.view.isWrapEnabled(), mode)
+  }
+
   isWordWrapEnabled(): boolean {
     return this.view.isWrapEnabled()
   }

@@ -100,6 +100,12 @@ export async function checkMarkdownTypes(records: Uint32Array) {
 }
 
 export function invalidSetups(host: HTMLElement, editor: Editor) {
+  // @ts-expect-error Typography belongs to update({ fontSize }).
+  editor.setFontSize(16)
+  // @ts-expect-error Wrapping belongs to update({ wordWrap }).
+  editor.setWordWrap(true)
+  // @ts-expect-error Use update({ height, maxHeight }) to adjust sizing.
+  editor.setHeight('content')
   // @ts-expect-error A plugin contributes inline replacements.
   editor.setInlineMap(null)
   // @ts-expect-error The plugin registration owns the provider.

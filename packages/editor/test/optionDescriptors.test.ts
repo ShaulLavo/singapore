@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createEditorOptionSync,
+  VIEW_SETTINGS,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorOptionDescriptor,
 } from '../src/editor/optionDescriptors'
@@ -16,7 +17,7 @@ describe('editor option sync', () => {
   it('re-applies suspicious characters the host stopped controlling and then asked for again', () => {
     const applied: unknown[] = []
     const editor = {
-      setSuspiciousCharacters: (value: unknown) => applied.push(value),
+      [VIEW_SETTINGS]: { setSuspiciousCharacters: (value: unknown) => applied.push(value) },
     } as unknown as Editor
     const descriptor = descriptorNamed('suspiciousCharacters')
     const sync = createEditorOptionSync()

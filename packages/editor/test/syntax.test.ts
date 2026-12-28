@@ -585,7 +585,7 @@ describe('authoritative initial paint', () => {
     editor.addPlugin(highlighterPlugin(highlighterSession(replacement)))
     await nextTask()
     const loadingSnapshot = snapshots.lastIndexOf('loading')
-    editor.setTheme({ foregroundColor: '#abcdef' })
+    editor.update({ theme: { foregroundColor: '#abcdef' } })
     editor.edit({ from: 0, to: 0, text: 'x' })
     await new Promise((resolve) => setTimeout(resolve, 375))
 
@@ -653,7 +653,7 @@ describe('authoritative initial paint', () => {
     expect(editor.getState().initialHighlightStatus).toBe('loading')
     expect(events.filter(isHighlightSettled)).toHaveLength(1)
 
-    editor.setTheme({ backgroundColor: '#abcdef' })
+    editor.update({ theme: { backgroundColor: '#abcdef' } })
     editor.edit({ from: 0, to: 0, text: 'x' })
     editor.setTokens([{ start: 1, end: 6, style: { color: '#00ff00' } }])
     const currentTokens = EditorTokenStore.fromTokens([
@@ -740,7 +740,7 @@ describe('authoritative initial paint', () => {
     editor.openDocument({ documentId: 'initial-theme.ts', languageId: 'typescript', text: TEXT })
     await nextTask()
 
-    editor.setTheme({ foregroundColor: '#abcdef' })
+    editor.update({ theme: { foregroundColor: '#abcdef' } })
     expect(editor.getState().initialHighlightStatus).toBe('loading')
     expect(snapshots.at(-1)?.foregroundColor).toBe('#abcdef')
     initial.resolve({ tokens: EditorTokenStore.empty() })
@@ -768,7 +768,7 @@ describe('authoritative initial paint', () => {
     await nextTask()
     expect(events.filter(isHighlightSettled)).toHaveLength(1)
 
-    editor.setTheme({ backgroundColor: '#101010' })
+    editor.update({ theme: { backgroundColor: '#101010' } })
     expect(snapshots.slice(-2)).toEqual(['loading', 'painted'])
     expect(events.filter(isHighlightSettled)).toHaveLength(1)
 

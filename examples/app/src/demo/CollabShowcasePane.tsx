@@ -184,8 +184,8 @@ export function CollabShowcasePane({
   useEffect(() => {
     const mounted = mountedRef.current
     if (!mounted) return
-    mounted.peerA.setTheme(editorTheme)
-    mounted.peerB.setTheme(editorTheme)
+    mounted.peerA.update({ theme: editorTheme })
+    mounted.peerB.update({ theme: editorTheme })
   }, [editorTheme])
 
   function simulateConcurrentEdit(): void {

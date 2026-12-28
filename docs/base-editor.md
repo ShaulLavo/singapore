@@ -58,6 +58,26 @@ effective size. `editor.inspect().diagnostics` lists active setup problems.
 For a complete code, Markdown, diff or composer setup, see the
 [copyable presets](../packages/singapore/README.md#use-a-preset-or-add-a-plugin).
 
+### Updating display settings
+
+Pass the same keys to the constructor and `editor.update`. Each patch changes
+only the keys it contains. An explicit `undefined` resets a setting.
+
+| Removed calls                                                | Replacement                                                                                        |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `setFontFamily`, `setFontSize`, `setLineHeight`, `setRowGap` | `editor.update({ fontFamily, fontSize, lineHeight, rowGap })`                                      |
+| `setTheme`                                                   | `editor.update({ theme })`                                                                         |
+| `setGutterScroll`, `setGutterLeadingInset`                   | `editor.update({ gutterScroll, gutterLeadingInset })`                                              |
+| `setHeight`                                                  | `editor.update({ height, maxHeight })`                                                             |
+| `setScrollMode`                                              | Use `height: 'content'` for content sizing or `height: 'container'` for scrolling in a fixed host. |
+| `setWordWrap`, `setWordWrapBreak`                            | `editor.update({ wordWrap, wordWrapBreak })`                                                       |
+| `setTabSize`, `setDetectIndentation`, `setTabMovesFocus`     | `editor.update({ tabSize, detectIndentation, tabMovesFocus })`                                     |
+| `setHiddenCharacters`, `setSuspiciousCharacters`             | `editor.update({ hiddenCharacters, suspiciousCharacters })`                                        |
+
+Read the resulting behavior with `editor.isWordWrapEnabled()` and
+`editor.isTabMovesFocusEnabled()`. To change only the height cap, call
+`editor.update({ maxHeight: 240 })`. To remove it, pass `{ maxHeight: undefined }`.
+
 ## Add syntax colors
 
 A language plugin such as `typescript()` supplies a grammar. If an application

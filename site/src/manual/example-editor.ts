@@ -58,7 +58,7 @@ export function mountExample(
   })
   element.setAttribute('aria-label', options.label)
   element.querySelector('textarea')?.setAttribute('aria-label', options.label)
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
   editor.openDocument({
     documentId: 'example',
     text: options.text,
@@ -92,7 +92,7 @@ export function mountExample(
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     },
     refreshTheme() {
-      editor.setTheme(paletteTheme(host, 'code-bg'))
+      editor.update({ theme: paletteTheme(host, 'code-bg') })
     },
     dispose() {
       if (disposed) return

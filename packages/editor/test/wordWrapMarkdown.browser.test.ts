@@ -414,7 +414,7 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
       const beforeAdvance = glyphAdvancesFor(initialHeading)!.advance(87)
       const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
       const baseFont = getComputedStyle(scroller).font
-      if (change === 'theme') editor.setTheme({ type: 'dark' })
+      if (change === 'theme') editor.update({ theme: { type: 'dark' } })
       if (change === 'stylesheet')
         sheet.textContent = '.editor-virtualized-row.editor-markdown-heading-1 {font-size:24px}'
       if (change === 'font') {

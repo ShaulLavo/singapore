@@ -219,10 +219,12 @@ describe.skipIf(!canUseMinimapWorker())('minimap document ownership in the brows
       { startIndex: 0, endIndex: 16, startLine: 0, endLine: 2, type: 'region' },
     ])
     editor.fold(0)
-    editor.setTheme({
-      backgroundColor: '#101010',
-      foregroundColor: '#00ff00',
-      minimapBackgroundColor: '#101010',
+    editor.update({
+      theme: {
+        backgroundColor: '#101010',
+        foregroundColor: '#00ff00',
+        minimapBackgroundColor: '#101010',
+      },
     })
     await waitFor(() => frames(actor) > beforeFrames)
     await stable(1)

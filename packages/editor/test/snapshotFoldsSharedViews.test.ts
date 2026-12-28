@@ -48,12 +48,12 @@ describe('snapshot folds in shared buffer views', () => {
   it('switches indentation inference while retaining the configured tab width', async () => {
     const mounted = mount(createEditorTextBuffer(TEXT), 'indentation')
     await vi.runAllTimersAsync()
-    mounted.editor.setTabSize(8)
+    mounted.editor.update({ tabSize: 8 })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(2)
 
-    mounted.editor.setDetectIndentation(false)
+    mounted.editor.update({ detectIndentation: false })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(8)
-    mounted.editor.setDetectIndentation(true)
+    mounted.editor.update({ detectIndentation: true })
     expect(mounted.snapshots.at(-1)?.tabSize).toBe(2)
     expect(mounted.editor.materializeFullText()).toBe(TEXT)
   })

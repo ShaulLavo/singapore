@@ -34,11 +34,11 @@ const proof = {
   loadMarkdown(source: string, wrap: boolean) {
     editor.setText(source, { languageId: 'markdown' })
     editor.setSelection(source.length)
-    editor.setWordWrap(wrap)
+    editor.update({ wordWrap: wrap })
     editor.setScrollPosition({ top: 0 })
   },
   loadPlain(source: string) {
-    editor.setWordWrap(false)
+    editor.update({ wordWrap: false })
     editor.setText(source, { languageId: 'plaintext' })
   },
   scroll(top: number) {

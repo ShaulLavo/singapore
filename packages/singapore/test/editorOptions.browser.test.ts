@@ -2,7 +2,7 @@ import { Editor, lineNumbers, type EditorPlugin } from '@singapore-editor/singap
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { createEditorFindPlugin } from '@singapore-editor/find'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 
 let host: HTMLElement
 let editor: Editor
@@ -79,20 +79,34 @@ test('a patch keeps Find, resets a preference and wins over a keyboard toggle', 
 
 test('a patch updates either part of content sizing without dropping the other', () => {
   editor = new Editor(host, { defaultText: 'text', height: 'content', maxHeight: 240 })
-  const sizing = vi.spyOn(editor, 'setHeight')
+  const view = host.querySelector<HTMLElement>('.editor-virtualized')!
+  const sizing = () => [view.dataset.editorHeight, view.style.getPropertyValue('--editor-height')]
+  expect(sizing()).toEqual(['content', '240px'])
   editor.update({ maxHeight: 160 })
+  expect(sizing()).toEqual(['content', '160px'])
   editor.update({ fontSize: 16 })
+  expect(sizing()).toEqual(['content', '160px'])
   editor.update({ height: 'container' })
+  expect(sizing()).toEqual(['container', ''])
   editor.update({ height: 'content' })
+  expect(sizing()).toEqual(['content', '160px'])
   editor.update({ maxHeight: undefined })
+  expect(sizing()).toEqual(['content', ''])
   editor.update({ height: undefined })
-  expect(sizing.mock.calls).toEqual([
-    ['content', 160],
-    ['container', undefined],
-    ['content', 160],
-    ['content', undefined],
-    ['container', undefined],
-  ])
+  expect(sizing()).toEqual(['container', ''])
+})
+
+test('clearing a gutter inset restores the flush lane on the same view', () => {
+  editor = new Editor(host, {
+    plugins: [lineNumbers()],
+    defaultText: 'one',
+    gutterLeadingInset: 12,
+  })
+  const view = host.querySelector<HTMLElement>('.editor-virtualized')!
+  expect(view.style.getPropertyValue('--editor-gutter-inset')).toBe('12px')
+  editor.update({ gutterLeadingInset: undefined })
+  expect(view.style.getPropertyValue('--editor-gutter-inset')).toBe('')
+  expect(numbers()).toBe(1)
 })
 
 test('a read-only request survives conflicting legacy options and still allows later edits', () => {

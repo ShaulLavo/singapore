@@ -42,7 +42,7 @@ Gutters stay at the viewport's left edge by default. Set the editor's `gutterScr
 This is useful for code blocks in documentation and other reading views.
 
 Pass `gutterScroll: 'content'` alongside the editor's `plugins` option. Call
-`editor.setGutterScroll('fixed')` to switch an open editor back to fixed gutters.
+`editor.update({ gutterScroll: 'fixed' })` to switch an open editor back to fixed gutters.
 
 The option applies to every gutter lane, including `gutterLeadingInset`. Vertical scrolling keeps
 lanes aligned with their rows. Word wrap keeps its usual text width and continuation-row labels.

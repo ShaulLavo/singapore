@@ -6,9 +6,9 @@ Move one editor view first. Check its text, selection, commands and disposal bef
 
 - `monaco.editor.create(element, options)` becomes `new Editor(element, options)` from `@singapore-editor/dom`.
 - An `ITextModel` with a URI becomes a named document opened with `openDocument`.
-- `getValue` and `setValue` become `materializeFullText()` and `setText`.
+- `getValue` and `setValue` become `editor.getText()` and `editor.setText(text)`.
 - A model language becomes `languageId` on `openDocument`, plus a syntax plugin.
-- `defineTheme` and `setTheme` become an `EditorTheme` object and `setTheme`.
+- `defineTheme` and `setTheme` become an `EditorTheme` object and `editor.update({ theme })`.
 - Model decorations become `setRangeDecorations` for text paint, and extension contributions for other presentations.
 - Language providers become `lsp/editor` connected to an LSP server, or `typescript-lsp` in a worker.
 - Editor disposal stays `dispose()` when the view closes.

@@ -66,7 +66,7 @@ function codeTheme(root: HTMLElement, pane: HTMLElement, host: HTMLElement) {
     if (displayed.preset.vscode)
       pane.style.setProperty('--wb-code-bg', displayed.value.backgroundColor ?? '')
     else pane.style.removeProperty('--wb-code-bg')
-    editor.setTheme(displayed.value)
+    editor.update({ theme: displayed.value })
     preview.notify()
   }
   function apply(editor: Editor) {
@@ -127,7 +127,7 @@ export function mountCodePane(
     ariaLabel: 'Interactive Singapore code editor',
   })
   editor.onDidCommitTheme(({ themeId }) => theme.commit(editor, themeId))
-  editor.setTabMovesFocus(true)
+  editor.update({ tabMovesFocus: true })
 
   function open() {
     const sample = CODE_SAMPLES.find((entry) => entry.language === language.value)!

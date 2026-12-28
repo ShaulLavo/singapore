@@ -7,6 +7,8 @@ import { Editor, basicSetup, definePlugin, type EditorPlugin } from '@singapore-
 test('both entry points expose one constructor and one plugin contract', () => {
   expect(Editor).toBe(DomEditor)
   expectTypeOf<EditorPlugin>().toEqualTypeOf<DomPlugin>()
+  for (const name of ['setFontSize', 'setTheme', 'setWordWrap', 'setHeight', 'setScrollMode'])
+    expect(Editor.prototype).not.toHaveProperty(name)
   expect(Editor.prototype).not.toHaveProperty('setInlineMap')
   expect(Editor.prototype).not.toHaveProperty('setInlineReplacementProvider')
 })

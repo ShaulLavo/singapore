@@ -64,7 +64,7 @@ it('recolors the open hover after a theme change or a replacement snippet provid
   await waitForHoverText('token:alphaToken')
   expect(answers).toHaveBeenCalledOnce()
 
-  editor.setTheme({ type: 'light' })
+  editor.update({ theme: { type: 'light' } })
   await expect.poll(hoverCodeColor).toBe('blue')
   old.resolve('red')
   const replacement = snippets.addSource({ highlighter: colorProvider(async () => 'green') })

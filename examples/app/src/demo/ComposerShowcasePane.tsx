@@ -412,7 +412,7 @@ function StreamingMarkdownReply({
   }, [replyId, fullText, markdown])
 
   useEffect(() => {
-    editorRef.current?.setTheme(buildStreamTheme(editorTheme))
+    editorRef.current?.update({ theme: buildStreamTheme(editorTheme) })
     markdown.configure({
       ...previewOptions(highlightingService, editorTheme),
       previewInput: completedReplyId === replyId ? 'ended' : 'open',

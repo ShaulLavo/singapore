@@ -1,3 +1,4 @@
+import { descriptorFor } from '../../editor/test/factories/optionDescriptor'
 import {
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledOptionName,
@@ -25,123 +26,81 @@ type ActEnvironment = typeof globalThis & {
 type OptionSample = {
   readonly initial: unknown
   readonly next: unknown
-  readonly method: keyof Editor & string
-  /** The whole argument list, because an option that arrives shifted or coerced is still broken. */
-  readonly applied: readonly unknown[]
+  readonly normalized?: unknown
 }
 
 const DOCUMENT = { defaultText: 'alpha beta', documentId: 'a.ts' }
 
-/**
- * Host input paired with the editor call it has to produce, both spelled out here. An expectation
- * computed by running the option's own apply step would agree with whatever that step does,
- * including handing the editor a value no host asked for, so the numbers and objects below are the
- * only description of the contract. Keying by option name makes an option added without an entry a
- * compile error, and the suite walks the descriptor list so an option this binding never applies
- * fails here rather than in a host that notices months later.
- */
+// The registry supplies the list of controls. The host inputs and expected values stay
+// independent of the validators so an accidental coercion fails here.
 const OPTION_SAMPLES: Record<EditorControlledOptionName, OptionSample> = {
-  inputKind: { initial: 'code', next: 'prose', method: 'getInputElement', applied: [] },
+  inputKind: { initial: 'code', next: 'prose' },
   wordWrapBreak: {
     initial: 'character',
     next: 'word',
-    method: 'setWordWrapBreak',
-    applied: ['word'],
   },
-  ariaLabel: { initial: 'Notes', next: 'Draft', method: 'getInputElement', applied: [] },
+  ariaLabel: { initial: 'Notes', next: 'Draft' },
   detectIndentation: {
     initial: true,
     next: false,
-    method: 'setDetectIndentation',
-    applied: [false],
   },
-  folding: { initial: true, next: false, method: 'setFolding', applied: [false] },
+  folding: { initial: true, next: false },
   editability: {
     initial: 'editable',
     next: 'readonly',
-    method: 'setEditability',
-    applied: ['readonly'],
   },
   fontFamily: {
     initial: 'monospace',
     next: 'JetBrains Mono, monospace',
-    method: 'setFontFamily',
-    applied: ['JetBrains Mono, monospace'],
   },
-  fontSize: { initial: 13, next: 16, method: 'setFontSize', applied: [16] },
-  gutterLeadingInset: { initial: 4, next: 12, method: 'setGutterLeadingInset', applied: [12] },
+  fontSize: { initial: 13, next: 16 },
+  gutterLeadingInset: { initial: 4, next: 12 },
   gutterScroll: {
     initial: 'fixed',
     next: 'content',
-    method: 'setGutterScroll',
-    applied: ['content'],
   },
   hiddenCharacters: {
     initial: 'hidden',
     next: 'show',
-    method: 'setHiddenCharacters',
-    applied: ['show'],
   },
   keymap: {
     initial: { packs: [] },
     next: { packs: [], bindings: [] },
-    method: 'setKeymap',
-    applied: [{ packs: [], bindings: [] }],
   },
-  lineHeight: { initial: 20, next: 34, method: 'setLineHeight', applied: [34] },
+  lineHeight: { initial: 20, next: 34 },
   rangeDecorations: {
     initial: [],
     next: [{ start: 0, end: 3, className: 'sample' }],
-    method: 'setRangeDecorations',
-    applied: [[{ start: 0, end: 3, className: 'sample' }]],
   },
-  rowGap: { initial: 0, next: 6, method: 'setRowGap', applied: [6] },
+  rowGap: { initial: 0, next: 6 },
   height: {
     initial: 'container',
     next: 'content',
-    method: 'setHeight',
-    applied: ['content', undefined],
+    normalized: { height: 'content' },
   },
   scrollPosition: {
     initial: { top: 0, left: 0 },
     next: { top: 12, left: 4 },
-    method: 'setScrollPosition',
-    applied: [{ top: 12, left: 4 }],
   },
   selection: {
     initial: { anchor: 0, head: 0 },
     next: { affinity: 'before', anchor: 1, head: 3 },
-    method: 'setSelection',
-    applied: [
-      1,
-      3,
-      {
-        affinity: 'before',
-        reveal: undefined,
-        revealOffset: undefined,
-      },
-    ],
   },
   suspiciousCharacters: {
     initial: { ambiguous: true, invisible: true },
     next: { ambiguous: false, invisible: true },
-    method: 'setSuspiciousCharacters',
-    applied: [{ ambiguous: false, allowedCodePoints: [], allowedLocales: [], invisible: true }],
+    normalized: { ambiguous: false, allowedCodePoints: [], allowedLocales: [], invisible: true },
   },
   tabMovesFocus: {
     initial: false,
     next: true,
-    method: 'setTabMovesFocus',
-    applied: [true],
   },
-  tabSize: { initial: 2, next: 8, method: 'setTabSize', applied: [8] },
+  tabSize: { initial: 2, next: 8 },
   theme: {
     initial: { backgroundColor: '#111111' },
     next: { backgroundColor: '#222222' },
-    method: 'setTheme',
-    applied: [{ backgroundColor: '#222222' }],
   },
-  wordWrap: { initial: true, next: false, method: 'setWordWrap', applied: [false] },
+  wordWrap: { initial: true, next: false },
 }
 
 beforeEach(() => {
@@ -182,7 +141,7 @@ describe('controlled options', () => {
       scrollMode: 'content',
     })
     const instance = mounted.controller.getEditor()!
-    const sizing = vi.spyOn(instance, 'setHeight')
+    const sizing = vi.spyOn(descriptorFor('height'), 'applyTo')
 
     mounted.render({ document: DOCUMENT, height: 'content', maxHeight: 160, scrollMode: 'static' })
     mounted.render({ document: DOCUMENT, height: 'content', maxHeight: 240, scrollMode: 'static' })
@@ -190,9 +149,9 @@ describe('controlled options', () => {
     mounted.render({ document: DOCUMENT, scrollMode: 'static' })
 
     expect(sizing.mock.calls).toEqual([
-      ['content', 160],
-      ['content', 240],
-      ['container', undefined],
+      [instance, { height: 'content', maxHeight: 160 }],
+      [instance, { height: 'content', maxHeight: 240 }],
+      [instance, { height: 'container' }],
     ])
     mounted.dispose()
   })
@@ -203,15 +162,12 @@ describe('controlled options', () => {
       const mounted = mountReactEditor(optionsWith(descriptor.name, sample.initial))
       const instance = mounted.controller.getEditor()
       expect(instance).not.toBeNull()
-      const spy = vi.spyOn(
-        instance as unknown as Record<string, (...args: unknown[]) => unknown>,
-        sample.method,
-      )
+      const spy = vi.spyOn(descriptor, 'applyTo')
 
       mounted.render(optionsWith(descriptor.name, sample.next))
 
       expect(mounted.controller.getEditor()).toBe(instance)
-      expect(spy.mock.calls).toContainEqual(sample.applied)
+      expect(spy).toHaveBeenCalledWith(instance, sample.normalized ?? sample.next)
 
       mounted.dispose()
     })
@@ -235,8 +191,13 @@ describe('controlled options', () => {
     mounted.remountHost()
 
     expect(mounted.controller.getEditor()).not.toBe(first)
-    expect(selectionSpy.mock.calls).toContainEqual(selection.applied)
-    expect(scrollSpy.mock.calls).toContainEqual(scrollPosition.applied)
+    expect(selectionSpy).toHaveBeenCalledWith(1, 3, {
+      affinity: 'before',
+      reveal: undefined,
+      revealBlock: undefined,
+      revealOffset: undefined,
+    })
+    expect(scrollSpy).toHaveBeenCalledWith(scrollPosition.next)
 
     mounted.dispose()
   })
@@ -268,11 +229,11 @@ describe('controlled options', () => {
     const mounted = mountReactEditor(optionsWith('gutterLeadingInset', 12))
     const instance = mounted.controller.getEditor()
     expect(instance).not.toBeNull()
-    const spy = vi.spyOn(instance as Editor, 'setGutterLeadingInset')
+    const spy = vi.spyOn(descriptorFor('gutterLeadingInset'), 'applyTo')
 
     mounted.render({ document: DOCUMENT })
 
-    expect(spy.mock.calls).toEqual([[0]])
+    expect(spy.mock.calls).toEqual([[instance, 0]])
 
     mounted.dispose()
   })
@@ -295,15 +256,6 @@ describe('controlled options', () => {
 
 function optionsWith(name: EditorControlledOptionName, value: unknown): ReactEditorOptions {
   return { document: DOCUMENT, [name]: value } as ReactEditorOptions
-}
-
-function descriptorFor(
-  name: EditorControlledOptionName,
-): (typeof EDITOR_OPTION_DESCRIPTORS)[number] {
-  const descriptor = EDITOR_OPTION_DESCRIPTORS.find((entry) => entry.name === name)
-  if (!descriptor) throw new Error(`Missing descriptor for ${name}`)
-
-  return descriptor
 }
 
 function ReactEditorHarness({
