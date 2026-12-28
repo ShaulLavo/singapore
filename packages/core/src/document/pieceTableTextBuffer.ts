@@ -44,7 +44,7 @@ import {
   type DocumentSyncPoint,
 } from './model/editChain'
 import { EditorEventSource } from '../runtime/emitter'
-import { EditorBufferChangeQueue } from './bufferChangeQueue'
+import { EditorBufferChangeQueue, type BufferChangeBatch } from './bufferChangeQueue'
 import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import {
   checkoutEditorHistory,
@@ -164,7 +164,7 @@ export function subscribeDocumentTransactions(
 }
 
 export class PieceTableEditorTextBuffer implements EditorTextBuffer {
-  private readonly changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>(
+  private changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>(
     (event) => {
       const deletedUnits = event.change.edits.reduce((sum, edit) => sum + edit.to - edit.from, 0)
       this.storageMaintenance.request(deletedUnits)
@@ -843,11 +843,13 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     history: DocumentHistory,
     transaction: DocumentTransaction,
     sourceView: EditorViewSession | null,
-  ): EditorBufferChangeQueue<EditorTextBufferChange> {
+  ): BufferChangeBatch<EditorTextBufferChange> {
+    const batch = this.changeQueue.beginGroup()
+    this.changeQueue = batch.current
     this.history = history
     this.typingRun = null
     this.recordEdit(transaction, { sourceView })
-    return this.changeQueue
+    return batch
   }
 
   private recordEdit(

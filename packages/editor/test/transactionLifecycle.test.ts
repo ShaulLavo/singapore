@@ -9,7 +9,9 @@ import {
   createEditorBufferSession,
   createPieceTableSnapshot,
   materializePieceTableFullText,
+  type EditorBufferSession,
   type EditorTextTransaction,
+  type TextBufferEditTarget,
 } from '@singapore-editor/core'
 import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
@@ -85,6 +87,94 @@ test('original reproduction: both nested setText transitions retain their snapsh
   ])
 })
 
+function rename({ buffer, view }: EditorBufferSession): TextBufferEditTarget {
+  return {
+    buffer,
+    sourceView: view,
+    expectedSnapshot: buffer.getSnapshot(),
+    expectedRevision: buffer.getRevision(),
+    expectedSyncPoint: buffer.getDocumentSyncPoint(),
+    edits: [{ from: 0, to: 1, text: 'renamed' }],
+    logicalRevisionCount: 1,
+    logicalRevisionScope: null,
+  }
+}
+
+test.each([false, true])(
+  'keeps both revisions through mixed capture and publication, reversed: %s',
+  (reverse) => {
+    const first = createEditorBufferSession(createEditorTextBuffer('a'))
+    const second = createEditorBufferSession(createEditorTextBuffer('b'))
+    const { editor, events } = mount()
+    editor.attachSession(first)
+    const delivered: number[] = []
+    subscribeDocumentTransactions(first.buffer, ({ revisionAfter }) => {
+      if (revisionAfter === 1) second.applyText('!')
+    })
+    second.buffer.subscribe(({ revisionAfter }) => {
+      delivered.push(revisionAfter)
+      if (revisionAfter === 2) return editor.detachSession()
+      const sessions = reverse ? [second, first] : [first, second]
+      applyTextBufferEditGroup(sessions.map(rename))
+    })
+
+    first.applyText('!')
+    expect(delivered).toEqual([1, 2])
+    expect(first.materializeFullText()).toBe('renamed!')
+    expect(transitions(events)).toEqual([
+      ['a', 'a!'],
+      ['a!', 'renamed!'],
+    ])
+    expect(events.map((event) => event.revisionAfter)).toEqual([1, 2])
+  },
+)
+
+test('captures a nested group before its initiating change listener can detach a peer', () => {
+  const first = createEditorBufferSession(createEditorTextBuffer('a'))
+  const second = createEditorBufferSession(createEditorTextBuffer('b'))
+  const { editor, events } = mount()
+  editor.attachSession(second)
+  first.buffer.subscribe(({ revisionAfter }) => {
+    if (revisionAfter !== 1) return
+    applyTextBufferEditGroup([first, second].map(rename))
+    editor.detachSession()
+  })
+
+  first.applyText('!')
+  expect(transitions(events)).toEqual([['b', 'renamed']])
+})
+
+test('waits for every active transaction capture before notifying any paused publisher', () => {
+  const first = createEditorBufferSession(createEditorTextBuffer('a'))
+  const second = createEditorBufferSession(createEditorTextBuffer('b'))
+  const third = createEditorBufferSession(createEditorTextBuffer('c'))
+  const { editor, events } = mount()
+  editor.attachSession(first)
+  const revisions: number[] = []
+  subscribeDocumentTransactions(first.buffer, ({ revisionAfter }) => {
+    if (revisionAfter === 1) second.applyText('!')
+  })
+  subscribeDocumentTransactions(second.buffer, ({ revisionAfter }) => {
+    if (revisionAfter === 1) third.applyText('!')
+  })
+  third.buffer.subscribe(({ revisionAfter }) => {
+    revisions.push(revisionAfter)
+    if (revisionAfter !== 1) return
+    applyTextBufferEditGroup([third, second, first].map(rename))
+    third.applyText('?')
+  })
+  second.buffer.subscribe(({ revisionAfter }) => {
+    if (revisionAfter === 1) editor.detachSession()
+  })
+
+  first.applyText('!')
+  expect(revisions).toEqual([1, 2, 3])
+  expect(transitions(events)).toEqual([
+    ['a', 'a!'],
+    ['a!', 'renamed!'],
+  ])
+})
+
 test('a nested sibling edit cannot detach a third view before it captures the group', () => {
   const first = createEditorBufferSession(createEditorTextBuffer('a'))
   const second = createEditorBufferSession(createEditorTextBuffer('b'))
@@ -98,18 +188,7 @@ test('a nested sibling edit cannot detach a third view before it captures the gr
     if (revisionAfter === 1) editor.detachSession()
   })
 
-  applyTextBufferEditGroup(
-    [first, second, third].map(({ buffer, view }) => ({
-      buffer,
-      sourceView: view,
-      expectedSnapshot: buffer.getSnapshot(),
-      expectedRevision: buffer.getRevision(),
-      expectedSyncPoint: buffer.getDocumentSyncPoint(),
-      edits: [{ from: 0, to: 1, text: 'renamed' }],
-      logicalRevisionCount: 1,
-      logicalRevisionScope: null,
-    })),
-  )
+  applyTextBufferEditGroup([first, second, third].map(rename))
 
   expect(revisions).toEqual([1, 2])
   expect(third.materializeFullText()).toBe('renamed')

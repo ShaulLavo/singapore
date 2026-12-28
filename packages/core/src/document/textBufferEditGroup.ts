@@ -46,12 +46,12 @@ export function applyTextBufferEditGroup(targets: readonly TextBufferEditTarget[
   // one whose clock has already run. Recheck the entire group afterwards.
   const ready = pending.map((edit) => ({ edit, history: nextHistory(edit) }))
   for (const edit of pending) checkCurrent(edit, edit.transaction)
-  const queues = []
+  const batches = []
   for (const { edit, history } of ready) {
     if (!edit.transaction.metadata.logicalRevisionCount) continue
-    queues.push(edit.buffer.recordGroupEdit(history, edit.transaction, edit.sourceView))
+    batches.push(edit.buffer.recordGroupEdit(history, edit.transaction, edit.sourceView))
   }
-  EditorBufferChangeQueue.drainGroup(queues)
+  EditorBufferChangeQueue.drainGroup(batches)
 }
 
 function prepareEdit(target: TextBufferEditTarget, seen: Set<EditorTextBuffer>): PendingEdit {
