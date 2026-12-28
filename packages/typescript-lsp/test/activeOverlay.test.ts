@@ -77,12 +77,22 @@ it.each([
   await checkTarget(client, first, 3, 1)
   await checkTarget(client, last, 8, 1)
 
-  const definition = (uri: string, line: number, character: number) =>
-    client.request('textDocument/definition', {
+  const checkDefinition = async (uri: string, character: number, targetUri: string) => {
+    const links = await client.request('textDocument/definition', {
       textDocument: { uri },
-      position: { line, character },
+      position: { line: 1, character },
     })
-  expect(await definition(first, 1, 14)).toMatchObject([{ uri: first }])
+    expect(links).toMatchObject([
+      {
+        targetUri,
+        targetSelectionRange: {
+          start: { line: 1, character: 13 },
+          end: { line: 1, character: 18 },
+        },
+      },
+    ])
+  }
+  await checkDefinition(first, 14, first)
   const caller = 'file:///caller.ts'
   await client.notify('textDocument/didOpen', {
     textDocument: {
@@ -92,7 +102,7 @@ it.each([
       text: "import { value } from './source'\nvalue",
     },
   })
-  expect(await definition(caller, 1, 1)).toMatchObject([{ uri: last }])
+  await checkDefinition(caller, 1, last)
 })
 
 it('replays aliases in edit order after a workspace reset', async () => {
