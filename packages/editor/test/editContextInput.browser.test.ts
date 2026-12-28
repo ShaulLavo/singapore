@@ -75,6 +75,50 @@ async function typeAfterMovingHost(host: HTMLDivElement, editor: Editor, action:
   }
 }
 
+const silentInterruptionCases = [
+  { method: 'form reset', action: 'load', expected: 'new' },
+  { method: 'range rewrite', action: 'load', expected: 'new' },
+  { method: 'value rewrite', action: 'load', expected: 'new' },
+  { method: 'form reset', action: 'clear', expected: '' },
+  { method: 'form reset', action: 'locked', expected: 'ab' },
+  { method: 'form reset', action: 'unchanged', expected: 'ab' },
+  { method: 'form reset', action: 'draft', expected: '' },
+] as const
+
+async function typeAfterSilentInterruption(
+  editor: Editor,
+  host: HTMLDivElement,
+  { method, action, expected }: (typeof silentInterruptionCases)[number],
+) {
+  const form = document.createElement('form')
+  host.replaceWith(form)
+  form.append(host)
+  try {
+    if (action !== 'draft') editor.setText('ab')
+    editor.focus()
+    const input = editor.getInputElement()
+    if (!(input instanceof HTMLTextAreaElement)) throw new Error('Expected textarea input')
+    await commands.proofImeComposition('にほ')
+    if (action === 'locked') editor.setEditability('readonly')
+    if (action === 'load') editor.setText('new')
+    if (action === 'clear') editor.clear()
+    if (method === 'form reset') form.reset()
+    if (method === 'value rewrite') input.value = 'outside'
+    if (method === 'range rewrite') input.setRangeText('outside')
+    if (action === 'locked') editor.setEditability('editable')
+    expect(document.activeElement).toBe(input)
+    expect(editor.materializeFullText()).toBe(expected)
+    expect(editor.getState().canUndo).toBe(false)
+    await commands.proofType('yz')
+    expect(editor.materializeFullText()).toBe(expected + 'yz')
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe(expected)
+    expect(editor.getState().canUndo).toBe(false)
+  } finally {
+    form.replaceWith(host)
+  }
+}
+
 // Each case runs on both routes: the textarea is the control the EditContext route must match.
 describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', (route) => {
   let host: HTMLDivElement
@@ -610,6 +654,30 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
   })
 
   if (route === 'textarea') {
+    it.each(['current', 'replaced'])(
+      'keeps native Backspace with the IME while its document is %s',
+      async (action) => {
+        await open('ab', 2)
+        await commands.proofImeComposition('にほ')
+        if (action === 'replaced') editor.setText('new')
+        expect(editor.materializeFullText()).toBe(action === 'replaced' ? 'new' : 'ab')
+        await commands.proofKeyPress('Backspace')
+        expect(editor.materializeFullText()).toBe(action === 'replaced' ? 'new' : 'ab')
+        expect(editor.getState().canUndo).toBe(false)
+        await commands.proofInsertText('日本')
+        expect(editor.materializeFullText()).toBe(action === 'replaced' ? 'new' : 'ab日本')
+        expect(editor.getState().canUndo).toBe(action === 'current')
+      },
+    )
+
+    it.each(silentInterruptionCases)(
+      'resumes focused typing after silent $method during composition ($action)',
+      async (scenario) => {
+        editor = new Editor(host, { inputRoute: route })
+        await typeAfterSilentInterruption(editor, host, scenario)
+      },
+    )
+
     it.each(['load', 'locked load', 'clear', 'locked clear', 'locked', 'unchanged'])(
       'resumes native typing after the composing host changes panels (%s)',
       async (action) => {

@@ -1191,14 +1191,16 @@ exercise a draft and a loaded document across all three browsers.
 
 ## Rewriting a textarea can interrupt composition without an end event
 
-In Chromium on macOS, compose `にほ`, replace the document, call
-`textarea.setRangeText` and dispatch the corresponding `input` event.
-Chromium can drop the native composition without sending `compositionend`.
-Ignoring input until that event then blocks every subsequent keystroke.
+In Chromium on macOS, compose `にほ`, replace the document and reset a
+surrounding form without blurring the textarea. The same issue occurs with
+`textarea.setRangeText` and a direct assignment to `textarea.value`.
+Chromium can end composition without sending `compositionend` or `input`.
+Waiting for either event can then block every subsequent keystroke.
 
 The [input controller](../../packages/editor/src/editor/input/browserInput.ts)
-ignores the rewrite and any trailing commit. A separate key outside the IME
-restores the current document's input window. The
+ignores the rewrite and any trailing commit. A trusted textarea keydown
+outside the IME restores the current document's input window. Synthetic keys,
+composing keys and IME processing keys (229) cannot release that guard. The
 [native tests](../../packages/editor/test/editContextInput.browser.test.ts)
 check a load, a load while read-only and a clear. Each test types two new
 characters and verifies that one undo removes them without restoring the candidate.

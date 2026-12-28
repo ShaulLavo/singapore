@@ -89,6 +89,8 @@ const LAZY_HIDDEN_INPUT_MAX_CHARS = 128
 /** Delay after sequential typing stops before syncing the deferred hidden textarea window. */
 const LAZY_HIDDEN_INPUT_IDLE_FLUSH_MS = 500
 
+const IME_PROCESS_KEY_CODE = 229
+
 type LazyHiddenInputState = {
   /** Collapsed document offset where `#hiddenInputContent` was last written. */
   readonly baseOffset: number
@@ -123,7 +125,7 @@ export class BrowserInput {
   /** What a textarea composition replaces in the written window, read when it starts. */
   #compositionRange: { readonly start: number; readonly end: number } | null = null
   #compositionTarget: CompositionTarget | null = null
-  #discardedComposition: 'attached' | 'paused' | 'awaiting-key' | 'detached' | null = null
+  #discardedComposition: 'attached' | 'paused' | 'detached' | null = null
   /** The window range an EditContext composition replaces, and where its candidate now ends. */
   #editContextComposition: {
     readonly rangeStart: number
@@ -909,16 +911,8 @@ export class BrowserInput {
   #consumeCanceledInput(event: InputEvent): boolean {
     const canceled = this.#discardedComposition
     if (!canceled) return false
-    if (isCompositionInput(event)) return true
+    if (canceled === 'attached' || isCompositionInput(event)) return true
     if (canceled === 'detached') return false
-    // A direct rewrite (setRangeText) can interrupt Chromium's IME without
-    // compositionend. The rewrite and any trailing commit still belong to
-    // the outgoing document. Wait for a separate key before accepting text.
-    if (canceled !== 'paused') {
-      if (event.type === 'input' && (!event.inputType || event.inputType === 'insertText'))
-        this.#discardedComposition = 'awaiting-key'
-      return true
-    }
     // Chromium can mark a deletion inside the old candidate as non-composing.
     // Only a distinct text insertion can resume this same document early.
     if (!this.#nativeInputHandlersInstalled || event.inputType !== 'insertText' || !event.data)
@@ -937,6 +931,7 @@ export class BrowserInput {
   }
 
   #resumeInputWindow(): void {
+    if (this.#inputState.compositionActive) this.#discardComposition()
     this.#discardedComposition = 'detached'
     this.#refreshHiddenInputContent({ force: true })
   }
@@ -1013,13 +1008,18 @@ export class BrowserInput {
    */
   #holdKeyForComposition = (event: KeyboardEvent): void => {
     if (event.isComposing) return event.stopPropagation()
+    if (!this.#nativeCompositionActive) return
+    // A form reset or setRangeText can end composition with no events.
+    // Only a browser key outside the IME can resume input after that.
+    const input = this.options.view.inputElement
     if (
-      this.#discardedComposition === 'awaiting-key' &&
-      event.target === this.options.view.inputElement &&
-      event.keyCode !== 229
+      !event.isTrusted ||
+      event.keyCode === IME_PROCESS_KEY_CODE ||
+      event.target !== input ||
+      !isTextareaElement(input)
     )
-      this.#resumeInputWindow()
-    if (this.#nativeCompositionActive) event.stopPropagation()
+      return event.stopPropagation()
+    this.#resumeInputWindow()
   }
 
   /**
@@ -1217,13 +1217,11 @@ export class BrowserInput {
   // See browser-quirks.md#ios-focus-selection-collapse for focusin range restoration.
   #syncInputOnFocus = (event: FocusEvent): void => {
     if (event.target !== this.options.view.inputElement) return
+    if (this.options.isPristine()) this.options.view.setSelection(0, 0)
     // Reparenting a focused textarea can omit both blur and compositionend.
     // New focus ends the old gesture even if the editor kept its document.
-    if (isTextareaElement(this.options.view.inputElement)) {
-      if (this.#inputState.compositionActive) this.#discardComposition()
-      if (this.#discardedComposition) this.#discardedComposition = 'detached'
-    }
-    if (this.options.isPristine()) this.options.view.setSelection(0, 0)
+    if (isTextareaElement(this.options.view.inputElement) && this.#nativeCompositionActive)
+      return this.#resumeInputWindow()
     this.#refreshHiddenInputContent({ force: true })
   }
 
