@@ -423,6 +423,22 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await scroll(preview, sectionTop)
     // Each section takes four source lines at the desktop line height.
     await expect.poll(() => position(source)).toBeCloseTo(15 * 4 * 26, -1)
+    const previewEnd = await preview.evaluate((el) => el.scrollHeight - el.clientHeight)
+    await scroll(preview, previewEnd)
+    const lastLine = source.locator('.editor-virtualized-row').filter({ hasText: 'Line 59' })
+    await expect(lastLine).toBeInViewport()
+    const sourceEnd = await position(source)
+    const gap = await lastLine.evaluate((row) => {
+      const viewport = row.closest('.editor-virtualized-viewport')!
+      return viewport.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom
+    })
+    expect(Math.abs(gap)).toBeLessThan(1)
+    await scroll(preview, 0)
+    await expect.poll(() => position(source)).toBe(0)
+    await scroll(source, sourceEnd)
+    await expect.poll(() => position(preview)).toBe(previewEnd)
+    await scroll(source, 0)
+    await expect.poll(() => position(preview)).toBe(0)
     for (const side of ['source', 'preview'] as const) {
       expect(await scrollToEdge(page, side)).toEqual({ aligned: true, steps: 1 })
     }

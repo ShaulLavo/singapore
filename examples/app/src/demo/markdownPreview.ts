@@ -35,7 +35,7 @@ export function connectMarkdownScroll(writer: Editor, preview: HTMLElement) {
     name: 'demo.markdown.scroll',
     activate: (context) =>
       context.registerViewContribution({
-        createContribution: (view) => linkPanes(view, preview),
+        createContribution: (view) => linkPanes(writer, view, preview),
       }),
   })
   return () => link.dispose()
@@ -45,10 +45,16 @@ type Side = 'source' | 'preview'
 
 // Interpolate between the same two block starts in either direction. The ends
 // of the scroll tracks are anchors too, even when the last block is very tall.
-function correspondingTop(view: EditorViewContributionContext, preview: HTMLElement, leader: Side) {
+function correspondingTop(
+  view: EditorViewContributionContext,
+  preview: HTMLElement,
+  leader: Side,
+  sourceHeight: number,
+) {
   const source = view.scrollElement
   const end = {
-    source: source.scrollHeight - source.clientHeight,
+    // The native scroller also includes the blank space reserved by scrollPastEnd.
+    source: sourceHeight - view.viewportOverlayElement.clientHeight,
     preview: preview.scrollHeight - preview.clientHeight,
   }
   const follower = leader === 'source' ? 'preview' : 'source'
@@ -90,8 +96,12 @@ function correspondingTop(view: EditorViewContributionContext, preview: HTMLElem
   return before[follower] + fraction * (after[follower] - before[follower])
 }
 
-function linkPanes(view: EditorViewContributionContext, preview: HTMLElement) {
+function linkPanes(writer: Editor, view: EditorViewContributionContext, preview: HTMLElement) {
   const source = view.scrollElement
+  let sourceHeight = writer.getContentHeight()
+  const heightListener = writer.onDidChangeContentHeight((height) => {
+    sourceHeight = height
+  })
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const last = { source: source.scrollTop, preview: preview.scrollTop }
   let frame: ScheduledFrame | undefined
@@ -121,7 +131,7 @@ function linkPanes(view: EditorViewContributionContext, preview: HTMLElement) {
       frame = undefined
       return
     }
-    target = correspondingTop(view, preview, side)
+    target = correspondingTop(view, preview, side, sourceHeight)
     start = side === 'source' ? preview.scrollTop : source.scrollTop
     // Retarget from the previous frame so continuous wheel input still advances.
     started = frame ? lastFrame : performance.now()
@@ -152,6 +162,7 @@ function linkPanes(view: EditorViewContributionContext, preview: HTMLElement) {
     update() {},
     dispose() {
       frame?.cancel()
+      heightListener.dispose()
       ready.disconnect()
       source.removeEventListener('scroll', fromSource)
       preview.removeEventListener('scroll', fromPreview)
