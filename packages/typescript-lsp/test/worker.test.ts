@@ -215,6 +215,34 @@ describe('TypeScript worker session', () => {
     })
     expect(await diagnosticCodes(session, 'file:///repo/main.ts')).toContain(2322)
   })
+  it('retains writes through an alias when changing configuration rebuilds the service', async () => {
+    const session = rawSession()
+    const path = '/src/value.ts'
+    const alias = '/link.ts'
+    const text = 'export const value = 1'
+    const changed = 'export const value = "now a string"'
+    await initialize(session, { canonicalPaths: { [alias]: path } })
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [
+        { path, text },
+        { path: alias, text },
+        { path: '/main.ts', text: 'import {value} from "./src/value"; const n: number = value' },
+      ],
+    })
+    const uri = 'file:///main.ts'
+    expect(await diagnosticCodes(session, uri)).not.toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [{ path: alias, text: changed }] })
+    expect(await diagnosticCodes(session, uri)).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, { files: [{ path: '/tsconfig.json', text: '{}' }] })
+    expect(await diagnosticCodes(session, uri)).toContain(2322)
+    session.notify(UPSERT_WORKSPACE_FILES, {
+      files: [
+        { path, text },
+        { path: alias, text: changed },
+      ],
+    })
+    expect(await diagnosticCodes(session, uri)).not.toContain(2322)
+  })
   it('pushes diagnostics to a client that does not pull', async () => {
     const session = rawSession()
     await initialize(session)

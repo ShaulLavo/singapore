@@ -130,6 +130,40 @@ describe('createTypeScriptLspPlugin', () => {
     },
   )
 
+  it('replaces an idle connection’s backing files before its first reopened document', async () => {
+    const pool = new LspConnectionPool({ idleGraceMs: 60_000 })
+    const worker = new FakeWorker()
+    const workspace = new TypeScriptLspWorkspace()
+    const options = {
+      workerFactory: () => worker,
+      workspace,
+      connectionProvider: pool.provider('idle'),
+    }
+    const attach = () =>
+      activatePlugin(createTypeScriptLspPlugin(options)).createContribution(
+        viewContributionContext(editorSnapshot({ documentId: 'main.ts' })),
+      )
+    workspace.setWorkspaceFiles([{ path: 'lib.ts', text: 'initial' }])
+    const first = attach()
+    try {
+      await initializeWorker(worker)
+      await expect.poll(() => sentMethods(worker)).toContain('editor/typescript/setWorkspaceFiles')
+      first?.dispose()
+      const files = [{ path: 'lib.ts', text: 'changed while idle' }]
+      workspace.upsertWorkspaceFiles(files)
+      const offset = worker.sent.length
+      const second = attach()
+      await expect.poll(() => sentMethods(worker).slice(offset)).toContain('textDocument/didOpen')
+      expect(message(worker.sent[offset])).toMatchObject({
+        method: 'editor/typescript/setWorkspaceFiles',
+        params: { files },
+      })
+      second?.dispose()
+    } finally {
+      pool.dispose()
+    }
+  })
+
   it('borrows one worker connection across two document plugins', async () => {
     const pool = new LspConnectionPool({ idleGraceMs: 0 })
     const worker = new FakeWorker()
