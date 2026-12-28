@@ -5,7 +5,7 @@ tsrs-lsp.wasm is a single-threaded WASI build of tsrs. The fork adds a
 command that reads LSP messages on standard input and writes replies on
 standard output. It runs background work and timers on the same thread.
 https://github.com/ShaulLavo/tsrs
-https://github.com/oxc-project/tsrs/tree/d620af6477d9dd5935f333d32aab90a5ca5a3eb4
+https://github.com/oxc-project/tsrs/tree/f9f15b26005586ed23f0f0f0064a990d43c2dfa9
 
 The command embeds 116 unchanged TypeScript 7.1.2 library declarations.
 Copyright (c) Microsoft Corporation. All rights reserved.
