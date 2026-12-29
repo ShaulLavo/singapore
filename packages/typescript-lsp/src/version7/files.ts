@@ -77,17 +77,21 @@ function writeLink(fs: MemoryFileSystem, path: string, source: string) {
   fs.setNode(path, { type: 'symlink', target } as Symlink)
 }
 
+function writeEntry(fs: MemoryFileSystem, path: string, source: Source | null) {
+  if (!source) return ensureDirectory(fs, path)
+  if (source.path === path) return fs.addFile(path, source.text)
+  writeLink(fs, path, source.path)
+}
+
 /** The command keeps the same preopened directory while the client replaces its backing files. */
 export class ProjectFiles {
-  readonly fs = new MemoryFileSystem()
+  #disk?: MemoryFileSystem
   readonly #canonical = new Map<string, string>()
   #files = new Map<string, string>()
   #tree: Tree = new Map()
   #packageInputs: ReadonlySet<string> = new Set()
 
   constructor(canonicalPaths: Readonly<Record<string, string>> = {}) {
-    ensureDirectory(this.fs, ROOT)
-    ensureDirectory(this.fs, DEV)
     for (const [path, target] of Object.entries(canonicalPaths)) {
       const alias = fileName(path)
       const source = fileName(target)
@@ -96,6 +100,21 @@ export class ProjectFiles {
     for (const target of this.#canonical.values()) {
       if (this.#canonical.has(target)) throw new RangeError('An alias must name a canonical file')
     }
+  }
+
+  // Only the stdio engine mounts a WASI tree. Its fetch can finish after the seed.
+  get fs() {
+    if (this.#disk) return this.#disk
+    const fs = new MemoryFileSystem()
+    ensureDirectory(fs, ROOT)
+    ensureDirectory(fs, DEV)
+    for (const [path, source] of this.#tree) writeEntry(fs, path, source)
+    this.#disk = fs
+    return fs
+  }
+
+  get sources(): ReadonlyMap<string, Readonly<Source> | null> {
+    return this.#tree
   }
 
   replace(files: readonly TypeScriptLspSourceFile[]): readonly lsp.FileEvent[] {
@@ -125,7 +144,7 @@ export class ProjectFiles {
       const source = this.#tree.get(path)!
       if (source.path !== path || source.text === text) continue
       source.text = text
-      this.fs.addFile(source.path, text)
+      this.#disk?.addFile(source.path, text)
       events.push(event(source.path, Change.Changed))
       for (const alias of source.aliases) events.push(event(alias, Change.Changed))
     }
@@ -152,14 +171,14 @@ export class ProjectFiles {
       if (old) events.push(event(path, Change.Deleted))
     }
     removed.reverse()
-    for (const path of removed) this.fs.removeEntry(path)
+    for (const path of removed) this.#disk?.removeEntry(path)
     for (const [path, source] of tree) {
       const old = this.#tree.get(path)
-      if (!source && old !== null) ensureDirectory(this.fs, path)
+      if (this.#disk && !source && old !== null) ensureDirectory(this.#disk, path)
       if (!source) continue
       if (old?.path === source.path && old.text === source.text) continue
-      if (source.path === path) this.fs.addFile(path, source.text)
-      else if (old?.path !== source.path) writeLink(this.fs, path, source.path)
+      if (this.#disk && (source.path === path || old?.path !== source.path))
+        writeEntry(this.#disk, path, source)
       events.push(event(path, old ? Change.Changed : Change.Created))
     }
     this.#files = files

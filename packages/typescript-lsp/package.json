@@ -73,6 +73,7 @@
     "@types/react": "19.3.0",
     "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
+    "ts-rust-wasm": "https://github.com/ShaulLavo/ts-rust/releases/download/wasm-lsp-v0.1.1/ts-rust-wasm.tgz",
     "typescript": "7.0.2",
     "vitest": "5.0.2"
   },

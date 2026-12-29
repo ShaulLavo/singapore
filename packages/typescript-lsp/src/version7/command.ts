@@ -22,7 +22,7 @@ function promiseIntegration(): PromiseIntegration {
   const wasm = globalThis.WebAssembly as typeof WebAssembly & PromiseIntegration
   if (typeof wasm?.Suspending !== 'function' || typeof wasm.promising !== 'function') {
     throw new Error(
-      'TypeScript 7 requires WebAssembly JavaScript Promise Integration (JSPI). Select TypeScript 6 in this browser.',
+      'The tsrs engine for TypeScript 7 requires WebAssembly JavaScript Promise Integration (JSPI). Choose ts-rust or TypeScript 6 in this browser.',
     )
   }
   return wasm

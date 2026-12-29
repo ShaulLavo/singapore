@@ -4,6 +4,7 @@ import type { TypeScriptLspPlugin, TypeScriptLspPluginOptions } from './types'
 import { createTypeScriptLspPlugin as createBaseTypeScriptLspPlugin } from './plugin'
 import { createTypeScriptLspWorkerOwner } from './workerOwner'
 import { sameOptions, TypeScriptPluginOptions } from './pluginOptions'
+import { TypeScriptVersion } from './version'
 
 const installations = new WeakMap<EditorPlugin, TypeScriptPluginOptions>()
 
@@ -23,10 +24,15 @@ export const typescriptLsp = createPluginFactory<TypeScriptLspPluginOptions>({
 export function createTypeScriptLspPlugin(
   options: TypeScriptLspPluginOptions = {},
 ): TypeScriptLspPlugin {
+  const { engine, workerFactory } = options
   return createBaseTypeScriptLspPlugin({
     ...options,
     // The owner's own onError stays unset: the connection reports the crash, with its reason.
     workerFactory: (version) =>
-      createTypeScriptLspWorkerOwner({ version, workerFactory: options.workerFactory }),
+      createTypeScriptLspWorkerOwner(
+        version === TypeScriptVersion.Six
+          ? { version, workerFactory }
+          : { version, engine, workerFactory },
+      ),
   })
 }

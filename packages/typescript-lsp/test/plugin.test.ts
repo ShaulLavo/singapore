@@ -46,6 +46,7 @@ import type * as lsp from 'vscode-languageserver-protocol'
 import {
   createTypeScriptLspPlugin as createBaseTypeScriptLspPlugin,
   TypeScriptLspWorkspace,
+  TypeScript7Engine,
   TypeScriptVersion,
   type TypeScriptLspDiagnosticSummary,
   type TypeScriptLspPluginOptions,
@@ -130,6 +131,30 @@ describe('createTypeScriptLspPlugin', () => {
       contribution?.dispose()
     },
   )
+
+  it('rejects different engines under one pool key even while the old worker is idle', async () => {
+    const pool = new LspConnectionPool({ idleGraceMs: 60_000 })
+    const worker = new FakeWorker()
+    const workerFactory = vi.fn(() => worker)
+    const connectionProvider = pool.provider('project')
+    const attach = (engine: TypeScript7Engine) => {
+      const plugin = createTypeScriptLspPlugin({ engine, connectionProvider, workerFactory })
+      return activatePlugin(plugin).createContribution(
+        viewContributionContext(editorSnapshot({ documentId: 'main.ts' })),
+      )
+    }
+    try {
+      const first = attach(TypeScript7Engine.Tsrs)
+      await initializeWorker(worker)
+      first?.dispose()
+      expect(() => attach(TypeScript7Engine.TsRust)).toThrow(/different initialization contract/)
+      const same = attach(TypeScript7Engine.Tsrs)
+      same?.dispose()
+      expect(workerFactory).toHaveBeenCalledTimes(1)
+    } finally {
+      pool.dispose()
+    }
+  })
 
   it('delivers the current seed when a view rejoins an already initialized version 7 worker', async () => {
     const pool = new LspConnectionPool({ idleGraceMs: 60_000 })

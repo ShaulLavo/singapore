@@ -3,7 +3,7 @@ export type { TypeScriptLspSourceFile } from './workspace'
 import type { EditorDisposable } from '@singapore-editor/core'
 import type { EditorPlugin } from '@singapore-editor/dom'
 import type { TypeScriptLspWorkerOwnerOptions } from './workerOwner'
-import type { LibrarySource, TypeScriptVersion } from './version'
+import type { LibrarySource, TypeScript6Selection, TypeScript7Selection } from './version'
 import type {
   LanguageServerConnectionContext,
   LspConnectionProvider,
@@ -55,8 +55,7 @@ export type TypeScriptLspNavigationOptions = LanguageServerNavigationOptions
 export type TypeScriptLspReferencesResult = LanguageServerReferencesResult
 
 type CompilerSettings =
-  | {
-      readonly version: typeof TypeScriptVersion.Six
+  | (TypeScript6Selection & {
       readonly compilerOptions?: ts.CompilerOptions
       readonly diagnosticDelayMs?: number
       /** The standard library is bundled unless the host opts into the CDN or supplies its own. */
@@ -64,14 +63,12 @@ type CompilerSettings =
         | typeof LibrarySource.Bundled
         | typeof LibrarySource.Cdn
         | TypeScriptLspLibraryLoader
-    }
-  | {
-      /** The default, TypeScript 7, reads the project's settings and uses its bundled libraries. */
-      readonly version?: typeof TypeScriptVersion.Seven
+    })
+  | (TypeScript7Selection & {
       readonly compilerOptions?: never
       readonly diagnosticDelayMs?: never
       readonly libraryFiles?: typeof LibrarySource.Bundled
-    }
+    })
 
 export type TypeScriptLspPluginOptions = CompilerSettings & {
   readonly workspace?: TypeScriptLspWorkspace

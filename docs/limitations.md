@@ -261,9 +261,10 @@ The part size limits individual transfers. Files can span any number of parts.
 
 ### Choosing a TypeScript worker
 
-The default TypeScript 7 worker needs WebAssembly JavaScript Promise Integration (JSPI).
-If either JSPI operation is unavailable, startup reports the missing feature and suggests TypeScript 6.
-The selected version stays fixed for the lifetime of the connection. Version 7 uses its own
+TypeScript 7 defaults to ts-rust. Its completions omit auto-imports. The optional tsrs engine
+requires WebAssembly JavaScript Promise Integration (JSPI) and reports a startup error when
+either JSPI operation is unavailable. The connection keeps its version and engine for its lifetime.
+Version 7 uses its own
 diagnostic scheduling and bundled declarations. Supply compiler options in project files.
 References and Rename can miss callers in sibling projects and linked packages. A shared source
 that resolves imports differently across two configs can lead to unrelated edits. Some spelling

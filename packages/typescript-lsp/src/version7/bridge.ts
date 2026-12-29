@@ -10,7 +10,20 @@ import { canonicalPathsFrom, filesFromParams, pathsFromParams } from '../worker/
 import { assertTypeScript7Options } from '../version'
 import { ProjectFiles } from './files'
 
-const Method = {
+export const Method = {
+  Open: 'textDocument/didOpen',
+  Change: 'textDocument/didChange',
+  Close: 'textDocument/didClose',
+  Rename: 'textDocument/rename',
+  Definition: 'textDocument/definition',
+  TypeDefinition: 'textDocument/typeDefinition',
+  Implementation: 'textDocument/implementation',
+  References: 'textDocument/references',
+  CodeAction: 'textDocument/codeAction',
+  WorkspaceSymbol: 'workspace/symbol',
+  Diagnostic: 'textDocument/diagnostic',
+  Cancel: '$/cancelRequest',
+  Refresh: 'workspace/diagnostic/refresh',
   Initialize: 'initialize',
   Register: 'client/registerCapability',
   Watch: 'workspace/didChangeWatchedFiles',

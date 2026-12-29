@@ -4,6 +4,7 @@ import {
   type TypeScriptLspWorkerOwnerSnapshot,
   type TypeScriptLspWorkerOwnerOptions,
 } from './workerOwner'
+import type { TypeScriptSelection } from './version'
 
 export type TypeScriptLspServerSession = {
   receive(message: string | ArrayBuffer | ArrayBufferView | unknown): void
@@ -11,9 +12,8 @@ export type TypeScriptLspServerSession = {
   dispose(): void
 }
 
-export type TypeScriptLspServerSessionOptions = {
+export type TypeScriptLspServerSessionOptions = TypeScriptSelection & {
   send(message: string): void
-  version?: TypeScriptLspWorkerOwnerOptions['version']
   workerFactory?: TypeScriptLspWorkerOwnerOptions['workerFactory']
   onError?: (error: unknown) => void
 }
@@ -21,10 +21,8 @@ export type TypeScriptLspServerSessionOptions = {
 export function createTypeScriptLspServerSession(
   options: TypeScriptLspServerSessionOptions,
 ): TypeScriptLspServerSession {
-  const worker = createTypeScriptLspWorkerOwner({
-    version: options.version,
-    workerFactory: options.workerFactory,
-  })
+  // The session reports errors through the worker listener below.
+  const worker = createTypeScriptLspWorkerOwner({ ...options, onError: undefined })
   const handleMessage = (event: Event): void => {
     const message = messageEventData(event)
     if (message === null) return

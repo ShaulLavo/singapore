@@ -1,3 +1,4 @@
+import { lspPositionToOffset } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 export const JSON_RPC_VERSION = '2.0'
@@ -125,4 +126,21 @@ export function stringParam(params: unknown, key: string): string | null {
   if (!isRecord(params)) return null
   const value = params[key]
   return typeof value === 'string' ? value : null
+}
+
+export function applyContentChanges(
+  text: string,
+  changes: readonly lsp.TextDocumentContentChangeEvent[],
+): string {
+  let nextText = text
+  for (const change of changes) nextText = applyContentChange(nextText, change)
+  return nextText
+}
+
+function applyContentChange(text: string, change: lsp.TextDocumentContentChangeEvent): string {
+  if (!('range' in change) || !change.range) return change.text
+
+  const start = lspPositionToOffset(text, change.range.start)
+  const end = lspPositionToOffset(text, change.range.end)
+  return `${text.slice(0, start)}${change.text}${text.slice(end)}`
 }

@@ -1,4 +1,9 @@
-export { TypeScriptVersion, defaultTypeScriptVersion } from './version'
+export {
+  TypeScriptVersion,
+  defaultTypeScriptVersion,
+  TypeScript7Engine,
+  defaultTypeScript7Engine,
+} from './version'
 export { TypeScriptLspWorkspace } from './workspace'
 export { type TypeScriptLspResolvedOptions } from './plugin'
 export { typescriptLsp, createTypeScriptLspPlugin } from './pluginWithWorker'

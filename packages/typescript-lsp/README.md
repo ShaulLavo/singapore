@@ -43,7 +43,8 @@ configuration files it extends. TypeScript 6 uses the nearest matching project a
 
 ## Choose a version
 
-TypeScript 7 is the default. It requires [WebAssembly JavaScript Promise Integration](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Suspending). Choose TypeScript 6 for browsers without JSPI.
+TypeScript 7 uses [ts-rust](https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.1) by default.
+Select TypeScript 6 for cross-project renames, missing code actions or a custom library loader.
 
 ```ts
 import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
@@ -51,13 +52,29 @@ import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
 export const typescript = createTypeScriptLspPlugin({ version: 6, uri: 'file:///src/main.ts' })
 ```
 
-The package includes both workers. Starting a built-in worker fetches only its own compiler and libraries. Serve the worker assets beside the JavaScript bundle. For TypeScript 7, serve the Wasm file with the `application/wasm` content type for streaming compilation. A browser without JSPI reports an error through `onError`. To switch versions, dispose the previous connection and create a new plugin with the version you want.
+For TypeScript 7, set `engine` to `'ts-rust'` or `'tsrs'`. Each connection loads only the
+selected worker and its compiler. Serve the worker assets beside the JavaScript bundle and
+serve Wasm files as `application/wasm` for streaming compilation. To switch, dispose the
+connection and create a plugin with the new selection. Each pool key belongs to one version
+and engine. A custom worker factory receives the major version. A socket route connects to
+the server you supply.
 
-Use 6 to find references or rename symbols across projects. Version 7 can miss callers in a closed project or linked package. When two configs resolve the same import differently, it can change the wrong symbol. Some spelling fixes and Extract refactorings are unavailable in 7. You may also see errors from excluded files or miss errors in a stricter child project until you open it.
+- **ts-rust** runs one persistent compiler in the worker. It accepts edits to open files
+  and does not require WebAssembly JavaScript Promise Integration (JSPI).
+- **[tsrs](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.5)** runs a WASI
+  language server. It needs [JSPI](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Suspending)
+  and reports a startup error through `onError` if the browser lacks it. Verify the vendored
+  module with `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
 
-Version 7 reads compiler options from project files and uses its embedded standard library. Choose 6 if you need `compilerOptions`, `diagnosticDelayMs` or a custom library loader. A custom worker factory receives the selected major. A socket route connects to the server you supply.
+Both TypeScript 7 engines read compiler options from project files and use an embedded standard
+library. Choose 6 for `compilerOptions`, `diagnosticDelayMs` or another library source.
 
-The 7 worker runs [the WASI language server](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.5) built from [ffbac460](https://github.com/ShaulLavo/tsrs/commit/ffbac460d584c7c60cd84f5e89d062f6404a6b91). To verify the vendored module in the source checkout, run `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
+**Known gaps in 7.** References and Rename can miss callers in a sibling project or linked
+package. When two configs resolve the same import differently, Rename can change the wrong
+symbol. Some spelling fixes and Extract refactorings are missing. The ts-rust worker lacks
+auto-import completions. If JSX tags rely on an ambient declaration, include that file and
+the JSX source in a project with a `jsx` compiler option. With tsrs, an excluded file may
+still report errors and a stricter child project may need to open before its errors appear.
 
 ## API highlights
 
