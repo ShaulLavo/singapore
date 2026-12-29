@@ -29,7 +29,7 @@ type InlineWidgets = {
   /** The map the live ids were last taken from; a different one is what retires a mount. */
   inlineMap: InlineMap | null
   wrapAdvance: VirtualizedTextViewInternal['viewport']['wrapAdvance']
-  wrapColumn: number | null
+  wrapColumn: number | null | undefined
   widthVersion: number
 }
 
@@ -242,7 +242,9 @@ function cancelInlineWidgetRepaint(view: VirtualizedTextViewInternal): void {
 }
 
 /** Unchanged fragment keys retain their DOM across a width change, including keyboard focus. */
-export function retireInlineWidgets(view: VirtualizedTextViewInternal): (() => void) | undefined {
+export function retireInlineWidgets(
+  view: VirtualizedTextViewInternal,
+): ((completed: boolean) => void) | undefined {
   const widgets = inlineWidgetsByView.get(view)
   if (!widgets) return
   const before = widgets.inlineMap
@@ -258,7 +260,9 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): (() => v
   if (before === after) {
     // A fragment key includes its display bounds. Let the new rows claim the same
     // fragments before releasing those left detached or in the hidden row pool.
-    return () => {
+    return (completed) => {
+      // An interrupted pass can leave later rows on the old layout.
+      if (!completed) widgets.wrapColumn = undefined
       const unused = Array.from(widgets.hosts).filter(
         ([, host]) =>
           host.fragment && !host.element.parentElement?.hasAttribute('data-editor-virtual-row'),

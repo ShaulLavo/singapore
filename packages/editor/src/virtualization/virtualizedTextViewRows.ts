@@ -134,8 +134,13 @@ export function renderRows(
   updateContentWidth(view, snapshot.virtualItems)
   const finishRewrap = retireInlineWidgets(view)
   if (view.disposed) return
-  reconcileRows(view, snapshot.virtualItems, snapshot, updatePass, onRemoveSlot)
-  finishRewrap?.()
+  let completed = false
+  try {
+    reconcileRows(view, snapshot.virtualItems, snapshot, updatePass, onRemoveSlot)
+    completed = true
+  } finally {
+    finishRewrap?.(completed)
+  }
   if (view.disposed) return
   renderHiddenCharacters(view)
   if (!view.viewport.monospace) updateContentWidth(view, snapshot.virtualItems)
