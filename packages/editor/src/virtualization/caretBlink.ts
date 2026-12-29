@@ -28,8 +28,18 @@ export class CaretBlink {
 
   public constructor(
     private readonly layer: HTMLElement,
+    private readonly input: HTMLElement,
     private readonly now: () => number = nowMs,
-  ) {}
+  ) {
+    input.addEventListener('focus', this.#restart)
+    input.addEventListener('blur', this.stop)
+  }
+
+  public dispose(): void {
+    this.input.removeEventListener('focus', this.#restart)
+    this.input.removeEventListener('blur', this.stop)
+    this.stop()
+  }
 
   /** The text changed: the next update starts a fresh blink even if no caret moved. */
   public requestRestart(): void {
@@ -53,15 +63,15 @@ export class CaretBlink {
     if (changed) this.#restart()
   }
 
-  /** No caret is on screen, or the view is gone: nothing to blink, and no timer left. */
-  public stop(): void {
+  private readonly stop = (): void => {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
     this.layer.removeAttribute(CARET_BLINK_OFF_ATTRIBUTE)
   }
 
-  #restart(): void {
+  #restart = (): void => {
     this.stop()
+    if (this.#drawn === null || !this.input.matches(':focus')) return
     this.deadline = this.now() + BLINK_DURATION_MS
     this.schedule()
   }
@@ -71,7 +81,8 @@ export class CaretBlink {
     // view stops it on disposal.
     this.timer = setTimeout(() => {
       this.timer = null
-      if (this.now() >= this.deadline) {
+      // Removing a focused editor can drop focus without sending blur.
+      if (this.now() >= this.deadline || !this.input.matches(':focus')) {
         this.layer.removeAttribute(CARET_BLINK_OFF_ATTRIBUTE)
         return
       }

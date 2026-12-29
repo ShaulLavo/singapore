@@ -105,8 +105,9 @@ restyles a second while a caret is drawn, and none when no caret is. A blink end
 seconds after the carets or the text last changed and leaves the caret drawn (GTK's default), so
 an idle page is not woken forever and fake-timer test suites see a bounded timer chain. The limit
 is a time deadline, so a throttled page's late callback ends the blink instead of resuming it. An
-edit, any caret moving, or a caret coming back into view starts a new blink; an ordinary repaint
-keeps its phase.
+edit, any caret moving, or a caret coming back into view starts a new blink in the focused
+editor. An ordinary repaint keeps its phase. A pane that loses keyboard focus hides all its
+carets and stops blinking. Refocusing it starts a visible phase at the saved positions.
 
 ## Reproduce
 

@@ -56,7 +56,7 @@ function mountEditor() {
   return { editor, host }
 }
 
-const visibleCarets = (host: HTMLElement) =>
+const positionedCarets = (host: HTMLElement) =>
   host.querySelectorAll('.editor-virtualized-caret:not([hidden])')
 
 const caretTransform = (host: HTMLElement) =>
@@ -82,7 +82,7 @@ it('opens a document in an unfocused editor without reading layout, and draws th
 
   editor.focus()
 
-  expect(visibleCarets(host)).toHaveLength(1)
+  expect(positionedCarets(host)).toHaveLength(1)
   expect(caretTransform(host)).not.toBe(warmCaret)
 })
 
@@ -133,15 +133,19 @@ it('renders a scroll that leaves an unfocused caret off screen in one frame', as
   )
   expect(rows).not.toContain('line 0')
   expect(rows.length).toBeGreaterThan(0)
-  expect(visibleCarets(host)).toHaveLength(0)
+  expect(positionedCarets(host)).toHaveLength(0)
   expect(pendingAfterRender).toBe(0)
 })
 
-it('draws an unfocused editor caret in the next frame', async () => {
+it('positions a caret in the next frame but keeps it hidden until focus', async () => {
   const { editor, host } = mountEditor()
   const session = createDocumentSession('alpha\nbeta\n')
   session.setSelection(2)
   editor.attachSession(session)
 
-  await expect.poll(() => visibleCarets(host).length).toBe(1)
+  await expect.poll(() => positionedCarets(host).length).toBe(1)
+  const caret = positionedCarets(host)[0]!
+  expect(getComputedStyle(caret).visibility).toBe('hidden')
+  editor.focus()
+  expect(getComputedStyle(caret).visibility).toBe('visible')
 })

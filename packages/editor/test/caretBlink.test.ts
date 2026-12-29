@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CARET_BLINK_OFF_ATTRIBUTE, CaretBlink } from '../src/virtualization/caretBlink'
 
 let layer: HTMLElement
+let input: HTMLTextAreaElement
 let blink: CaretBlink
 let clock = 0
 
@@ -9,11 +10,15 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   clock = 0
   layer = document.createElement('div')
-  blink = new CaretBlink(layer, () => clock)
+  input = document.createElement('textarea')
+  document.body.append(input)
+  blink = new CaretBlink(layer, input, () => clock)
+  input.focus()
 })
 
 afterEach(() => {
-  blink.stop()
+  blink.dispose()
+  input.remove()
   vi.useRealTimers()
 })
 
@@ -97,5 +102,39 @@ it('stops with the caret drawn when no caret is on screen', () => {
   advance(500)
   blink.update(null)
   expect(off()).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('ends a blink on blur and starts a visible phase on refocus without moving', () => {
+  blink.update('8,0')
+  advance(500)
+  expect(off()).toBe(true)
+  input.blur()
+  expect(vi.getTimerCount()).toBe(0)
+  blink.requestRestart()
+  blink.update('8,0')
+  blink.update('8,0 16,0')
+  expect(vi.getTimerCount()).toBe(0)
+
+  input.focus()
+  expect(off()).toBe(false)
+  advance(500)
+  expect(off()).toBe(true)
+  advance(10_000)
+  input.blur()
+  input.focus()
+  advance(500)
+  expect(off()).toBe(true)
+})
+
+it('does not start a clock for an empty or disposed view on focus', () => {
+  input.blur()
+  input.focus()
+  expect(vi.getTimerCount()).toBe(0)
+  blink.update('8,0')
+  expect(vi.getTimerCount()).toBe(1)
+  blink.dispose()
+  input.blur()
+  input.focus()
   expect(vi.getTimerCount()).toBe(0)
 })

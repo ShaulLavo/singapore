@@ -101,6 +101,7 @@
 .editor-virtualized {
   /* See browser-quirks.md#ios-native-long-press-selection. */
   -webkit-touch-callout: none;
+  --editor-caret-visibility: hidden;
   --editor-background: #ffffff;
   --editor-foreground: #000000;
   --editor-gutter-background: var(--editor-background);
@@ -530,6 +531,12 @@
   z-index: var(--editor-z-inline-surface);
 }
 
+/* A detached input can lose focus without a blur event. Only this view's own input counts,
+   even if another editor or a focusable widget is nested inside the view. */
+.editor-virtualized:has(> .editor-virtualized-input:focus) {
+  --editor-caret-visibility: visible;
+}
+
 /* The blink is a timer toggling this attribute (caretBlink.ts), not a CSS animation: Chromium
    restyles an animated element in every rendered frame, and each restyle repaints every row that
    carries a CSS highlight. Mounted before rows in DOM order, so `z-index: 1` keeps carets above
@@ -539,6 +546,7 @@
   pointer-events: none;
   position: absolute;
   top: 0;
+  visibility: var(--editor-caret-visibility);
   z-index: 1;
 }
 
