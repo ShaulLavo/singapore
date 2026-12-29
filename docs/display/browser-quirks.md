@@ -641,8 +641,9 @@ The same highlights registered as 0, 0, 2, 3 paint correctly. Diagnostics are no
 overlapping backgrounds reach it too.
 
 In WebKit, [the registry is sorted](../../packages/editor/src/virtualization/highlightRegistryOrder.ts)
-by ascending priority in a microtask after a highlight is registered or changes priority, so it is
-in order before every paint. Highlights already in sequence are not registered again. Moving ranges
+by ascending priority in a microtask after a highlight is registered, so it is in order before every
+paint. A priority change sorts it at once in every browser, because highlights that now tie must
+return to their declared order. Highlights already in sequence are not registered again. Moving ranges
 within a registered highlight schedules nothing.
 
 The [highlight paint tests](../../packages/editor/test/highlightPaint.browser.test.ts) cover a

@@ -8,30 +8,16 @@ type RegistryEntry = readonly [name: string, highlight: Highlight]
 // or underflows and kills the page. Registering in ascending priority never reaches that insertion.
 // Chromium and Firefox do not need this. See docs/display/browser-quirks.md.
 
-type OwnNames = () => readonly string[]
-
-const pendingRegistries = new WeakMap<HighlightRegistry, OwnNames[]>()
+const pendingRegistries = new WeakSet<HighlightRegistry>()
 let webKit: boolean | null = null
 
-/**
- * Call after registering a highlight or changing its priority. A changed priority can tie with
- * highlights it was sorted past, so that caller also passes its declared order.
- */
-export function scheduleHighlightPriorityOrder(
-  registry: HighlightRegistry | null,
-  ownNames?: OwnNames,
-): void {
-  if (!registry?.entries) return
+/** Call after registering a highlight. */
+export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | null): void {
+  if (!registry?.entries || pendingRegistries.has(registry)) return
   webKit ??= globalThis.CSS?.supports?.('-webkit-nbsp-mode', 'space') ?? false
   if (!webKit) return
 
-  const pending = pendingRegistries.get(registry)
-  if (pending) {
-    if (ownNames) pending.push(ownNames)
-    return
-  }
-  const owners = ownNames ? [ownNames] : []
-  pendingRegistries.set(registry, owners)
+  pendingRegistries.add(registry)
   /**
    * @justification Sorts once per registry however many highlights one update registers. Microtasks
    * drain before the browser paints, so WebKit never paints the unsorted registry.
@@ -39,7 +25,6 @@ export function scheduleHighlightPriorityOrder(
   queueMicrotask(() => {
     pendingRegistries.delete(registry)
     orderHighlights(registry)
-    for (const names of owners) orderHighlights(registry, undefined, names())
   })
 }
 

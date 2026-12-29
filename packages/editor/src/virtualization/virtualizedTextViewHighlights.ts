@@ -333,10 +333,9 @@ function prioritizeRangeHighlight(
 ): void {
   if (!group.highlight || group.highlight.priority === priority) return
   group.highlight.priority = priority
-  if (!group.registered) return
-  scheduleHighlightPriorityOrder(view.overlays.highlightRegistry, () =>
-    orderedPaintGroupNames(view),
-  )
+  // Sorting moved this group past highlights it may now tie with, so its registry position no longer
+  // says which of them was declared first.
+  if (group.registered) orderPaintLayers(view)
 }
 
 // An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
@@ -1575,9 +1574,12 @@ function appendRangeOverlayPart(
 }
 
 function orderRangeHighlights(view: OverlaysDomainView): void {
+  if (view.overlays.highlightOverlayMask.length > 0) orderPaintLayers(view)
+}
+
+function orderPaintLayers(view: OverlaysDomainView): void {
   const registry = view.overlays.highlightRegistry
-  if (view.overlays.highlightOverlayMask.length === 0 || !registry) return
-  orderHighlights(registry, paintLayer, orderedPaintGroupNames(view))
+  if (registry) orderHighlights(registry, paintLayer, orderedPaintGroupNames(view))
 }
 
 // At equal priority, syntax colors paint over the foreground base and semantic colors over both.

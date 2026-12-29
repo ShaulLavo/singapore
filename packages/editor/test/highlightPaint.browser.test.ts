@@ -186,6 +186,31 @@ it('returns to declared order when a priority drops to a tie', async () => {
   expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
 })
 
+it('paints a range color above syntax when its priority rises to a tie', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('semantic', range, { color: '#0000ff', zIndex: -1 })
+  expect(redInk(await pixels(host.id))).toBeGreaterThan(20)
+  view.setRangeHighlight('semantic', range, { color: '#0000ff', zIndex: 0 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(redInk(painted)).toBe(0)
+})
+
+it('returns to declared order on a tie after an overlay was removed', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 3 })
+  view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 2 })
+  view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+  view.clearRangeHighlight('unused')
+  await pixels(host.id)
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
+})
+
 it('keeps a range color named like an overlay base above syntax', async () => {
   const { host, view } = mount()
   view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })

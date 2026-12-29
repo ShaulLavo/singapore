@@ -343,7 +343,7 @@
       "file": "packages/editor/src/virtualization/highlightRegistryOrder.ts",
       "id": "packages/editor/src/virtualization/highlightRegistryOrder.ts:queueMicrotask:8d47ea81cf",
       "justification": "Sorts once per registry however many highlights one update registers. Microtasks drain before the browser paints, so WebKit never paints the unsorted registry.",
-      "line": 39,
+      "line": 25,
       "snippet": "queueMicrotask(() => {"
     },
     {
