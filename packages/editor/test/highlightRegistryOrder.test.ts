@@ -50,6 +50,15 @@ it('leaves a sorted registry alone and keeps equal priorities in place', () => {
 
 it('orders one owner among its own slots without moving another owner', () => {
   register({ mineB: 2, theirs: 2, mineA: 2 })
-  orderHighlights(registry, () => 0, ['mineA', 'mineB'])
+  const own = ['mineA', 'mineB'].map((name) => highlights.get(name)!)
+  orderHighlights(registry, () => 0, own)
   expect([...highlights.keys()]).toEqual(['mineA', 'theirs', 'mineB'])
+})
+
+it('leaves a highlight in place when another editor took over its name', () => {
+  register({ shared: 1, mine: 2 })
+  const own = Array.from(highlights.values())
+  register({ other: 2, shared: 3 })
+  orderHighlights(registry, () => 0, own)
+  expect(Array.from(highlights.values(), (highlight) => highlight.priority)).toEqual([2, 2, 3])
 })

@@ -1579,7 +1579,7 @@ function orderRangeHighlights(view: OverlaysDomainView): void {
 
 function orderPaintLayers(view: OverlaysDomainView): void {
   const registry = view.overlays.highlightRegistry
-  if (registry) orderHighlights(registry, paintLayer, orderedPaintGroupNames(view))
+  if (registry) orderHighlights(registry, paintLayer, declaredHighlights(view))
 }
 
 // At equal priority, syntax colors paint over the foreground base and semantic colors over both.
@@ -1589,16 +1589,15 @@ function paintLayer(highlight: Highlight): number {
   return PaintLayer.range
 }
 
-function orderedPaintGroupNames(view: OverlaysDomainView): string[] {
-  const groups: { readonly name: string; readonly priority: number }[] = []
+function declaredHighlights(view: OverlaysDomainView): Highlight[] {
+  const highlights: Highlight[] = []
   for (const group of view.overlays.rangeHighlightGroups.values()) {
     if (group.style.overlay) continue
     for (const paint of [group, ...(group.twins?.values() ?? [])]) {
-      if (!paint.registered || !paint.highlight) continue
-      groups.push({ name: paint.name, priority: paint.highlight.priority })
+      if (paint.registered && paint.highlight) highlights.push(paint.highlight)
     }
   }
-  return groups.toSorted((left, right) => left.priority - right.priority).map((group) => group.name)
+  return highlights.toSorted((left, right) => left.priority - right.priority)
 }
 
 function appendPaintRule(

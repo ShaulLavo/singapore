@@ -211,6 +211,25 @@ it('returns to declared order on a tie after an overlay was removed', async () =
   expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
 })
 
+it('keeps the order of another editor that uses the same highlight name', async () => {
+  const first = mount()
+  const second = mount()
+  const range = [{ start: 0, end: 12 }]
+  first.view.setRangeHighlight('shared', range, { color: '#00ff00', zIndex: 1 })
+  first.view.setRangeHighlight('own', range, { color: '#00ff00', zIndex: 1 })
+  second.view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+  second.view.setRangeHighlight('shared', range, {
+    color: '#0000ff',
+    zIndex: 3,
+    dimmable: false,
+  })
+  second.view.setRangeHighlight('other', range, { color: '#00ff00', zIndex: 2 })
+  await pixels(second.host.id)
+  first.view.setRangeHighlight('own', range, { color: '#00ff00', zIndex: 2 })
+  readdHighlightRanges()
+  expect(countInk(await pixels(second.host.id), isBlue)).toBeGreaterThan(20)
+})
+
 it.each(['host-overlay-base-0', 'editor-shared-token-custom'])(
   'keeps the range color %s above syntax despite its name',
   async (name) => {

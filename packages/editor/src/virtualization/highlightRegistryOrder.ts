@@ -29,13 +29,13 @@ export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | nul
 }
 
 /**
- * Sorts the registry by ascending priority, then by `layerOf`. Highlights named in `ownNames`
- * follow that order wherever both tie; everything else keeps its place among its equals.
+ * Sorts the registry by ascending priority, then by `layerOf`. Highlights listed in `own` follow
+ * that order wherever both tie; everything else keeps its place among its equals.
  */
 export function orderHighlights(
   registry: HighlightRegistry,
   layerOf: (highlight: Highlight) => number = () => 0,
-  ownNames: readonly string[] = [],
+  own: readonly Highlight[] = [],
 ): void {
   if (!registry.entries) return
 
@@ -44,7 +44,7 @@ export function orderHighlights(
     current.toSorted(
       ([, left], [, right]) => left.priority - right.priority || layerOf(left) - layerOf(right),
     ),
-    ownNames,
+    own,
   )
 
   // Re-registering repaints a highlight, so everything already in sequence stays where it is.
@@ -55,20 +55,20 @@ export function orderHighlights(
   for (const [name, highlight] of misplaced) registry.set(name, highlight)
 }
 
-// `ownNames` is already sorted by priority, so refilling the slots its highlights occupy keeps
-// the whole sequence sorted without moving another editor's highlights.
+// `own` is already sorted by priority, so refilling the slots its highlights occupy keeps the whole
+// sequence sorted without moving another editor's highlights. Two editors can use the same name, and
+// the registry then holds only the later one, so ownership goes by object.
 function placeOwnHighlights(
   sorted: readonly RegistryEntry[],
-  ownNames: readonly string[],
+  own: readonly Highlight[],
 ): readonly RegistryEntry[] {
-  if (ownNames.length === 0) return sorted
-  const highlights = new Map(sorted)
-  const own = ownNames.filter((name) => highlights.has(name))
-  const slots = new Set(own)
-  let next = 0
-  return sorted.map((entry) => {
-    if (!slots.has(entry[0])) return entry
-    const name = own[next++]!
-    return [name, highlights.get(name)!]
+  if (own.length === 0) return sorted
+  const entries = new Map(sorted.map((entry) => [entry[1], entry]))
+  const ownEntries = own.flatMap((highlight) => {
+    const entry = entries.get(highlight)
+    return entry ? [entry] : []
   })
+  const slots = new Set(ownEntries)
+  let next = 0
+  return sorted.map((entry) => (slots.has(entry) ? ownEntries[next++]! : entry))
 }
