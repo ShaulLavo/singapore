@@ -101,7 +101,6 @@
 .editor-virtualized {
   /* See browser-quirks.md#ios-native-long-press-selection. */
   -webkit-touch-callout: none;
-  --editor-caret-visibility: hidden;
   --editor-background: #ffffff;
   --editor-foreground: #000000;
   --editor-gutter-background: var(--editor-background);
@@ -531,10 +530,17 @@
   z-index: var(--editor-z-inline-surface);
 }
 
-/* A detached input can lose focus without a blur event. Only this view's own input counts,
-   even if another editor or a focusable widget is nested inside the view. */
-.editor-virtualized:has(> .editor-virtualized-input:focus) {
-  --editor-caret-visibility: visible;
+/* An input can lose focus without a blur event when its host moves. Target this view's
+   own layer, stopping short of nested editors. An inherited variable on the scroll element
+   would restyle every mounted row when focus changes. */
+.editor-virtualized:not(:has(> .editor-virtualized-input:focus))
+  > .editor-virtualized-extent
+  > .editor-virtualized-viewport
+  > .editor-virtualized-text-clip
+  > .editor-virtualized-content
+  > .editor-virtualized-spacer
+  > .editor-virtualized-caret-layer {
+  visibility: hidden;
 }
 
 /* The blink is a timer toggling this attribute (caretBlink.ts), not a CSS animation: Chromium
@@ -546,7 +552,6 @@
   pointer-events: none;
   position: absolute;
   top: 0;
-  visibility: var(--editor-caret-visibility);
   z-index: 1;
 }
 

@@ -26,13 +26,14 @@ function mount(text: string, height: number): Editor {
   return editor
 }
 
-it('only shows carets in the editor receiving text, including after a background edit', async () => {
+it.each([false, true])('shows carets only in the focused editor (nested=%s)', async (nested) => {
   const left = mount('alpha beta', 120)
   left.setSelections([{ anchor: 1 }, { anchor: 7 }])
   const selections = left.getSelections()
   const other = document.createElement('div')
   other.style.cssText = host!.style.cssText
-  document.body.append(other)
+  const parent = nested ? host!.querySelector('.editor-virtualized')! : document.body
+  parent.append(other)
   const right = new Editor(other, { inputRoute: 'edit-context' })
   try {
     right.setText('gamma')
