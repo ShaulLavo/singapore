@@ -132,9 +132,10 @@ export function renderRows(
   if (view.disposed) return
   applyTotalHeight(view, snapshot)
   updateContentWidth(view, snapshot.virtualItems)
-  retireInlineWidgets(view)
+  const finishRewrap = retireInlineWidgets(view)
   if (view.disposed) return
   reconcileRows(view, snapshot.virtualItems, snapshot, updatePass, onRemoveSlot)
+  finishRewrap?.()
   if (view.disposed) return
   renderHiddenCharacters(view)
   if (!view.viewport.monospace) updateContentWidth(view, snapshot.virtualItems)

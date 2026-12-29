@@ -92,3 +92,72 @@ test('keeps a chip on one row', async () => {
   const rects = chip.getClientRects()
   expect(rects).toHaveLength(1)
 })
+
+test('a width change keeps focus on a link whose text still fits the same row', async () => {
+  const text = 'See docs\n' + PROSE
+  const { container, editor } = await mountWrapped(text)
+  editor.add(
+    inlineReplacements(
+      () => [
+        {
+          id: 'docs',
+          startIndex: 4,
+          endIndex: 8,
+          text: 'docs',
+          wrap: 'text',
+          reveal: 'never',
+          render(element, label) {
+            const link = element.ownerDocument.createElement('a')
+            link.href = '#docs'
+            link.textContent = label
+            element.append(link)
+          },
+        },
+      ],
+      { trigger: 'edit' },
+    ),
+  )
+  await expect.poll(() => container.querySelector('a')?.textContent).toBe('docs')
+  const link = container.querySelector('a')!
+  link.focus()
+  expect(document.activeElement).toBe(link)
+  const rows = renderedRows(container).length
+  container.style.width = '420px'
+  await expect.poll(() => renderedRows(container).length).toBeLessThan(rows)
+  expect(container.querySelector('a')).toBe(link)
+  expect(document.activeElement).toBe(link)
+})
+
+test('a width change releases fragments that no longer belong to a row', async () => {
+  const { container, editor } = await mountWrapped(PROSE)
+  const live = new Set<HTMLElement>()
+  editor.add(
+    inlineReplacements(
+      () => [
+        {
+          id: 'prose',
+          startIndex: 0,
+          endIndex: PROSE.length,
+          text: PROSE,
+          wrap: 'text',
+          reveal: 'never',
+          render(element, label) {
+            element.textContent = label
+            live.add(element)
+            return { dispose: () => live.delete(element) }
+          },
+        },
+      ],
+      { trigger: 'edit' },
+    ),
+  )
+  await expect.poll(() => live.size).toBeGreaterThan(2)
+  const initial = renderedRows(container).length
+  container.style.width = '420px'
+  await expect.poll(() => renderedRows(container).length).toBeLessThan(initial)
+  const visible = renderedRows(container).map((row) =>
+    row.querySelector<HTMLElement>('[data-editor-inline-widget]'),
+  )
+  expect(visible.map((part) => part?.textContent).join('')).toBe(PROSE)
+  expect(live).toEqual(new Set(visible))
+})
