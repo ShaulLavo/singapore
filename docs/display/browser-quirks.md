@@ -614,6 +614,43 @@ The `draws spelling marks without a language or syntax tokens` regression in
 The core paint tests verify that syntax and semantic colors still win over the base. No upstream
 issue has been filed yet.
 
+## WebKit closes the page when a high-priority highlight is registered before a lower one
+
+Verified on December 29, 2026 with Playwright's WebKit 27.2. The page closed after an edit put a
+type error on a word that also had a semantic color. Chromium and Firefox were fine.
+
+WebKit collects the highlights over each text box in registry order and inserts each one by
+priority. When a highlight arrives after one with a higher priority, the search for its place is
+inverted and one is subtracted from the result. Depending on what else covers the line, the
+highlight lands in the wrong place and paints in the wrong order, or the index drops below zero
+and an assertion ends the process.
+
+This is enough, with any `::highlight()` rule for each name:
+
+```js
+for (const [index, priority] of [0, 0, 3, 2].entries()) {
+  const range = new Range()
+  range.selectNodeContents(textNode)
+  const highlight = new Highlight(range)
+  highlight.priority = priority
+  CSS.highlights.set(`h${index}`, highlight)
+}
+```
+
+The same highlights registered as 0, 0, 2, 3 paint correctly. Diagnostics are not required:
+overlapping backgrounds reach it too.
+
+In WebKit, [the registry is sorted](../../packages/editor/src/virtualization/highlightRegistryOrder.ts)
+by ascending priority in a microtask after a highlight is registered or changes priority, so it is
+in order before every paint. Highlights already in sequence are not registered again. Moving ranges
+within a registered highlight schedules nothing.
+
+The [highlight paint tests](../../packages/editor/test/highlightPaint.browser.test.ts) cover a
+semantic color arriving after an error, stacked backgrounds and a late token style. WebKit fixed
+this on December 1, 2026 in
+[afc112e9b57d](https://github.com/WebKit/WebKit/commit/afc112e9b57de9bca2f34d8052d70bf3a3c38a60).
+Remove the sort once the oldest supported Safari includes it.
+
 ## WebKit leaves hidden editor syntax highlights unpainted on reveal
 
 Verified 2026-10-09 with Playwright 1.63.0 on Linux: WebKit 26.6 reproduces the

@@ -1,5 +1,6 @@
 import type { EditorTokenStyle } from '@singapore-editor/core'
 import { buildHighlightRule, SharedStyleRules } from '../style-utils'
+import { scheduleHighlightPriorityOrder } from './highlightRegistryOrder'
 import type { HighlightRegistry } from './virtualizedTextViewTypes'
 
 export type SharedTokenHandle = {
@@ -68,6 +69,7 @@ export class SharedTokenHighlights {
     }
     this.#groups.set(styleKey, group)
     this.#registry.set(name, highlight)
+    scheduleHighlightPriorityOrder(this.#registry)
     this.#rules.acquire(styleKey, group.rule)
     return { name, highlight }
   }

@@ -29,6 +29,7 @@ import {
 } from './rowTokenPainter'
 import { rowLocalIndexForOffset } from './virtualizedTextViewInlineMapping'
 import { reregisterHighlights, scheduleHighlightRepaintNudge } from './geckoHighlightRepaint'
+import { orderHighlights, scheduleHighlightPriorityOrder } from './highlightRegistryOrder'
 import {
   appendTokenRange,
   tokenRangeForChunk,
@@ -106,6 +107,14 @@ type RangeHighlightIndex = {
    */
   readonly maxEnds: readonly number[]
 }
+
+const OVERLAY_BASE_INFIX = '-overlay-base-'
+
+const PaintLayer = {
+  overlayBase: 0,
+  token: 1,
+  range: 2,
+} as const
 
 const SIGNATURE_HASH_PRIME = 0x01000193
 
@@ -300,7 +309,7 @@ export function setRangeHighlight(
   const group = getOrCreateRangeHighlightGroup(view, name, style)
   // Equal-priority highlights paint in registry order, which we cannot keep stable across mount
   // cycles, so the declared stacking is mirrored onto the Highlight itself.
-  if (group.highlight) group.highlight.priority = (style.zIndex ?? 0) - (style.color ? 0 : 100)
+  prioritizeRangeHighlight(view, group, (style.zIndex ?? 0) - (style.color ? 0 : 100))
   if (canSkipRangeHighlightUpdate(view, group, nextRanges, style)) return
 
   if (!sameHighlightStyle(group.style, style)) view.overlays.rangeHighlightRuleVersion += 1
@@ -318,6 +327,16 @@ export function setRangeHighlight(
 
 // An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
 // highlights empty and refill every few keys; dropping the rule restyled every mounted row each time.
+function prioritizeRangeHighlight(
+  view: OverlaysDomainView,
+  group: VirtualizedTextHighlightGroup,
+  priority: number,
+): void {
+  if (!group.highlight || group.highlight.priority === priority) return
+  group.highlight.priority = priority
+  if (group.registered) scheduleHighlightPriorityOrder(view.overlays.highlightRegistry)
+}
+
 function emptyRangeHighlight(view: OverlaysDomainView, name: string): void {
   const group = view.overlays.rangeHighlightGroups.get(name)
   if (!group || group.ranges.length === 0) return
@@ -774,6 +793,7 @@ function restoreHighlightsAfterBrowserResume(view: OverlaysDomainView): void {
     return
 
   reregisterHighlights(registry)
+  scheduleHighlightPriorityOrder(registry)
 }
 
 function restoreRangeHighlightGroups(
@@ -1196,6 +1216,7 @@ function ensureRangeHighlightRegistered(
   if (!view.overlays.highlightRegistry || !group.highlight) return
 
   view.overlays.highlightRegistry.set(group.name, group.highlight)
+  scheduleHighlightPriorityOrder(view.overlays.highlightRegistry)
   group.registered = true
 }
 
@@ -1469,7 +1490,7 @@ function overlayKey(overlay: HighlightOverlay): string {
 function nextOverlayBaseName(view: OverlaysDomainView): string {
   const names = new Set(Array.from(view.overlays.overlayBaseGroups.values(), (group) => group.name))
   for (let index = 0; ; index++) {
-    const name = `${view.highlightScope}-overlay-base-${index}`
+    const name = `${view.highlightScope}${OVERLAY_BASE_INFIX}${index}`
     if (!names.has(name)) return name
   }
 }
@@ -1548,69 +1569,28 @@ function appendRangeOverlayPart(
 }
 
 function orderRangeHighlights(view: OverlaysDomainView): void {
-  if (view.overlays.highlightOverlayMask.length === 0 || !view.overlays.highlightRegistry) return
-  orderOverlayBases(view)
-  const groups = orderedPaintGroups(view)
-  if (rangeHighlightsInOrder(view.overlays.highlightRegistry, groups)) return
-  for (const group of groups) reregisterPaintGroup(view, group)
-}
-
-function orderOverlayBases(view: OverlaysDomainView): void {
   const registry = view.overlays.highlightRegistry
-  if (!registry?.entries) return
-  const bases = new Set(Array.from(view.overlays.overlayBaseGroups.values(), (group) => group.name))
-  const producers = new Set(orderedPaintGroups(view).map((group) => group.name))
-  const isProducer = (name: string) =>
-    name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX) || producers.has(name)
-  const entries = [...registry.entries()]
-  const lastBase = entries.findLastIndex(([name]) => bases.has(name))
-  if (lastBase < 0 || !entries.slice(0, lastBase).some(([name]) => isProducer(name))) return
-  // Equal-priority syntax and semantic colors must paint above the foreground base.
-  for (const [name, highlight] of entries) {
-    if (!isProducer(name)) continue
-    registry.delete(name)
-    registry.set(name, highlight)
-  }
+  if (view.overlays.highlightOverlayMask.length === 0 || !registry) return
+  orderHighlights(registry, paintLayer, orderedPaintGroupNames(view))
 }
 
-function orderedPaintGroups(view: OverlaysDomainView): VirtualizedTextHighlightGroup[] {
-  const groups: VirtualizedTextHighlightGroup[] = []
+// At equal priority, syntax colors paint over the foreground base and semantic colors over both.
+function paintLayer(name: string): number {
+  if (name.includes(OVERLAY_BASE_INFIX)) return PaintLayer.overlayBase
+  if (name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX)) return PaintLayer.token
+  return PaintLayer.range
+}
+
+function orderedPaintGroupNames(view: OverlaysDomainView): string[] {
+  const groups: { readonly name: string; readonly priority: number }[] = []
   for (const group of view.overlays.rangeHighlightGroups.values()) {
     if (group.style.overlay) continue
-    if (group.registered) groups.push(group)
-    for (const twin of group.twins?.values() ?? []) if (twin.registered) groups.push(twin)
-  }
-  return groups
-}
-
-// Re-registering repaints every highlight, so it only runs when a token group or a range group
-// was registered out of order since the last check.
-function rangeHighlightsInOrder(
-  registry: HighlightRegistry,
-  groups: readonly VirtualizedTextHighlightGroup[],
-): boolean {
-  if (!registry.entries) return false
-  const positions = new Map(groups.map((group, index) => [group.name, index]))
-  let next = 0
-  for (const [name] of registry.entries()) {
-    const position = positions.get(name)
-    if (position === undefined) {
-      if (next > 0 && name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX)) return false
-      continue
+    for (const paint of [group, ...(group.twins?.values() ?? [])]) {
+      if (!paint.registered || !paint.highlight) continue
+      groups.push({ name: paint.name, priority: paint.highlight.priority })
     }
-    if (position !== next) return false
-    next++
   }
-  return next === groups.length
-}
-
-function reregisterPaintGroup(
-  view: OverlaysDomainView,
-  group: VirtualizedTextHighlightGroup,
-): void {
-  if (!group.registered || !group.highlight) return
-  view.overlays.highlightRegistry?.delete(group.name)
-  view.overlays.highlightRegistry?.set(group.name, group.highlight)
+  return groups.toSorted((left, right) => left.priority - right.priority).map((group) => group.name)
 }
 
 function appendPaintRule(
