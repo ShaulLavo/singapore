@@ -1,4 +1,4 @@
-import { TypeScript7Engine, TypeScriptVersion } from '../../src/version'
+import { TypeScript7Engine, TypeScriptVersion } from '../../src/version.ts'
 
 const entries = {
   [TypeScript7Engine.Tsrs]: { entry: 'typescript7.worker.ts', requiresJspi: true },
