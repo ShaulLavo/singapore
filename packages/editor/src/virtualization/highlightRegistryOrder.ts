@@ -3,9 +3,9 @@ import type { HighlightRegistry } from './virtualizedTextViewTypes'
 type RegistryEntry = readonly [name: string, highlight: Highlight]
 
 // WORKAROUND (WebKit): the engine sorts the highlights over a text box by priority while it
-// collects them in registry order. When one arrives after a higher priority, WebKit
-// without afc112e9b57d (1 December 2026) computes the wrong insertion index: it paints in the
-// wrong order, or underflows and kills the page. Registering in ascending priority never reaches that insertion.
+// collects them in registry order. When one arrives after a higher priority, WebKit without
+// afc112e9b57d (1 December 2026) computes the wrong insertion index: it paints in the wrong order,
+// or underflows and kills the page. Registering in ascending priority never reaches that insertion.
 // Chromium and Firefox do not need this. See docs/display/browser-quirks.md.
 
 const pendingRegistries = new WeakSet<HighlightRegistry>()

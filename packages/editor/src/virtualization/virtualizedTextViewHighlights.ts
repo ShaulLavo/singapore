@@ -325,8 +325,6 @@ export function setRangeHighlight(
   rebuildStyleRules(view)
 }
 
-// An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
-// highlights empty and refill every few keys; dropping the rule restyled every mounted row each time.
 function prioritizeRangeHighlight(
   view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
@@ -337,6 +335,8 @@ function prioritizeRangeHighlight(
   if (group.registered) scheduleHighlightPriorityOrder(view.overlays.highlightRegistry)
 }
 
+// An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
+// highlights empty and refill every few keys; dropping the rule restyled every mounted row each time.
 function emptyRangeHighlight(view: OverlaysDomainView, name: string): void {
   const group = view.overlays.rangeHighlightGroups.get(name)
   if (!group || group.ranges.length === 0) return
