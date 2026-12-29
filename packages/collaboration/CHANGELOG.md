@@ -6,8 +6,9 @@
 
 - 9966998: Split history catch-up replies by encoded size as well as record count, and cap the WebRTC send queue share that history replies may use, so a late joiner can download several large edits without the link closing and reconnecting in a loop.
 - bc331ac: Markdown Preview now renders a read-only article. Use Source, Reveal or Visual for writing. Supply new content with `setText`, `syncText` or a shared buffer. The plugin and Markdown preset accept stream state, code highlighting and image resolution options. Images require explicit approval.
-  
+
   DOM plugins can mount a content view, observe `rowsSuspended` and opt into automatic suspension with `requiresRows`. View contributions can use `getRowTopForOffset` to locate an offscreen source row without moving the caret or scrolling. Tree-sitter exposes a revision-bound Markdown presentation reader.
+
 - Updated dependencies [c05c90a]
 - Updated dependencies [25ab86e]
 - Updated dependencies [77f9f2d]

@@ -29,7 +29,7 @@
     "check:full-text": "bun scripts/check-full-text-boundary.mjs --self-test && bun scripts/check-full-text-boundary.mjs",
     "health:write": "bun scripts/architecture-health.mjs --write",
     "changeset": "changeset",
-    "version:packages": "changeset version && bun install --lockfile-only",
+    "version:packages": "changeset version && bun install --lockfile-only && standards oxfmt --write packages/*/CHANGELOG.md",
     "release:prepare": "bun scripts/publish-packages.ts --prepare",
     "release:publish": "bun scripts/publish-packages.ts --tag-release",
     "publish:packages": "bun scripts/publish-packages.ts",
