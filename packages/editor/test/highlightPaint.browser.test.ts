@@ -170,12 +170,7 @@ it('restores priority order when a hidden editor is shown again', async () => {
   await pixels(host.id)
   CSS.highlights.clear()
   view.restorePresentationHighlights()
-  // WebKit can keep stale paint after a restore; adding the ranges again makes it draw them.
-  for (const highlight of CSS.highlights.values()) {
-    const ranges = Array.from(highlight)
-    highlight.clear()
-    for (const range of ranges) highlight.add(range)
-  }
+  readdHighlightRanges()
   expect(countInk(await pixels(host.id), isBlue)).toBeGreaterThan(20)
 })
 
@@ -202,6 +197,31 @@ it('keeps a range color named like an overlay base above syntax', async () => {
   expect(countInk(painted, isBlue)).toBeGreaterThan(20)
   expect(redInk(painted)).toBe(0)
 })
+
+it.each([
+  ['shown again', (view: VirtualizedTextView) => view.restorePresentationHighlights()],
+  ['focused again', () => window.dispatchEvent(new Event('focus'))],
+])('restores faded syntax colors when the editor is %s', async (_, restore) => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.5 } })
+  const isFadedRed = (red: number, green: number, blue: number) =>
+    red > 70 && green < 20 && blue < 20
+  const before = countInk(await pixels(host.id), isFadedRed)
+  expect(before).toBeGreaterThan(20)
+  CSS.highlights.clear()
+  restore(view)
+  readdHighlightRanges()
+  expect(countInk(await pixels(host.id), isFadedRed)).toBe(before)
+})
+
+// WebKit can keep stale paint after a restore; adding the ranges again makes it draw them.
+function readdHighlightRanges(): void {
+  for (const highlight of CSS.highlights.values()) {
+    const ranges = Array.from(highlight)
+    highlight.clear()
+    for (const range of ranges) highlight.add(range)
+  }
+}
 
 function isBlue(red: number, green: number, blue: number): boolean {
   return red < 20 && green < 20 && blue > 180

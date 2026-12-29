@@ -759,6 +759,7 @@ export function restoreHighlightsAfterPresentation(view: OverlaysDomainView): vo
   view.overlays.tokenPainter.restore('presentation')
   const registry = view.overlays.highlightRegistry
   if (registry) restoreRangeHighlightGroups(view, registry)
+  orderRangeHighlights(view)
   scheduleHighlightPriorityOrder(registry)
   syncStyleElementConnection(view, view.styleEl.textContent ?? '')
 }
@@ -798,6 +799,7 @@ function restoreHighlightsAfterBrowserResume(view: OverlaysDomainView): void {
     return
 
   reregisterHighlights(registry)
+  orderRangeHighlights(view)
   scheduleHighlightPriorityOrder(registry)
 }
 
