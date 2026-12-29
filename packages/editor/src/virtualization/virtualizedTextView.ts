@@ -308,7 +308,7 @@ export class VirtualizedTextView {
     this.contentWidthMeasurement.cancel()
     this.disposeForegroundHighlightRestore()
     cancelDeferredCaret(view)
-    view.selection.caretBlink.stop()
+    view.selection.caretBlink.dispose()
     clearSelectionHighlight(view)
     for (const name of view.overlays.rangeHighlightGroups.keys()) clearRangeHighlight(view, name)
     clearTokenHighlights(view)

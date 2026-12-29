@@ -10,6 +10,20 @@ minimal repro, and the upstream bug. Keep entries dated with the engine versions
 they were verified against, so they can be re-tested and removed when upstream
 fixes ship.
 
+## Moving a focused editor can drop focus without sending blur
+
+With Playwright 1.64.1 on 29 December 2026, removing a focused editor's host and
+appending it again left the input unfocused in all three browsers. Firefox and
+WebKit could leave a visible caret behind when the editor hid it only in a
+`blur` handler. [MDN documents this difference](https://developer.mozilla.org/en-US/docs/Web/API/Element/blur_event).
+
+The [caret layer](../../packages/editor/src/style.css) follows the focus of the
+view's own input. Its boxes stay positioned so focusing a pane needs no cursor
+movement. [The blink timer](../../packages/editor/src/virtualization/caretBlink.ts)
+stops on blur and checks focus again before toggling in case the browser omitted
+the event. The [browser test](../../packages/editor/test/caretBlink.browser.test.ts)
+removes and reinserts the host, then focuses it again.
+
 ## First-row touch drag and fractional wrap widths on macOS
 
 With mobile Chromium on macOS, the centre of a 20 px glyph in the first row

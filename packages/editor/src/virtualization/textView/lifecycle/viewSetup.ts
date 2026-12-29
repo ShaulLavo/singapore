@@ -245,7 +245,7 @@ export function createViewState(
       suspiciousCharacters: DEFAULT_SUSPICIOUS_SETTINGS,
     },
     selection: {
-      caretBlink: new CaretBlink(caretLayerElement),
+      caretBlink: new CaretBlink(caretLayerElement, inputElement),
       deferredCaret: null,
       secondaryCaretElements: [],
       selectionHighlightName: options.selectionHighlightName ?? DEFAULT_SELECTION_HIGHLIGHT,

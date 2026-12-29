@@ -530,6 +530,19 @@
   z-index: var(--editor-z-inline-surface);
 }
 
+/* An input can lose focus without a blur event when its host moves. Target this view's
+   own layer, stopping short of nested editors. An inherited variable on the scroll element
+   would restyle every mounted row when focus changes. */
+.editor-virtualized:not(:has(> .editor-virtualized-input:focus))
+  > .editor-virtualized-extent
+  > .editor-virtualized-viewport
+  > .editor-virtualized-text-clip
+  > .editor-virtualized-content
+  > .editor-virtualized-spacer
+  > .editor-virtualized-caret-layer {
+  visibility: hidden;
+}
+
 /* The blink is a timer toggling this attribute (caretBlink.ts), not a CSS animation: Chromium
    restyles an animated element in every rendered frame, and each restyle repaints every row that
    carries a CSS highlight. Mounted before rows in DOM order, so `z-index: 1` keeps carets above

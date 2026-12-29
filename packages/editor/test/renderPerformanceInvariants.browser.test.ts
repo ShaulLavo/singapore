@@ -1,7 +1,11 @@
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import type { RenderTraceAction, RenderTraceMetrics } from './renderPerformanceCommands'
+import {
+  RenderTraceKind,
+  type RenderTraceAction,
+  type RenderTraceMetrics,
+} from './renderPerformanceCommands'
 import '../src/style.css'
 
 declare module 'vitest/browser' {
@@ -122,12 +126,27 @@ it('contains single-keystroke layout and style recalculation inside the edited r
   const rowCount = host.querySelectorAll('.editor-virtualized-row').length
   expect(rowCount).toBeGreaterThanOrEqual(25)
 
-  const trace = await commands.proofRenderTrace({ kind: 'type', text: 'x' })
+  const trace = await commands.proofRenderTrace({ kind: RenderTraceKind.type, text: 'x' })
   expect(trace.layoutCount).toBeGreaterThanOrEqual(1)
   expect(trace.layoutCount).toBeLessThanOrEqual(2)
   // With `contain: layout paint style size`, editing one row lays out only that row (~2 boxes),
   // not a document-rooted pass over every mounted row (100+ boxes).
   expect(trace.maxTotalLayoutObjects).toBeLessThan(rowCount)
+  expect(trace.maxStyleRecalcElements).toBeLessThan(rowCount)
+})
+
+it('switches caret focus without restyling the mounted rows', async () => {
+  const { editor, host } = await mountEditor('perf-first', 280)
+  const second = await mountEditor('perf-second', 280)
+  const rowCount = host.querySelectorAll('.editor-virtualized-row').length
+  expect(document.activeElement).toBe(second.editor.getInputElement())
+
+  const trace = await commands.proofRenderTrace({
+    kind: RenderTraceKind.focus,
+    selector: '#perf-first .editor-virtualized-input',
+  })
+  expect(document.activeElement).toBe(editor.getInputElement())
+  expect(trace.maxStyleRecalcElements).toBeGreaterThan(0)
   expect(trace.maxStyleRecalcElements).toBeLessThan(rowCount)
 })
 
@@ -146,7 +165,7 @@ it('avoids per-frame style recalculation and paint while idle with a focused car
 
     editor.setSelection(12)
     await waitFrames(2)
-    const trace = await commands.proofRenderTrace({ kind: 'idle', frames: 6 })
+    const trace = await commands.proofRenderTrace({ kind: RenderTraceKind.idle, frames: 6 })
     expect(trace.styleRecalcCount).toBe(0)
     expect(trace.layoutCount).toBe(0)
     expect(trace.paintCount).toBe(0)
@@ -161,7 +180,7 @@ it('recycles rows on scroll without per-row layout thrashing', async () => {
   assert(beforeFirstRow)
 
   const trace = await commands.proofRenderTrace({
-    kind: 'scroll',
+    kind: RenderTraceKind.scroll,
     selector: '#perf-scroll-recycle .editor-virtualized',
     top: 400,
   })

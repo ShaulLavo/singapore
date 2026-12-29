@@ -15,6 +15,7 @@ const basicEditingTests = [
 ]
 
 const crossEngineScrollTests = [
+  'test/caretBlink.browser.test.ts',
   'test/viewportHighlighting.browser.test.ts',
   'test/fixedRowsDrag.browser.test.ts',
   'test/fixedRowsFocus.browser.test.ts',

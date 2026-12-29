@@ -1,10 +1,22 @@
 import type {} from '@vitest/browser-playwright'
 import type { BrowserCommand, BrowserCommandContext } from 'vitest/node'
 
+export const RenderTraceKind = {
+  type: 'type',
+  focus: 'focus',
+  scroll: 'scroll',
+  idle: 'idle',
+} as const
+
 export type RenderTraceAction =
-  | { readonly kind: 'type'; readonly text: string }
-  | { readonly kind: 'scroll'; readonly selector: string; readonly top: number }
-  | { readonly kind: 'idle'; readonly frames: number }
+  | { readonly kind: typeof RenderTraceKind.focus; readonly selector: string }
+  | { readonly kind: typeof RenderTraceKind.type; readonly text: string }
+  | {
+      readonly kind: typeof RenderTraceKind.scroll
+      readonly selector: string
+      readonly top: number
+    }
+  | { readonly kind: typeof RenderTraceKind.idle; readonly frames: number }
 
 export type RenderTraceMetrics = {
   readonly layoutCount: number
@@ -88,12 +100,17 @@ async function runRenderTraceAction(
   page: BrowserCommandContext['page'],
   action: RenderTraceAction,
 ): Promise<void> {
-  if (action.kind === 'type') {
+  if (action.kind === RenderTraceKind.type) {
     await page.keyboard.type(action.text)
     await waitPageFrames(page, 2)
     return
   }
-  if (action.kind === 'scroll') {
+  if (action.kind === RenderTraceKind.focus) {
+    await iframe.locator(action.selector).focus()
+    await waitPageFrames(page, 2)
+    return
+  }
+  if (action.kind === RenderTraceKind.scroll) {
     await iframe.locator(action.selector).evaluate((element: Element, top: number) => {
       element.scrollTop = top
     }, action.top)

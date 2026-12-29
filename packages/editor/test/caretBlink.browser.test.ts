@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-const layer = () => host!.querySelector<HTMLElement>('.editor-virtualized-caret-layer')!
+const layer = (root = host!) => root.querySelector<HTMLElement>('.editor-virtualized-caret-layer')!
 const blinkedOff = () => layer().hasAttribute(CARET_BLINK_OFF_ATTRIBUTE)
 
 function mount(text: string, height: number): Editor {
@@ -25,6 +25,53 @@ function mount(text: string, height: number): Editor {
   editor.setSelection(0)
   return editor
 }
+
+it.each([false, true])('shows carets only in the focused editor (nested=%s)', async (nested) => {
+  const left = mount('alpha beta', 120)
+  left.setSelections([{ anchor: 1 }, { anchor: 7 }])
+  const selections = left.getSelections()
+  const other = document.createElement('div')
+  other.style.cssText = host!.style.cssText
+  const parent = nested ? host!.querySelector('.editor-virtualized')! : document.body
+  parent.append(other)
+  const right = new Editor(other, { inputRoute: 'edit-context' })
+  try {
+    right.setText('gamma')
+    right.setSelection(2)
+    await frame()
+    const visibility = () => [layer(), layer(other)].map((el) => getComputedStyle(el).visibility)
+    expect(visibility()).toEqual(['visible', 'hidden'])
+    right.getInputElement().focus()
+    expect(visibility()).toEqual(['hidden', 'visible'])
+    expect(getComputedStyle(layer(other)).opacity).toBe('1')
+    expect(left.getSelections()).toEqual(selections)
+
+    left.edit({ from: 0, to: 0, text: 'x' })
+    await frame()
+    expect(visibility()).toEqual(['hidden', 'visible'])
+    right.getInputElement().blur()
+    expect(visibility()).toEqual(['hidden', 'hidden'])
+    left.focus()
+    expect(visibility()).toEqual(['visible', 'hidden'])
+    expect(getComputedStyle(layer()).opacity).toBe('1')
+  } finally {
+    right.dispose()
+    other.remove()
+  }
+})
+
+it('hides the caret if moving an editor drops focus without a blur event', async () => {
+  const editor = mount('left pane', 120)
+  await frame()
+  expect(editor.getInputElement().matches(':focus')).toBe(true)
+  host!.remove()
+  document.body.append(host!)
+  await frame()
+  expect(editor.getInputElement().matches(':focus')).toBe(false)
+  expect(getComputedStyle(layer()).visibility).toBe('hidden')
+  editor.focus()
+  expect(getComputedStyle(layer()).visibility).toBe('visible')
+})
 
 it('blinks the caret and shows it solid each time the caret moves', async () => {
   const editor = mount('alpha beta gamma', 200)
