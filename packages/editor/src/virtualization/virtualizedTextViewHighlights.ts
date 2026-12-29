@@ -18,7 +18,7 @@ import { tokenProjectionLiveRangeStatus } from '../syntax/tokenProjection'
 
 import { clamp } from '../style-utils'
 import { lowerBound, upperBound } from './viewport/rowHeightIndex'
-import { SHARED_TOKEN_HIGHLIGHT_PREFIX } from './sharedTokenHighlights'
+import { isSharedTokenHighlight } from './sharedTokenHighlights'
 import {
   createRowTokenPainter,
   normalizeTokenPainting,
@@ -1583,9 +1583,9 @@ function orderPaintLayers(view: OverlaysDomainView): void {
 }
 
 // At equal priority, syntax colors paint over the foreground base and semantic colors over both.
-function paintLayer(name: string, highlight: Highlight): number {
+function paintLayer(highlight: Highlight): number {
   if (overlayBaseHighlights.has(highlight)) return PaintLayer.overlayBase
-  if (name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX)) return PaintLayer.token
+  if (isSharedTokenHighlight(highlight)) return PaintLayer.token
   return PaintLayer.range
 }
 

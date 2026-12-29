@@ -34,7 +34,7 @@ export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | nul
  */
 export function orderHighlights(
   registry: HighlightRegistry,
-  layerOf: (name: string, highlight: Highlight) => number = () => 0,
+  layerOf: (highlight: Highlight) => number = () => 0,
   ownNames: readonly string[] = [],
 ): void {
   if (!registry.entries) return
@@ -42,8 +42,7 @@ export function orderHighlights(
   const current = Array.from(registry.entries())
   const ordered = placeOwnHighlights(
     current.toSorted(
-      ([leftName, left], [rightName, right]) =>
-        left.priority - right.priority || layerOf(leftName, left) - layerOf(rightName, right),
+      ([, left], [, right]) => left.priority - right.priority || layerOf(left) - layerOf(right),
     ),
     ownNames,
   )

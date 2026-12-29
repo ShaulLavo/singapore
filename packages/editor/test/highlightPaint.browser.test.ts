@@ -211,17 +211,20 @@ it('returns to declared order on a tie after an overlay was removed', async () =
   expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
 })
 
-it('keeps a range color named like an overlay base above syntax', async () => {
-  const { host, view } = mount()
-  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })
-  view.setRangeHighlight('host-overlay-base-0', [{ start: 0, end: 12 }], {
-    color: '#0000ff',
-    dimmable: false,
-  })
-  const painted = await pixels(host.id)
-  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
-  expect(redInk(painted)).toBe(0)
-})
+it.each(['host-overlay-base-0', 'editor-shared-token-custom'])(
+  'keeps the range color %s above syntax despite its name',
+  async (name) => {
+    const { host, view } = mount()
+    const range = [{ start: 0, end: 12 }]
+    view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+    view.setRangeHighlight(name, range, { color: '#0000ff', zIndex: -1, dimmable: false })
+    await pixels(host.id)
+    view.setRangeHighlight(name, range, { color: '#0000ff', zIndex: 0, dimmable: false })
+    const painted = await pixels(host.id)
+    expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+    expect(redInk(painted)).toBe(0)
+  },
+)
 
 it.each([
   ['shown again', (view: VirtualizedTextView) => view.restorePresentationHighlights()],
