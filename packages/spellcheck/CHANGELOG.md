@@ -1,5 +1,12 @@
 # @singapore-editor/spellcheck
 
+## 0.2.24
+
+### Patch Changes
+
+- Updated dependencies [242c71f]
+  - @singapore-editor/dom@0.2.23
+
 ## 0.2.23
 
 ### Patch Changes

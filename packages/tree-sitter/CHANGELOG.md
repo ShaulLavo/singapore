@@ -1,5 +1,12 @@
 # @singapore-editor/tree-sitter
 
+## 0.2.27
+
+### Patch Changes
+
+- Updated dependencies [242c71f]
+  - @singapore-editor/dom@0.2.23
+
 ## 0.2.26
 
 ### Patch Changes

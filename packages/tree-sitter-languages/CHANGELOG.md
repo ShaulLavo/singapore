@@ -1,5 +1,13 @@
 # @singapore-editor/tree-sitter-languages
 
+## 0.2.28
+
+### Patch Changes
+
+- Updated dependencies [242c71f]
+  - @singapore-editor/dom@0.2.23
+  - @singapore-editor/tree-sitter@0.2.27
+
 ## 0.2.27
 
 ### Patch Changes

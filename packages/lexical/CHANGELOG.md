@@ -1,5 +1,12 @@
 # @singapore-editor/lexical
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [242c71f]
+  - @singapore-editor/dom@0.2.23
+
 ## 0.1.1
 
 ### Patch Changes
