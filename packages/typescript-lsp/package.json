@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/typescript-lsp",
-  "version": "0.2.26",
+  "version": "0.2.27",
   "description": "TypeScript and JavaScript language services in a browser worker for the Singapore editor.",
   "keywords": [
     "browser",
