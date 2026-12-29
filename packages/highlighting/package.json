@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/highlighting",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "description": "Worker-based syntax highlighting for Singapore editors, diffs, and code snippets.",
   "keywords": [
     "browser",
