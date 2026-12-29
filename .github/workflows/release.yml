@@ -33,16 +33,6 @@ jobs:
         id: mode
         run: bun scripts/release-mode.ts >> "$GITHUB_OUTPUT"
 
-      - name: Configure npm authentication
-        if: steps.mode.outputs.publish == 'true'
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -n "${NPM_TOKEN:-}" ]; then
-            npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
-          fi
-
       - name: Find retained release tarballs
         id: retained
         if: steps.mode.outputs.publish == 'true'
