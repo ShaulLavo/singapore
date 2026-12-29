@@ -1,7 +1,9 @@
 import { LspRequestCancelledError } from '@singapore-editor/lsp'
 import { expect, inject, test, vi, type TestContext } from 'vitest'
 import { commands } from 'vitest/browser'
-import { createTypeScriptLspWorkerOwner, TypeScriptVersion } from '../src'
+import { createTypeScriptLspWorkerOwner, TypeScript7Engine, TypeScriptVersion } from '../src'
+import type { TypeScript6Selection, TypeScript7Selection } from '../src/version'
+import { browserWorker, workerEntries, type QualificationReport } from './parity/browserWorker'
 import {
   runParityCases,
   uncoveredCapabilityPaths,
@@ -41,7 +43,7 @@ declare module 'vitest/browser' {
       workers: string[]
       source: BrowserSourceIdentity
     }>
-    typescriptQualificationReport(major: number, report: unknown): Promise<void>
+    typescriptQualificationReport(report: QualificationReport): Promise<void>
   }
 }
 
@@ -51,27 +53,28 @@ const MISSING_JSPI = /TypeScript 7.*JSPI.*TypeScript 6/i
 type Runtime = Awaited<ReturnType<typeof commands.typescriptParityBrowserRuntime>>
 type Trial = ReturnType<typeof launch>
 type Evidence = ReturnType<typeof capture>
+type Selection = TypeScript6Selection | Required<TypeScript7Selection>
 
 test('real module worker returns useful answers for the shared TypeScript core contract', (context) =>
-  exercise(context, TypeScriptVersion.Six, qualify ? QUALIFICATION_CASES : CORE_CASES))
+  exercise(context, { version: TypeScriptVersion.Six }))
 
-test('the TypeScript 7 worker answers across files and sees unsaved edits', (context) =>
-  exercise(context, TypeScriptVersion.Seven, qualify ? QUALIFICATION_CASES : SMOKE_CASES))
+for (const engine of Object.values(TypeScript7Engine)) {
+  test(`TypeScript 7 with ${engine} answers across files and sees unsaved edits`, (context) =>
+    exercise(context, { version: TypeScriptVersion.Seven, engine }))
+}
 
-async function exercise(
-  context: TestContext,
-  version: TypeScriptVersion,
-  selected: readonly ParityCase[],
-) {
+async function exercise(context: TestContext, selection: Selection) {
   let trial: Trial | undefined
-  const cases = qualify ? selected.concat(connectionCases(() => trial)) : selected
+  const { version } = selection
+  const smoke = version === TypeScriptVersion.Six ? CORE_CASES : SMOKE_CASES
+  const cases = qualify ? QUALIFICATION_CASES.concat(connectionCases(() => trial)) : smoke
   const runtime = await commands.typescriptParityBrowserRuntime()
-  const evidence = capture(runtime, version, cases)
+  const evidence = capture(runtime, selection, cases)
   Object.assign(context.task.meta, { typescriptParity: evidence })
   context.onTestFinished(() => finish(trial, evidence, runtime.workers))
   if (evidence.unsupported) {
     await expect(async () => {
-      trial = launch(evidence)
+      trial = launch(selection, evidence)
       await trial.fixture.initialize()
     }).rejects.toThrow()
     expect(evidence.workerErrors).toEqual([expect.stringMatching(MISSING_JSPI)])
@@ -80,7 +83,7 @@ async function exercise(
     return
   }
 
-  trial = launch(evidence)
+  trial = launch(selection, evidence)
   const { fixture } = trial
   await fixture.initialize()
   evidence.runtime = await commands.typescriptParityBrowserRuntime()
@@ -90,6 +93,9 @@ async function exercise(
   expect(server?.name).toBe('typescript')
   expect(server?.version?.split('.')[0]).toBe(String(version))
   expect(evidence.runtime.workers).toHaveLength(runtime.workers.length + 1)
+  expect(workerEntries(evidence.runtime.workers, runtime.workers)).toEqual([
+    browserWorker(runtime.engine, evidence).entry,
+  ])
   evidence.uncovered = uncoveredCapabilityPaths(evidence.capabilities, CORE_CASES)
   await collect(trial, cases, evidence)
   expect(evidence.results.map((row) => row.caseId)).toEqual(cases.map((row) => row.id))
@@ -136,19 +142,21 @@ function connectionCases(active: () => Trial | undefined) {
   ]
 }
 
-function capture(runtime: Runtime, selected: TypeScriptVersion, cases: readonly ParityCase[]) {
+function capture(runtime: Runtime, selection: Selection, cases: readonly ParityCase[]) {
+  const compiler = { selected: selection.version, selectedEngine: selection.engine ?? null }
+  const worker = browserWorker(runtime.engine, compiler)
   const jspi = {
     suspending: typeof Reflect.get(WebAssembly, 'Suspending') === 'function',
     promising: typeof Reflect.get(WebAssembly, 'promising') === 'function',
   }
   const unsupported =
-    selected === TypeScriptVersion.Seven && (!jspi.suspending || !jspi.promising)
+    worker.requiresJspi && (!jspi.suspending || !jspi.promising)
       ? `${runtime.engine} ${runtime.version} lacks WebAssembly JSPI`
       : null
   const reason = unsupported ?? 'Worker initialization did not finish'
   return {
     kind: 'typescript-parity-run',
-    backendId: `worker-${runtime.engine}`,
+    backendId: worker.backendId,
     engine: 'worker',
     transport: 'browser-module-worker',
     owned: true,
@@ -156,7 +164,7 @@ function capture(runtime: Runtime, selected: TypeScriptVersion, cases: readonly 
     sourceAfter: null as BrowserSourceIdentity | null,
     execution: { testPassed: false, cleanupVerified: false },
     project: CORE_PROJECT.id,
-    selected,
+    ...compiler,
     compilerVersion: null as string | null,
     userAgent: navigator.userAgent,
     runtime,
@@ -171,9 +179,9 @@ function capture(runtime: Runtime, selected: TypeScriptVersion, cases: readonly 
   }
 }
 
-function launch(evidence: Evidence) {
+function launch(selection: Selection, evidence: Evidence) {
   const worker = createTypeScriptLspWorkerOwner({
-    version: evidence.selected,
+    ...selection,
     onError: (error) => evidence.workerErrors.push(error.message),
   })
   if (evidence.unsupported) {
@@ -253,7 +261,7 @@ async function emitFinalCapture(evidence: Evidence, trial?: Trial) {
   } finally {
     const differences = evidence.results.filter((row) => row.status !== 'supported')
     const report = { ...evidence, messages: trial?.fixture.messages ?? [], differences }
-    if (qualify) await commands.typescriptQualificationReport(evidence.selected, report)
+    if (qualify) await commands.typescriptQualificationReport(report)
     console.info(JSON.stringify(report))
   }
 }

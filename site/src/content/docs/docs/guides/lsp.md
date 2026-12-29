@@ -36,7 +36,7 @@ Use `onOpenDefinition` and `onOpenReferences` to open files in your application.
 
 `@singapore-editor/typescript-lsp` runs TypeScript 7 by default. Its worker loads a WebAssembly module with the standard library built in. Pass the other virtual files so imports resolve.
 
-TypeScript 7 needs WebAssembly JavaScript Promise Integration (JSPI). If the browser lacks JSPI, `onError` receives the startup error. You can keep editing. To run TypeScript 6, create the plugin with `version: 6`.
+The default engine is `ts-rust`. To use the WASI server, choose `engine: 'tsrs'`. Only tsrs needs WebAssembly JavaScript Promise Integration (JSPI). If the browser lacks JSPI, `onError` receives the startup error. To run TypeScript 6, create the plugin with `version: 6` and omit `engine`.
 
 Add an element with `id="status"` and `role="status"` next to the editor to show startup errors.
 

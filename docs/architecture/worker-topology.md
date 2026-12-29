@@ -245,17 +245,22 @@ Disposal and restart:
 
 Owner: `TypeScriptLspWorkerOwner`.
 
-The plugin and direct server session choose one module worker with `version`. The default is 7.
-A pool key belongs to one version. To switch, release the old connection and create a new one.
-The page uses the same LSP client and worker transport for both versions.
+The plugin and direct server session choose one module worker. The default is TypeScript 7
+with `engine: 'ts-rust'`. A pool key identifies one version and engine. Release the old
+connection before changing either, or use a separate key. The page uses the same language
+client and worker transport in each case.
 
-Version 7 runs the single-threaded tsrs WASI command in the worker. Singapore's existing stdio
-transport frames its input and output. The worker suspends while the command waits for input
-or a timer. It uses a private in-memory filesystem populated from workspace messages. It waits
-for the plugin's first complete file set before forwarding open documents. Clients using the
-worker directly can initialize without that promise. Subsequent file changes generate watched
-file notifications. Open buffers use ordinary LSP synchronization. Only the worker fetches
-the Wasm asset. The standard library is part of that asset.
+The plugin sends the first complete workspace after connecting. Both version 7 workers hold
+open documents until that first set arrives. Direct clients can initialize without a seed.
+Only the selected worker fetches a compiler. Its Wasm module includes the standard library.
+
+- **ts-rust** owns one Wasm instance. It applies workspace changes and unsaved text in message
+  order. Changes to open membership or package links reach the service even when the file text
+  stays the same. The worker maps returned edits and locations to the open file that supplied
+  the text. Cancellation can suppress a reply while earlier work is still running.
+- **tsrs** runs a single-threaded WASI command. Singapore's stdio transport frames its messages.
+  The command suspends on reads and timers using JSPI. The worker writes workspace files to
+  an in-memory filesystem and notifies the server of disk changes. Open documents use LSP sync.
 
 Inspection:
 

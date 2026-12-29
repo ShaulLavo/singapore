@@ -19,6 +19,7 @@ const TYPE_SCRIPT_SPECIALIZATION_FILES = [
   'types.ts',
   'typescriptLsp.worker.ts',
   'typescript7.worker.ts',
+  'typescriptRust.worker.ts',
   'version.ts',
   'workspacePackages.ts',
   'workerOwner.ts',

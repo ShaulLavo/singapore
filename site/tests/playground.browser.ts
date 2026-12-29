@@ -5,7 +5,9 @@ import { hasChromium, startPreview, type Preview } from './preview'
 
 const minimapStep = '6-minimap'
 const steps = ['5-typescript', minimapStep]
-const sevenWorker = /\/typescript7\.worker/i
+const sevenWorker = /\/typescriptRust\.worker/i
+const rustModule = /\/ts_rust[^/]*\.wasm/i
+const otherCompiler = /\/(?:typescript(?:Lsp|7)\.worker|tsrs-lsp[^/]*\.wasm)/i
 
 function errorText(host: Locator) {
   return host.evaluate((element) =>
@@ -38,33 +40,44 @@ describe.skipIf(!hasChromium())('TypeScript playground', () => {
     await preview?.stop()
   })
 
-  test('the default worker checks the argument against the imported function', async ({
+  test('the default worker checks edits against the imported function without JSPI', async ({
     onTestFinished,
   }) => {
     const page = await preview.browser.newPage()
     onTestFinished(() => page.close())
-    await page.goto(`${preview.base}/docs/start-here/playground/`)
-    for (const step of steps) await checkImport(page, step)
-    const workers = page.workers().map((worker) => worker.url())
-    expect(workers.filter((url) => sevenWorker.test(url))).toHaveLength(steps.length)
-    expect(workers).not.toContainEqual(expect.stringMatching(/\/typescriptLsp\.worker/i))
-  })
-
-  test('each step shows the JSPI remedy under its editor', async ({ onTestFinished }) => {
-    const page = await preview.browser.newPage()
-    onTestFinished(() => page.close())
+    const unexpected: string[] = []
+    page.context().on('request', (request) => {
+      if (otherCompiler.test(request.url())) unexpected.push(request.url())
+    })
     await page.route(sevenWorker, async (route) => {
       const response = await route.fetch()
       const body =
-        'Object.defineProperty(WebAssembly, "promising", { value: undefined });\n' +
+        'Object.defineProperties(WebAssembly, {promising: {value: undefined}, Suspending: {value: undefined}});\n' +
         (await response.text())
       await route.fulfill({ response, body })
     })
     await page.goto(`${preview.base}/docs/start-here/playground/`)
+    for (const step of steps) await checkImport(page, step)
+    const workers = page.workers().filter((worker) => sevenWorker.test(worker.url()))
+    expect(workers).toHaveLength(steps.length)
+    for (const worker of workers)
+      expect(await worker.evaluate(() => typeof Reflect.get(WebAssembly, 'promising'))).toBe(
+        'undefined',
+      )
+    expect(unexpected).toEqual([])
+  })
+
+  test('each step shows a failed compiler download under its editor', async ({
+    onTestFinished,
+  }) => {
+    const page = await preview.browser.newPage()
+    onTestFinished(() => page.close())
+    await page.context().route(rustModule, (route) => route.fulfill({ status: 503 }))
+    await page.goto(`${preview.base}/docs/start-here/playground/`)
     for (const step of steps) {
       const status = page.locator(`[data-playground-step="${step}"] figcaption[role="status"]`)
       await status.scrollIntoViewIfNeeded()
-      await expect.poll(() => status.innerText()).toMatch(/TypeScript 7.*JSPI.*TypeScript 6/i)
+      await expect.poll(() => status.innerText()).toMatch(/TypeScript 7.*503/i)
     }
   })
 })

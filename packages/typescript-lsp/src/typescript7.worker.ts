@@ -2,6 +2,7 @@ import { createStdioLspTransport } from '@singapore-editor/lsp/stdio'
 import url from '../assets/tsrs-lsp.wasm?url'
 import { CommandBridge } from './version7/bridge'
 import { assertCommandSupport, runCommand } from './version7/command'
+import { loadModule } from './version7/module'
 import type { ProjectFiles } from './version7/files'
 
 const scope = globalThis as unknown as DedicatedWorkerGlobalScope
@@ -23,12 +24,7 @@ scope.onmessage = (event: MessageEvent<unknown>) => bridge.receive(event.data)
 
 async function start(files: ProjectFiles, cwd: string) {
   assertCommandSupport()
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`TypeScript 7 failed to load (HTTP ${response.status}).`)
-  const module =
-    response.headers.get('Content-Type') === 'application/wasm'
-      ? await WebAssembly.compileStreaming(response)
-      : await WebAssembly.compile(await response.arrayBuffer())
+  const module = await loadModule(url)
   const errors = new TextDecoder()
   let detail = ''
   const status = await runCommand(module, {

@@ -23,7 +23,7 @@ import { LIBRARY_FILES_REQUEST } from './worker/customMethods'
 import type { TypeScriptLspPlugin, TypeScriptLspPluginOptions } from './types'
 
 import {
-  assertTypeScript7Options,
+  defaultTypeScript7Engine,
   LibrarySource,
   resolveVersion,
   TypeScriptVersion,
@@ -39,6 +39,7 @@ const TYPESCRIPT_LSP_COMPLETION_EDIT_FEATURE =
 
 export type TypeScriptLspResolvedOptions = {
   readonly version: TypeScriptVersion
+  readonly engine?: TypeScriptLspPluginOptions['engine']
   readonly uri: TypeScriptLspPluginOptions['uri']
   readonly connectionProvider: TypeScriptLspPluginOptions['connectionProvider']
   readonly documentSync: TypeScriptLspPluginOptions['documentSync']
@@ -170,8 +171,13 @@ function missingWorkerTransportFactory(): never {
 }
 
 function typeScriptInitializationOptions(options: TypeScriptLspResolvedOptions): unknown {
-  if (options.version === TypeScriptVersion.Seven)
-    return { canonicalPaths: options.canonicalPaths, expectWorkspace: true }
+  if (options.version === TypeScriptVersion.Seven) {
+    const seed = { canonicalPaths: options.canonicalPaths, expectWorkspace: true }
+    // A pool compares initialization options before leasing its existing
+    // connection. The worker consumes this identity before starting the server.
+    if (!options.connectionProvider || options.webSocketRoute) return seed
+    return { ...seed, engine: options.engine ?? defaultTypeScript7Engine }
+  }
   return {
     canonicalPaths: options.canonicalPaths,
     compilerOptions: options.compilerOptions,
@@ -207,11 +213,11 @@ function resolveOptions(
   options: TypeScriptLspPluginOptions,
   workspace: TypeScriptLspWorkspace,
 ): TypeScriptLspResolvedOptions {
-  const version = resolveVersion(options.version)
+  const version = resolveVersion(options)
   const { workerFactory } = options
-  if (version === TypeScriptVersion.Seven) assertTypeScript7Options(options)
   return {
     version,
+    engine: options.engine,
     uri: options.uri,
     documentSync: options.documentSync,
     connectionProvider: options.connectionProvider,

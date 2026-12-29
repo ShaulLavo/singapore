@@ -1,4 +1,3 @@
-import { lspPositionToOffset } from '@singapore-editor/lsp'
 import type { PublishDiagnosticsNotificationParams } from '@singapore-editor/lsp'
 import ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
@@ -57,6 +56,7 @@ import { isProjectShapeFile } from './project'
 import type { ProjectService, WorkspaceProgram } from './projectHost'
 import { WorkspaceProjects } from './projects'
 import {
+  applyContentChanges,
   didChangeParams,
   errorMessage,
   isNotificationMessage,
@@ -898,23 +898,6 @@ function isCurrentDocument(
     current.version === scheduled.version &&
     current.text === scheduled.text
   )
-}
-
-function applyContentChanges(
-  text: string,
-  changes: readonly lsp.TextDocumentContentChangeEvent[],
-): string {
-  let nextText = text
-  for (const change of changes) nextText = applyContentChange(nextText, change)
-  return nextText
-}
-
-function applyContentChange(text: string, change: lsp.TextDocumentContentChangeEvent): string {
-  if (!('range' in change) || !change.range) return change.text
-
-  const start = lspPositionToOffset(text, change.range.start)
-  const end = lspPositionToOffset(text, change.range.end)
-  return `${text.slice(0, start)}${change.text}${text.slice(end)}`
 }
 
 function readInitializationOptions(params: unknown): InitializationOptions {

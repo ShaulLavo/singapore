@@ -1,16 +1,57 @@
 import { LspClient } from '@singapore-editor/lsp'
 import { expect, test, vi } from 'vitest'
+import { TypeScript7Engine, TypeScriptVersion } from '../src/version'
+import { browserWorker, qualificationFile } from './parity/browserWorker'
 import { renameTargets } from './parity/cases/navigation'
 import { errorCodes } from './parity/cases/checks'
 import { CORE_CASES } from './parity/cases/core'
 import { QUALIFICATION_CASES, SMOKE_CASES } from './parity/cases/qualification'
 import { diagnosticsFromReport } from './parity/validators'
 
-test('both majors qualify against every original contract and the smoke rows', () => {
+test('each worker qualifies against every original contract and the smoke rows', () => {
   const ids = QUALIFICATION_CASES.map((entry) => entry.id)
   expect(new Set(ids).size).toBe(ids.length)
   expect(QUALIFICATION_CASES.slice(0, CORE_CASES.length)).toEqual(CORE_CASES)
   for (const row of SMOKE_CASES) expect(QUALIFICATION_CASES).toContain(row)
+})
+
+test('the two TypeScript 7 workers and the TypeScript 6 control keep separate reports', () => {
+  const runtime = { engine: 'chromium' }
+  const compilers = [
+    { selected: TypeScriptVersion.Six, selectedEngine: null },
+    { selected: TypeScriptVersion.Seven, selectedEngine: TypeScript7Engine.Tsrs },
+    { selected: TypeScriptVersion.Seven, selectedEngine: TypeScript7Engine.TsRust },
+  ] as const
+  const reports = compilers.map((compiler) => ({
+    ...compiler,
+    runtime,
+    ...browserWorker(runtime.engine, compiler),
+  }))
+  expect(reports.map((report) => report.requiresJspi)).toEqual([false, true, false])
+  expect(new Set(reports.map((report) => report.backendId)).size).toBe(compilers.length)
+  expect(reports.map((report) => qualificationFile(runtime.engine, report))).toEqual([
+    'chromium-6.json',
+    'chromium-7-tsrs.json',
+    'chromium-7-ts-rust.json',
+  ])
+})
+
+test('a mismatched browser, worker or compiler cannot write qualification evidence', () => {
+  const runtime = { engine: 'firefox' }
+  const report = {
+    runtime,
+    selected: TypeScriptVersion.Seven,
+    selectedEngine: TypeScript7Engine.TsRust,
+    backendId: 'worker-firefox-7-ts-rust',
+  } as const
+  expect(() => qualificationFile('webkit', report)).toThrow()
+  expect(() =>
+    qualificationFile(runtime.engine, { ...report, selectedEngine: TypeScript7Engine.Tsrs }),
+  ).toThrow()
+  expect(() =>
+    qualificationFile(runtime.engine, { ...report, selected: TypeScriptVersion.Six }),
+  ).toThrow()
+  expect(() => qualificationFile(runtime.engine, { ...report, selectedEngine: null })).toThrow()
 })
 
 test('quick fixes receive the original diagnostic with opaque server data', () => {
