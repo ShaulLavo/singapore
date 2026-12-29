@@ -330,6 +330,47 @@ describe('inline replacements that render their own DOM', () => {
     for (const [index, node] of repainted.entries()) expect(node).toBe(painted[index])
   })
 
+  it('releases obsolete fragments if rendering the next row throws during rewrap', () => {
+    const text = 'abcdefghij'.repeat(8)
+    const live = new Set<HTMLElement>()
+    const releases = new Map<HTMLElement, number>()
+    let failAt = -1
+    view = mountView(container, text)
+    view.setWrapEnabled(true)
+    view.setScrollMetrics(0, ROW_HEIGHT * 40, 20 * CHARACTER_WIDTH)
+    applyReplacements(view, text, [
+      {
+        id: 'link',
+        startIndex: 0,
+        endIndex: text.length,
+        text,
+        wrap: 'text',
+        render(element) {
+          if (--failAt === 0) throw new Error('interrupted rewrap')
+          live.add(element)
+          return {
+            dispose() {
+              live.delete(element)
+              releases.set(element, (releases.get(element) ?? 0) + 1)
+            },
+          }
+        },
+      },
+    ])
+    const first = widgetElement(rowForIndex(view, 0))
+    failAt = 2
+    expect(() => view!.setScrollMetrics(0, ROW_HEIGHT * 40, 14 * CHARACTER_WIDTH)).toThrow(
+      'interrupted rewrap',
+    )
+    expect(releases.get(first)).toBe(1)
+    view.setRowDecorations(new Map([[0, { className: 'marked' }]]))
+    expect(live).toEqual(new Set(view.getState().mountedRows.map(widgetElement)))
+    view.dispose()
+    view = null
+    expect(live.size).toBe(0)
+    for (const count of releases.values()) expect(count).toBe(1)
+  })
+
   it('takes the mount down when its replacement leaves the map', () => {
     const mount = createMount()
     view = mountView(container, `${IMAGE_LINE}\nplain`)

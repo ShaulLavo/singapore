@@ -29,7 +29,7 @@ type InlineWidgets = {
   /** The map the live ids were last taken from; a different one is what retires a mount. */
   inlineMap: InlineMap | null
   wrapAdvance: VirtualizedTextViewInternal['viewport']['wrapAdvance']
-  wrapColumn: number | null
+  wrapColumn: number | null | undefined
   widthVersion: number
 }
 
@@ -241,11 +241,10 @@ function cancelInlineWidgetRepaint(view: VirtualizedTextViewInternal): void {
   pendingInlineWidgetRepaints.delete(view)
 }
 
-/**
- * Atomic mounts survive scrolling. Text fragments also retire when the wrap layout changes,
- * because a different row boundary needs a different rendered node.
- */
-export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
+/** Unchanged fragment keys retain their DOM across a width change, including keyboard focus. */
+export function retireInlineWidgets(
+  view: VirtualizedTextViewInternal,
+): ((completed: boolean) => void) | undefined {
   const widgets = inlineWidgetsByView.get(view)
   if (!widgets) return
   const before = widgets.inlineMap
@@ -258,17 +257,38 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
   widgets.inlineMap = view.rows.model.inlineMap
   widgets.wrapAdvance = view.viewport.wrapAdvance
   widgets.wrapColumn = view.rows.model.wrapColumn
+  if (before === after) {
+    // A fragment key includes its display bounds. Let the new rows claim the same
+    // fragments before releasing those left detached or in the hidden row pool.
+    return (completed) => {
+      // An interrupted pass can leave later rows on the old layout.
+      if (!completed) widgets.wrapColumn = undefined
+      const unused = Array.from(widgets.hosts).filter(
+        ([, host]) =>
+          host.fragment && !host.element.parentElement?.hasAttribute('data-editor-virtual-row'),
+      )
+      releaseInlineWidgets(widgets, unused)
+    }
+  }
   const affected = !wrapChanged ? inlineRowsAffectedByReveal(before, after) : undefined
   const pending =
     affected && before && after
       ? widgetsChangedByReveal(widgets.hosts, before, after, affected)
       : widgetsChangedByLayout(widgets.hosts, after)
-  if (pending.length > 0) widgets.widthVersion += 1
-  for (const [id] of pending) widgets.hosts.delete(id)
   if (pending.some(([, host]) => host.fragment)) {
     for (const row of view.rows.rowElements.values()) Object.assign(row, { chunkKey: '' })
     clearRowGeometryCaches(view)
   }
+  releaseInlineWidgets(widgets, pending)
+}
+
+function releaseInlineWidgets(
+  widgets: InlineWidgets,
+  pending: readonly [string, InlineWidgetHost][],
+): void {
+  if (!pending.length) return
+  widgets.widthVersion += 1
+  for (const [id] of pending) widgets.hosts.delete(id)
   const cleanup = pending.map(([, host]) => captureInlineWidgetCleanup(host))
   disposeResourceSnapshot(cleanup, disposeInlineWidget)
 }
