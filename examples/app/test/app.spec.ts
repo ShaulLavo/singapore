@@ -298,21 +298,54 @@ test('shows TypeScript hover hints and jumps to definitions', async ({ page }) =
 })
 
 const sixWorker = /\/typescriptLsp\.worker/i
-const sevenWorker = /\/typescript7\.worker/i
+const sevenWorker = /\/typescriptRust\.worker/i
+const compilerWorker = /\/typescript(?:Lsp|7|Rust)\.worker/i
+const compilerModule = /\/(?:ts_rust|tsrs-lsp)[^/]*\.wasm/i
+const rustModule = /\/ts_rust[^/]*\.wasm/i
 
 function typeScriptWorkers(page: import('@playwright/test').Page): string[] {
   return page
     .workers()
     .map((worker) => worker.url())
-    .filter((url) => sixWorker.test(url) || sevenWorker.test(url))
+    .filter((url) => compilerWorker.test(url))
 }
 
-test('the workbench uses TypeScript 7 for diagnostics, hover and definitions by default', async ({
+function compilerRequests(page: import('@playwright/test').Page) {
+  const requests: string[] = []
+  page.context().on('request', (request) => {
+    const url = request.url()
+    if (compilerWorker.test(url) || compilerModule.test(url)) requests.push(url)
+  })
+  return requests
+}
+
+test('the workbench hovers, navigates and checks edits with TypeScript 7 without JSPI', async ({
   page,
 }) => {
+  const requests = compilerRequests(page)
+  await page.route(sevenWorker, async (route) => {
+    const response = await route.fetch()
+    const body = [
+      'Object.defineProperty(WebAssembly, "Suspending", { value: undefined })',
+      'Object.defineProperty(WebAssembly, "promising", { value: undefined })',
+      await response.text(),
+    ].join(';\n')
+    await route.fulfill({ response, body })
+  })
   await page.goto('/')
-  await expect(page.getByTestId('demo-status-ts')).toContainText('1 error')
-  expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sevenWorker)])
+  const status = page.getByTestId('demo-status-ts')
+  await expect(status).toContainText('1 error')
+  const worker = page.workers().find((candidate) => sevenWorker.test(candidate.url()))
+  expect(await worker?.evaluate(() => typeof Reflect.get(WebAssembly, 'Suspending'))).toBe(
+    'undefined',
+  )
+  expect(requests).toEqual([expect.stringMatching(sevenWorker), expect.stringMatching(rustModule)])
+
+  // Tree-sitter publishes folds independently of diagnostics. Its first viewport update closes hovers.
+  const editor = page.getByTestId('demo-code-editor')
+  await expect(
+    editor.getByRole('button', { name: 'Collapse foldable region' }).first(),
+  ).toBeVisible()
   const symbol = await textRectFor(page, 'createSnapshot', 0)
   const x = symbol.x + 4
   const y = symbol.y + symbol.height / 2
@@ -323,34 +356,34 @@ test('the workbench uses TypeScript 7 for diagnostics, hover and definitions by 
   await page.mouse.click(x, y)
   await page.keyboard.press('F12')
   await expect(page.getByTestId('demo-status-file')).toHaveText('src/pieceTable.ts')
-  await expect(page.getByTestId('demo-code-editor')).toContainText('export function createSnapshot')
-  await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues')
+  await expect(editor).toContainText('export function createSnapshot')
+  await expect(status).toContainText('0 issues')
+  await editor.locator('.editor-virtualized-input').focus()
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.insertText('const wrong: string = 42\n')
+  await expect(status).toContainText('1 error')
+  await page.keyboard.press('Control+z')
+  await expect(status).toContainText('0 issues')
+  expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sevenWorker)])
+  // The demo mounts a new pane keyed by path. It must use the same two assets.
+  expect(new Set(requests).size).toBe(2)
 })
 
-test('without JSPI the workbench keeps the draft and offers TypeScript 6', async ({ page }) => {
-  const requests: string[] = []
-  page.on('request', (request) => {
-    const url = request.url()
-    if (sevenWorker.test(url) || sixWorker.test(url) || /\/tsrs-lsp[^/]*\.wasm/.test(url))
-      requests.push(url)
-  })
-  await page.route(sevenWorker, async (route) => {
-    const response = await route.fetch()
-    const body =
-      'Object.defineProperty(WebAssembly, "Suspending", { value: undefined });\n' +
-      (await response.text())
-    await route.fulfill({ response, body })
-  })
+test('the workbench keeps the draft and offers TypeScript 6 after a compiler download fails', async ({
+  page,
+}) => {
+  const requests = compilerRequests(page)
+  await page.context().route(rustModule, (route) => route.fulfill({ status: 503 }))
   await page.goto('/')
   const alert = page.getByRole('alert').filter({ hasText: 'TypeScript' })
   await expect(alert).toBeVisible()
-  await expect(alert).toContainText(/TypeScript 7.*JSPI.*TypeScript 6/i)
+  await expect(alert).toContainText(/TypeScript 7.*503/i)
   const editor = page.getByTestId('demo-code-editor')
   await editor.locator('.editor-virtualized').click({ position: { x: 180, y: 12 } })
   await page.keyboard.press('Home')
   await page.keyboard.insertText('// unsaved\n')
   await expect(editor).toContainText('// unsaved')
-  expect(requests).toEqual([expect.stringMatching(sevenWorker)])
+  expect(requests).toEqual([expect.stringMatching(sevenWorker), expect.stringMatching(rustModule)])
 
   await alert.getByRole('button', { name: 'Use TypeScript 6' }).click()
   await expect(page.getByTestId('demo-status-ts')).toContainText('1 error')
