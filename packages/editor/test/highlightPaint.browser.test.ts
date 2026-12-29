@@ -110,6 +110,183 @@ it('fades untokenized foreground and preserves higher-priority colors', async ()
   ).toBeGreaterThan(20)
 })
 
+// Registering a high priority before a lower one used to abort WebKit's paint, closing the page.
+it('paints a semantic color that arrives after the error over the same word', async () => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })
+  view.setRangeHighlight('error', [{ start: 0, end: 12 }], {
+    color: '#0000ff',
+    textDecoration: 'underline',
+    zIndex: 3,
+    dimmable: false,
+  })
+  view.setRangeHighlight('semantic', [{ start: 0, end: 12 }], { color: '#00ff00', zIndex: 2 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(redInk(painted)).toBe(0)
+  expect(countInk(painted, (red, green) => red < 20 && green > 70)).toBe(0)
+})
+
+it('stacks backgrounds by priority when the strongest is registered first', async () => {
+  const { host, view } = mount()
+  const matches = [0, 2, 4, 6, 8].map((start) => ({ start, end: start + 2 }))
+  view.setRangeHighlight('current', [{ start: 0, end: 12 }], {
+    backgroundColor: '#0000ff',
+    zIndex: 3,
+  })
+  view.setRangeHighlight('scope', matches, { backgroundColor: '#ffff00', zIndex: 1 })
+  view.setRangeHighlight('match', [{ start: 0, end: 12 }], {
+    backgroundColor: '#00ff00',
+    zIndex: 2,
+  })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(200)
+  expect(countInk(painted, (_red, green, blue) => green > 180 && blue < 20)).toBe(0)
+})
+
+it('paints a token style first used after a range color', async () => {
+  const { host, view } = mount()
+  view.setRangeHighlight('error', [{ start: 0, end: 4 }], { color: '#0000ff', zIndex: 3 })
+  view.setRangeHighlight('selection', [{ start: 0, end: 12 }], { backgroundColor: '#303030' })
+  view.setTokens([
+    { start: 0, end: 4, style: { color: '#ff0000' } },
+    { start: 4, end: 8, style: { color: '#fe0000' } },
+    { start: 8, end: 12, style: { color: '#fd0000' } },
+  ])
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(redInk(painted)).toBeGreaterThan(20)
+})
+
+it('restores priority order when a hidden editor is shown again', async () => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })
+  view.setRangeHighlight('error', [{ start: 0, end: 12 }], {
+    color: '#0000ff',
+    zIndex: 3,
+    dimmable: false,
+  })
+  view.setRangeHighlight('semantic', [{ start: 0, end: 12 }], { color: '#00ff00', zIndex: 2 })
+  await pixels(host.id)
+  CSS.highlights.clear()
+  view.restorePresentationHighlights()
+  readdHighlightRanges()
+  expect(countInk(await pixels(host.id), isBlue)).toBeGreaterThan(20)
+})
+
+it('returns to declared order when a priority drops to a tie', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 3 })
+  view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 2 })
+  await pixels(host.id)
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
+})
+
+it('paints a range color above syntax when its priority rises to a tie', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('semantic', range, { color: '#0000ff', zIndex: -1 })
+  expect(redInk(await pixels(host.id))).toBeGreaterThan(20)
+  view.setRangeHighlight('semantic', range, { color: '#0000ff', zIndex: 0 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(redInk(painted)).toBe(0)
+})
+
+it('returns to declared order on a tie after an overlay was removed', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 3 })
+  view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 2 })
+  view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+  view.clearRangeHighlight('unused')
+  await pixels(host.id)
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
+})
+
+it('keeps the order of another editor that uses the same highlight name', async () => {
+  const first = mount()
+  const second = mount()
+  const range = [{ start: 0, end: 12 }]
+  first.view.setRangeHighlight('shared', range, { color: '#00ff00', zIndex: 1 })
+  first.view.setRangeHighlight('own', range, { color: '#00ff00', zIndex: 1 })
+  second.view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+  second.view.setRangeHighlight('shared', range, {
+    color: '#0000ff',
+    zIndex: 3,
+    dimmable: false,
+  })
+  second.view.setRangeHighlight('other', range, { color: '#00ff00', zIndex: 2 })
+  await pixels(second.host.id)
+  first.view.setRangeHighlight('own', range, { color: '#00ff00', zIndex: 2 })
+  readdHighlightRanges()
+  expect(countInk(await pixels(second.host.id), isBlue)).toBeGreaterThan(20)
+})
+
+it('leaves the colors of another editor alone when a priority changes', async () => {
+  const first = mount()
+  const second = mount()
+  const range = [{ start: 0, end: 12 }]
+  first.view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 1 })
+  second.view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 0 })
+  second.view.setTokens([{ start: 0, end: 12, style: { color: '#fe0000' } }])
+  const before = redInk(await pixels(second.host.id))
+  expect(before).toBeGreaterThan(20)
+  first.view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  expect(redInk(await pixels(second.host.id))).toBe(before)
+})
+
+it.each(['host-overlay-base-0', 'editor-shared-token-custom'])(
+  'keeps the range color %s above syntax despite its name',
+  async (name) => {
+    const { host, view } = mount()
+    const range = [{ start: 0, end: 12 }]
+    view.setRangeHighlight('unused', range, { overlay: { dim: 0.6 } })
+    view.setRangeHighlight(name, range, { color: '#0000ff', zIndex: -1, dimmable: false })
+    await pixels(host.id)
+    view.setRangeHighlight(name, range, { color: '#0000ff', zIndex: 0, dimmable: false })
+    const painted = await pixels(host.id)
+    expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+    expect(redInk(painted)).toBe(0)
+  },
+)
+
+it.each([
+  ['shown again', (view: VirtualizedTextView) => view.restorePresentationHighlights()],
+  ['focused again', () => window.dispatchEvent(new Event('focus'))],
+])('restores faded syntax colors when the editor is %s', async (_, restore) => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.5 } })
+  const isFadedRed = (red: number, green: number, blue: number) =>
+    red > 70 && green < 20 && blue < 20
+  const before = countInk(await pixels(host.id), isFadedRed)
+  expect(before).toBeGreaterThan(20)
+  CSS.highlights.clear()
+  restore(view)
+  readdHighlightRanges()
+  expect(countInk(await pixels(host.id), isFadedRed)).toBe(before)
+})
+
+// WebKit can keep stale paint after a restore; adding the ranges again makes it draw them.
+function readdHighlightRanges(): void {
+  for (const highlight of CSS.highlights.values()) {
+    const ranges = Array.from(highlight)
+    highlight.clear()
+    for (const range of ranges) highlight.add(range)
+  }
+}
+
+function isBlue(red: number, green: number, blue: number): boolean {
+  return red < 20 && green < 20 && blue > 180
+}
+
 function mount() {
   const host = document.createElement('div')
   host.id = `paint-${mounted.length}`

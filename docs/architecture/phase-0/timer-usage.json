@@ -7,7 +7,7 @@
       "file": "examples/app/src/collaboration.ts",
       "id": "examples/app/src/collaboration.ts:setInterval:f2c35bb1c2",
       "justification": "Session roles change outside editor events; this small status clock is cleared on departure and page teardown.",
-      "line": 215,
+      "line": 219,
       "snippet": "const timer = setInterval(() => {"
     },
     {
@@ -55,7 +55,7 @@
       "file": "examples/stress/src/browser.ts",
       "id": "examples/stress/src/browser.ts:requestAnimationFrame:dffa87e548",
       "justification": "Benchmark observation of the first animation frame after an applied key; it records a timestamp only, tracks the frame handle, and cancels pending frames on disposal.",
-      "line": 275,
+      "line": 276,
       "snippet": "const frame = requestAnimationFrame(() => {"
     },
     {
@@ -63,7 +63,7 @@
       "file": "examples/stress/src/browser.ts",
       "id": "examples/stress/src/browser.ts:setTimeout:e5c148c176",
       "justification": "The bounded churn benchmark yields to the browser every ten iterations so cancellation and rendering can run. The timer only resolves the awaited promise; the next iteration checks cancellation before editing.",
-      "line": 344,
+      "line": 345,
       "snippet": "if (index % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 0))"
     },
     {
@@ -95,7 +95,7 @@
       "file": "examples/stress/src/firstPaint.ts",
       "id": "examples/stress/src/firstPaint.ts:requestAnimationFrame:eb626b3f90",
       "justification": "Measures the next input frame; each benchmark burst waits for it before disposal.",
-      "line": 250,
+      "line": 256,
       "snippet": "requestAnimationFrame(() => {"
     },
     {
@@ -191,7 +191,7 @@
       "file": "packages/collaboration/src/broadcast-transport.ts",
       "id": "packages/collaboration/src/broadcast-transport.ts:setInterval:3a6db814f1",
       "justification": "BroadcastChannel has no remote-close or crash event; this heartbeat expires silent peers and advertises membership, and close clears the interval.",
-      "line": 63,
+      "line": 65,
       "snippet": "this.timer = setInterval(() => {"
     },
     {
@@ -199,7 +199,7 @@
       "file": "packages/collaboration/src/presence-view.ts",
       "id": "packages/collaboration/src/presence-view.ts:requestAnimationFrame:a4cb086651",
       "justification": "Remote presence changes between editor updates; one frame coalesces its notifications into a paint, and disposal cancels the pending frame.",
-      "line": 70,
+      "line": 74,
       "snippet": "this.frame = window.requestAnimationFrame(() => {"
     },
     {
@@ -207,7 +207,7 @@
       "file": "packages/collaboration/src/presence-view.ts",
       "id": "packages/collaboration/src/presence-view.ts:setTimeout:40e456fbf6",
       "justification": "Peer events cannot signal elapsed idle time; each view keeps one deadline for the next visible name's idle transition, and clear or disposal cancels it.",
-      "line": 104,
+      "line": 108,
       "snippet": "this.labelDeadline = window.setTimeout("
     },
     {
@@ -231,7 +231,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setInterval:f477778391",
       "justification": "Signaling has no peer-roster notification; discovery announcements and retries expire silent peers on this protocol clock, which close clears.",
-      "line": 121,
+      "line": 127,
       "snippet": "this.timer = setInterval(() => {"
     },
     {
@@ -239,7 +239,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setTimeout:4302f06a3f",
       "justification": "A TURN supplier may never settle; abort bounds the wait, finally clears the deadline, and close aborts pending requests.",
-      "line": 342,
+      "line": 348,
       "snippet": "const credentialTimeout = setTimeout(() => abort.abort(), this.options.connectionTimeout)"
     },
     {
@@ -247,7 +247,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setTimeout:f246bd882a",
       "justification": "Native connection setup can stall without a terminal event; channel open or removal clears this deadline, and failure checks the current link generation.",
-      "line": 363,
+      "line": 369,
       "snippet": "timeout: setTimeout("
     },
     {
@@ -255,7 +255,7 @@
       "file": "packages/collaboration/vitest.browser.config.ts",
       "id": "packages/collaboration/vitest.browser.config.ts:setTimeout:aa312d20fb",
       "justification": "A child can emit neither readiness nor exit; this bounds startup failure, while stdout readiness, error, and exit notifications each clear the deadline.",
-      "line": 25,
+      "line": 22,
       "snippet": "const timeout = setTimeout("
     },
     {
@@ -295,7 +295,7 @@
       "file": "packages/editor/src/editor/input/browserInput.ts",
       "id": "packages/editor/src/editor/input/browserInput.ts:queueMicrotask:0d73464438",
       "justification": "The current input operation publishes the IME edit. The next microtask applies the parent value after that publication.",
-      "line": 447,
+      "line": 531,
       "snippet": "queueMicrotask(this.#flushDocumentSync)"
     },
     {
@@ -336,6 +336,14 @@
       "id": "packages/editor/src/virtualization/geckoHighlightRepaint.ts:queueMicrotask:804ee49585",
       "justification": "Coalesces the re-registration one engine needs to repaint highlights to once per registry per turn; `pendingRegistries` is what makes a second call in the same turn a no-op rather than a second pass.",
       "line": 26,
+      "snippet": "queueMicrotask(() => {"
+    },
+    {
+      "api": "queueMicrotask",
+      "file": "packages/editor/src/virtualization/highlightRegistryOrder.ts",
+      "id": "packages/editor/src/virtualization/highlightRegistryOrder.ts:queueMicrotask:8d47ea81cf",
+      "justification": "Sorts once per registry however many highlights one update registers. Microtasks drain before the browser paints, so WebKit never paints the unsorted registry.",
+      "line": 25,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -399,7 +407,7 @@
       "file": "packages/lsp/src/client.ts",
       "id": "packages/lsp/src/client.ts:setTimeout:373e9c94c5",
       "justification": "Bounds unanswered server requests. Completing or dropping a request clears its deadline.",
-      "line": 476,
+      "line": 475,
       "snippet": "const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)"
     },
     {
@@ -407,7 +415,7 @@
       "file": "packages/lsp/src/editor/codeActions.ts",
       "id": "packages/lsp/src/editor/codeActions.ts:setTimeout:37c3d96103",
       "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change — so a fix is never computed against text the reader has already moved past.",
-      "line": 187,
+      "line": 192,
       "snippet": "this.timer = setTimeout(() => {"
     },
     {
@@ -415,7 +423,7 @@
       "file": "packages/lsp/src/editor/completionController.ts",
       "id": "packages/lsp/src/editor/completionController.ts:setTimeout:d8b70041b0",
       "justification": "Debounces automatic completions. New input and disposal cancel the pending request.",
-      "line": 290,
+      "line": 293,
       "snippet": "this.completionTimer = setTimeout(() => {"
     },
     {
@@ -430,8 +438,8 @@
       "api": "queueMicrotask",
       "file": "packages/lsp/src/editor/connection/lspConnectionPool.ts",
       "id": "packages/lsp/src/editor/connection/lspConnectionPool.ts:queueMicrotask:699d4097d2",
-      "justification": "Replays state after acquire returns. A released lease ignores the replay.",
-      "line": 312,
+      "justification": "Replays state after acquire returns. The status callback can release the lease.",
+      "line": 328,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -439,7 +447,7 @@
       "file": "packages/lsp/src/editor/connection/lspConnectionPool.ts",
       "id": "packages/lsp/src/editor/connection/lspConnectionPool.ts:setTimeout:137d76dd84",
       "justification": "Keeps the connection reusable during its grace period. Acquiring it cancels the timer.",
-      "line": 328,
+      "line": 344,
       "snippet": "entry.idleTimer = setTimeout(() => this.#closeIdle(entry), this.#idleGraceMs)"
     },
     {
@@ -447,7 +455,7 @@
       "file": "packages/lsp/src/editor/documentHighlightController.ts",
       "id": "packages/lsp/src/editor/documentHighlightController.ts:setTimeout:bf505cdb22",
       "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move — so the server sees one question per pause rather than one per keystroke.",
-      "line": 71,
+      "line": 75,
       "snippet": "this.timer = setTimeout(() => {"
     },
     {
@@ -455,7 +463,7 @@
       "file": "packages/lsp/src/editor/formatOnType.ts",
       "id": "packages/lsp/src/editor/formatOnType.ts:queueMicrotask:541bfbad61",
       "justification": "Coalesces the re-indents a single keystroke can queue into one pass at the end of the turn, so the edit lands before the frame the character was typed in is painted; `scheduled` is what makes a second call in that turn a no-op rather than a second pass.",
-      "line": 130,
+      "line": 134,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -471,7 +479,7 @@
       "file": "packages/minimap/src/plugin.ts",
       "id": "packages/minimap/src/plugin.ts:requestAnimationFrame:cac4e5564e",
       "justification": "Phase 0 legacy baseline; keep until Phase 3 scheduler migration or replace with a specific scheduler-owned justification.",
-      "line": 534,
+      "line": 657,
       "snippet": "if (typeof requestAnimationFrame === 'function') return requestAnimationFrame(callback)"
     },
     {
@@ -479,7 +487,7 @@
       "file": "packages/minimap/src/plugin.ts",
       "id": "packages/minimap/src/plugin.ts:setTimeout:32fb906cca",
       "justification": "Phase 0 legacy baseline; keep until Phase 3 scheduler migration or replace with a specific scheduler-owned justification.",
-      "line": 535,
+      "line": 658,
       "snippet": "return setTimeout(callback, 16) as unknown as number"
     },
     {
@@ -503,7 +511,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:017e4b5257",
       "justification": "Enforces the hover dwell before paint; the pointer leaving the target clears it.",
-      "line": 355,
+      "line": 358,
       "snippet": "current.revealTimer = setTimeout(() => {"
     },
     {
@@ -511,7 +519,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:ceab8e0fd3",
       "justification": "Delays the loading row until the participants are observably slow; every target change cancels it.",
-      "line": 341,
+      "line": 344,
       "snippet": "current.loadingTimer = setTimeout(() => revealLoading(current), HOVER_LOADING_DELAY_MS)"
     },
     {
@@ -519,7 +527,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:f83b59645d",
       "justification": "Starts server work midway through the pointer dwell so transient targets are skipped while network time overlaps the rest of the dwell.",
-      "line": 350,
+      "line": 353,
       "snippet": "current.dispatchTimer = setTimeout(() => {"
     },
     {
@@ -543,7 +551,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:021fec5f8c",
       "justification": "Defers the callback past StrictMode's synchronous replay; the incarnation, document and state guards drop it when the editor moved on, and no editor work is scheduled.",
-      "line": 564,
+      "line": 550,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -551,7 +559,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:0b4181030c",
       "justification": "Waits out React's synchronous StrictMode unmount and remount; the generation guard drops the disposal when the component came straight back.",
-      "line": 298,
+      "line": 290,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -559,7 +567,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:95e4ae90ae",
       "justification": "Defers delivery until the mount survives React's synchronous StrictMode replay; the incarnation guard cancels disposed mounts, and no editor work is scheduled.",
-      "line": 521,
+      "line": 507,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -583,7 +591,7 @@
       "file": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts:setTimeout:b5a4c48052",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
-      "line": 1284,
+      "line": 1293,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
     },
     {
@@ -591,7 +599,7 @@
       "file": "packages/tree-sitter/src/workerResource.ts",
       "id": "packages/tree-sitter/src/workerResource.ts:setTimeout:a999442cc9",
       "justification": "Idle retirement measures elapsed time after the last lease. A new lease or provider disposal cancels the timer.",
-      "line": 78,
+      "line": 84,
       "snippet": "this.idleTimer = setTimeout(() => {"
     },
     {
@@ -607,7 +615,7 @@
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:334b7e5e6a",
       "justification": "A request timeout inside the worker: it only rejects the pending request, and the answer clears it.",
-      "line": 793,
+      "line": 809,
       "snippet": "const timer = setTimeout(() => {"
     },
     {
@@ -615,7 +623,7 @@
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:572f43e51e",
       "justification": "Coalesces diagnostic refresh requests inside the worker; one handle, cleared before every reschedule.",
-      "line": 569,
+      "line": 577,
       "snippet": "refreshTimer = setTimeout(() => {"
     },
     {
@@ -623,7 +631,7 @@
       "file": "packages/typescript-lsp/src/worker/session.ts",
       "id": "packages/typescript-lsp/src/worker/session.ts:setTimeout:6a06183b86",
       "justification": "Debounces diagnostics per document inside the worker, off the main thread; the handle is kept per URI and cleared on the next edit or close.",
-      "line": 531,
+      "line": 540,
       "snippet": "const timer = setTimeout(() => {"
     }
   ]

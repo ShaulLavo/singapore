@@ -1,5 +1,6 @@
 import type { EditorTokenStyle } from '@singapore-editor/core'
 import { buildHighlightRule, SharedStyleRules } from '../style-utils'
+import { scheduleHighlightPriorityOrder } from './highlightRegistryOrder'
 import type { HighlightRegistry } from './virtualizedTextViewTypes'
 
 export type SharedTokenHandle = {
@@ -21,7 +22,12 @@ type SharedTokenGroup = {
 // `styleKey` per document, so mounting an editor whose styles already exist costs nothing.
 const sharedByDocument = new WeakMap<Document, WeakMap<HighlightRegistry, SharedTokenHighlights>>()
 let nextSharedTokenId = 0
-export const SHARED_TOKEN_HIGHLIGHT_PREFIX = 'editor-shared-token-'
+const SHARED_TOKEN_HIGHLIGHT_PREFIX = 'editor-shared-token-'
+const sharedTokenHighlights = new WeakSet<Highlight>()
+
+export function isSharedTokenHighlight(highlight: Highlight): boolean {
+  return sharedTokenHighlights.has(highlight)
+}
 
 export function getSharedTokenHighlights(
   doc: Document,
@@ -61,6 +67,7 @@ export class SharedTokenHighlights {
 
     const name = `${SHARED_TOKEN_HIGHLIGHT_PREFIX}${nextSharedTokenId++}`
     const highlight = new Highlight()
+    sharedTokenHighlights.add(highlight)
     const group: SharedTokenGroup = {
       name,
       highlight,
@@ -68,6 +75,7 @@ export class SharedTokenHighlights {
     }
     this.#groups.set(styleKey, group)
     this.#registry.set(name, highlight)
+    scheduleHighlightPriorityOrder(this.#registry)
     this.#rules.acquire(styleKey, group.rule)
     return { name, highlight }
   }
