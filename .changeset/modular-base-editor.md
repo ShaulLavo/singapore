@@ -1,6 +1,6 @@
 ---
-'@singapore-editor/dom': minor
-'@singapore-editor/singapore': minor
+'@singapore-editor/dom': patch
+'@singapore-editor/singapore': patch
 '@singapore-editor/core': patch
 '@singapore-editor/textbuffer': patch
 '@singapore-editor/tree-sitter': patch

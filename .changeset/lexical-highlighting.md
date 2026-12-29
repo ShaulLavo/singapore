@@ -1,8 +1,8 @@
 ---
-'@singapore-editor/lexical': minor
+'@singapore-editor/lexical': patch
 '@singapore-editor/dom': patch
 '@singapore-editor/diff': patch
-'@singapore-editor/markdown': minor
+'@singapore-editor/markdown': patch
 ---
 
 Add optional synchronous highlighting for JavaScript, JSX, TypeScript, TSX, Rust, Python, C, C++, Zig, Go, Java, C#, CSS, JSON and JSONC. Use `createLexicalPlugin()` alone or `createLexicalPlugin({ mode: 'preview' })` alongside Tree-sitter or Shiki. Import selected languages from `@singapore-editor/lexical/languages` for smaller bundles or pass `lexicalSource(language)` to `syntaxHighlighting` on the same editor.
