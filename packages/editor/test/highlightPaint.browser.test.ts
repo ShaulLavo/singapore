@@ -230,6 +230,19 @@ it('keeps the order of another editor that uses the same highlight name', async 
   expect(countInk(await pixels(second.host.id), isBlue)).toBeGreaterThan(20)
 })
 
+it('leaves the colors of another editor alone when a priority changes', async () => {
+  const first = mount()
+  const second = mount()
+  const range = [{ start: 0, end: 12 }]
+  first.view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 1 })
+  second.view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 0 })
+  second.view.setTokens([{ start: 0, end: 12, style: { color: '#fe0000' } }])
+  const before = redInk(await pixels(second.host.id))
+  expect(before).toBeGreaterThan(20)
+  first.view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  expect(redInk(await pixels(second.host.id))).toBe(before)
+})
+
 it.each(['host-overlay-base-0', 'editor-shared-token-custom'])(
   'keeps the range color %s above syntax despite its name',
   async (name) => {

@@ -28,24 +28,23 @@ export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | nul
   })
 }
 
+/** Ranks syntax colors among highlights of equal priority. An owner ranks its own around it. */
+export const SHARED_TOKEN_RANK = 0
+
 /**
- * Sorts the registry by ascending priority, then by `layerOf`. Highlights listed in `own` follow
- * that order wherever both tie; everything else keeps its place among its equals.
+ * Sorts the registry by ascending priority. Where priorities tie, `rankOf` orders the caller's own
+ * highlights and the shared syntax colors. It returns undefined for another editor's highlight, which
+ * then keeps its place relative to the syntax colors.
  */
 export function orderHighlights(
   registry: HighlightRegistry,
-  layerOf: (highlight: Highlight) => number = () => 0,
-  own: readonly Highlight[] = [],
+  rankOf?: (highlight: Highlight) => number | undefined,
 ): void {
   if (!registry.entries) return
 
   const current = Array.from(registry.entries())
-  const ordered = placeOwnHighlights(
-    current.toSorted(
-      ([, left], [, right]) => left.priority - right.priority || layerOf(left) - layerOf(right),
-    ),
-    own,
-  )
+  const byPriority = current.toSorted(([, left], [, right]) => left.priority - right.priority)
+  const ordered = rankOf ? orderTies(byPriority, rankOf) : byPriority
 
   // Re-registering repaints a highlight, so everything already in sequence stays where it is.
   let settled = 0
@@ -55,20 +54,18 @@ export function orderHighlights(
   for (const [name, highlight] of misplaced) registry.set(name, highlight)
 }
 
-// `own` is already sorted by priority, so refilling the slots its highlights occupy keeps the whole
-// sequence sorted without moving another editor's highlights. Two editors can use the same name, and
-// the registry then holds only the later one, so ownership goes by object.
-function placeOwnHighlights(
-  sorted: readonly RegistryEntry[],
-  own: readonly Highlight[],
+// Editors that share a registry would keep moving past each other if each sorted its highlights to
+// the end of a tie, so nothing moves while the caller's own are already in order.
+function orderTies(
+  byPriority: readonly RegistryEntry[],
+  rankOf: (highlight: Highlight) => number | undefined,
 ): readonly RegistryEntry[] {
-  if (own.length === 0) return sorted
-  const entries = new Map(sorted.map((entry) => [entry[1], entry]))
-  const ownEntries = own.flatMap((highlight) => {
-    const entry = entries.get(highlight)
-    return entry ? [entry] : []
-  })
-  const slots = new Set(ownEntries)
-  let next = 0
-  return sorted.map((entry) => (slots.has(entry) ? ownEntries[next++]! : entry))
+  const rank = (highlight: Highlight) => rankOf(highlight) ?? SHARED_TOKEN_RANK
+  const compare = ([, left]: RegistryEntry, [, right]: RegistryEntry) =>
+    left.priority - right.priority || rank(left) - rank(right)
+  const ranked = byPriority.filter(([, highlight]) => rankOf(highlight) !== undefined)
+  const settled = ranked.every(
+    (entry, index) => index === 0 || compare(ranked[index - 1]!, entry) <= 0,
+  )
+  return settled ? byPriority : byPriority.toSorted(compare)
 }

@@ -29,7 +29,11 @@ import {
 } from './rowTokenPainter'
 import { rowLocalIndexForOffset } from './virtualizedTextViewInlineMapping'
 import { reregisterHighlights, scheduleHighlightRepaintNudge } from './geckoHighlightRepaint'
-import { orderHighlights, scheduleHighlightPriorityOrder } from './highlightRegistryOrder'
+import {
+  orderHighlights,
+  scheduleHighlightPriorityOrder,
+  SHARED_TOKEN_RANK,
+} from './highlightRegistryOrder'
 import {
   appendTokenRange,
   tokenRangeForChunk,
@@ -107,15 +111,6 @@ type RangeHighlightIndex = {
    */
   readonly maxEnds: readonly number[]
 }
-
-// Every editor on the page shares one registry, so each must recognize the others' bases.
-const overlayBaseHighlights = new WeakSet<Highlight>()
-
-const PaintLayer = {
-  overlayBase: 0,
-  token: 1,
-  range: 2,
-} as const
 
 const SIGNATURE_HASH_PRIME = 0x01000193
 
@@ -1481,9 +1476,10 @@ function syncOverlayBaseGroups(view: OverlaysDomainView): void {
     }
     // WebKit omits text decorations from negative-priority highlights.
     const style = { ...overlayColorStyle({}, ranges[0]!.overlay), zIndex: 0 }
-    const base = createOverlayPaintGroup(view, nextOverlayBaseName(view), ranges, style)
-    if (base.highlight) overlayBaseHighlights.add(base.highlight)
-    view.overlays.overlayBaseGroups.set(key, base)
+    view.overlays.overlayBaseGroups.set(
+      key,
+      createOverlayPaintGroup(view, nextOverlayBaseName(view), ranges, style),
+    )
     view.overlays.rangeHighlightRuleVersion++
   }
 }
@@ -1577,27 +1573,25 @@ function orderRangeHighlights(view: OverlaysDomainView): void {
   if (view.overlays.highlightOverlayMask.length > 0) orderPaintLayers(view)
 }
 
+// At equal priority, syntax colors paint over the foreground base and range colors over both, in the
+// order the ranges were declared.
 function orderPaintLayers(view: OverlaysDomainView): void {
   const registry = view.overlays.highlightRegistry
-  if (registry) orderHighlights(registry, paintLayer, declaredHighlights(view))
-}
-
-// At equal priority, syntax colors paint over the foreground base and semantic colors over both.
-function paintLayer(highlight: Highlight): number {
-  if (overlayBaseHighlights.has(highlight)) return PaintLayer.overlayBase
-  if (isSharedTokenHighlight(highlight)) return PaintLayer.token
-  return PaintLayer.range
-}
-
-function declaredHighlights(view: OverlaysDomainView): Highlight[] {
-  const highlights: Highlight[] = []
+  if (!registry) return
+  const ranks = new Map<Highlight, number>()
+  for (const base of view.overlays.overlayBaseGroups.values()) {
+    if (base.highlight) ranks.set(base.highlight, SHARED_TOKEN_RANK - 1)
+  }
+  let rangeRank = SHARED_TOKEN_RANK
   for (const group of view.overlays.rangeHighlightGroups.values()) {
-    if (group.style.overlay) continue
     for (const paint of [group, ...(group.twins?.values() ?? [])]) {
-      if (paint.registered && paint.highlight) highlights.push(paint.highlight)
+      if (paint.highlight) ranks.set(paint.highlight, ++rangeRank)
     }
   }
-  return highlights.toSorted((left, right) => left.priority - right.priority)
+  orderHighlights(registry, (highlight) => {
+    if (isSharedTokenHighlight(highlight)) return SHARED_TOKEN_RANK
+    return ranks.get(highlight)
+  })
 }
 
 function appendPaintRule(

@@ -48,17 +48,28 @@ it('leaves a sorted registry alone and keeps equal priorities in place', () => {
   expect(registrations).toEqual([])
 })
 
-it('orders one owner among its own slots without moving another owner', () => {
-  register({ mineB: 2, theirs: 2, mineA: 2 })
-  const own = ['mineA', 'mineB'].map((name) => highlights.get(name)!)
-  orderHighlights(registry, () => 0, own)
-  expect([...highlights.keys()]).toEqual(['mineA', 'theirs', 'mineB'])
+function ranks(order: Record<string, number>): (highlight: Highlight) => number | undefined {
+  const byHighlight = new Map(
+    Object.entries(order).map(([name, rank]) => [highlights.get(name), rank]),
+  )
+  return (highlight) => byHighlight.get(highlight)
+}
+
+it('places own highlights around the syntax colors and leaves another editor alone', () => {
+  register({ mineB: 0, theirs: 0, token: 0, mineA: 0, base: 0 })
+  orderHighlights(registry, ranks({ base: -1, token: 0, mineA: 1, mineB: 2 }))
+  expect([...highlights.keys()]).toEqual(['base', 'theirs', 'token', 'mineA', 'mineB'])
 })
 
-it('leaves a highlight in place when another editor took over its name', () => {
-  register({ shared: 1, mine: 2 })
-  const own = Array.from(highlights.values())
-  register({ other: 2, shared: 3 })
-  orderHighlights(registry, () => 0, own)
-  expect(Array.from(highlights.values(), (highlight) => highlight.priority)).toEqual([2, 2, 3])
+it('settles when two editors order the same registry in turn', () => {
+  register({ firstRange: 0, secondRange: 0, token: 0 })
+  const first = ranks({ token: 0, firstRange: 1 })
+  const second = ranks({ token: 0, secondRange: 1 })
+  orderHighlights(registry, first)
+  orderHighlights(registry, second)
+  registrations.length = 0
+  orderHighlights(registry, first)
+  orderHighlights(registry, second)
+  expect(registrations).toEqual([])
+  expect([...highlights.keys()]).toEqual(['token', 'firstRange', 'secondRange'])
 })
