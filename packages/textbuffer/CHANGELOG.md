@@ -1,5 +1,16 @@
 # @singapore-editor/textbuffer
 
+## 0.2.11
+
+### Patch Changes
+
+- 3c4731b: Keep distant tree nodes and reverse-index entries shared when repeated edits exhaust the order labels between neighboring pieces.
+- 12fdc4c: Reduce work during typing, startup and scrolling in the browser editor. Share unchanged display rows across edits, skip line bodies when computing indentation folds and keep unused syntax providers out of plain builds. Store newline offsets in compact pages for large immutable text.
+  
+  Start loading the active syntax provider while building the buffer. Send the bounded opening prefix to the syntax worker before transferring a large document in parts. Complete analysis still uses the full revision.
+- ef5bfee: Build the Piece tree once for large batches of replacements and deletions in freshly loaded text.
+- 03326fd: Keep cursors in place when repeated edits in a fragmented document exhaust the space between piece orders.
+
 ## 0.2.10
 
 ### Patch Changes

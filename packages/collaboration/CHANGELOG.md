@@ -1,5 +1,36 @@
 # @singapore-editor/collaboration
 
+## 0.0.19
+
+### Patch Changes
+
+- 9966998: Split history catch-up replies by encoded size as well as record count, and cap the WebRTC send queue share that history replies may use, so a late joiner can download several large edits without the link closing and reconnecting in a loop.
+- bc331ac: Markdown Preview now renders a read-only article. Use Source, Reveal or Visual for writing. Supply new content with `setText`, `syncText` or a shared buffer. The plugin and Markdown preset accept stream state, code highlighting and image resolution options. Images require explicit approval.
+  
+  DOM plugins can mount a content view, observe `rowsSuspended` and opt into automatic suspension with `requiresRows`. View contributions can use `getRowTopForOffset` to locate an offscreen source row without moving the caret or scrolling. Tree-sitter exposes a revision-bound Markdown presentation reader.
+- Updated dependencies [c05c90a]
+- Updated dependencies [25ab86e]
+- Updated dependencies [77f9f2d]
+- Updated dependencies [cbea92c]
+- Updated dependencies [94e623d]
+- Updated dependencies [66cdb70]
+- Updated dependencies [3c4731b]
+- Updated dependencies [bc331ac]
+- Updated dependencies [12fdc4c]
+- Updated dependencies [ef5bfee]
+- Updated dependencies [dd46c56]
+- Updated dependencies [03326fd]
+- Updated dependencies [c05c90a]
+- Updated dependencies [9dca05e]
+- Updated dependencies [7b73c62]
+- Updated dependencies [c75e8b2]
+  - @singapore-editor/tree-sitter@0.2.26
+  - @singapore-editor/core@0.2.20
+  - @singapore-editor/dom@0.2.22
+  - @singapore-editor/plugin-ui@0.2.22
+  - @singapore-editor/textbuffer@0.2.11
+  - @singapore-editor/collab@0.0.8
+
 ## 0.0.18
 
 ### Patch Changes
