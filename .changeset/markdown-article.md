@@ -1,8 +1,8 @@
 ---
-'@singapore-editor/markdown': minor
-'@singapore-editor/singapore': minor
-'@singapore-editor/dom': minor
-'@singapore-editor/tree-sitter': minor
+'@singapore-editor/markdown': patch
+'@singapore-editor/singapore': patch
+'@singapore-editor/dom': patch
+'@singapore-editor/tree-sitter': patch
 '@singapore-editor/find': patch
 '@singapore-editor/gutters': patch
 '@singapore-editor/minimap': patch

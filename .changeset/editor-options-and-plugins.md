@@ -1,22 +1,22 @@
 ---
-'@singapore-editor/core': minor
-'@singapore-editor/tree-sitter': minor
-'@singapore-editor/minimap': minor
-'@singapore-editor/markdown': minor
+'@singapore-editor/core': patch
+'@singapore-editor/tree-sitter': patch
+'@singapore-editor/minimap': patch
+'@singapore-editor/markdown': patch
 '@singapore-editor/highlighting': patch
-'@singapore-editor/typescript-lsp': minor
-'@singapore-editor/lsp': minor
-'@singapore-editor/plugin-ui': minor
-'@singapore-editor/spellcheck': minor
+'@singapore-editor/typescript-lsp': patch
+'@singapore-editor/lsp': patch
+'@singapore-editor/plugin-ui': patch
+'@singapore-editor/spellcheck': patch
 '@singapore-editor/scope-lines': patch
-'@singapore-editor/dom': minor
-'@singapore-editor/singapore': minor
-'@singapore-editor/gutters': minor
-'@singapore-editor/find': minor
-'@singapore-editor/tree-sitter-languages': minor
-'@singapore-editor/diff': minor
-'@singapore-editor/react': minor
-'@singapore-editor/solid': minor
+'@singapore-editor/dom': patch
+'@singapore-editor/singapore': patch
+'@singapore-editor/gutters': patch
+'@singapore-editor/find': patch
+'@singapore-editor/tree-sitter-languages': patch
+'@singapore-editor/diff': patch
+'@singapore-editor/react': patch
+'@singapore-editor/solid': patch
 ---
 
 **Breaking change.** Import `Editor` and `EditorPlugin` from the root DOM or Singapore package. The experimental `/base` exports have been removed. Both roots use the same constructor, plugin type and settings. Pass a borrowed session to `editor.attachSession(session)`.
