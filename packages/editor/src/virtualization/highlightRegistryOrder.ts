@@ -8,16 +8,30 @@ type RegistryEntry = readonly [name: string, highlight: Highlight]
 // or underflows and kills the page. Registering in ascending priority never reaches that insertion.
 // Chromium and Firefox do not need this. See docs/display/browser-quirks.md.
 
-const pendingRegistries = new WeakSet<HighlightRegistry>()
+type OwnNames = () => readonly string[]
+
+const pendingRegistries = new WeakMap<HighlightRegistry, OwnNames[]>()
 let webKit: boolean | null = null
 
-/** Call after registering a highlight or changing its priority. */
-export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | null): void {
-  if (!registry?.entries || pendingRegistries.has(registry)) return
+/**
+ * Call after registering a highlight or changing its priority. A changed priority can tie with
+ * highlights it was sorted past, so that caller also passes its declared order.
+ */
+export function scheduleHighlightPriorityOrder(
+  registry: HighlightRegistry | null,
+  ownNames?: OwnNames,
+): void {
+  if (!registry?.entries) return
   webKit ??= globalThis.CSS?.supports?.('-webkit-nbsp-mode', 'space') ?? false
   if (!webKit) return
 
-  pendingRegistries.add(registry)
+  const pending = pendingRegistries.get(registry)
+  if (pending) {
+    if (ownNames) pending.push(ownNames)
+    return
+  }
+  const owners = ownNames ? [ownNames] : []
+  pendingRegistries.set(registry, owners)
   /**
    * @justification Sorts once per registry however many highlights one update registers. Microtasks
    * drain before the browser paints, so WebKit never paints the unsorted registry.
@@ -25,6 +39,7 @@ export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | nul
   queueMicrotask(() => {
     pendingRegistries.delete(registry)
     orderHighlights(registry)
+    for (const names of owners) orderHighlights(registry, undefined, names())
   })
 }
 
@@ -34,7 +49,7 @@ export function scheduleHighlightPriorityOrder(registry: HighlightRegistry | nul
  */
 export function orderHighlights(
   registry: HighlightRegistry,
-  layerOf: (name: string) => number = () => 0,
+  layerOf: (name: string, highlight: Highlight) => number = () => 0,
   ownNames: readonly string[] = [],
 ): void {
   if (!registry.entries) return
@@ -43,7 +58,7 @@ export function orderHighlights(
   const ordered = placeOwnHighlights(
     current.toSorted(
       ([leftName, left], [rightName, right]) =>
-        left.priority - right.priority || layerOf(leftName) - layerOf(rightName),
+        left.priority - right.priority || layerOf(leftName, left) - layerOf(rightName, right),
     ),
     ownNames,
   )

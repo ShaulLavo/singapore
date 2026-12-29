@@ -108,7 +108,8 @@ type RangeHighlightIndex = {
   readonly maxEnds: readonly number[]
 }
 
-const OVERLAY_BASE_INFIX = '-overlay-base-'
+// Every editor on the page shares one registry, so each must recognize the others' bases.
+const overlayBaseHighlights = new WeakSet<Highlight>()
 
 const PaintLayer = {
   overlayBase: 0,
@@ -332,7 +333,10 @@ function prioritizeRangeHighlight(
 ): void {
   if (!group.highlight || group.highlight.priority === priority) return
   group.highlight.priority = priority
-  if (group.registered) scheduleHighlightPriorityOrder(view.overlays.highlightRegistry)
+  if (!group.registered) return
+  scheduleHighlightPriorityOrder(view.overlays.highlightRegistry, () =>
+    orderedPaintGroupNames(view),
+  )
 }
 
 // An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
@@ -755,6 +759,7 @@ export function restoreHighlightsAfterPresentation(view: OverlaysDomainView): vo
   view.overlays.tokenPainter.restore('presentation')
   const registry = view.overlays.highlightRegistry
   if (registry) restoreRangeHighlightGroups(view, registry)
+  scheduleHighlightPriorityOrder(registry)
   syncStyleElementConnection(view, view.styleEl.textContent ?? '')
 }
 
@@ -1475,10 +1480,9 @@ function syncOverlayBaseGroups(view: OverlaysDomainView): void {
     }
     // WebKit omits text decorations from negative-priority highlights.
     const style = { ...overlayColorStyle({}, ranges[0]!.overlay), zIndex: 0 }
-    view.overlays.overlayBaseGroups.set(
-      key,
-      createOverlayPaintGroup(view, nextOverlayBaseName(view), ranges, style),
-    )
+    const base = createOverlayPaintGroup(view, nextOverlayBaseName(view), ranges, style)
+    if (base.highlight) overlayBaseHighlights.add(base.highlight)
+    view.overlays.overlayBaseGroups.set(key, base)
     view.overlays.rangeHighlightRuleVersion++
   }
 }
@@ -1490,7 +1494,7 @@ function overlayKey(overlay: HighlightOverlay): string {
 function nextOverlayBaseName(view: OverlaysDomainView): string {
   const names = new Set(Array.from(view.overlays.overlayBaseGroups.values(), (group) => group.name))
   for (let index = 0; ; index++) {
-    const name = `${view.highlightScope}${OVERLAY_BASE_INFIX}${index}`
+    const name = `${view.highlightScope}-overlay-base-${index}`
     if (!names.has(name)) return name
   }
 }
@@ -1575,8 +1579,8 @@ function orderRangeHighlights(view: OverlaysDomainView): void {
 }
 
 // At equal priority, syntax colors paint over the foreground base and semantic colors over both.
-function paintLayer(name: string): number {
-  if (name.includes(OVERLAY_BASE_INFIX)) return PaintLayer.overlayBase
+function paintLayer(name: string, highlight: Highlight): number {
+  if (overlayBaseHighlights.has(highlight)) return PaintLayer.overlayBase
   if (name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX)) return PaintLayer.token
   return PaintLayer.range
 }

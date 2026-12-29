@@ -158,6 +158,51 @@ it('paints a token style first used after a range color', async () => {
   expect(redInk(painted)).toBeGreaterThan(20)
 })
 
+it('restores priority order when a hidden editor is shown again', async () => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })
+  view.setRangeHighlight('error', [{ start: 0, end: 12 }], {
+    color: '#0000ff',
+    zIndex: 3,
+    dimmable: false,
+  })
+  view.setRangeHighlight('semantic', [{ start: 0, end: 12 }], { color: '#00ff00', zIndex: 2 })
+  await pixels(host.id)
+  CSS.highlights.clear()
+  view.restorePresentationHighlights()
+  // WebKit can keep stale paint after a restore; adding the ranges again makes it draw them.
+  for (const highlight of CSS.highlights.values()) {
+    const ranges = Array.from(highlight)
+    highlight.clear()
+    for (const range of ranges) highlight.add(range)
+  }
+  expect(countInk(await pixels(host.id), isBlue)).toBeGreaterThan(20)
+})
+
+it('returns to declared order when a priority drops to a tie', async () => {
+  const { host, view } = mount()
+  const range = [{ start: 0, end: 12 }]
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 3 })
+  view.setRangeHighlight('second', range, { color: '#0000ff', zIndex: 2 })
+  await pixels(host.id)
+  view.setRangeHighlight('first', range, { color: '#00ff00', zIndex: 2 })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(countInk(painted, (red, green) => red < 20 && green > 180)).toBe(0)
+})
+
+it('keeps a range color named like an overlay base above syntax', async () => {
+  const { host, view } = mount()
+  view.setRangeHighlight('unused', [{ start: 0, end: 12 }], { overlay: { dim: 0.6 } })
+  view.setRangeHighlight('host-overlay-base-0', [{ start: 0, end: 12 }], {
+    color: '#0000ff',
+    dimmable: false,
+  })
+  const painted = await pixels(host.id)
+  expect(countInk(painted, isBlue)).toBeGreaterThan(20)
+  expect(redInk(painted)).toBe(0)
+})
+
 function isBlue(red: number, green: number, blue: number): boolean {
   return red < 20 && green < 20 && blue > 180
 }
