@@ -319,26 +319,43 @@ function compilerRequests(page: import('@playwright/test').Page) {
   return requests
 }
 
+async function workerWithoutJspi(route: import('@playwright/test').Route) {
+  const response = await route.fetch()
+  const body = [
+    'Object.defineProperty(WebAssembly, "Suspending", { value: undefined })',
+    'Object.defineProperty(WebAssembly, "promising", { value: undefined })',
+    await response.text(),
+  ].join(';\n')
+  return { response, body }
+}
+
+async function expectWorkerWithoutJspi(page: import('@playwright/test').Page) {
+  const worker = page.workers().find((candidate) => sevenWorker.test(candidate.url()))
+  expect(
+    await worker?.evaluate(() => [
+      typeof Reflect.get(WebAssembly, 'Suspending'),
+      typeof Reflect.get(WebAssembly, 'promising'),
+    ]),
+  ).toEqual(['undefined', 'undefined'])
+}
+
 test('the workbench hovers, navigates and checks edits with TypeScript 7 without JSPI', async ({
   page,
 }) => {
   const requests = compilerRequests(page)
+  // F12 remounts the pane. Serve both workers the same transformed bundle
+  // without a second fetch on the dev server's idle keep-alive connection.
+  let script: ReturnType<typeof workerWithoutJspi> | undefined
   await page.route(sevenWorker, async (route) => {
-    const response = await route.fetch()
-    const body = [
-      'Object.defineProperty(WebAssembly, "Suspending", { value: undefined })',
-      'Object.defineProperty(WebAssembly, "promising", { value: undefined })',
-      await response.text(),
-    ].join(';\n')
-    await route.fulfill({ response, body })
+    script ??= workerWithoutJspi(route)
+    const bundle = await script
+    expect(route.request().url()).toBe(bundle.response.url())
+    await route.fulfill(bundle)
   })
   await page.goto('/')
   const status = page.getByTestId('demo-status-ts')
   await expect(status).toContainText('1 error')
-  const worker = page.workers().find((candidate) => sevenWorker.test(candidate.url()))
-  expect(await worker?.evaluate(() => typeof Reflect.get(WebAssembly, 'Suspending'))).toBe(
-    'undefined',
-  )
+  await expectWorkerWithoutJspi(page)
   expect(requests).toEqual([expect.stringMatching(sevenWorker), expect.stringMatching(rustModule)])
 
   // Tree-sitter publishes folds independently of diagnostics. Its first viewport update closes hovers.
@@ -364,6 +381,7 @@ test('the workbench hovers, navigates and checks edits with TypeScript 7 without
   await expect(status).toContainText('1 error')
   await page.keyboard.press('Control+z')
   await expect(status).toContainText('0 issues')
+  await expectWorkerWithoutJspi(page)
   expect(typeScriptWorkers(page)).toEqual([expect.stringMatching(sevenWorker)])
   // The demo mounts a new pane keyed by path. It must use the same two assets.
   expect(new Set(requests).size).toBe(2)

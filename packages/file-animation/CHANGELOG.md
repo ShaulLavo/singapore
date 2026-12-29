@@ -1,5 +1,24 @@
 # @singapore-editor/file-animation
 
+## 0.2.23
+
+### Patch Changes
+
+- Updated dependencies [25ab86e]
+- Updated dependencies [77f9f2d]
+- Updated dependencies [cbea92c]
+- Updated dependencies [94e623d]
+- Updated dependencies [66cdb70]
+- Updated dependencies [bc331ac]
+- Updated dependencies [12fdc4c]
+- Updated dependencies [dd46c56]
+- Updated dependencies [c05c90a]
+- Updated dependencies [9dca05e]
+- Updated dependencies [7b73c62]
+- Updated dependencies [c75e8b2]
+  - @singapore-editor/core@0.2.20
+  - @singapore-editor/dom@0.2.22
+
 ## 0.2.22
 
 ### Patch Changes

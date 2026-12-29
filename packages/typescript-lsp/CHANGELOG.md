@@ -1,5 +1,96 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.25
+
+### Patch Changes
+
+- 404483f: When two open paths point to the same file, TypeScript 6 now returns references and rename edits for the most recently opened or edited buffer. If the other buffer has different text, requests there return no edits until it becomes current.
+- cbea92c: **Breaking change.** Import `Editor` and `EditorPlugin` from the root DOM or Singapore package. The experimental `/base` exports have been removed. Both roots use the same constructor, plugin type and settings. Pass a borrowed session to `editor.attachSession(session)`.
+
+  Code, Markdown, composer and diff presets now return ordinary options. Pass `new Editor(host, codeEditor())` or spread the preset into component props. Replace `kit`, `features` and `defineEditorFeature` with plugin arrays and `definePlugin`. Add language, minimap and language-service plugins to the same array. Use `find()` from the Find package.
+
+  Use `editor.get(token)` and `scope.view.get(token)` in place of `getFeature`. Find owns its controls. Use `editor.get(find)?.open()` instead of `editor.openFind()`. React and Solid can look up those controls on the mounted editor or toggle Find with `commands.dispatchCommand('find')`. Plugin authors can expose per-view controls with `scope.provideCapability` and insert text at all carets with `scope.insertText`.
+
+  Folding is opt-in. Install `folding()` for fold controls or `folding({ gutter: false })` for commands alone. The code preset and existing `createFoldGutterPlugin()` install the folding controller automatically. Setting `folding: true` alone no longer enables it.
+
+  Sticky headers and indent guides automatically share syntax and indentation ranges. They work without a separate folding plugin. Only a folding owner can collapse rows. Removing it shows the rows and keeps the guides active.
+
+  The composer passes the submitted text as its first argument. Read the intent from `context.intent`. The diff preset accepts `{ original, modified }` as well as an explicit source.
+
+  Move `splitLayout.paneOptions.modified` to the host editor options. The original pane follows host typography and theme changes. Customize its appearance and accessible label in `splitLayout.paneOptions.original`.
+
+  The root editor accepts nested plugin lists and conditional entries. Use `update` to change individual settings or replace the list, and `add` to own a separate group with `replace` and `dispose`. The editor and framework bindings accept `readOnly` and `ariaLabel`. The editor also exposes `getText`, `undo`, `redo` and `setLanguage`.
+
+  `reconfigure`, `setPlugins`, `addPlugin` and `removePlugin` have left the editor instance. An update keeps settings you omit. Clear a setting explicitly with `undefined`. If several groups share a plugin, releasing one handle keeps the other installations active.
+
+  Replace the individual setters for typography, theme, gutters, height, wrapping, indentation, Tab focus and character display with `editor.update({ fontSize, theme, wordWrap })` or any subset of those settings. Use `height` in place of `setScrollMode`. The effective wrapping and Tab focus states are available through `isWordWrapEnabled()` and `isTabMovesFocusEnabled()`.
+
+  Import `lineNumbers` from the umbrella package and `typescript` from the TypeScript grammar subpath. A single language plugin selects the language for unnamed text. Supply `languageId: null` to keep it plain. Text provided with `defaultText` now starts syntax highlighting immediately. Paint capture loads with its plugin.
+
+  Use `definePlugin` to create per-view behavior with live options and owned subscriptions. Conflicting requests for the same definition produce a diagnostic and release only the disputed installation. Inspect current conflicts and active plugins with `editor.inspect()`.
+
+  If a factory, setup function or live option watcher throws, `PLUGIN_FAILED` identifies the plugin and phase. Other plugins stay active. A `requiresReadOnly` declaration protects the view before setup and throughout a conflict or failure. The Markdown preview uses this protection even before text arrives.
+
+  Add a namespaced action with `scope.command({ id, title, shortcut, run })`. Commands default to mutating and respect read-only holds. Set `mutates: false` for a read-only action. Conflicting default shortcuts report `SHORTCUT_CONFLICT` with the command IDs. Explicit host bindings remain available.
+
+  Use `insertText` at the selection, `replaceText` to replace a shared draft with undo, and `setText` to open unrelated text. The root editor and the React and Solid command controllers now return booleans for `edit`, `insertText` and `replaceText`.
+
+  `onDiagnostic` reports missing grammars, collapsed hosts and blocked programmatic writes. Syntax providers can advertise support through `supportsLanguage` without loading a grammar. Tree-sitter uses its language registry for this check.
+
+  Use `onTextChange(text)` for local edits and `onStateChange(state, change)` for loads, selection changes and other editor state. The browser's old `onChange` state handler remains available during migration. Controlled JSX still uses `onChange(text)`. React and Solid no longer echo an imperative `setText` load through the text callback. Use `replaceText` for a local edit.
+
+  When a controlled value rewrites the last keystroke, the next key follows the replacement. This also works when uppercasing one character produces two, as with `ß` and `SS`.
+
+  Dragging a word selection across the top row now keeps following the finger. Wrapped rows retain fractional text widths so the space for the end caret no longer adds an unnecessary pixel of horizontal scrolling.
+
+  The Minimap and TypeScript LSP packages expose `minimap()` and `typescriptLsp({ uri })` for declarative plugin lists. Both create their own state per editor. The existing factories are still available for integrations that manage an instance directly.
+
+  The language catalog now uses upstream grammar packages only at build time. Its published WebAssembly and queries work without installing native grammar bindings in consuming applications.
+
+  The Markdown and Tree-sitter packages now ship the parser code, declarations and notices they need. Apps can install Singapore without fetching Git dependencies or changing pnpm's default settings. The internal `parseProjectedTree` helper uses the `Edit` constructor from its caller's parser.
+
+  The Markdown plugin selects Markdown for unnamed text and advertises the language while its parser loads. The editor no longer warns about missing syntax during that load or for explicit `plaintext`.
+
+  Import `syntaxHighlighting` from the root browser or DOM package. It can borrow a highlighting service or accept a per-view source factory. Viewport requests exclude hidden ranges and cancel when superseded.
+
+  Use `setSelections` for multiple carets or ranges. Each entry has an `anchor` and an optional `head`. The first range is primary and controls scrolling and native input. Use the same primary-first order for the post-edit selections in `editor.edit(edits, { selections })`. `editor.getSelections()`, plugin view snapshots and `selectionInput` return that active range first, followed by the remaining ranges in document order. The session keeps its selections in document order.
+
+  Install `multiCursor()` for Alt-click, rectangular selections and commands to add cursors or select occurrences. The root `basicSetup` array includes line numbers, folding and multiple cursors. The code preset extends that array.
+
+  Replace `editor.setInlineMap` and `editor.setInlineReplacementProvider` with `inlineReplacements(provider, options)` in the plugin list. Inside `definePlugin`, use `scope.inlineReplacements`. Each provider owns its own ranges and is released on removal.
+
+- 05ee72a: Ctrl-click and Command-click in TypeScript and JavaScript now skip keywords such as `export`, `function`, `interface`, and `return` when TypeScript points them at the enclosing declaration. Property names and recursive calls still link to their definitions. The TypeScript 6 worker now returns definition links when the client requests them.
+- c61debb: Update the TypeScript 7 server to the latest checker and emit changes from tsrs.
+- f141276: Decline a rename when two TypeScript projects resolve the same source occurrence to different symbols. References still use the nearest matching project. A shared source that agrees in both projects can still be renamed.
+- e6f56d2: Keep TypeScript 6 navigation, references and edits in the requesting document when two open paths share the same source and text. Requests from other files still use the most recently edited or opened path.
+- a3c2426: Keep a supplied TypeScript 6 package alias usable when its canonical source disappears. Definitions follow the surviving file and return to the original source when it is restored.
+- 05105b1: Update the TypeScript 7 worker to tsrs 0.1.5. The server keeps responding when a package name contains non-ASCII characters or an edit introduces a second receiver next to a JSDoc `@this` tag.
+- fd49138: Run TypeScript 7 with ts-rust by default. The worker now runs without JSPI. Choose `engine: 'tsrs'` to use the WASI server.
+- fe5b125: Use the matching tsconfig.json or jsconfig.json for each file. Respect include and exclude patterns and keep references and renames consistent across source projects.
+- 87574b6: A reopened TypeScript view now sees changes made while its connection was idle on the first diagnostic check. Writes through a configured file alias also survive reconnects and project configuration changes.
+- cca8164: Start TypeScript 7 by default in the browser. The plugin loads one worker. Select `{ version: 6 }` for cross-project renames or custom compiler settings.
+- Updated dependencies [25ab86e]
+- Updated dependencies [77f9f2d]
+- Updated dependencies [cbea92c]
+- Updated dependencies [94e623d]
+- Updated dependencies [585781c]
+- Updated dependencies [1509c8b]
+- Updated dependencies [05ee72a]
+- Updated dependencies [66cdb70]
+- Updated dependencies [5670289]
+- Updated dependencies [bc331ac]
+- Updated dependencies [12fdc4c]
+- Updated dependencies [dd46c56]
+- Updated dependencies [2aadaee]
+- Updated dependencies [c05c90a]
+- Updated dependencies [9dca05e]
+- Updated dependencies [7b73c62]
+- Updated dependencies [652d287]
+- Updated dependencies [c75e8b2]
+  - @singapore-editor/core@0.2.20
+  - @singapore-editor/dom@0.2.22
+  - @singapore-editor/lsp@0.2.20
+
 ## 0.2.24
 
 ### Patch Changes
