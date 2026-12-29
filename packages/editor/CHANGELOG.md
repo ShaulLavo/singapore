@@ -1,5 +1,12 @@
 # @singapore-editor/core
 
+## 0.2.24
+
+### Patch Changes
+
+- 21a1b14: Only the editor with keyboard focus shows a caret. Switching panes hides the old caret and starts the new one in its visible phase, even if the cursor position did not change.
+- f62fe04: Keep keyboard focus on inline links when the editor width changes without changing their rendered fragment.
+
 ## 0.2.23
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @singapore-editor/plugin-ui
 
+## 0.2.24
+
+### Patch Changes
+
+- Updated dependencies [21a1b14]
+- Updated dependencies [f62fe04]
+  - @singapore-editor/dom@0.2.24
+
 ## 0.2.23
 
 ### Patch Changes

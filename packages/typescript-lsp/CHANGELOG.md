@@ -1,5 +1,14 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.27
+
+### Patch Changes
+
+- Updated dependencies [21a1b14]
+- Updated dependencies [f62fe04]
+  - @singapore-editor/dom@0.2.24
+  - @singapore-editor/lsp@0.2.22
+
 ## 0.2.26
 
 ### Patch Changes

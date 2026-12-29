@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/gutters",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "description": "Line numbers and fold controls for the Singapore editor.",
   "keywords": [
     "browser",
