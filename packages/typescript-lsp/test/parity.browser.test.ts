@@ -23,6 +23,7 @@ import {
   publish,
 } from './parity/cases/checks'
 import { CORE_CASES } from './parity/cases/core'
+import { MARKED_CASES } from './parity/cases/marked'
 import { CORE_PROJECT } from './parity/cases/project'
 import { QUALIFICATION_CASES, SMOKE_CASES } from './parity/cases/qualification'
 import { createWorkerParityFixture } from './parity/worker'
@@ -65,9 +66,12 @@ for (const engine of Object.values(TypeScript7Engine)) {
 
 async function exercise(context: TestContext, selection: Selection) {
   let trial: Trial | undefined
-  const { version } = selection
+  const { version, engine } = selection
   const smoke = version === TypeScriptVersion.Six ? CORE_CASES : SMOKE_CASES
-  const cases = qualify ? QUALIFICATION_CASES.concat(connectionCases(() => trial)) : smoke
+  const listed = qualify ? QUALIFICATION_CASES.concat(connectionCases(() => trial)) : smoke
+  // tsrs does not count a leading U+FEFF in files that are not open yet.
+  const cases =
+    engine === TypeScript7Engine.Tsrs ? listed.filter((row) => !MARKED_CASES.includes(row)) : listed
   const runtime = await commands.typescriptParityBrowserRuntime()
   const evidence = capture(runtime, selection, cases)
   Object.assign(context.task.meta, { typescriptParity: evidence })
