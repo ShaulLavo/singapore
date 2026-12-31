@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "37beeb596264bafd01984b7f32203a8e713cbcb37fcb9793d775cc760b827083",
+  "manifestHash": "6e171f6d7b3dc3e5396e99226504dfe0577aaecbb30594ba2bb6bcc931cff907",
   "languages": [
     {
       "id": "javascript",
@@ -720,9 +720,9 @@
       "parserABI": 15,
       "source": {
         "package": "tree-sitter-md",
-        "version": "0.1.32",
+        "version": "0.1.33",
         "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-        "revision": "282e95207f6764e762a27b307156c6e81d635341",
+        "revision": "69ee34750f79da9ae8f0d078f5fd0355ba3031f9",
         "license": "MIT",
         "compiler": "wasi-sdk 34"
       },
@@ -745,7 +745,7 @@
         },
         {
           "file": "package.json",
-          "sha256": "ebd5d61e2ee3223f6b8387f09ab7f48932a856c7370d23f1d02584c07daaaffd"
+          "sha256": "7f8ff427d6d37cc18dc0324261c884e744cfc12e905eeb9afbe4404e0de54663"
         },
         {
           "file": "src/autolink.c",
