@@ -27,19 +27,26 @@ export const Anchor = {
   MAX: { kind: 'max' },
 } as const satisfies Record<'MIN' | 'MAX', AnchorType>
 
+const sideHeldIn = (location: AnchorLocation, offset: number, bias: AnchorBias): AnchorBias => {
+  if (offset === location.visibleStart) return AnchorBias.right
+  if (offset === location.visibleStart + location.piece.length) return AnchorBias.left
+  return bias
+}
+
 const anchorFromLocation = (
   location: AnchorLocation,
   offset: number,
   bias: AnchorBias,
 ): RealAnchor => {
   const pieceOffset = offset - location.visibleStart
-
-  return {
+  const anchor: RealAnchor = {
     kind: 'anchor',
     buffer: location.piece.buffer,
     offset: location.piece.start + pieceOffset,
     bias,
   }
+  const held = sideHeldIn(location, offset, bias)
+  return held === bias ? anchor : { ...anchor, held }
 }
 
 const anchorInEmptySnapshot = (snapshot: PieceTableTreeSnapshot, bias: AnchorBias): RealAnchor => ({
@@ -109,8 +116,9 @@ const resolveMissingAnchor = (
 const locateAnchor = (
   snapshot: PieceTableTreeSnapshot,
   anchor: RealAnchor,
+  side: AnchorBias,
 ): AnchorLocation | null => {
-  const unit = anchoredUnit(anchor.offset, anchor.bias)
+  const unit = anchoredUnit(anchor.offset, side)
   if (anchor.buffer === ORIGINAL_BUFFER) {
     // An anchor at the original text's end holds its last unit under either bias.
     const total = snapshot.root ? snapshot.root.subtreeOriginalLength : 0
@@ -139,9 +147,10 @@ const findStandInIndex = (
   snapshot: PieceTableTreeSnapshot,
   pieces: readonly Piece[],
   anchor: RealAnchor,
+  side: AnchorBias,
 ): number => {
   if (anchor.buffer === ORIGINAL_BUFFER) return -1
-  const unit = anchoredUnit(anchor.offset, anchor.bias)
+  const unit = anchoredUnit(anchor.offset, side)
   const order = lookupReverseIndex(snapshot.reverseIndex, anchor.buffer, unit)
   return pieces.findIndex((piece) => isStandIn(piece) && piece.order === order)
 }
@@ -150,13 +159,14 @@ const findLinearAnchorIndex = (
   snapshot: PieceTableTreeSnapshot,
   pieces: readonly Piece[],
   anchor: RealAnchor,
+  side: AnchorBias,
 ): number => {
   // A neighbouring piece of the same buffer can still cover a compacted
   // anchor's offset at its end, so the stand-in is asked first.
-  const standIn = findStandInIndex(snapshot, pieces, anchor)
+  const standIn = findStandInIndex(snapshot, pieces, anchor, side)
   if (standIn >= 0) return standIn
   const preferred =
-    anchor.bias === AnchorBias.left
+    side === AnchorBias.left
       ? pieces.findLastIndex((piece) => covers(piece, anchor) && piece.start < anchor.offset)
       : pieces.findIndex((piece) => covers(piece, anchor) && piece.start === anchor.offset)
   if (preferred >= 0) return preferred
@@ -207,6 +217,21 @@ export const anchorBefore = (snapshot: PieceTableTreeSnapshot, offset: number): 
 export const anchorAfter = (snapshot: PieceTableTreeSnapshot, offset: number): RealAnchor =>
   anchorAt(snapshot, offset, 'right')
 
+const resolveLinearOnSide = (
+  snapshot: PieceTableTreeSnapshot,
+  pieces: readonly Piece[],
+  anchor: RealAnchor,
+  side: AnchorBias,
+): ResolvedAnchor => {
+  const at = findLinearAnchorIndex(snapshot, pieces, anchor, side)
+  if (at < 0) return resolveMissingAnchor(snapshot, anchor)
+
+  let visibleStart = 0
+  for (let index = 0; index < at; index += 1) visibleStart += visibleLength(pieces[index]!)
+  const location = { piece: pieces[at]!, visibleStart }
+  return resolveAt(anchor, location, linearDeletedEdge(pieces, at, anchor))
+}
+
 // The reference: no index, no summaries, one pass over the pieces in order.
 export const resolveAnchorLinear = (
   snapshot: PieceTableTreeSnapshot,
@@ -216,15 +241,25 @@ export const resolveAnchorLinear = (
   if (anchor.kind === 'max') return { offset: snapshot.length, liveness: 'live' }
 
   const pieces = flattenNodes(snapshot.root, []).map((node) => node.piece)
-  const at = findLinearAnchorIndex(snapshot, pieces, anchor)
-  if (at < 0) return resolveMissingAnchor(snapshot, anchor)
-
-  let visibleStart = 0
-  for (let index = 0; index < at; index += 1) visibleStart += visibleLength(pieces[index]!)
-  const location = { piece: pieces[at]!, visibleStart }
-  return resolveAt(anchor, location, linearDeletedEdge(pieces, at, anchor))
+  const resolved = resolveLinearOnSide(snapshot, pieces, anchor, anchor.bias)
+  if (resolved.liveness === 'live' || anchor.held === undefined) return resolved
+  const { liveness } = resolveLinearOnSide(snapshot, pieces, anchor, anchor.held)
+  return { offset: resolved.offset, liveness }
 }
 
+const resolveIndexedOnSide = (
+  snapshot: PieceTableTreeSnapshot,
+  anchor: RealAnchor,
+  side: AnchorBias,
+): ResolvedAnchor => {
+  const location = locateAnchor(snapshot, anchor, side)
+  if (!location || !holdsAnchor(location, anchor)) return resolveMissingAnchor(snapshot, anchor)
+  if (location.piece.visible) return resolveAt(anchor, location, 0)
+  return resolveAt(anchor, location, deletedEdge(snapshot, anchor, location))
+}
+
+// Bias decides the offset. An anchor with only deleted text on that side is
+// still live while the text it holds on the other side is.
 export const resolveAnchor = (
   snapshot: PieceTableTreeSnapshot,
   anchor: AnchorType,
@@ -232,10 +267,10 @@ export const resolveAnchor = (
   if (anchor.kind === 'min') return { offset: 0, liveness: 'live' }
   if (anchor.kind === 'max') return { offset: snapshot.length, liveness: 'live' }
 
-  const location = locateAnchor(snapshot, anchor)
-  if (!location || !holdsAnchor(location, anchor)) return resolveMissingAnchor(snapshot, anchor)
-  if (location.piece.visible) return resolveAt(anchor, location, 0)
-  return resolveAt(anchor, location, deletedEdge(snapshot, anchor, location))
+  const resolved = resolveIndexedOnSide(snapshot, anchor, anchor.bias)
+  if (resolved.liveness === 'live' || anchor.held === undefined) return resolved
+  const { liveness } = resolveIndexedOnSide(snapshot, anchor, anchor.held)
+  return { offset: resolved.offset, liveness }
 }
 
 export const compareAnchors = (

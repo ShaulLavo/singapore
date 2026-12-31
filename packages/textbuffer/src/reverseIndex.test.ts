@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   anchorAt,
   applyBatchToPieceTable,
+  compareAnchors,
   createPieceTableSnapshot,
   deleteFromPieceTable,
   materializePieceTableFullText,
@@ -138,6 +139,39 @@ describe('anchors resolved after every edit', () => {
   }
 
   test.each([1, 2, 3, 4, 5, 6])('matches the linear resolver, seed %i', runScenario, 30_000)
+})
+
+describe('an anchor made at a document edge beside deleted text', () => {
+  test.each([
+    { edge: 'end', text: 'abcX', at: 3, bias: 'right', typed: 4 },
+    { edge: 'start', text: 'Xabc', at: 0, bias: 'left', typed: 0 },
+  ] as const)(
+    'at the $edge it holds the visible side, and an older one stays with the deleted text',
+    ({ text, at, bias, typed }) => {
+      const before = createPieceTableSnapshot(text)
+      const boundary = at === 0 ? 1 : at
+      const older = anchorAt(before, boundary, bias)
+      const after = deleteFromPieceTable(before, text.indexOf('X'), 1)
+      const fresh = anchorAt(after, at, bias)
+
+      expect(resolveAnchor(after, older)).toEqual({ offset: at, liveness: 'deleted' })
+      expect(resolveAnchor(after, fresh)).toEqual({ offset: at, liveness: 'live' })
+      // The deleted text back in place, as undo restores it.
+      expect(resolveAnchor(before, fresh)).toEqual({ offset: boundary, liveness: 'live' })
+      // The requested bias still orders anchors and picks the side of a gap.
+      expect(fresh.bias).toBe(bias)
+      expect(
+        compareAnchors(after, anchorAt(after, at, 'left'), anchorAt(after, at, 'right')),
+      ).toBeLessThan(0)
+      // Text typed at the edge later still lands on the side bias says.
+      const appended = insertIntoPieceTable(after, at, '+')
+      expect(resolveAnchor(appended, fresh)).toEqual({ offset: typed, liveness: 'live' })
+      const replaced = applyBatchToPieceTable(after, [{ from: 0, to: 3, text: 'NEW!' }])
+      expect(resolveAnchor(replaced, fresh)).toEqual({ offset: typed, liveness: 'deleted' })
+      for (const snapshot of [before, after, appended, replaced])
+        expectResolvesLikeLinear(snapshot, [older, fresh])
+    },
+  )
 })
 
 describe('local order relabelling', () => {
