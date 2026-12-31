@@ -43,7 +43,7 @@ configuration files it extends. TypeScript 6 uses the nearest matching project a
 
 ## Choose a version
 
-TypeScript 7 uses [ts-rust](https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.1) by default.
+TypeScript 7 uses [ts-rust](https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.2) by default.
 Select TypeScript 6 for cross-project renames, missing code actions or a custom library loader.
 
 ```ts
