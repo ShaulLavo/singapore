@@ -4485,14 +4485,14 @@ Third-party notices for the ts-rust TypeScript 7 engine
 
 The ts-rust engine uses ts_rust.wasm and the browser host from ts-rust-wasm.
 The fork adds a persistent language service and workspace updates.
-https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.1
+https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.2
 https://github.com/pingdotgg/ts-rust/tree/8ff1f8db21d4bd6d0aea28e3b28da1c7883b3fe5
 
 The build uses the modified Rust 1.100.1 standard library and the WASI C
 library. See the Rust 1.101.0 in-tree notices and license texts above,
 the Rust supplemental notices, and the wasi-libc and emmalloc sections.
 https://github.com/rust-lang/rust/tree/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
-https://github.com/ShaulLavo/ts-rust/blob/wasm-lsp-v0.1.1/scripts/wasm/std.patch
+https://github.com/ShaulLavo/ts-rust/blob/wasm-lsp-v0.1.2/scripts/wasm/std.patch
 
 Each entry lists the version used here. The indented references point to
 matching license texts and notices earlier in this file.

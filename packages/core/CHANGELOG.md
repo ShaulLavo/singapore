@@ -1,5 +1,13 @@
 # @singapore-editor/core
 
+## 0.2.21
+
+### Patch Changes
+
+- 6c05810: Keep worker text and change notifications in sync with undo and redo after an edit skips history.
+- Updated dependencies [8ec0114]
+  - @singapore-editor/textbuffer@0.2.12
+
 ## 0.2.20
 
 ### Patch Changes

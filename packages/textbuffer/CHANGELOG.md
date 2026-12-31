@@ -1,5 +1,11 @@
 # @singapore-editor/textbuffer
 
+## 0.2.12
+
+### Patch Changes
+
+- 8ec0114: Fold the last block after text at the end of the document has been deleted.
+
 ## 0.2.11
 
 ### Patch Changes

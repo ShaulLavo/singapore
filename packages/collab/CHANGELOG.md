@@ -1,5 +1,12 @@
 # @singapore-editor/collab
 
+## 0.0.9
+
+### Patch Changes
+
+- Updated dependencies [8ec0114]
+  - @singapore-editor/textbuffer@0.2.12
+
 ## 0.0.8
 
 ### Patch Changes
