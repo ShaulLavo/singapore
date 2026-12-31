@@ -42,6 +42,18 @@ describe('syncTextEdit over a read source', () => {
     expect(syncTextEdit(source, 'aaaaaa')).toEqual({ from: 4, to: 4, text: 'aa' })
     expect(syncTextEdit(source, 'aa')).toEqual({ from: 2, to: 4, text: '' })
     expect(syncTextEdit(fragmented(''), 'new')).toEqual({ from: 0, to: 0, text: 'new' })
+    expect(syncTextEdit(fragmented('a\ud83d'), 'a\ud83d')).toEqual({ from: 2, to: 2, text: '' })
+  })
+
+  it('leaves an emoji beside the change out of the edit', () => {
+    expect(syncTextEdit(fragmented('x👍👎y'), 'x👎y')).toEqual({ from: 1, to: 3, text: '' })
+    expect(syncTextEdit(fragmented('x👎y'), 'x👍👎y')).toEqual({ from: 1, to: 1, text: '👍' })
+    // These two share only their low half.
+    expect(syncTextEdit(fragmented('\u{10000}'), '\u{10400}')).toEqual({
+      from: 0,
+      to: 2,
+      text: '\u{10400}',
+    })
   })
 
   it('checks repeated transformations and intervening text in bounded windows', () => {

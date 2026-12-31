@@ -57,11 +57,10 @@ const coveredByAnother = (boundaries: ReadonlyMap<number, number>, offset: numbe
 // An edit only corrupts the buffer when it leaves half a surrogate pair behind,
 // and it only does that when the replacement text does not put the missing half
 // back. Checking the range alone would also widen edits that are already whole:
-// syncTextEdit (editor/textEdits.ts) diffs by code unit, so swapping one emoji
-// for another arrives as a replacement of a low surrogate by another low
-// surrogate — perfectly safe, and expanding it would delete the character the
-// caller was building. So the test is on the text this edit leaves behind, not
-// on where its endpoints happen to fall.
+// a caller that diffs by code unit swaps one emoji for another by replacing a
+// low surrogate with another low surrogate — perfectly safe, and expanding it
+// would delete the character the caller was building. So the test is on the text
+// this edit leaves behind, not on where its endpoints happen to fall.
 const orphansSurrogateAtStart = (
   snapshot: PieceTableTreeSnapshot,
   edit: PieceTableEdit,

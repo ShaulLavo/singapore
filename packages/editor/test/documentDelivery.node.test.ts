@@ -149,6 +149,45 @@ it('replays both edges of a history state changed by a skipped edit', async () =
   }
 })
 
+it('replays a checkout that deletes one of two neighbouring emoji', async () => {
+  const buffer = createEditorTextBuffer('x👍👎y')
+  const session = createEditorBufferSession(buffer)
+  const original = buffer.getHistoryGraph().currentId
+  session.applyEdits([{ from: 1, to: 3, text: '' }])
+  const deleted = buffer.getHistoryGraph().currentId
+  session.undo()
+
+  const delivery = new DocumentDelivery(buffer, 'emoji')
+  const scope = delivery.createScope()
+  const external = endpoint()
+  const unsubscribe = buffer.subscribe((event) => delivery.accept(event))
+  const readText = async () => {
+    const loan = await scope.source.prepareReader(external.transport, delivery.current()!)
+    const read = external.reader.acquire(loan!.reference)!
+    const text = read.text.readRange(0, read.text.length)
+    read.dispose()
+    await loan!.dispose()
+    return text
+  }
+  try {
+    expect(await readText()).toBe('x👍👎y')
+    buffer.checkoutHistoryState(deleted)
+    expect(await readText()).toBe('x👎y')
+    buffer.checkoutHistoryState(original)
+    expect(await readText()).toBe('x👍👎y')
+    const advances = external.commands.filter((command) => command.kind === 'advance')
+    expect(advances.map(({ edits }) => edits)).toEqual([
+      [{ from: 1, to: 3, text: '' }],
+      [{ from: 1, to: 1, text: '👍' }],
+    ])
+  } finally {
+    unsubscribe()
+    scope.dispose()
+    delivery.dispose()
+    external.reader.dispose()
+  }
+})
+
 it('isolates a prefix pin from full reads of the same point, including through a reset', async () => {
   const buffer = createEditorTextBuffer('abc😀def\nsecond')
   const delivery = new DocumentDelivery(buffer, 'prefix')

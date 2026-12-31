@@ -1,4 +1,5 @@
 import { normalizeDocumentText } from '@singapore-editor/textbuffer'
+import { wholePrefixLength, wholeSuffixLength } from '@singapore-editor/textbuffer/internals'
 import type { EditorResolvedSelection } from '../../plugins'
 import {
   type TextReadSnapshot,
@@ -7,11 +8,17 @@ import {
   forEachTextWindowBackward,
 } from '@singapore-editor/core'
 
-/** The one replacement turning `current` into `next`; empty (`from === to`, no text) when equal. */
+/**
+ * The one replacement turning `current` into `next`; empty (`from === to`, no text) when equal.
+ * It never cuts a surrogate pair.
+ */
 export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEdit {
   const next = normalizeDocumentText(rawNext).text
-  const prefixLength = commonPrefixLength(current, next)
-  const suffixLength = commonSuffixLength(current, next, prefixLength)
+  const start = commonPrefixLength(current, next)
+  if (start === current.length && start === next.length) return { from: start, to: start, text: '' }
+  const prefixLength = wholePrefixLength(start, next.charCodeAt(start - 1))
+  const end = commonSuffixLength(current, next, prefixLength)
+  const suffixLength = wholeSuffixLength(end, next.charCodeAt(next.length - end))
   const currentEnd = current.length - suffixLength
   const nextEnd = next.length - suffixLength
 

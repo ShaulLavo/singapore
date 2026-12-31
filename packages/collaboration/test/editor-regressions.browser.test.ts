@@ -96,6 +96,25 @@ test('review: syncText supports valid emoji replacement', () => {
   expect(room.texts()).toEqual(['😁', '😁'])
 })
 
+const deleteThumbsUp = {
+  edit: (editor: Editor) => editor.edit({ from: 1, to: 3, text: '' }),
+  syncText: (editor: Editor) => editor.syncText('x👎y'),
+  replaceText: (editor: Editor) => editor.replaceText('x👎y'),
+}
+
+test.each(['edit', 'syncText', 'replaceText'] as const)(
+  'deleting one of two neighbouring emoji with %s reaches the peer and keeps its typing',
+  (method) => {
+    room = new EditorRoom(2, 'x👍👎y')
+    deleteThumbsUp[method](room.editors[0]!)
+    room.flush()
+    expect(room.texts()).toEqual(['x👎y', 'x👎y'])
+    room.editors[1]!.edit({ from: 4, to: 4, text: '!' })
+    room.flush()
+    expect(room.texts()).toEqual(['x👎y!', 'x👎y!'])
+  },
+)
+
 test('review: native undo after detachment publishes matching inverse and preserves remote insertion', () => {
   const editor = mount('seed')
   editor.edit({ from: 4, to: 4, text: 'own' })

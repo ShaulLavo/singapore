@@ -5,7 +5,8 @@ import type {
   PieceTreeNode,
 } from './pieceTableTypes'
 import { bufferSpanAt, bufferStorageIdentity } from './buffers'
-import { readPieceTableTextRange } from './reads'
+import { codeUnitAt, readPieceTableTextRange } from './reads'
+import { wholePrefixLength, wholeSuffixLength } from './surrogates'
 
 type Segment =
   | { readonly kind: 'tree'; readonly node: PieceTreeNode; readonly length: number }
@@ -153,16 +154,26 @@ function commonLength(
   return matched
 }
 
-/** Single minimal effective edit. Shared subtrees and storage ranges skip unchanged text. */
+// The code unit is read only where the text can hold a pair at all.
+const unitAt = (snapshot: PieceTableTreeSnapshot, offset: number): number =>
+  snapshot.buffers.containsSurrogates ? codeUnitAt(snapshot.root, snapshot.buffers, offset) : -1
+
+/**
+ * Single minimal effective edit that never cuts a surrogate pair. Shared subtrees and storage
+ * ranges skip unchanged text.
+ */
 export const diffPieceTableSnapshots = (
   previous: PieceTableTreeSnapshot,
   next: PieceTableTreeSnapshot,
 ): PieceTableEdit | null => {
   if (previous === next) return null
   if (previous.length === next.length && previous.root === next.root) return null
-  const prefix = commonLength(previous, next, false, Math.min(previous.length, next.length))
-  if (prefix === previous.length && prefix === next.length) return null
-  const suffix = commonLength(previous, next, true, Math.min(previous.length, next.length) - prefix)
+  const shortest = Math.min(previous.length, next.length)
+  const start = commonLength(previous, next, false, shortest)
+  if (start === previous.length && start === next.length) return null
+  const prefix = wholePrefixLength(start, unitAt(next, start - 1))
+  const end = commonLength(previous, next, true, shortest - prefix)
+  const suffix = wholeSuffixLength(end, unitAt(next, next.length - end))
   return {
     from: prefix,
     to: previous.length - suffix,
