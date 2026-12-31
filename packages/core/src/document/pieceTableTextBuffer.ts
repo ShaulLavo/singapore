@@ -163,6 +163,25 @@ export function subscribeDocumentTransactions(
   }
 }
 
+// Undo and redo expose the same parent-to-child transaction. A skipped edit
+// can replace either snapshot without changing the recorded batch.
+function historyTransaction(child: DocumentHistory): DocumentTransaction {
+  const parent = child.undo!
+  const recorded = parent.transaction
+  if (recorded?.snapshotBefore === parent.snapshot && recorded.snapshotAfter === child.current)
+    return recorded
+
+  const edit = diffPieceTableSnapshots(parent.snapshot, child.current)
+  return createDocumentTransaction(
+    parent.snapshot,
+    child.current,
+    parent.selections,
+    child.selections,
+    edit ? [edit] : [],
+    recorded?.metadata ?? programmaticEditMetadata(),
+  )
+}
+
 export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   private changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>(
     (event) => {
@@ -437,30 +456,27 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       this.editAuthor.undo()
       return appendTiming(this.createChange('none', []), 'session.undo', start)
     }
-    const transaction = this.history.undo?.transaction ?? null
     const next = undoEditorHistory(this.history)
     if (next === this.history) {
       this.typingRun = null
       return appendTiming(this.createChange('none', []), 'session.undo', start)
     }
 
+    const transaction = historyTransaction(this.history)
+    const edits = transaction.inverseEdits
     this.typingRun = null
     this.history = next
     const publication = {
-      edits: transaction?.inverseEdits ?? null,
+      edits,
       logicalRevisionCount: 1,
       logicalRevisionScope: null,
-      textChanged: true,
+      textChanged: edits.length > 0,
     }
 
     const change = this.publish({
       revision: publication,
       createChange: () =>
-        appendTiming(
-          this.createChange('undo', transaction?.inverseEdits ?? [], transaction),
-          'session.undo',
-          start,
-        ),
+        appendTiming(this.createChange('undo', edits, transaction), 'session.undo', start),
       sourceView,
       origin: 'undo',
       updateSelections: true,
@@ -477,30 +493,27 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       this.editAuthor.redo()
       return appendTiming(this.createChange('none', []), 'session.redo', start)
     }
-    const transaction = this.history.redo?.transaction ?? null
     const next = redoEditorHistory(this.history)
     if (next === this.history) {
       this.typingRun = null
       return appendTiming(this.createChange('none', []), 'session.redo', start)
     }
 
+    const transaction = historyTransaction(next)
+    const edits = transaction.edits
     this.typingRun = null
     this.history = next
     const publication = {
-      edits: transaction?.edits ?? null,
+      edits,
       logicalRevisionCount: 1,
       logicalRevisionScope: null,
-      textChanged: true,
+      textChanged: edits.length > 0,
     }
 
     const change = this.publish({
       revision: publication,
       createChange: () =>
-        appendTiming(
-          this.createChange('redo', transaction?.edits ?? [], transaction),
-          'session.redo',
-          start,
-        ),
+        appendTiming(this.createChange('redo', edits, transaction), 'session.redo', start),
       sourceView,
       origin: 'redo',
       updateSelections: true,
