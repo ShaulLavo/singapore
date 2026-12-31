@@ -13,6 +13,9 @@ const Change = { Created: 1, Changed: 2, Deleted: 3 } as const satisfies typeof 
 const ROOT = '/'
 const DEV = '/dev'
 const DEV_NULL = '/dev/null'
+const MARK = '\uFEFF'
+const SHEBANG = '#!'
+const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/i
 const PACKAGE_MOUNT = /^\/node_modules\/(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*\/$/
 type Symlink = Extract<Parameters<MemoryFileSystem['setNode']>[1], { type: 'symlink' }>
 type Source = { readonly path: string; readonly aliases: string[]; text: string }
@@ -77,9 +80,17 @@ function writeLink(fs: MemoryFileSystem, path: string, source: string) {
   fs.setNode(path, { type: 'symlink', target } as Symlink)
 }
 
+// The command drops one leading byte order mark from a file on disk, but the client counts it as
+// part of the text. Write a second one so that both count the same columns. A shebang must stay
+// first in the decoded text, and JSON does not allow the mark.
+function writeFile(fs: MemoryFileSystem, path: string, text: string) {
+  const counted = text.startsWith(MARK) && !text.startsWith(SHEBANG, MARK.length)
+  fs.addFile(path, counted && SCRIPT.test(path) ? MARK + text : text)
+}
+
 function writeEntry(fs: MemoryFileSystem, path: string, source: Source | null) {
   if (!source) return ensureDirectory(fs, path)
-  if (source.path === path) return fs.addFile(path, source.text)
+  if (source.path === path) return writeFile(fs, path, source.text)
   writeLink(fs, path, source.path)
 }
 
@@ -144,7 +155,7 @@ export class ProjectFiles {
       const source = this.#tree.get(path)!
       if (source.path !== path || source.text === text) continue
       source.text = text
-      this.#disk?.addFile(source.path, text)
+      if (this.#disk) writeFile(this.#disk, source.path, text)
       events.push(event(source.path, Change.Changed))
       for (const alias of source.aliases) events.push(event(alias, Change.Changed))
     }
