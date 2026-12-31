@@ -168,9 +168,8 @@ export function createAnchorFollower(
 // The unit on the bias side alone decides the offset. An anchor made at an end of the document can
 // also be live through the text on its other side, and that says nothing about this unit.
 function onBiasSide(anchor: PieceTableAnchor): PieceTableAnchor {
-  if (anchor.kind !== 'anchor') return anchor
-  const { kind, buffer, offset, bias } = anchor
-  return { kind, buffer, offset, bias }
+  if (anchor.kind !== 'anchor' || anchor.held === undefined) return anchor
+  return { ...anchor, held: undefined }
 }
 
 // At an end of the document there may be no unit on the anchor's own side. A real anchor would then
