@@ -26,6 +26,9 @@ export type RealAnchor = {
   readonly buffer: PieceBufferId
   readonly offset: number
   readonly bias: AnchorBias
+  // Where a document edge left no text on the bias side, the side with the text
+  // that keeps the anchor live. Bias alone still decides its offset.
+  readonly held?: AnchorBias
 }
 
 type SentinelAnchor = { kind: 'min' } | { kind: 'max' }

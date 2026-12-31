@@ -36,7 +36,7 @@
 1. **Validate offset.** Must be at a code-point boundary — rejects mid-surrogate-pair offsets.
 2. Walk the tree to find the containing Piece.
 3. Compute buffer-relative offset: `piece.start + (offset - pieceStartInDocument)`.
-4. Return `{ buffer: piece.buffer, offset: bufferRelativeOffset, bias }`.
+4. Return `{ buffer: piece.buffer, offset: bufferRelativeOffset, bias }`, plus `held` when the anchor holds the text on the side opposite its bias (see [Boundary Creation](#boundary-creation)).
 
 Always creates a real anchor. Never returns sentinels. Callers wanting absolute start/end must use `Anchor.MIN` / `Anchor.MAX` explicitly.
 
@@ -89,7 +89,7 @@ When `anchorAt(snapshot, offset, bias)` lands exactly between two visible pieces
 
 - left bias anchors to the end of the piece on the left
 - right bias anchors to the start of the piece on the right
-- at document boundaries, real anchors still use real boundary pieces when available
+- at document boundaries, real anchors still use real boundary pieces when available. A right-biased anchor at the end holds the visible text before it, and a left-biased one at the start holds the visible text after it. The anchor records that side in `held`. With only deleted text on its bias side, it is live while the held text is. Bias alone decides its offset and its order.
 - callers that need absolute document start/end independent of content use `Anchor.MIN` / `Anchor.MAX`
 
 ---
