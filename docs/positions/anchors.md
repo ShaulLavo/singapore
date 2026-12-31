@@ -100,7 +100,7 @@ A stored anchor records where text was. After its unit is deleted it skips any n
 
 That is wrong for a caret, a selection or a search scope, because the next keystroke would land in text nobody pointed at. Selections and tracked ranges therefore follow each change as it commits:
 
-1. An endpoint whose unit survives keeps its anchor.
+1. An endpoint whose unit survives keeps its anchor. Only the unit on its bias side counts, because that side decides the offset.
 2. An endpoint whose unit was deleted takes its offset from before the change, maps it through the change's edits by its bias, and is anchored again there. The caret above stays at 1.
 3. At its own end of the document, a left endpoint becomes `min` and a right endpoint becomes `max`.
 4. When undo, redo or checkout brings back a unit that the endpoint held before, its old anchor returns, so a selection reopens around restored text.

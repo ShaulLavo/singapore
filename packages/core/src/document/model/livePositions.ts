@@ -147,7 +147,7 @@ export function createAnchorFollower(
 
   const survives = (anchor: PieceTableAnchor, space: AnchorSpace): boolean =>
     isSameUnit(anchor, space, to, after.buffers.original) &&
-    resolveAnchor(after, anchor).liveness === 'live'
+    resolveAnchor(after, onBiasSide(anchor)).liveness === 'live'
 
   return (anchor) => {
     const replaced = replacedAnchors.get(anchor) ?? []
@@ -163,6 +163,14 @@ export function createAnchorFollower(
     replacedAnchors.set(next, remember(replaced, { anchor, space: from }))
     return next
   }
+}
+
+// The unit on the bias side alone decides the offset. An anchor made at an end of the document can
+// also be live through the text on its other side, and that says nothing about this unit.
+function onBiasSide(anchor: PieceTableAnchor): PieceTableAnchor {
+  if (anchor.kind !== 'anchor') return anchor
+  const { kind, buffer, offset, bias } = anchor
+  return { kind, buffer, offset, bias }
 }
 
 // At an end of the document there may be no unit on the anchor's own side. A real anchor would then

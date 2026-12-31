@@ -200,6 +200,32 @@ describe('selections in another view', () => {
     expect(offsets(peer)).toEqual([[2, 6]])
   })
 
+  it.each([
+    { edge: 'end', text: 'abcX', held: [2, 3], typedAt: 4, deletedText: 'abcY', typed: 'ab!Y' },
+    { edge: 'start', text: 'Xabc', held: [0, 1], typedAt: 0, deletedText: 'Yabc', typed: 'Y!bc' },
+  ])(
+    'leave out text typed beside a deletion at the document $edge',
+    ({ text, held, typedAt, deletedText, typed }) => {
+      const session = createEditorBufferSession(createEditorTextBuffer(text))
+      const peer = peerOf(session)
+      const deleteX = () => {
+        const from = session.materializeFullText().indexOf('X')
+        session.applyEdits([{ from, to: from + 1, text: '' }])
+      }
+      deleteX()
+      peer.setSelection(held[0]!, held[1]!)
+      session.undo()
+      session.applyEdits([{ from: typedAt, to: typedAt, text: 'Y' }])
+
+      // The selected letter survives, but the X its outer endpoint was beside doesn't.
+      deleteX()
+
+      expect(session.materializeFullText()).toBe(deletedText)
+      peer.applyText('!')
+      expect(session.materializeFullText()).toBe(typed)
+    },
+  )
+
   it('ignore text typed on another branch of history', () => {
     const session = createEditorBufferSession(createEditorTextBuffer('one two'))
     const peer = peerOf(session)
