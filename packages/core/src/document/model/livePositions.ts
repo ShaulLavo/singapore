@@ -2,11 +2,17 @@ import {
   AnchorBias,
   anchorAt,
   resolveAnchor,
-  type PieceBufferId,
   type PieceTableAnchor,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { bufferBranch } from '@singapore-editor/textbuffer/internals'
+import {
+  anchoredUnit,
+  bufferBranch,
+  diffPieceTableUnits,
+  sharedBufferLimits,
+  type BufferBranch,
+  type UnitReplacement,
+} from '@singapore-editor/textbuffer/internals'
 import { anchorBias, type AnchorSelection, type SelectionSet } from '../../text/selections'
 import type { TextEdit } from '../../tokens'
 import { DocumentSessionChangeKind } from './documentSessionChangeKind'
@@ -18,8 +24,10 @@ export type FollowedChange = {
   readonly snapshot: PieceTableSnapshot
 }
 
+type OffsetMapper = (offset: number, bias: AnchorBias) => number
+
 type PreparedBatch = {
-  readonly edits: readonly TextEdit[]
+  readonly edits: readonly UnitReplacement[]
   /** How far the edits before each one move the text, then the total. */
   readonly shifts: readonly number[]
 }
@@ -27,24 +35,26 @@ type PreparedBatch = {
 /**
  * Where an offset in the text before one batch lands in the text after it.
  *
- * It answers as an anchor does in text that was opened whole. Beside a deletion, left bias stays
- * before what the batch inserted there and right bias goes after it. An anchor also skips newer
- * text that was already beside the deletion. The batch doesn't mention that text, so it stays put.
+ * An offset whose unit is replaced goes before the new text with left bias and after it with right
+ * bias.
  */
-export function createOffsetMapper(
-  edits: readonly TextEdit[],
-): (offset: number, bias: AnchorBias) => number {
+export function createOffsetMapper(edits: readonly UnitReplacement[]): OffsetMapper {
   const batch = prepareBatch(edits)
-  return (offset, bias) =>
-    bias === AnchorBias.left ? mapLeft(batch, offset) : mapRight(batch, offset)
+  return (offset, bias) => mapOffset(batch, offset, bias)
 }
 
-function prepareBatch(edits: readonly TextEdit[]): PreparedBatch {
+const mapOffset = (batch: PreparedBatch, offset: number, bias: AnchorBias): number =>
+  bias === AnchorBias.left ? mapLeft(batch, offset) : mapRight(batch, offset)
+
+export const unitReplacements = (edits: readonly TextEdit[]): readonly UnitReplacement[] =>
+  edits.map(({ from, to, text }) => ({ from, to, length: text.length }))
+
+function prepareBatch(edits: readonly UnitReplacement[]): PreparedBatch {
   const sorted = edits.toSorted((left, right) => left.from - right.from || left.to - right.to)
   const shifts = [0]
   let shift = 0
   for (const edit of sorted) {
-    shift += edit.text.length - (edit.to - edit.from)
+    shift += edit.length - (edit.to - edit.from)
     shifts.push(shift)
   }
   return { edits: sorted, shifts }
@@ -57,7 +67,7 @@ function mapLeft({ edits, shifts }: PreparedBatch, offset: number): number {
   if (!edit || edit.from >= offset) return offset + shifts[index]!
 
   let mapped = edit.from + shifts[index]!
-  for (let at = index - 1; edits[at]?.from === edit.from; at -= 1) mapped -= edits[at]!.text.length
+  for (let at = index - 1; edits[at]?.from === edit.from; at -= 1) mapped -= edits[at]!.length
   return mapped
 }
 
@@ -67,16 +77,25 @@ function mapRight({ edits, shifts }: PreparedBatch, offset: number): number {
   const edit = edits[index]
   if (!edit || edit.from > offset) return offset + shifts[index]!
 
-  let mapped = edit.from + shifts[index]! + edit.text.length
+  let mapped = edit.from + shifts[index]! + edit.length
   for (let at = index + 1; edits[at]?.from === edit.to; at += 1) {
-    mapped += edits[at]!.text.length
+    mapped += edits[at]!.length
     // A second deletion starts its own gap.
     if (removesText(edits[at]!)) break
   }
   return mapped
 }
 
-function firstEditReaching(edits: readonly TextEdit[], offset: number): number {
+/** Whether an offset can move there without passing text that stays. */
+function isInGap({ edits, shifts }: PreparedBatch, offset: number, moved: number): boolean {
+  const index = firstEditReaching(edits, offset)
+  const edit = edits[index]
+  if (!edit || edit.from > offset) return moved === offset + shifts[index]!
+  const from = edit.from + shifts[index]!
+  return moved >= from && moved <= from + edit.length
+}
+
+function firstEditReaching(edits: readonly UnitReplacement[], offset: number): number {
   let low = 0
   let high = edits.length
   while (low < high) {
@@ -87,14 +106,14 @@ function firstEditReaching(edits: readonly TextEdit[], offset: number): number {
   return low
 }
 
-const removesText = (edit: TextEdit): boolean => edit.to > edit.from
+export const removesText = ({ from, to }: Pick<TextEdit, 'from' | 'to'>): boolean => to > from
 
 export type AnchorFollower = (anchor: PieceTableAnchor) => PieceTableAnchor
 
 /** The text an anchor's buffer ids belong to. Outside it they can name other text. */
 type AnchorSpace = {
   readonly document: object
-  readonly branch: object
+  readonly branch: BufferBranch
 }
 
 type ReplacedAnchor = {
@@ -126,7 +145,8 @@ const anchorSpace = ({ buffers }: PieceTableSnapshot): AnchorSpace => ({
  * Follows live positions through one text change.
  *
  * An anchor whose unit survives comes back as it was. One whose unit was deleted is mapped through
- * the batch and anchored again. History can bring the unit back, and then its old anchor returns.
+ * the change and anchored again. History can bring the unit back beside it, and then its old anchor
+ * returns.
  * The result is null when no anchor can move, as with a plain insertion.
  *
  * History can also reach text that gave the same buffer ids to other insertions: a branch left by
@@ -134,36 +154,65 @@ const anchorSpace = ({ buffers }: PieceTableSnapshot): AnchorSpace => ({
  */
 export function createAnchorFollower(
   before: PieceTableSnapshot,
-  { kind, edits, snapshot: after }: FollowedChange,
+  change: FollowedChange,
 ): AnchorFollower | null {
+  const { kind, edits, snapshot: after } = change
   if (before === after) return null
   const extendsText = kind === DocumentSessionChangeKind.edit
   if (extendsText && !edits.some(removesText)) return null
 
-  const mapOffset = createOffsetMapper(edits)
+  // Most changes leave every live position on its unit, and then nothing is compared.
+  let prepared: PreparedBatch | undefined
+  const batch = () => (prepared ??= prepareBatch(followedReplacements(before, change)))
   const from = anchorSpace(before)
-  // An edit only adds ids, so every id from before it still means the same.
-  const to = extendsText ? from : anchorSpace(after)
+  const isSameUnit = createUnitCheck(after)
 
   const survives = (anchor: PieceTableAnchor, space: AnchorSpace): boolean =>
-    isSameUnit(anchor, space, to, after.buffers.original) &&
+    // An edit only adds ids, so every id from before it still means the same.
+    (extendsText || isSameUnit(anchor, space)) &&
     resolveAnchor(after, onBiasSide(anchor)).liveness === 'live'
+
+  // Text beside the position can have come back first. Then its old unit is no longer beside it.
+  const returnsBeside = (offset: number, earlier: ReplacedAnchor): boolean =>
+    survives(earlier.anchor, earlier.space) &&
+    isInGap(batch(), offset, resolveAnchor(after, earlier.anchor).offset)
+
+  const restored = (anchor: PieceTableAnchor, replaced: readonly ReplacedAnchor[]) => {
+    if (extendsText || replaced.length === 0) return undefined
+    const { offset } = resolveAnchor(before, anchor)
+    return replaced.find((earlier) => returnsBeside(offset, earlier))?.anchor
+  }
 
   return (anchor) => {
     const replaced = replacedAnchors.get(anchor) ?? []
-    const restored = extendsText
-      ? undefined
-      : replaced.find((earlier) => survives(earlier.anchor, earlier.space))
-    if (restored) return restored.anchor
+    const earlier = restored(anchor, replaced)
+    if (earlier) return earlier
     if (survives(anchor, from)) return anchor
 
     const bias = anchorBias(anchor)
-    const offset = mapOffset(resolveAnchor(before, anchor).offset, bias)
+    const offset = mapOffset(batch(), resolveAnchor(before, anchor).offset, bias)
     const next = livePositionAt(after, offset, bias)
     replacedAnchors.set(next, remember(replaced, { anchor, space: from }))
     return next
   }
 }
+
+/**
+ * A history move can publish one edit for several changes, and that edit spans text that never
+ * changed. Positions follow the separate changes, which the two states still tell apart.
+ */
+function followedReplacements(
+  before: PieceTableSnapshot,
+  { kind, edits, snapshot }: FollowedChange,
+): readonly UnitReplacement[] {
+  const separate = movesHistory(kind) ? diffPieceTableUnits(before, snapshot) : null
+  return separate ?? unitReplacements(edits)
+}
+
+const movesHistory = (kind: DocumentSessionChangeKind): boolean =>
+  kind === DocumentSessionChangeKind.undo ||
+  kind === DocumentSessionChangeKind.redo ||
+  kind === DocumentSessionChangeKind.checkout
 
 // The unit on the bias side alone decides the offset. An anchor made at an end of the document can
 // also be live through the text on its other side, and that says nothing about this unit.
@@ -184,15 +233,21 @@ function livePositionAt(
   return anchorAt(snapshot, offset, bias)
 }
 
-function isSameUnit(
-  anchor: PieceTableAnchor,
-  from: AnchorSpace,
-  to: AnchorSpace,
-  original: PieceBufferId,
-): boolean {
-  if (anchor.kind !== 'anchor') return true
-  if (from.document !== to.document) return false
-  return from.branch === to.branch || anchor.buffer === original
+/** Whether the unit an anchor holds has the same buffer id and offset in this text. */
+function createUnitCheck({
+  buffers,
+}: PieceTableSnapshot): (anchor: PieceTableAnchor, space: AnchorSpace) => boolean {
+  const limits = new Map<BufferBranch, ReturnType<typeof sharedBufferLimits>>()
+  const limitsOf = (branch: BufferBranch) => {
+    const known = limits.get(branch) ?? sharedBufferLimits(branch, buffers)
+    limits.set(branch, known)
+    return known
+  }
+  return (anchor, { document, branch }) => {
+    if (anchor.kind !== 'anchor') return true
+    if (document !== buffers.identity) return false
+    return anchoredUnit(anchor.offset, anchor.bias) < limitsOf(branch)(anchor.buffer)
+  }
 }
 
 export function followSelections(

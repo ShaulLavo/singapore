@@ -270,6 +270,46 @@ describe('selections in another view', () => {
     expect(offsets(peer)).toEqual([[1, 1]])
   })
 
+  it('stay on text that two branches of history share', () => {
+    const session = createEditorBufferSession(createEditorTextBuffer(''))
+    session.applyText('one two three')
+    const shared = session.buffer.getHistoryGraph().currentId
+    session.applyEdits([{ from: 0, to: 3, text: 'ONE' }])
+    session.applyEdits([{ from: 8, to: 13, text: 'THREE' }])
+    const left = session.buffer.getHistoryGraph().currentId
+    session.buffer.checkoutHistoryState(shared)
+    session.applyEdits([{ from: 0, to: 0, text: '> ' }])
+    const peer = peerOf(session)
+    peer.setSelection(6, 9)
+
+    session.buffer.checkoutHistoryState(left)
+
+    expect(session.materializeFullText()).toBe('ONE two THREE')
+    expect(offsets(peer)).toEqual([[4, 7]])
+  })
+
+  it('stay behind a letter that came back before the one they held', () => {
+    const session = createEditorBufferSession(createEditorTextBuffer('a12b'))
+    const { buffer } = session
+    const stateAfter = (deletion: { from: number; to: number }) => {
+      buffer.checkoutHistoryState(0)
+      session.applyEdits([{ ...deletion, text: '' }])
+      return buffer.getHistoryGraph().currentId
+    }
+    const withoutBoth = stateAfter({ from: 1, to: 3 })
+    const withoutFirst = stateAfter({ from: 1, to: 2 })
+    buffer.checkoutHistoryState(0)
+    const peer = peerOf(session)
+    peer.setSelection(1)
+
+    buffer.checkoutHistoryState(withoutBoth)
+    buffer.checkoutHistoryState(withoutFirst)
+    expect(session.materializeFullText()).toBe('a2b')
+    expect(offsets(peer)).toEqual([[2, 2]])
+    buffer.checkoutHistoryState(0)
+    expect(offsets(peer)).toEqual([[3, 3]])
+  })
+
   it('keep the same set while nothing they hold is deleted', () => {
     const session = typedBetween()
     const peer = peerOf(session)

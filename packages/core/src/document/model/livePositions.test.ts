@@ -7,7 +7,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 import type { TextEdit } from '../../tokens'
-import { createOffsetMapper } from './livePositions'
+import { createOffsetMapper, unitReplacements } from './livePositions'
 
 const TEXT = 'abcdef'
 
@@ -44,7 +44,7 @@ it('maps an offset to where an anchor in freshly opened text would resolve', () 
   let compared = 0
   for (const edits of batches()) {
     const after = applyBatchToPieceTable(fresh, edits)
-    const map = createOffsetMapper(edits)
+    const map = createOffsetMapper(unitReplacements(edits))
     for (const { offset, bias } of POSITIONS) {
       const expected = resolveAnchor(after, anchorAt(fresh, offset, bias)).offset
       const actual = map(offset, bias)

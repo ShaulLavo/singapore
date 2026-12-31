@@ -277,3 +277,23 @@ test.each([
 
   expect(editor.materializeFullText()).toBe('foo  BAR end')
 })
+
+test('Replace All stays in its scope after a checkout over two separate deletions', () => {
+  const editor = mount({ defaultText: 'a foo x foo end', plugins: [find()] })
+  const { buffer } = editor.getBufferSession()!
+  const old = buffer.getHistoryGraph().currentId
+  editor.edit({ from: 6, to: 7, text: '' })
+  editor.edit({ from: 11, to: 12, text: '' })
+  const latest = buffer.getHistoryGraph().currentId
+  buffer.checkoutHistoryState(old)
+  editor.setSelection(0, 6)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  buffer.checkoutHistoryState(latest)
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe('a BAR  foo nd')
+})

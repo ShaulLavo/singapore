@@ -10,6 +10,11 @@ import type { TextOffsetRange } from '@singapore-editor/core'
 export type EditorTrackedRanges = {
   /** Where the tracked ranges now sit, without any whose text is gone. */
   resolve(): readonly TextOffsetRange[]
+  /**
+   * Stops following the ranges. Every edit follows a set until this call or a garbage collection, so
+   * call it when a newer set takes the place of this one.
+   */
+  dispose(): void
 }
 
 export type EditorTextAnchor =

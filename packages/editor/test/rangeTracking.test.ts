@@ -92,6 +92,20 @@ describe('tracked document ranges', () => {
     expect(tracked.resolve()).toEqual([])
   })
 
+  it('keeps replaced text in a region and drops it from a find', () => {
+    const inward = { startBias: 'right', endBias: 'left' } as const
+    const region = captured.track!([{ start: 6, end: 11 }])
+    const found = captured.track!([{ start: 6, end: 11 }], inward)
+
+    editor.edit({ from: 6, to: 7, text: 'W' })
+    expect(region.resolve()).toEqual([{ start: 6, end: 11 }])
+    expect(found.resolve()).toEqual([{ start: 7, end: 11 }])
+
+    editor.edit({ from: 6, to: 11, text: 'earth' })
+    expect(region.resolve()).toEqual([{ start: 6, end: 11 }])
+    expect(found.resolve()).toEqual([])
+  })
+
   it('absorbs text typed at the edges of a region but not at the edges of a find', () => {
     const region = captured.track!([{ start: 6, end: 11 }])
     const found = captured.track!([{ start: 6, end: 11 }], { startBias: 'right', endBias: 'left' })
@@ -196,6 +210,46 @@ describe('tracked document ranges', () => {
       editor.dispatchCommand('undo')
       expect(point.resolve()).toEqual({ kind: 'live', offset: 5 })
     })
+  })
+
+  it('moves ordered ranges as it moves the same ranges in any order', () => {
+    const letters = 'abcdefghijklmnopqrstuvwxyz'
+    let seed = 16
+    const random = (limit: number) => {
+      seed = (seed * 48_271) % 2_147_483_647
+      return seed % limit
+    }
+    // Few deletions are searched for, and more of them visit every range.
+    const batch = (length: number) => {
+      const edits: { from: number; to: number; text: string }[] = []
+      for (let from = random(length); from < length && edits.length < 5; from += random(30)) {
+        const to = Math.min(length, from + random(6))
+        edits.push({ from, to, text: letters.slice(0, random(7)) })
+        from = to + 1
+      }
+      return edits
+    }
+    editor.setText(letters.repeat(8))
+    const { buffer } = editor.getBufferSession()!
+    const ranges = Array.from({ length: 52 }, (_, index) => ({
+      start: index * 4,
+      end: index * 4 + 3,
+    }))
+    const biases = [
+      { startBias: 'left', endBias: 'right' },
+      { startBias: 'right', endBias: 'left' },
+    ] as const
+    const pairs = biases.map((bias) => ({
+      ordered: captured.track!(ranges, bias),
+      shuffled: captured.track!(ranges.toReversed(), bias),
+    }))
+
+    for (let step = 0; step < 200; step++) {
+      if (random(4) === 0) buffer.checkoutHistoryState(random(step + 1))
+      else editor.edit(batch(editor.materializeFullText().length))
+      for (const { ordered, shuffled } of pairs)
+        expect(ordered.resolve()).toEqual(shuffled.resolve().toReversed())
+    }
   })
 
   it('returns null when a point is tracked without an active document', () => {

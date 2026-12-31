@@ -243,6 +243,7 @@ function trackedPieceTableRanges(
         }))
         .filter((range) => range.end > range.start)
     },
+    dispose: () => {},
   }
 }
 

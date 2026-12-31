@@ -17,7 +17,9 @@ type TrackedPoint = {
 
 type TrackedRanges = {
   readonly buffer: EditorTextBuffer | undefined
-  readonly ranges: readonly { start: PieceTableAnchor; end: PieceTableAnchor }[]
+  ranges: readonly { start: PieceTableAnchor; end: PieceTableAnchor }[]
+  /** The ranges come in document order. */
+  ordered: boolean
 }
 
 export class EditorDocumentAnchors {
@@ -39,17 +41,28 @@ export class EditorDocumentAnchors {
     },
   ): EditorTrackedRanges {
     const snapshot = this.document.session?.getSnapshot()
-    if (!snapshot) return { resolve: () => [] }
+    if (!snapshot) return { resolve: () => [], dispose: () => undefined }
 
     const tracked: TrackedRanges = {
       buffer: this.buffer,
+      ordered: ranges.every((range, index) => {
+        const previous = ranges[index - 1]
+        return !previous || (previous.start <= range.start && previous.end <= range.end)
+      }),
       ranges: ranges.map((range) => ({
         start: anchorAt(snapshot, range.start, bias.startBias),
         end: anchorAt(snapshot, range.end, bias.endBias),
       })),
     }
-    this.trackedRanges.add(new WeakRef(tracked))
-    return { resolve: () => this.resolveTrackedRanges(tracked) }
+    const reference = new WeakRef(tracked)
+    this.trackedRanges.add(reference)
+    return {
+      resolve: () => this.resolveTrackedRanges(tracked),
+      dispose: () => {
+        this.trackedRanges.delete(reference)
+        tracked.ranges = []
+      },
+    }
   }
 
   trackDocumentPoint(
@@ -82,24 +95,14 @@ export class EditorDocumentAnchors {
     if (this.trackedRanges.size === 0 && this.trackedPoints.size === 0) return
 
     const follow = createTrackedFollower(event.textSnapshotBefore.snapshot, event.change)
-    if (follow.rangeEnd) this.moveRanges(buffer, follow.rangeEnd)
+    if (follow.moveRanges) {
+      for (const tracked of liveTracks(this.trackedRanges, buffer)) follow.moveRanges(tracked)
+    }
     if (follow.point) this.movePoints(buffer, follow.point)
   }
 
   private get buffer(): EditorTextBuffer | undefined {
     return editorBufferSession(this.document.session)?.buffer
-  }
-
-  private moveRanges(
-    buffer: EditorTextBuffer,
-    move: (anchor: PieceTableAnchor) => PieceTableAnchor,
-  ): void {
-    for (const { ranges } of liveTracks(this.trackedRanges, buffer)) {
-      for (const range of ranges) {
-        range.start = move(range.start)
-        range.end = move(range.end)
-      }
-    }
   }
 
   private movePoints(

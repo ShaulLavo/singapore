@@ -11,7 +11,7 @@ import {
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import { createError } from '../../logging/errors'
-import { createOffsetMapper } from './livePositions'
+import { createOffsetMapper, unitReplacements } from './livePositions'
 import {
   anchorBias,
   createAnchorSelection,
@@ -81,7 +81,7 @@ export function reconcileSelections(
       return resolveIdentitySelections(after, identity)
     }
   }
-  const mapOffset = createOffsetMapper(edits)
+  const mapOffset = createOffsetMapper(unitReplacements(edits))
   const selections = set.selections.map((selection) => {
     const resolved = resolveSelection(before, selection)
     const start = mapOffset(resolved.startOffset, anchorBias(selection.start))

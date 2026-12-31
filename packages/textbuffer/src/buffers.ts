@@ -40,8 +40,8 @@ type PieceBufferLog = {
   readonly lineIndexes: Map<number, PieceBufferLineIndex>
   readonly textOwners: Map<number, TextPageOwner>
   readonly textPages: TextPageRegistry
-  // Replaced when the log forks, and kept when its text is reclaimed.
-  readonly branch: object
+  // Kept when the log's text is reclaimed.
+  readonly branch: BufferBranch
   // Proper insertion slices can retain source text belonging to another chunk.
   readonly borrowedChunks: Set<number>
   sharedTailOwner: boolean
@@ -49,6 +49,19 @@ type PieceBufferLog = {
   // every keystroke and charCodeAt would flatten it; the insert probe reads
   // this unit on every keystroke, so it is remembered from the appended text.
   tailLastUnit: number
+}
+
+// Each fork starts a branch, which gives the next buffer ids and tail offsets to its own insertions.
+// What lies below the fork is the parent's text too.
+export type BufferBranch = {
+  readonly parent: BufferBranch | null
+  readonly forkedAt: BranchExtent
+}
+
+type BranchExtent = {
+  readonly bufferCount: number
+  readonly tail: number
+  readonly tailLength: number
 }
 
 export type PieceBufferStoreExtent = {
@@ -80,7 +93,7 @@ class PieceBufferChunkView implements PieceBufferChunks {
       lineIndexes: new Map(),
       textOwners: new Map(),
       textPages: new TextPageRegistry(),
-      branch: {},
+      branch: { parent: null, forkedAt: { bufferCount: 0, tail: 0, tailLength: 0 } },
       borrowedChunks: new Set<number>(),
       sharedTailOwner: false,
       tailLastUnit: original.charCodeAt(original.length - 1),
@@ -96,7 +109,7 @@ class PieceBufferChunkView implements PieceBufferChunks {
     return this.log
   }
 
-  public get branch(): object {
+  public get branch(): BufferBranch {
     return this.log.branch
   }
 
@@ -409,7 +422,14 @@ class PieceBufferChunkView implements PieceBufferChunks {
       lineIndexes,
       textOwners,
       textPages: this.log.textPages,
-      branch: {},
+      branch: {
+        parent: this.log.branch,
+        forkedAt: {
+          bufferCount: this.bufferCount,
+          tail: this.size - 1,
+          tailLength: this.tailLength,
+        },
+      },
       borrowedChunks,
       sharedTailOwner: false,
       tailLastUnit:
@@ -573,9 +593,51 @@ export function* retainedBufferTextOwners(
 export const bufferStorageIdentity = (buffers: PieceTableBuffers): object =>
   storeOf(buffers.chunks).storageIdentity
 
-// Buffer ids are unique within one branch. An edit made after undo starts another branch, which gives
-// the next ids to its own insertions. The original text is the only buffer every branch shares.
-export const bufferBranch = (buffers: PieceTableBuffers): object => storeOf(buffers.chunks).branch
+export const bufferBranch = (buffers: PieceTableBuffers): BufferBranch =>
+  storeOf(buffers.chunks).branch
+
+const NOTHING_SHARED = 0
+const ALL_SHARED = Number.POSITIVE_INFINITY
+
+/** How far a buffer id names the same text in `branch` as in `buffers`, as an offset in the buffer. */
+export function sharedBufferLimits(
+  branch: BufferBranch,
+  buffers: PieceTableBuffers,
+): (buffer: PieceBufferId) => number {
+  const store = storeOf(buffers.chunks)
+  if (branch === store.branch) return () => ALL_SHARED
+  const fork = lastSharedExtent(branch, store.branch)
+  return (buffer) => {
+    if (buffer >= fork.bufferCount) return NOTHING_SHARED
+    return store.chunkOf(buffer) === fork.tail ? fork.tailLength : ALL_SHARED
+  }
+}
+
+/** Where two different branches of one document left their last common branch. */
+function lastSharedExtent(left: BufferBranch, right: BufferBranch): BranchExtent {
+  const leftForks = new Map<BufferBranch, BranchExtent | null>()
+  let forkedAt: BranchExtent | null = null
+  for (let branch: BufferBranch | null = left; branch; branch = branch.parent) {
+    leftForks.set(branch, forkedAt)
+    forkedAt = branch.forkedAt
+  }
+  forkedAt = null
+  for (let branch: BufferBranch | null = right; branch; branch = branch.parent) {
+    const leftFork = leftForks.get(branch)
+    if (leftFork !== undefined) return olderExtent(leftFork, forkedAt)
+    forkedAt = branch.forkedAt
+  }
+  throw new RangeError('the buffers belong to different documents')
+}
+
+/** Both forks cut the same log, so the one with less text is a prefix of the other. */
+function olderExtent(left: BranchExtent | null, right: BranchExtent | null): BranchExtent {
+  if (!left) return right!
+  if (!right) return left
+  if (left.bufferCount !== right.bufferCount)
+    return left.bufferCount < right.bufferCount ? left : right
+  return left.tailLength < right.tailLength ? left : right
+}
 
 export function* reclaimBufferGroup(
   sources: readonly PieceTableBuffers[],

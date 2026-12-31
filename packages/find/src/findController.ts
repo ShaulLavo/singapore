@@ -121,6 +121,8 @@ export type EditorFindResolvedSelection = EditorResolvedSelection & {
  */
 export type FindTrackedRanges = {
   resolve(): readonly FindRange[]
+  /** Stops following the ranges. Called once find has no more use for them. */
+  dispose(): void
 }
 
 export type EditorFindHost = {
@@ -392,8 +394,8 @@ export class EditorFindController {
     this.matchesIncomplete = false
     this.cancelActiveScan()
     this.state = { ...this.state, revealed: false, inSelection: false }
-    this.scope = null
-    this.trackedMatches = null
+    this.replaceScope(null)
+    this.replaceTrackedMatches(null)
     this.currentMatch = null
     this.activeScheduler()?.cancel(this.researchKey)
     this.clearHighlights()
@@ -594,7 +596,7 @@ export class EditorFindController {
     if (this.state.inSelection) {
       this.regexCommand.cancel()
       this.state = { ...this.state, inSelection: false }
-      this.scope = null
+      this.replaceScope(null)
       this.research(this.options.cursorMoveOnType)
       return true
     }
@@ -607,7 +609,7 @@ export class EditorFindController {
 
     this.regexCommand.cancel()
     this.state = { ...this.state, inSelection: true }
-    this.scope = host.trackRanges(scopes)
+    this.replaceScope(host.trackRanges(scopes))
     this.research(this.options.cursorMoveOnType)
     return true
   }
@@ -661,7 +663,7 @@ export class EditorFindController {
     if (kind === 'document') {
       this.regexCommand.cancel()
       this.pendingResearch = false
-      this.scope = null
+      this.replaceScope(null)
       this.state = { ...this.state, inSelection: false }
       this.research(false)
       return
@@ -694,8 +696,8 @@ export class EditorFindController {
     this.matches = []
     this.highlightsTruncated = false
     this.exactPrefixMatchCount = 0
-    this.scope = null
-    this.trackedMatches = null
+    this.replaceScope(null)
+    this.replaceTrackedMatches(null)
     this.currentMatch = null
   }
 
@@ -1382,7 +1384,18 @@ export class EditorFindController {
    */
   private adoptMatches(matches: readonly FindMatch[]): void {
     this.matches = matches
-    this.trackedMatches = this.host?.trackPaintedRanges(matches) ?? null
+    this.replaceTrackedMatches(this.host?.trackPaintedRanges(matches) ?? null)
+  }
+
+  // The document follows a set through every edit until it is released.
+  private replaceScope(next: FindTrackedRanges | null): void {
+    this.scope?.dispose()
+    this.scope = next
+  }
+
+  private replaceTrackedMatches(next: FindTrackedRanges | null): void {
+    this.trackedMatches?.dispose()
+    this.trackedMatches = next
   }
 
   /**
@@ -1643,7 +1656,7 @@ export class EditorFindController {
     if (this.options.autoFindInSelection === 'never') return
     if (this.options.autoFindInSelection === 'always') {
       this.state = { ...this.state, inSelection: true }
-      this.scope = host.trackRanges(scopes)
+      this.replaceScope(host.trackRanges(scopes))
       return
     }
 
@@ -1651,7 +1664,7 @@ export class EditorFindController {
     if (!source || !hasMultilineScope(source, scopes)) return
 
     this.state = { ...this.state, inSelection: true }
-    this.scope = host.trackRanges(scopes)
+    this.replaceScope(host.trackRanges(scopes))
   }
 
   private replacePattern(): ReplacePattern {

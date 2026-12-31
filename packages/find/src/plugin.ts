@@ -439,6 +439,10 @@ class PaintedFindRanges implements FindTrackedRanges {
     return mergeRanges(this.tracked.resolve(), this.elsewhere)
   }
 
+  public dispose(): void {
+    this.tracked?.dispose()
+  }
+
   /** Answers whether the line moved, so a caller only re-reads the set when there is a reason to. */
   public repartition(snapshot: EditorViewSnapshot): boolean {
     return this.partition(snapshot)
@@ -455,6 +459,7 @@ class PaintedFindRanges implements FindTrackedRanges {
     const painted = ranges.filter((range) => overlapsSpan(range, span))
     const tracked = painted.length === 0 ? null : this.context.trackRanges(painted, MATCH_BIAS)
 
+    this.tracked?.dispose()
     this.span = span
     this.tracked = tracked
     this.elsewhere = tracked ? ranges.filter((range) => !overlapsSpan(range, span)) : ranges
