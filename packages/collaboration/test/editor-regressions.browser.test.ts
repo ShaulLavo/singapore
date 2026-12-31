@@ -115,6 +115,29 @@ test.each(['edit', 'syncText', 'replaceText'] as const)(
   },
 )
 
+test.each([
+  ['a high half before the change', '\ud800a', '\ud800b'],
+  ['a high half after the change', 'a\ud800', 'b\ud800'],
+  ['a low half before the change', '\udc00a', '\udc00b'],
+  ['a low half after the change', 'a\udc00', 'b\udc00'],
+  ['halves on both sides', '\ud800a\udc00', '\ud800b\udc00'],
+  ['a high half before an insertion', '\ud800', '\ud800b'],
+  ['a high half before a deletion', '\ud800a', '\ud800'],
+  ['a low half after an insertion', '\udc00', 'b\udc00'],
+  ['a low half after a deletion', 'a\udc00', '\udc00'],
+  ['a high half between a pair and the change', '👍\ud83da', '👍\ud83db'],
+  ['a low half between the change and a pair', 'a\udc4d👎', 'b\udc4d👎'],
+])('an unchanged lone half stays out of the edit: %s', (_name, before, after) => {
+  for (const method of ['syncText', 'replaceText'] as const) {
+    room = new EditorRoom(2, before)
+    room.editors[0]![method](after)
+    room.flush()
+    expect(room.texts()).toEqual([after, after])
+    room.dispose()
+    room = undefined
+  }
+})
+
 test('review: native undo after detachment publishes matching inverse and preserves remote insertion', () => {
   const editor = mount('seed')
   editor.edit({ from: 4, to: 4, text: 'own' })

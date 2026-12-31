@@ -105,12 +105,14 @@ test('an edit beside an emoji leaves the other emoji out of its range', () => {
   expect(diffPieceTableSnapshots(after, before)).toEqual({ from: 1, to: 1, text: '👍' })
 })
 
-// Pairs that share a high half, a low half or neither, in every arrangement of up to three.
-test('edits between texts of surrogate pairs hold whole code points and replay to the new text', () => {
-  const symbols = ['a', '\u{10000}', '\u{10001}', '\u{10400}']
+// Pairs that share a high half, a low half or neither, and lone halves, in every arrangement of up
+// to three. An unchanged lone half stays outside the edit; two that meet are a pair.
+test('edits hold whole code points and no unchanged ones, and replay to the new text', () => {
+  const symbols = ['a', '\u{10000}', '\u{10001}', '\u{10400}', '\ud800', '\udc00']
   const pairs = symbols.flatMap((left) => symbols.map((right) => left + right))
   const triples = pairs.flatMap((pair) => symbols.map((symbol) => pair + symbol))
-  const snapshots = [''].concat(symbols, pairs, triples).map((text) => ({
+  const texts = new Set([''].concat(symbols, pairs, triples))
+  const snapshots = Array.from(texts, (text) => ({
     text,
     snapshot: createPieceTableSnapshot(text),
   }))

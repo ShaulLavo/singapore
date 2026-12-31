@@ -1,5 +1,5 @@
 import { normalizeDocumentText } from '@singapore-editor/textbuffer'
-import { wholePrefixLength, wholeSuffixLength } from '@singapore-editor/textbuffer/internals'
+import { splitsPairInText } from '@singapore-editor/textbuffer/internals'
 import type { EditorResolvedSelection } from '../../plugins'
 import {
   type TextReadSnapshot,
@@ -16,9 +16,14 @@ export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEd
   const next = normalizeDocumentText(rawNext).text
   const start = commonPrefixLength(current, next)
   if (start === current.length && start === next.length) return { from: start, to: start, text: '' }
-  const prefixLength = wholePrefixLength(start, next.charCodeAt(start - 1))
+  // The same rule as diffPieceTableSnapshots: a half whose pair the match would cut is part of the
+  // edit, and the prefix gives it back before the suffix is measured.
+  const cutsStart = splitsPair(current, start) || splitsPairInText(next, start)
+  const prefixLength = cutsStart ? start - 1 : start
   const end = commonSuffixLength(current, next, prefixLength)
-  const suffixLength = wholeSuffixLength(end, next.charCodeAt(next.length - end))
+  const cutsEnd =
+    splitsPair(current, current.length - end) || splitsPairInText(next, next.length - end)
+  const suffixLength = cutsEnd ? end - 1 : end
   const currentEnd = current.length - suffixLength
   const nextEnd = next.length - suffixLength
 
@@ -27,6 +32,11 @@ export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEd
     to: currentEnd,
     text: next.slice(prefixLength, nextEnd),
   }
+}
+
+function splitsPair(text: TextReadSnapshot, offset: number): boolean {
+  if (offset === 0 || offset === text.length) return false
+  return splitsPairInText(text.readRange(offset - 1, offset + 1), 1)
 }
 
 // A controlled parent can transform the same keystroke at every caret. Keep the

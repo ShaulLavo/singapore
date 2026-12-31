@@ -44,7 +44,7 @@ export {
 } from './reclamation'
 export { buildReverseIndex, reverseIndexEntries, reverseIndexSlot } from './reverseIndex'
 export { createNormalizedSnapshot, createSnapshot } from './snapshot'
-export { wholePrefixLength, wholeSuffixLength } from './surrogates'
+export { splitsPairInText } from './surrogates'
 export { TextPage, TextPageOwner, TextPageRegistry } from './textPages'
 export {
   collectTextInRange,

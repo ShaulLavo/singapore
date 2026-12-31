@@ -9,15 +9,9 @@ export const mendsCutAtStart = (text: string): boolean => isLowSurrogate(text.ch
 export const mendsCutAtEnd = (text: string): boolean =>
   isHighSurrogate(text.charCodeAt(text.length - 1))
 
-// Two emoji can share one half, so text compared by code unit can agree up to
-// the middle of a pair. Shared text gives that half back: a prefix the high
-// half it ends in, a suffix the low half it starts with. Shorten the prefix
-// before measuring the suffix, or the suffix stops short of a whole pair.
-export const wholePrefixLength = (length: number, lastUnit: number): number =>
-  isHighSurrogate(lastUnit) ? length - 1 : length
-
-export const wholeSuffixLength = (length: number, firstUnit: number): number =>
-  isLowSurrogate(firstUnit) ? length - 1 : length
+// The plain-string form of splitsSurrogatePair.
+export const splitsPairInText = (text: string, offset: number): boolean =>
+  isHighSurrogate(text.charCodeAt(offset - 1)) && isLowSurrogate(text.charCodeAt(offset))
 
 const SURROGATE = /[\ud800-\udfff]/
 const SHORT_TEXT = 16

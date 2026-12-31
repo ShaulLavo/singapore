@@ -56,6 +56,13 @@ describe('syncTextEdit over a read source', () => {
     })
   })
 
+  it('leaves an unchanged lone half beside the change out of the edit', () => {
+    expect(syncTextEdit(fragmented('\ud800a'), '\ud800b')).toEqual({ from: 1, to: 2, text: 'b' })
+    expect(syncTextEdit(fragmented('a\udc00'), 'b\udc00')).toEqual({ from: 0, to: 1, text: 'b' })
+    // Removing the letter joins two halves into a pair, so the edit names the pair.
+    expect(syncTextEdit(fragmented('\ud83da\udc4d'), '👍')).toEqual({ from: 0, to: 3, text: '👍' })
+  })
+
   it('checks repeated transformations and intervening text in bounded windows', () => {
     const block = base.trimEnd()
     const source = fragmented(block + base + block)
