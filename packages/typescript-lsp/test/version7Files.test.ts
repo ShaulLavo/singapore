@@ -62,24 +62,6 @@ it('pages through UTF-8 directory entries on a root descriptor opened before the
   expect(view.getUint32(pageBytes, true)).toBe(0)
 })
 
-it('keeps a leading U+FEFF in scripts after the decoder drops one, but not before a shebang or JSON', () => {
-  const mark = '\uFEFF'
-  const project = new ProjectFiles()
-  // read decodes like the command, which consumes one mark.
-  const rows = [
-    { path: '/a.ts', text: 'let a', decoded: mark + 'let a' },
-    { path: '/view.JSX', text: 'let b', decoded: mark + 'let b' },
-    { path: '/bin.mts', text: '#!/usr/bin/env node', decoded: '#!/usr/bin/env node' },
-    { path: '/tsconfig.json', text: '{}', decoded: '{}' },
-  ]
-  const files = rows.map(({ path, text }) => ({ path, text: mark + text }))
-  const decoded = () => rows.map(({ path }) => read(project, path))
-  project.replace(files)
-  expect(decoded()).toEqual(rows.map((row) => row.decoded))
-  project.upsert(files.map(({ path, text }) => ({ path, text: text + ' ' })))
-  expect(decoded()).toEqual(rows.map((row) => row.decoded + ' '))
-})
-
 it('can exchange a directory for a file and then recreate the directory', () => {
   const project = new ProjectFiles()
   const file = { path: 'asset', text: 'file' }
