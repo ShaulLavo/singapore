@@ -1387,7 +1387,9 @@ function offsetForRelativePoint(
   targetStartRow: number,
   point: RelativePoint,
 ): number {
-  const row = clamp(targetStartRow + point.row, 0, map.lastRow)
+  const row = Math.max(0, targetStartRow + point.row)
+  // A selection ending at the next line start can move past the final row.
+  if (row > map.lastRow) return map.length
   return Math.min(map.lineStart(row) + point.column, map.lineEnd(row))
 }
 
@@ -1516,8 +1518,4 @@ function blockText(map: LineMap, group: RowGroup): string {
 
 function blockContentText(map: LineMap, group: RowGroup): string {
   return map.slice(blockStart(map, group), map.lineEnd(group.endRow))
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }

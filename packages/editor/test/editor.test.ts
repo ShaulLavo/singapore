@@ -3405,6 +3405,24 @@ describe('Editor', () => {
       ])
     })
 
+    it.each([
+      [2, 6, 7, 10],
+      [6, 2, 10, 7],
+    ])(
+      'moves a selection from %i to %i down to the end of the document',
+      (from, to, anchor, head) => {
+        const session = createDocumentSession('alpha\nbeta')
+        session.setSelection(from, to)
+        editor.attachSession(session)
+
+        editor.dispatchCommand('editor.action.moveLinesDownAction')
+
+        expect(resolvedSelectionRanges(session)).toEqual([{ anchor, head, start: 7, end: 10 }])
+        session.applyText('X')
+        expect(session.materializeFullText()).toBe('beta\nalX')
+      },
+    )
+
     it('inserts lines before and after through explicit editor commands', () => {
       const beforeSession = createDocumentSession('a\nb\nc')
       beforeSession.setSelection(3)
