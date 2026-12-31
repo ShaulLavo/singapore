@@ -1,5 +1,15 @@
 # @singapore-editor/core
 
+## 0.2.25
+
+### Patch Changes
+
+- a8e2e6c: Keep the selected letters when moving a line to the end of a document without a trailing newline.
+- Updated dependencies [8ec0114]
+- Updated dependencies [6c05810]
+  - @singapore-editor/textbuffer@0.2.12
+  - @singapore-editor/core@0.2.21
+
 ## 0.2.24
 
 ### Patch Changes
