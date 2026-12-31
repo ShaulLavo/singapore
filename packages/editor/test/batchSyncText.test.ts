@@ -85,6 +85,49 @@ test('a parent transformation keeps the local caret and the other view’s selec
   expect(second.getText()).toBe('ASSBC')
 })
 
+const replacedEmojiCases = [
+  { at: 3, anchor: 0, head: 1, moved: [0, 3], typed: '!XYZb' },
+  { at: 3, anchor: 1, head: 0, moved: [3, 0], typed: '!XYZb' },
+  { at: 3, anchor: 1, head: 1, moved: [3, 3], typed: 'a👎!XYZb' },
+  { at: 1, anchor: 6, head: 7, moved: [4, 7], typed: 'aXYZ!' },
+]
+
+test.each(
+  replacedEmojiCases.flatMap((entry) => [
+    { ...entry, method: 'syncText' as const },
+    { ...entry, method: 'replaceText' as const },
+  ]),
+)(
+  '$method keeps text inserted at $at when selection $anchor–$head touches the replaced emoji',
+  ({ at, anchor, head, moved, typed, method }) => {
+    const [first, second] = sharedEditors('a👍b')
+    first.edit({ from: at, to: at, text: 'XYZ' })
+    first.setSelection(anchor, head)
+    second.setSelection(anchor, head)
+
+    first[method](first.getText().replace('👍', '👎'))
+
+    const [anchorOffset, headOffset] = moved
+    expect(first.getSelections()).toMatchObject([{ anchorOffset, headOffset }])
+    expect(second.getSelections()).toMatchObject([{ anchorOffset, headOffset }])
+    first.insertText('!')
+    expect(second.getText()).toBe(typed)
+  },
+)
+
+test('redoing an emoji replacement keeps text inserted after it outside the selection', () => {
+  const [editor] = sharedEditors('a👍b')
+  editor.edit({ from: 3, to: 3, text: 'XYZ' })
+  editor.setSelection(0, 1)
+  editor.replaceText('a👎XYZb')
+  editor.undo()
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
+  editor.redo()
+  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 3 }])
+  editor.insertText('!')
+  expect(editor.getText()).toBe('!XYZb')
+})
+
 test.each([
   { text: 'XAbc!', revision: 3 },
   { text: 'Abc', revision: 3 },
