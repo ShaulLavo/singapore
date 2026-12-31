@@ -1,3 +1,4 @@
+import { createEditorBufferSession, createPieceTableSnapshot } from '@singapore-editor/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor'
@@ -122,6 +123,79 @@ describe('tracked document ranges', () => {
 
     expect(left.resolve()).toEqual({ kind: 'deleted' })
     expect(right.resolve()).toEqual({ kind: 'deleted' })
+  })
+
+  describe('beside a deletion in text that was typed around', () => {
+    const removeLetter = { from: 4, to: 5, text: '' }
+
+    beforeEach(() => {
+      editor.setText('a foo end')
+      editor.edit({ from: 0, to: 0, text: 'foo ' })
+    })
+
+    it.each([
+      ['this editor', () => void editor.edit(removeLetter)],
+      [
+        'another view',
+        () =>
+          void createEditorBufferSession(editor.getBufferSession()!.buffer).applyEdits([
+            removeLetter,
+          ]),
+      ],
+      [
+        'a reconciled edit',
+        () =>
+          editor.reconcile(createPieceTableSnapshot('foo  foo end'), [], {
+            edits: [removeLetter],
+          }),
+      ],
+    ])('keeps a region on its text after an edit by %s', (_name, remove) => {
+      const tracked = captured.track!([{ start: 5, end: 9 }])
+
+      remove()
+
+      expect(editor.materializeFullText()).toBe('foo  foo end')
+      expect(tracked.resolve()).toEqual([{ start: 4, end: 8 }])
+    })
+
+    it('answers for the committed text while an earlier edit is still being published', () => {
+      const tracked = captured.track!([{ start: 5, end: 9 }])
+      const resolved: unknown[] = []
+      const { buffer } = editor.getBufferSession()!
+      const stop = buffer.subscribe(() => {
+        stop()
+        createEditorBufferSession(buffer).applyEdits([removeLetter])
+        resolved.push(tracked.resolve())
+      })
+
+      editor.edit({ from: 13, to: 13, text: '!' })
+
+      expect(editor.materializeFullText()).toBe('foo  foo end!')
+      expect(resolved).toEqual([[{ start: 4, end: 8 }]])
+    })
+
+    it('returns a span to its text when the deletion around it is undone', () => {
+      const region = captured.track!([{ start: 6, end: 9 }])
+      const found = captured.track!([{ start: 6, end: 9 }], { startBias: 'right', endBias: 'left' })
+
+      editor.edit({ from: 5, to: 10, text: '' })
+      expect([region.resolve(), found.resolve()]).toEqual([[], []])
+
+      editor.dispatchCommand('undo')
+      expect(editor.materializeFullText()).toBe('foo a foo end')
+      expect([region.resolve(), found.resolve()]).toEqual([
+        [{ start: 6, end: 9 }],
+        [{ start: 6, end: 9 }],
+      ])
+    })
+
+    it('leaves a point deleted until its text is back', () => {
+      const point = captured.trackPoint!({ kind: 'point', offset: 5, bias: 'left' })
+      editor.edit(removeLetter)
+      expect(point.resolve()).toEqual({ kind: 'deleted' })
+      editor.dispatchCommand('undo')
+      expect(point.resolve()).toEqual({ kind: 'live', offset: 5 })
+    })
   })
 
   it('returns null when a point is tracked without an active document', () => {

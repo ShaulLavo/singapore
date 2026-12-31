@@ -2230,6 +2230,12 @@
         },
         {
           "kind": "unknown",
+          "name": "createTrackedFollower",
+          "source": "packages/core/src/document/model/trackedPositions.ts",
+          "via": "packages/core/src/internals.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "DEFAULT_AUTO_CLOSING_PAIRS",
           "source": "packages/core/src/editor/languageConfiguration.ts",
           "via": "packages/core/src/internals.ts"
@@ -2664,12 +2670,6 @@
           "kind": "unknown",
           "name": "projectRangesThroughEdits",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "projectReconciliationEdits",
-          "source": "packages/core/src/document/model/reconciliation.ts",
           "via": "packages/core/src/internals.ts"
         },
         {

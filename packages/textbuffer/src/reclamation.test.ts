@@ -18,6 +18,7 @@ import {
   appendChunksToBuffers,
   createInitialBuffers,
   reclaimBufferGroup,
+  bufferBranch,
   bufferStorageIdentity,
   chunkOfBuffer,
   getBufferText,
@@ -62,6 +63,15 @@ describe('reclaiming closed chunks without removing position records', () => {
     expect(pieceTableSnapshotsHaveSameText(current, compact)).toBe(true)
     expectValid(compact)
     expectValid(inserted)
+  })
+
+  test('stays on its branch of history, while an edit of an older version starts another', () => {
+    const { original, current } = retiredFixture()
+    const compact = reclaimPieceTableText(current)
+    expect(compact.buffers).not.toBe(current.buffers)
+    expect(bufferBranch(compact.buffers)).toBe(bufferBranch(current.buffers))
+    const sibling = insertIntoPieceTable(original, 0, 'sibling')
+    expect(bufferBranch(sibling.buffers)).not.toBe(bufferBranch(current.buffers))
   })
 
   test('drops both the payload and its scanned line index from the fork only', () => {

@@ -12,6 +12,7 @@
 - Liveness determined at resolution time, not creation time
 - Bias (left/right) controls boundary behavior at insertion points
 - An anchor may be live in one snapshot and deleted in another (e.g., across undo/redo)
+- An anchor belongs to one branch of history. An edit made after undo starts a branch that gives the same buffer ids to its own insertions, so an anchor into inserted text can name other text there. Anchors into the original text hold on every branch
 
 ### Why anchors
 
@@ -93,6 +94,28 @@ When `anchorAt(snapshot, offset, bias)` lands exactly between two visible pieces
 
 ---
 
+## Live Positions
+
+A stored anchor records where text was. After its unit is deleted it skips any newer text beside the gap, even text that was there before the deletion. In `abXYZc`, with XYZ typed after `b`, an anchor before `b` resolves to 1. Once `b` is deleted it resolves to 4.
+
+That is wrong for a caret, a selection or a search scope, because the next keystroke would land in text nobody pointed at. Selections and tracked ranges therefore follow each change as it commits:
+
+1. An endpoint whose unit survives keeps its anchor.
+2. An endpoint whose unit was deleted takes its offset from before the change, maps it through the change's edits by its bias, and is anchored again there. The caret above stays at 1.
+3. At its own end of the document, a left endpoint becomes `min` and a right endpoint becomes `max`.
+4. When undo, redo or checkout brings back a unit that the endpoint held before, its old anchor returns, so a selection reopens around restored text.
+5. When history reaches a branch or a document that doesn't share the anchor's buffer ids, the endpoint is mapped by its offset.
+
+A plain insertion deletes nothing, so typing does none of this work. The mapping gives the offset that an anchor would have in text that was opened whole.
+
+Selections that a caller passes in and selections that history restores are used as they are. Reconciling maps offsets the same way. In an authored document it uses character identities instead.
+
+A tracked point isn't moved. It reports its deletion, and only undo brings it back.
+
+**Reference:** `livePositions.ts` and `trackedPositions.ts` in `packages/core/src/document/model`, and `followViewSelections` in `packages/core/src/document/viewSession.ts`.
+
+---
+
 ## Resolution Architecture
 
 The reverse index is not a second persistent tree keyed by `(buffer, piece.start)` with entries that point at pieces: that design cost twice the sequence tree's write cost. See the [reverse-index cost report](../performance/e039-reverse-index-cost.md). The index works as follows.
@@ -135,11 +158,12 @@ Snapshot = `(root, reverseIndex)` tuple. Both immutable to their holder. Undo/re
 
 ## Consumer Use
 
-| Consumer                         | Uses anchors?                                |
-| -------------------------------- | -------------------------------------------- |
-| Selections, folds, widgets       | Yes                                          |
-| Layout                           | No (offsets/Points only)                     |
-| Dense decorations (syntax, lint) | Coarse only (per-line/region, not per token) |
+| Consumer                         | Uses anchors?                                            |
+| -------------------------------- | -------------------------------------------------------- |
+| Selections, tracked ranges       | Yes, and [anchored again](#live-positions) on a deletion |
+| Folds, widgets, tracked points   | Yes, as stored                                           |
+| Layout                           | No (offsets/Points only)                                 |
+| Dense decorations (syntax, lint) | Coarse only (per-line/region, not per token)             |
 
 ---
 

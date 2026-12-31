@@ -232,3 +232,55 @@ test('persistence refuses missing gap identities and duplicated authored operati
   expect(buffer.restoreHistory(duplicate)).toBe(false)
   expect(buffer.restoreHistory(original)).toBe(true)
 })
+
+test('a deletion beside typed text leaves every caret in place through authored undo and redo', () => {
+  room = new EditorRoom(2, 'abc')
+  const { buffer, view } = owner()
+  view.setSelection(2)
+  room.editors[0]!.insertText('XYZ')
+  buffer.breakTypingRun()
+  room.flush()
+  const other = createEditorViewSession(buffer, 'other-view')
+  for (const target of [view, other]) target.setSelection(1)
+  room.editors[1]!.setSelection(1)
+  const carets = () => [
+    offsets(view),
+    offsets(other),
+    room!.editors[1]!.getSelections().map(({ anchorOffset, headOffset }) => [
+      anchorOffset,
+      headOffset,
+    ]),
+  ]
+
+  room.editors[0]!.edit({ from: 1, to: 2, text: '' })
+  room.flush()
+  expect(room.texts()).toEqual(['aXYZc', 'aXYZc'])
+  expect(carets()).toEqual([[[1, 1]], [[1, 1]], [[1, 1]]])
+
+  buffer.undo(view)
+  room.flush()
+  expect(room.texts()).toEqual(['abXYZc', 'abXYZc'])
+  expect(offsets(view)).toEqual([[1, 1]])
+  other.setSelection(1)
+  buffer.redo(view)
+  room.flush()
+  expect(room.texts()).toEqual(['aXYZc', 'aXYZc'])
+  expect(offsets(view)).toEqual([[1, 1]])
+  expect(offsets(other)).toEqual([[1, 1]])
+
+  room.editors[0]!.insertText('!')
+  room.flush()
+  expect(room.texts()).toEqual(['a!XYZc', 'a!XYZc'])
+})
+
+test('a remote deletion beside typed text keeps the selection on its text', () => {
+  room = new EditorRoom(2, 'a foo end')
+  room.editors[0]!.setSelection(0)
+  room.editors[0]!.insertText('foo ')
+  room.flush()
+  room.editors[0]!.setSelection(5, 9)
+  room.editors[1]!.edit({ from: 4, to: 5, text: '' })
+  room.flush()
+  expect(room.texts()).toEqual(['foo  foo end', 'foo  foo end'])
+  expect(offsets(owner().view)).toEqual([[4, 8]])
+})

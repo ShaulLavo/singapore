@@ -1,6 +1,7 @@
 export {
   BUFFER_CHUNK_SIZE,
   appendChunksToBuffers,
+  bufferBranch,
   bufferSpanAt,
   bufferStorageIdentity,
   bufferStoreExtent,

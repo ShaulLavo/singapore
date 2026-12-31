@@ -4,7 +4,6 @@ import {
   resolveIdentitySelections,
 } from './authoredHistory'
 import {
-  AnchorBias,
   applyBatchToPieceTable,
   retainPieceTableSnapshot,
   pieceTableSnapshotsHaveSameText,
@@ -12,7 +11,9 @@ import {
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import { createError } from '../../logging/errors'
+import { createOffsetMapper } from './livePositions'
 import {
+  anchorBias,
   createAnchorSelection,
   createSelectionSet,
   normalizeSelectionSet,
@@ -80,11 +81,11 @@ export function reconcileSelections(
       return resolveIdentitySelections(after, identity)
     }
   }
-  const descending = edits.toSorted((left, right) => right.from - left.from)
+  const mapOffset = createOffsetMapper(edits)
   const selections = set.selections.map((selection) => {
     const resolved = resolveSelection(before, selection)
-    const start = mapOffset(resolved.startOffset, anchorBias(selection.start), descending)
-    const end = mapOffset(resolved.endOffset, anchorBias(selection.end), descending)
+    const start = mapOffset(resolved.startOffset, anchorBias(selection.start))
+    const end = mapOffset(resolved.endOffset, anchorBias(selection.end))
     return createAnchorSelection(
       after,
       resolved.reversed ? end : start,
@@ -101,22 +102,4 @@ export function reconcileSelections(
     ...createSelectionSet(selections),
     lastAddedIndex: set.lastAddedIndex,
   })
-}
-
-function mapOffset(offset: number, bias: AnchorBias, edits: readonly TextEdit[]): number {
-  let mapped = offset
-  for (const edit of edits) {
-    if (mapped < edit.from) continue
-    if (mapped > edit.to) {
-      mapped += edit.text.length - (edit.to - edit.from)
-      continue
-    }
-    mapped = edit.from + (bias === AnchorBias.right ? edit.text.length : 0)
-  }
-  return mapped
-}
-
-function anchorBias(anchor: PieceTableAnchor): AnchorBias {
-  if (anchor.kind === 'anchor') return anchor.bias
-  return anchor.kind === 'min' ? AnchorBias.left : AnchorBias.right
 }

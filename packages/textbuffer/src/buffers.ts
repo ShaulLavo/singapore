@@ -40,6 +40,8 @@ type PieceBufferLog = {
   readonly lineIndexes: Map<number, PieceBufferLineIndex>
   readonly textOwners: Map<number, TextPageOwner>
   readonly textPages: TextPageRegistry
+  // Replaced when the log forks, and kept when its text is reclaimed.
+  readonly branch: object
   // Proper insertion slices can retain source text belonging to another chunk.
   readonly borrowedChunks: Set<number>
   sharedTailOwner: boolean
@@ -78,6 +80,7 @@ class PieceBufferChunkView implements PieceBufferChunks {
       lineIndexes: new Map(),
       textOwners: new Map(),
       textPages: new TextPageRegistry(),
+      branch: {},
       borrowedChunks: new Set<number>(),
       sharedTailOwner: false,
       tailLastUnit: original.charCodeAt(original.length - 1),
@@ -91,6 +94,10 @@ class PieceBufferChunkView implements PieceBufferChunks {
 
   public get storageIdentity(): object {
     return this.log
+  }
+
+  public get branch(): object {
+    return this.log.branch
   }
 
   public get textPages(): TextPageRegistry {
@@ -175,6 +182,7 @@ class PieceBufferChunkView implements PieceBufferChunks {
       lineIndexes,
       textOwners,
       textPages: this.log.textPages,
+      branch: this.log.branch,
       borrowedChunks: new Set(),
       sharedTailOwner,
       tailLastUnit:
@@ -401,6 +409,7 @@ class PieceBufferChunkView implements PieceBufferChunks {
       lineIndexes,
       textOwners,
       textPages: this.log.textPages,
+      branch: {},
       borrowedChunks,
       sharedTailOwner: false,
       tailLastUnit:
@@ -563,6 +572,10 @@ export function* retainedBufferTextOwners(
 
 export const bufferStorageIdentity = (buffers: PieceTableBuffers): object =>
   storeOf(buffers.chunks).storageIdentity
+
+// Buffer ids are unique within one branch. An edit made after undo starts another branch, which gives
+// the next ids to its own insertions. The original text is the only buffer every branch shares.
+export const bufferBranch = (buffers: PieceTableBuffers): object => storeOf(buffers.chunks).branch
 
 export function* reclaimBufferGroup(
   sources: readonly PieceTableBuffers[],

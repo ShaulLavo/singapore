@@ -3,6 +3,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
+  createPieceTableSnapshot,
   type EditorCommandId,
 } from '@singapore-editor/core'
 import { Editor, type EditorOptions, setHighlightRegistry } from '@singapore-editor/dom'
@@ -242,4 +243,37 @@ test('a selection listener edit carries the current match onto the committed tex
   )
   expect(editor.materializeFullText()).toBe('PREFIXfoo foo abc')
   expect(currentMatches).toEqual(['foo'])
+})
+
+const removeLetter = { from: 4, to: 5, text: '' }
+
+test.each([
+  ['this editor', (editor: Editor) => void editor.edit(removeLetter)],
+  [
+    'another view',
+    (editor: Editor) =>
+      void createEditorBufferSession(editor.getBufferSession()!.buffer).applyEdits([removeLetter]),
+  ],
+  [
+    'a reconciled edit',
+    (editor: Editor) =>
+      editor.reconcile(createPieceTableSnapshot('foo  foo end'), [], { edits: [removeLetter] }),
+  ],
+])('Replace All stays in its scope after %s deletes the letter beside it', (_name, remove) => {
+  const editor = mount({
+    defaultText: 'a foo end',
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
+  })
+  editor.setSelection(0)
+  editor.insertText('foo ')
+  editor.setSelection(5, 9)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  remove(editor)
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe('foo  BAR end')
 })

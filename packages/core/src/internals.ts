@@ -76,7 +76,7 @@ export {
   measureTextSnapshotRange,
   textSnapshotRangeContent,
 } from './document/model/documentTextSnapshot'
-export { projectReconciliationEdits } from './document/model/reconciliation'
+export { createTrackedFollower } from './document/model/trackedPositions'
 export { anchorManualFolds, resolveManualFolds } from './document/model/viewFolds'
 export { publishedSelectionForView } from './document/viewSession'
 export {

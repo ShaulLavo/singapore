@@ -9,6 +9,7 @@ import {
   nowMs,
   publishedSelectionForView,
   markSelectionSetDirty,
+  subscribeDocumentTransactions,
 } from '@singapore-editor/core/internals'
 import type {
   DocumentChangesSinceSyncPoint,
@@ -77,6 +78,8 @@ export class EditorDocumentBufferBinding {
   private unsubscribeBufferChanges: (() => void) | null = null
 
   private detachBufferWorkScheduler: (() => void) | null = null
+
+  private detachAnchors: (() => void) | null = null
 
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
 
@@ -181,6 +184,11 @@ export class EditorDocumentBufferBinding {
     if (!bufferSession) return
 
     this.transactions.attach()
+    // A change listener can edit again and then ask for a tracked range. Commits reach this
+    // subscription at once, ahead of the views they are still queued for.
+    this.detachAnchors = subscribeDocumentTransactions(bufferSession.buffer, (event) =>
+      this.anchors.followTextChange(bufferSession.buffer, event),
+    )
     this.detachBufferWorkScheduler = attachBufferWorkScheduler(
       bufferSession.buffer,
       this.workScheduler,
@@ -199,10 +207,7 @@ export class EditorDocumentBufferBinding {
       this.hooks.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
-    if (event.change.kind === DocumentSessionChangeKind.reconcile) {
-      this.anchors.reconcileTrackedAnchors(event)
-      this.hooks.acceptReconcile()
-    }
+    if (event.change.kind === DocumentSessionChangeKind.reconcile) this.hooks.acceptReconcile()
     this.bufferPublication = event
     this.transactions.deliverBufferChange(event, () => {
       try {
@@ -246,8 +251,10 @@ export class EditorDocumentBufferBinding {
     this.transactions.detach()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()
+    this.detachAnchors?.()
     this.detachBufferWorkScheduler?.()
     this.unsubscribeBufferChanges = null
+    this.detachAnchors = null
     this.detachBufferWorkScheduler = null
   }
 

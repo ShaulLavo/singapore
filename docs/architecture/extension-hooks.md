@@ -82,7 +82,7 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 | `setSelection`, `setSelections`                    | View context. Reveal options.                          | Runs in an editor operation.                       | find, lsp, diff                   | supported |
 | `snapshot.selections` with update kind `selection` | View contributions.                                    | Every view contribution is visited for every kind. | bracket match, occurrences        | supported |
 | `EditorSelectionRangeProvider`                     | Per editor. Asked on every expand; union of providers. | No invalidation event: read fresh.                 | tree-sitter                       | supported |
-| `trackRanges`, `trackPoint`                        | View context. Anchors that follow edits.               | Live until dropped; no disposal needed.            | find                              | supported |
+| `trackRanges`, `trackPoint`                        | View context. Ranges and points that follow edits.     | Live until dropped; no disposal needed.            | find                              | supported |
 
 ### Commands
 

@@ -3,7 +3,8 @@
 ## Selection Model
 
 Editors need cursor positions and selected ranges that survive edits. Anchor-based selections are
-structurally stable — no rebasing is required at call sites.
+structurally stable — no rebasing is required at call sites. The buffer itself moves an endpoint whose
+text was deleted, see [Live Positions](../positions/anchors.md#live-positions).
 
 ### Selection Type
 
@@ -70,6 +71,9 @@ Demand-driven, not per-edit.
 **Must normalize:** before multi-selection edits, after edits that may cause overlap/reordering, and
 before consumers that rely on document order or non-overlap. APIs that accept an externally rebuilt
 set normalize before pairing it with source metadata.
+
+An endpoint whose text was deleted doesn't wait for normalization. The buffer anchors it again when the
+edit commits, in the source view and in every other view.
 
 **Can skip:** single-cursor typing/deletion/navigation and edits provably contained within one
 selection's span.
@@ -166,7 +170,7 @@ while preserving the anchor property that selections can still resolve across sn
 
 ### Anchor Identity Across Undo
 
-Anchors reference immutable buffers, not the tree. Resolvable against any snapshot. Same anchor may be live/deleted depending on snapshot. Undoing deletion restores liveness.
+Anchors reference immutable buffers, not the tree. Within one branch of history the same anchor may be live or deleted depending on the snapshot, and undoing a deletion restores liveness. Undo restores the recorded selection in the view that asks for it. Other views follow the change, and an endpoint that lost its text returns to it when the text comes back.
 
 ### Serialized History
 
