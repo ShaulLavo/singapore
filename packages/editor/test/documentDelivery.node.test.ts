@@ -13,6 +13,7 @@ import {
 
 import {
   EditorTokenStore,
+  type EditorTextBufferChange,
   createEditorBufferSession,
   createEditorTextBuffer,
 } from '@singapore-editor/core'
@@ -97,6 +98,56 @@ function endpoint() {
   const transport: DocumentSourceEndpoint = { connect: async () => connection }
   return { reader, commands, connection, transport }
 }
+
+it('replays both edges of a history state changed by a skipped edit', async () => {
+  const buffer = createEditorTextBuffer('abc')
+  const session = createEditorBufferSession(buffer)
+  session.applyText('d')
+  session.applyEdits([{ from: 4, to: 4, text: '!' }])
+  session.undo()
+  session.applyEdits([{ from: 3, to: 4, text: 'D' }], { history: 'skip' })
+
+  const delivery = new DocumentDelivery(buffer, 'history')
+  const scope = delivery.createScope()
+  const external = endpoint()
+  const observed: EditorTextBufferChange[] = []
+  const unsubscribe = buffer.subscribe((event) => {
+    observed.push(event)
+    delivery.accept(event)
+  })
+  const readText = async () => {
+    const loan = await scope.source.prepareReader(external.transport, delivery.current()!)
+    const read = external.reader.acquire(loan!.reference)!
+    const text = read.text.readRange(0, read.text.length)
+    read.dispose()
+    await loan!.dispose()
+    return text
+  }
+  const steps = ['redo', 'undo', 'undo', 'redo'] as const
+  try {
+    expect(await readText()).toBe('abcD')
+    for (const kind of steps) {
+      const change = session[kind]()
+      expect(await readText()).toBe(change.textSnapshot.materializeFullText())
+    }
+    const advances = external.commands.filter((command) => command.kind === 'advance')
+    expect(advances.map(({ edits }) => edits)).toEqual(observed.map(({ change }) => change.edits))
+    expect(observed.map(({ origin }) => origin)).toEqual(steps)
+    for (const { change, textSnapshotBefore } of observed) {
+      const undo = change.kind === 'undo'
+      const transaction = change.transaction!
+      const before = textSnapshotBefore.snapshot
+      expect(transaction.snapshotBefore).toBe(undo ? change.snapshot : before)
+      expect(transaction.snapshotAfter).toBe(undo ? before : change.snapshot)
+      expect(change.edits).toEqual(undo ? transaction.inverseEdits : transaction.edits)
+    }
+  } finally {
+    unsubscribe()
+    scope.dispose()
+    delivery.dispose()
+    external.reader.dispose()
+  }
+})
 
 it('isolates a prefix pin from full reads of the same point, including through a reset', async () => {
   const buffer = createEditorTextBuffer('abc😀def\nsecond')
