@@ -2,12 +2,18 @@ import { createHash } from 'node:crypto'
 import { fixture } from './fixture.mjs'
 
 export const editors = ['singapore', 'monaco', 'codemirror']
+export const lexicalMode = { preview: 'preview', standalone: 'lexer' }
+export const lexicalEditors = Object.values(lexicalMode)
+const allEditors = editors.concat(lexicalEditors)
+export const kilobytes = { '10KB': 10000 / 2 ** 20, '200KB': 200000 / 2 ** 20 }
 export const sizes = [1, 10, 50, 100, 200]
 
 export function buildTargets(modular = false) {
   const variants = modular ? ['base', 'setup'] : ['core', 'typescript']
   const selected = modular ? ['singapore', 'codemirror'] : editors
-  return selected.flatMap((editor) => variants.map((variant) => ({ editor, variant })))
+  const targets = selected.flatMap((editor) => variants.map((variant) => ({ editor, variant })))
+  if (modular) return targets
+  return targets.concat(lexicalEditors.map((editor) => ({ editor, variant: 'typescript' })))
 }
 
 export function comparisonMode(values) {
@@ -18,9 +24,12 @@ export function comparisonMode(values) {
   const available = buildTargets(modular)
     .filter((target) => target.variant === variant)
     .map((target) => target.editor)
-  const selected = comparisonEditors({ editors: values.editors?.split(',') ?? available })
+  const defaults = available.filter((name) => !lexicalEditors.includes(name))
+  const selected = comparisonEditors({ editors: values.editors?.split(',') ?? defaults })
+  if (values['full-document'] && selected.some((name) => lexicalEditors.includes(name)))
+    throw new RangeError('Lexical setups measure the normal viewport only')
   if (selected.some((editor) => !available.includes(editor)))
-    throw new RangeError('Modular runs support Singapore and CodeMirror')
+    throw new RangeError(`The ${variant} variant supports ${available.join(', ')}`)
   return { variant, modular, selected }
 }
 
@@ -51,6 +60,8 @@ export function summarize(values) {
 }
 
 export function order(repetition, selected = editors) {
+  // A shared control in a four-way round goes last, then first, in every pair.
+  if (selected.length === 4) return repetition % 2 ? selected.toReversed() : selected
   return selected.map((_, index) => selected[(index + repetition) % selected.length])
 }
 
@@ -60,9 +71,9 @@ export function comparisonEditors(config) {
     !Array.isArray(selected) ||
     !selected.length ||
     new Set(selected).size !== selected.length ||
-    selected.some((editor) => !editors.includes(editor))
+    selected.some((editor) => !allEditors.includes(editor))
   )
-    throw new RangeError('Select distinct editors from singapore, monaco, codemirror')
+    throw new RangeError(`Select distinct editors from ${allEditors.join(', ')}`)
   return selected
 }
 

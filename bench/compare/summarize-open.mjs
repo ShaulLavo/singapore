@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { verifyFullDocumentRow } from './full-document.mjs'
-import { editors, percentile, verifyGeometry } from './protocol.mjs'
+import { editors, lexicalEditors, lexicalMode, percentile, verifyGeometry } from './protocol.mjs'
 
 export function verifyOpenProfiles(result) {
   if (!result.config.profileOpen || !result.config.openOnly)
@@ -40,7 +40,7 @@ function verifyProfileRow(row, config) {
   verifyGeometry(row.open)
   if (!row.openProfile.completed || !Number.isFinite(row.open.highlightedFrameMs))
     throw new RangeError('Successful profile has no settled open clock')
-  if (row.editor === 'singapore' && !hasInitialParseMeasurement(row))
+  if (['singapore', lexicalMode.preview].includes(row.editor) && !hasInitialParseMeasurement(row))
     throw new RangeError('Successful Singapore profile has no worker parse measurement')
 }
 
@@ -134,6 +134,8 @@ export function openProfileRows(result) {
       repetition: row.repetition,
       status: row.status,
       highlightedMs: row.open?.highlightedFrameMs,
+      finalFrameMs: row.open?.finalFrameMs,
+      workerStartMs: row.openProfile.marksMs['compare-open-worker'],
       mountMs: row.openProfile.marksMs['compare-open-mounted'],
       firstFrameMs: row.open?.firstFrameMs,
       sourceStartMs: relative(reset),
@@ -241,7 +243,9 @@ export function compareOpenProfiles(before, after) {
       throw new RangeError(`Open comparison differs in ${key}`)
   }
   const competitors = (result) =>
-    result.bundles?.filter((bundle) => !bundle.id.startsWith('singapore-'))
+    result.bundles?.filter(
+      (bundle) => !['singapore'].concat(lexicalEditors).includes(bundle.id.split('-')[0]),
+    )
   if (JSON.stringify(competitors(before)) !== JSON.stringify(competitors(after)))
     throw new RangeError('Open comparison differs in competitor bundles')
   const baseline = openProfileSummary(before)

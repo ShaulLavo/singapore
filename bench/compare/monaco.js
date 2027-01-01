@@ -57,10 +57,12 @@ export function mount(host, text, highlighted) {
       editor.setScrollTop(top)
     },
     scrollTop: () => editor.getScrollTop(),
-    highlighted: () =>
-      [...host.querySelectorAll('.view-line span')].some((node) =>
+    highlighted() {
+      const colored = Array.from(host.querySelectorAll('.view-line span')).some((node) =>
         /mtk[2-9]|mtk\d{2}/.test(node.className),
-      ),
+      )
+      if (colored) return { final: true }
+    },
     viewport: () => host.querySelector('.monaco-scrollable-element'),
     rowCount: () => host.querySelectorAll('.view-line').length,
     facts: () => ({

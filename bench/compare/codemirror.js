@@ -1,3 +1,4 @@
+import { codeMirrorColor } from './colors.ts'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
@@ -56,7 +57,10 @@ export function mount(host, text) {
       view.scrollDOM.scrollTop = top
     },
     scrollTop: () => view.scrollDOM.scrollTop,
-    highlighted: () => Boolean(host.querySelector('.cm-line span[class]')),
+    highlighted() {
+      const token = codeMirrorColor(view.scrollDOM)
+      if (token) return { token, final: true }
+    },
     viewport: () => view.scrollDOM,
     rowCount: () => host.querySelectorAll('.cm-line').length,
     facts: () => ({

@@ -1,5 +1,9 @@
 # Singapore’s full editor and CodeMirror 6
 
+> These measurements predate the lexer and the single-editor rewrite.
+> See the [January 1 comparison](../full-editor-2027-01-01/README.md) for
+> TypeScript with Tree-sitter, a lexical preview or the lexer alone.
+
 This run uses the original `@singapore-editor/dom` entry. The [base editor
 report](../modular-editor-2026-12-26/README.md) covers the new thin entry and
 optional presets. Both sets of measurements use the same comparison harness.

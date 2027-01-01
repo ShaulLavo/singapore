@@ -17,6 +17,7 @@ import { monitorProcessMemory, processMemoryBytes } from './memory.mjs'
 import {
   comparisonMode,
   fixtureIdentity,
+  kilobytes,
   order,
   sizes,
   summarize,
@@ -36,7 +37,7 @@ const { values } = parseArgs({
     sizes: { type: 'string', default: sizes.join(',') },
     repetitions: { type: 'string', default: '3' },
     keys: { type: 'string', default: '40' },
-    'scroll-frames': { type: 'string', default: '120' },
+    'scroll-frames': { type: 'string' },
     timeout: { type: 'string', default: '60000' },
     'delay-ms': { type: 'string', default: '0' },
     'executable-path': { type: 'string' },
@@ -55,10 +56,13 @@ if (variant !== 'typescript' && (values['profile-open'] || values.theme !== 'pal
   throw new RangeError('Syntax profiles and imported themes require TypeScript')
 const pairedCorpus =
   values.corpus === 'repeated' || (modular && ['realistic', 'mixed'].includes(values.corpus))
-const selected = values.sizes.split(',').map(Number)
+const selected = values.sizes.split(',').map((size) => kilobytes[size] ?? Number(size))
 const repetitions = Number(values.repetitions)
 const keys = Number(values.keys)
-const frames = Number(values['scroll-frames'])
+const smallFile = selected.includes(kilobytes['10KB'])
+const frames = Number(values['scroll-frames'] ?? (smallFile ? 10 : 120))
+if (smallFile && !values['open-only'] && (frames > 10 || values.corpus !== 'repeated'))
+  throw new RangeError('Use the repeated fixture and at most ten scroll steps at 10 KB')
 const timeout = Number(values.timeout)
 if (
   !corpora.includes(values.corpus) ||
@@ -70,13 +74,15 @@ if (
   (values['full-document'] && (!values['profile-open'] || !values['open-only'])) ||
   (values['open-only'] && !values['profile-open']) ||
   !['quiet', 'noisy', 'unspecified'].includes(values.condition) ||
-  selected.some((size) => !sizes.includes(size)) ||
+  selected.some((size) => !sizes.concat(Object.values(kilobytes)).includes(size)) ||
   new Set(selected).size !== selected.length ||
   !Number.isFinite(Number(values['delay-ms'])) ||
   Number(values['delay-ms']) < 0 ||
   ![repetitions, keys, frames, timeout].every((n) => Number.isSafeInteger(n) && n > 0)
 )
-  throw new RangeError('Use positive integer counts and fixture sizes from 1,10,50,100,200')
+  throw new RangeError(
+    'Use positive integer counts and fixture sizes from 10KB,200KB,1,10,50,100,200',
+  )
 await mkdir(values.output, { recursive: true })
 const mode = JSON.parse(await readFile(resolve(output, 'mode.json'), 'utf8'))
 if (mode.modular !== modular)
@@ -132,6 +138,7 @@ let results = {
   versions: Object.fromEntries(
     await Promise.all(
       [
+        ['@singapore-editor/lexical', '../../packages/lexical/package.json'],
         ['@singapore-editor/core', '../../packages/core/package.json'],
         ['@singapore-editor/dom', '../../packages/editor/package.json'],
         ['@singapore-editor/textbuffer', '../../packages/textbuffer/package.json'],
@@ -175,6 +182,7 @@ let results = {
             'page.html',
             'package.json',
             'page.js',
+            'colors.ts',
             'fixture.mjs',
             '../vscode-theme-fixture.mjs',
             'singapore.js',
@@ -372,6 +380,11 @@ async function profileOpen(page, cdp, row) {
   return captured.result.value
 }
 
+function keyDiagnostics() {
+  const probe = globalThis.__compareOpenProbe
+  return probe.diagnostics.slice(probe.keyStart)
+}
+
 async function sample(editor, mib, repetition) {
   const row = {
     editor,
@@ -399,7 +412,11 @@ async function sample(editor, mib, repetition) {
   })
   let stopMemory
   try {
-    if (values['profile-open']) await page.addInitScript(installOpenProbe)
+    const assets = new Set()
+    if (values['profile-open']) {
+      await page.addInitScript(installOpenProbe)
+      context.on('request', (request) => assets.add(new URL(request.url()).pathname))
+    }
     await page.goto(
       `http://127.0.0.1:${port}/${editor}-${variant}/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}&theme=${values.theme}`,
     )
@@ -413,6 +430,7 @@ async function sample(editor, mib, repetition) {
     row.open = values['profile-open']
       ? await profileOpen(page, cdp, row)
       : await page.evaluate(() => window.bench.open())
+    if (row.openProfile) row.openProfile.assets = Array.from(assets)
     row.openMemory = await stopMemory()
     stopMemory = undefined
     if (values['full-document'] && editor === 'singapore') {
@@ -468,6 +486,7 @@ async function sample(editor, mib, repetition) {
         })
         await page.keyboard.press(letter)
         const value = await page.evaluate(() => window.bench.inputResult)
+        if (values['profile-open']) value.diagnostics = await page.evaluate(keyDiagnostics)
         if (!value.trusted) throw new RangeError('Key event was untrusted')
         if (!value.rendered) throw new RangeError('Typed glyph is missing from rendered text')
         raw.push(value)
@@ -490,9 +509,15 @@ async function sample(editor, mib, repetition) {
       }
     }
     const captured = await trace(cdp, () =>
-      page.evaluate((frames) => window.bench.scroll(frames), frames),
+      page.evaluate(async (frames) => {
+        const probe = globalThis.__compareOpenProbe
+        const offset = probe?.diagnostics.length
+        const result = await window.bench.scroll(frames)
+        if (probe) result.diagnostics = probe.diagnostics.slice(offset)
+        return result
+      }, frames),
     )
-    if (repetition === 0 && [1, 10].includes(mib))
+    if (repetition === 0 && (values['profile-open'] || [1, 10].includes(mib)))
       await writeFile(
         resolve(values.output, scrollTraceName(editor, mib)),
         gzipSync(JSON.stringify({ traceEvents: captured.events })),
@@ -504,15 +529,17 @@ async function sample(editor, mib, repetition) {
     const scrollMarker = captured.events.find((event) => event.name === 'compare-scroll-start')
     const scrollStart = scrollMarker?.ts
     const scrollEnd = captured.events.find((event) => event.name === 'compare-scroll-end')?.ts
+    const measuredStarts = starts.filter((time) => time >= scrollStart && time <= scrollEnd)
     row.scroll = {
       intervalsMs: summarize(captured.result.intervalsMs),
       rawIntervalsMs: captured.result.intervalsMs,
+      diagnostics: captured.result.diagnostics,
       top: captured.result.top,
-      rendering: scrollCosts(
-        captured.events,
-        starts.filter((time) => time >= scrollStart && time <= scrollEnd),
-        scrollMarker,
-      ),
+      rendering: scrollCosts(captured.events, measuredStarts, scrollMarker),
+    }
+    if (values['profile-open']) {
+      const paint = captured.events.filter((event) => ['Paint', 'PrePaint'].includes(event.name))
+      row.scroll.paintMs = scrollCosts(paint, measuredStarts, scrollMarker).samplesMs
     }
     if (row.scroll.top < frames * 200 - 1000)
       throw new RangeError('Scroll did not reach the requested region')

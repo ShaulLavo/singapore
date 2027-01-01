@@ -1,20 +1,11 @@
 import { Editor } from '@singapore-editor/dom'
-import { html } from '@singapore-editor/tree-sitter-languages/html'
-import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
-import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+import { plugins } from 'virtual:syntax'
+import { singaporeColor } from './colors.ts'
 import {
   DARK_IMPORTED_TOKEN_HEXES,
   GITHUB_STYLE_DARK_THEME,
   hasVisibleHighlightColor,
 } from '../vscode-theme-fixture.mjs'
-
-function hasGenericSharedHighlight(host) {
-  return [...CSS.highlights].some(
-    ([name, ranges]) =>
-      name.startsWith('editor-shared-token-') &&
-      [...ranges].some((range) => host.contains(range.startContainer)),
-  )
-}
 
 function hasImportedDarkThemePaint(host) {
   const themed = host.querySelector('[data-editor-theme-type="dark"]')
@@ -30,7 +21,6 @@ export function mount(host, text, highlighted) {
   const corpus = params.get('corpus')
   const themeMode = params.get('theme') === 'vscode' ? 'vscode' : 'palette'
   const language = corpus === 'html' || corpus === 'markdown' ? corpus : 'typescript'
-  const plugin = highlighted ? { typescript: typeScript, html, markdown }[language] : null
   const pluginOptions =
     highlighted && themeMode === 'vscode'
       ? {
@@ -42,7 +32,7 @@ export function mount(host, text, highlighted) {
         }
       : undefined
   const editor = new Editor(host, {
-    plugins: highlighted ? [plugin(pluginOptions)] : [],
+    plugins: plugins(language, pluginOptions),
     fontSize: 14,
     fontFamily: 'monospace',
     lineHeight: 20,
@@ -59,8 +49,13 @@ export function mount(host, text, highlighted) {
       editor.setScrollPosition({ top })
     },
     scrollTop: () => editor.getScrollPosition().top,
-    highlighted: () =>
-      themeMode === 'vscode' ? hasImportedDarkThemePaint(host) : hasGenericSharedHighlight(host),
+    highlighted() {
+      if (themeMode === 'vscode' && !hasImportedDarkThemePaint(host)) return
+      const token = singaporeColor(this.viewport())
+      if (!token) return
+      const status = editor.getState().initialHighlightStatus
+      return { token, status, final: status === 'painted' }
+    },
     viewport: () => host.querySelector('.editor-virtualized'),
     rowCount: () => host.querySelectorAll('.editor-virtualized-row:not([hidden])').length,
     dispose: () => editor.dispose(),

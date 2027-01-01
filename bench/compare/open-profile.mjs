@@ -10,6 +10,13 @@ export function installOpenProbe() {
   globalThis.__EDITOR_PERFORMANCE_DIAGNOSTICS__ = (event) => {
     probe.diagnostics.push(event)
   }
+  globalThis.addEventListener?.(
+    'keydown',
+    () => {
+      probe.keyStart = probe.diagnostics.length
+    },
+    true,
+  )
   const workers = new Set()
   let nextInspection = -1
   probe.inspectRetention = async () =>
@@ -44,6 +51,7 @@ export function installOpenProbe() {
   const OriginalWorker = globalThis.Worker
   globalThis.Worker = class extends OriginalWorker {
     constructor(...args) {
+      performance.mark('compare-open-worker')
       super(...args)
       this.probeId = ++nextWorker
       workers.add(this)
