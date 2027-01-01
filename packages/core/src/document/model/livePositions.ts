@@ -86,6 +86,17 @@ function mapRight({ edits, shifts }: PreparedBatch, offset: number): number {
   return mapped
 }
 
+/**
+ * For one edit between two documents. It can span text that never changed, so an offset in it keeps
+ * its distance from the start of the edit, as far as the new text goes.
+ */
+function keepDistance({ edits, shifts }: PreparedBatch, offset: number): number {
+  const index = firstEditReaching(edits, offset)
+  const edit = edits[index]
+  if (!edit || edit.from > offset) return offset + shifts[index]!
+  return edit.from + shifts[index]! + Math.min(offset - edit.from, edit.length)
+}
+
 /** Whether an offset can move there without passing text that stays. */
 function isInGap({ edits, shifts }: PreparedBatch, offset: number, moved: number): boolean {
   const index = firstEditReaching(edits, offset)
@@ -164,6 +175,7 @@ export function createAnchorFollower(
   // Most changes leave every live position on its unit, and then nothing is compared.
   let prepared: PreparedBatch | undefined
   const batch = () => (prepared ??= prepareBatch(followedReplacements(before, change)))
+  const map = comparesUnits(before, change) ? mapOffset : keepDistance
   const from = anchorSpace(before)
   const isSameUnit = createUnitCheck(after)
 
@@ -190,7 +202,7 @@ export function createAnchorFollower(
     if (survives(anchor, from)) return anchor
 
     const bias = anchorBias(anchor)
-    const offset = mapOffset(batch(), resolveAnchor(before, anchor).offset, bias)
+    const offset = map(batch(), resolveAnchor(before, anchor).offset, bias)
     const next = livePositionAt(after, offset, bias)
     replacedAnchors.set(next, remember(replaced, { anchor, space: from }))
     return next
@@ -208,6 +220,10 @@ function followedReplacements(
   const separate = movesHistory(kind) ? diffPieceTableUnits(before, snapshot) : null
   return separate ?? unitReplacements(edits)
 }
+
+/** Only history reaches another document without the exact edits. A reconcile is given them. */
+const comparesUnits = (before: PieceTableSnapshot, { kind, snapshot }: FollowedChange): boolean =>
+  !movesHistory(kind) || before.buffers.identity === snapshot.buffers.identity
 
 const movesHistory = (kind: DocumentSessionChangeKind): boolean =>
   kind === DocumentSessionChangeKind.undo ||

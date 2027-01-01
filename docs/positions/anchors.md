@@ -107,7 +107,9 @@ That is wrong for a caret, a selection or a search scope, because the next keyst
 5. When undo, redo or checkout brings back a unit that the endpoint held before, right beside it, its old anchor returns, so a selection reopens around restored text.
 6. When history reaches a branch or a document that doesn't share the anchor's buffer ids, the endpoint is mapped by its offset.
 
-No endpoint passes text that is there before and after the change. An edit lists exactly what it replaced. A history move may not: a checkout publishes one edit that spans everything between its first and last difference. Endpoints then follow `diffPieceTableUnits`, which compares the two states by where each unit was inserted and gives every separate replacement. It can't compare states of two documents, so undo past a reconcile still follows the one published edit.
+Within one document, no endpoint passes text that is there before and after the change. An edit lists exactly what it replaced. A history move may not: a checkout publishes one edit that spans everything between its first and last difference. Endpoints then follow `diffPieceTableUnits`, which compares the two states by where each unit was inserted and gives every separate replacement.
+
+A reconcile starts another document, and units of two documents can't be compared. When undo, redo or checkout goes past a reconcile, an endpoint in the one published edit keeps its distance from the start of that edit, as far as the new text goes. That keeps a selection from spreading over the edit, but its ends can still pass text that stayed.
 
 History branches reuse buffer ids. Each branch of the append log records where it left its parent, so text from before that point keeps its identity in both.
 

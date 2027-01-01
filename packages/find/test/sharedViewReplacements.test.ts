@@ -297,3 +297,30 @@ test('Replace All stays in its scope after a checkout over two separate deletion
 
   expect(editor.materializeFullText()).toBe('a BAR  foo nd')
 })
+
+test('Replace All stays in its scope after an undo past a reconcile', () => {
+  const lines = Array.from({ length: 40 }, (_, index) => `foo ${index}\n`).join('')
+  const editor = mount({ defaultText: `const a = 1\n${lines}end\n`, plugins: [find()] })
+  const end = editor.materializeFullText().indexOf('end')
+  editor.edit({ from: end, to: end + 3, text: 'END!' })
+  editor
+    .getBufferSession()!
+    .reconcile(
+      createPieceTableSnapshot(editor.materializeFullText().replace('a = 1', 'b = 2')),
+      [],
+      { edits: [{ from: 6, to: 11, text: 'b = 2' }] },
+    )
+  const scope = editor.materializeFullText().indexOf('foo 20')
+  editor.setSelection(scope, scope + 7)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  editor.dispatchCommand('undo')
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe(
+    `const a = 1\n${lines.replace('foo 20', 'BAR 20')}end\n`,
+  )
+})

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 
 const editors: Editor[] = []
@@ -63,5 +64,23 @@ describe('a selection through a history move that nobody claims', () => {
     editor.insertText('!')
 
     expect(editor.materializeFullText()).toBe(`!${lines}}\n`)
+  })
+
+  it('replaces only its own line after a checkout past a reconcile', () => {
+    const editor = mount(file)
+    const session = editor.getBufferSession()!
+    const old = session.buffer.getHistoryGraph().currentId
+    deleteEach(editor, ['log("bye")\n'])
+    session.reconcile(
+      createPieceTableSnapshot(editor.materializeFullText().replace('const', 'class')),
+      [],
+      { edits: [{ from: 0, to: 5, text: 'class' }] },
+    )
+    select(editor, 'step(500)\n')
+
+    session.buffer.checkoutHistoryState(old)
+    editor.insertText('!')
+
+    expect(editor.materializeFullText()).toBe(file.replace('step(500)\n', '!'))
   })
 })
