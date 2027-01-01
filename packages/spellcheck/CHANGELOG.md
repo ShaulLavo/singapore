@@ -1,5 +1,13 @@
 # @singapore-editor/spellcheck
 
+## 0.2.28
+
+### Patch Changes
+
+- Updated dependencies [bc6b78f]
+  - @singapore-editor/dom@0.2.27
+  - @singapore-editor/core@0.2.23
+
 ## 0.2.27
 
 ### Patch Changes

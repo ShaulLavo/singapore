@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/lexical",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Synchronous, selectable syntax highlighting for Singapore editors, first paint and snippets.",
   "keywords": [
     "editor",
