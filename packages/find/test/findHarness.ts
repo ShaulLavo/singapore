@@ -16,10 +16,10 @@ import {
 import {
   EditorFindController,
   type EditorFindHost,
-  type EditorFindResolvedSelection,
   type EditorFindUiEvent,
   type FindTrackedRanges,
 } from '../src/findController'
+import type { EditorFindResolvedSelection } from '../src/findSelection'
 import { EditorFindWidget } from '../src/findWidget'
 import { type FindRange, type FindTextSource } from '../src/search'
 import type { EditorFindOptions } from '../src/types'

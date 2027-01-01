@@ -1,14 +1,7 @@
-import {
-  wordRangeAtOffset,
-  type TextEdit,
-  type TextReadSnapshot,
-  type EditorDisposable,
-} from '@singapore-editor/core'
+import type { TextEdit, TextReadSnapshot, EditorDisposable } from '@singapore-editor/core'
 import {
   type EditorSetSelectionOptions,
   type EditorContributionChange,
-  type EditorResolvedSelection,
-  type EditorSelectionRange,
   type EditorViewContributionUpdateKind,
   type VirtualizedTextHighlightStyle,
   EditorSecondaryViewScheduler,
@@ -24,7 +17,6 @@ import {
   FIND_REPLACE_ALL_LIMIT,
   FIND_SELECT_ALL_LIMIT,
   FIND_SYNC_THRESHOLD,
-  findLineRange,
   findMatchIndex,
   findMatches,
   findNextMatchFrom,
@@ -43,6 +35,19 @@ import {
 import { parseReplaceString, ReplacePattern } from './replacePattern'
 import { FindRegexWorker, type RegexSearchResult } from './findRegexWorker'
 import { runFindSearch, type FindSearchOperation } from './findSearchRequest'
+import {
+  selectedSingleLineText,
+  wordTextAtOffset,
+  nonEmptySelectionRanges,
+  hasMultilineScope,
+  matchAtSelection,
+  orderedMatchSelections,
+  snapshotSelection,
+  sameSelectionSnapshot,
+  type EditorFindResolvedSelection,
+  type EditorFindSelectionRange,
+  type FindSelectionSnapshot,
+} from './findSelection'
 import type { EditorFindOptions } from './types'
 
 // These three overlap by construction — the current match is always also a
@@ -92,10 +97,6 @@ function findReveal(match: FindRange, committed = true): EditorSetSelectionOptio
   }
 }
 
-// Seeding stops here rather than pushing a multi-megabyte selection through the
-// find input and searching for it.
-const SEARCH_STRING_MAX_LENGTH = 524_288
-
 // A re-search reads the whole document, which is not a bill a keystroke can be
 // handed. The ceiling is the load-bearing half: a sustained typing run never
 // leaves the quiet gap, so waiting only for quiet would mean never re-searching
@@ -104,12 +105,6 @@ const FIND_RESEARCH_KEY = 'find.research'
 const FIND_SCAN_SLICE_KEY = 'find.scanSlice'
 const FIND_RESEARCH_DELAY_MS = 100
 const FIND_RESEARCH_MAX_DELAY_MS = 400
-
-type EditorFindSelectionRange = EditorSelectionRange
-
-export type EditorFindResolvedSelection = EditorResolvedSelection & {
-  readonly collapsed: boolean
-}
 
 /**
  * Ranges the host follows through edits on find's behalf.
@@ -215,12 +210,6 @@ type EditorFindUiListener = (event: EditorFindUiEvent) => void
 type FindSearchTarget = {
   readonly source: FindTextSource
   readonly scopes: readonly FindRange[] | null
-}
-
-type FindSelectionSnapshot = {
-  readonly anchorOffset: number
-  readonly headOffset: number
-  readonly affinity: EditorFindResolvedSelection['affinity']
 }
 
 type ActiveFindScan = {
@@ -1699,81 +1688,6 @@ function isFindDocumentUpdate(kind: EditorViewContributionUpdateKind): boolean {
   return kind === 'document' || kind === 'content' || kind === 'clear'
 }
 
-function selectedSingleLineText(
-  source: FindTextSource,
-  selection: EditorFindResolvedSelection,
-): string {
-  // Both bounds are checked before the read, so an oversized or multi-line
-  // selection is never copied at all.
-  if (selection.endOffset - selection.startOffset >= SEARCH_STRING_MAX_LENGTH) return ''
-  if (spansLines(source, selection.startOffset, selection.endOffset)) return ''
-
-  return source.readRange(selection.startOffset, selection.endOffset)
-}
-
-// A word ends at a line break, so the line holding the caret is the whole
-// haystack the scan can need.
-function wordTextAtOffset(source: FindTextSource, offset: number): string {
-  const line = findLineRange(source, offset)
-  const text = source.readRange(line.start, line.end)
-  const word = wordRangeAtOffset(text, offset - line.start)
-  return text.slice(word.start, word.end)
-}
-
-function nonEmptySelectionRanges(
-  selections: readonly EditorFindResolvedSelection[],
-): readonly FindRange[] {
-  return selections
-    .filter((selection) => !selection.collapsed)
-    .map((selection) => ({ start: selection.startOffset, end: selection.endOffset }))
-}
-
-function hasMultilineScope(source: FindTextSource, scopes: readonly FindRange[]): boolean {
-  return scopes.some((scope) => spansLines(source, scope.start, scope.end))
-}
-
-// Asked of the line index instead of the text: whether two offsets sit on one
-// line is already known there, and reading the span out to look for a break
-// would copy a selection that can be the whole document.
-function spansLines(source: FindTextSource, start: number, end: number): boolean {
-  const lineStartsView = source.lineStartsView
-  return lineStartsView.indexForOffset(start) !== lineStartsView.indexForOffset(end)
-}
-
-function matchAtSelection(
-  matches: readonly FindMatch[],
-  selection: EditorFindResolvedSelection | null,
-): FindMatch | null {
-  if (!selection) return null
-  return (
-    matches.find(
-      (match) => match.start === selection.startOffset && match.end === selection.endOffset,
-    ) ?? null
-  )
-}
-
-function orderedMatchSelections(
-  matches: readonly FindMatch[],
-  currentSelection: EditorFindResolvedSelection | null,
-): readonly EditorFindSelectionRange[] {
-  const selections = matches.map(selectionForMatch)
-  const currentMatch = matchAtSelection(matches, currentSelection)
-  const currentIndex = currentMatch ? findMatchIndex(matches, currentMatch) : -1
-  if (!currentSelection || currentIndex < 0) return selections
-
-  const current: EditorFindSelectionRange = {
-    anchor: currentSelection.anchorOffset,
-    head: currentSelection.headOffset,
-    affinity: currentSelection.affinity,
-  }
-  if (currentIndex === 0) return [current].concat(selections.slice(1))
-  return [current].concat(selections.slice(0, currentIndex), selections.slice(currentIndex + 1))
-}
-
-function selectionForMatch(match: FindMatch): EditorFindSelectionRange {
-  return { anchor: match.start, head: match.end, affinity: 'after' }
-}
-
 function mergeAdjacentReplaceEdits(edits: TextEdit[]): readonly TextEdit[] {
   edits.sort((left, right) => left.from - right.from || left.to - right.to)
   const merged: TextEdit[] = []
@@ -1818,29 +1732,6 @@ function firstMatchAtOrAfterInList(
   const ahead = matches.find((match) => match.start >= offset)
   if (ahead) return ahead
   return loop ? (matches[0] ?? null) : null
-}
-
-function snapshotSelection(
-  selection: EditorFindResolvedSelection | null,
-): FindSelectionSnapshot | null {
-  if (!selection) return null
-  return {
-    anchorOffset: selection.anchorOffset,
-    headOffset: selection.headOffset,
-    affinity: selection.affinity,
-  }
-}
-
-function sameSelectionSnapshot(
-  current: EditorFindResolvedSelection | null,
-  expected: FindSelectionSnapshot | null,
-): boolean {
-  if (!current || !expected) return current === expected
-  return (
-    current.anchorOffset === expected.anchorOffset &&
-    current.headOffset === expected.headOffset &&
-    current.affinity === expected.affinity
-  )
 }
 
 function tailRangesFromOffset(
