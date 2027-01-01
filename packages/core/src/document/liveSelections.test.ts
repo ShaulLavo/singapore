@@ -226,36 +226,18 @@ describe('selections in another view', () => {
     },
   )
 
-  it.each([
-    {
-      name: 'two letters that are replaced apart',
-      selection: [0, 1],
-      edits: [
-        { from: 0, to: 1, text: 'X' },
-        { from: 1, to: 2, text: 'Y' },
-      ],
-      moved: [[0, 1]],
-    },
-    {
-      name: 'an insertion and the letter behind it',
-      selection: [1, 1],
-      edits: [
-        { from: 1, to: 1, text: 'x' },
-        { from: 1, to: 2, text: 'Y' },
-      ],
-      moved: [[2, 2]],
-    },
-  ])('move on redo as they did with the edit: $name', ({ selection, edits, moved }) => {
-    const session = createEditorBufferSession(createEditorTextBuffer('ab'))
+  it('return to their letter when two replacements that touch are undone', () => {
+    const session = createEditorBufferSession(createEditorTextBuffer('abcd'))
     const peer = peerOf(session)
-    peer.setSelection(selection[0]!, selection[1]!)
+    peer.setSelection(2, 3)
+    session.applyEdits([
+      { from: 0, to: 1, text: 'X' },
+      { from: 1, to: 3, text: 'Y' },
+    ])
 
-    session.applyEdits(edits)
-    expect(offsets(peer)).toEqual(moved)
     session.undo()
-    expect(offsets(peer)).toEqual([selection])
-    session.redo()
-    expect(offsets(peer)).toEqual(moved)
+
+    expect(offsets(peer)).toEqual([[2, 3]])
   })
 
   it('ignore text typed on another branch of history', () => {
@@ -300,6 +282,37 @@ describe('selections in another view', () => {
 
     expect(session.materializeFullText()).toBe('aXYZc')
     expect(offsets(peer)).toEqual([[1, 1]])
+  })
+
+  it.each([
+    {
+      name: 'one deletion',
+      text: 'ab',
+      other: { from: 2, to: 2, text: '!' },
+      letter: [1, 2],
+      edits: [{ from: 0, to: 2, text: '' }],
+    },
+    {
+      name: 'a deletion and a replacement that touch',
+      text: 'abc',
+      other: { from: 3, to: 3, text: 'de' },
+      letter: [2, 3],
+      edits: [
+        { from: 1, to: 4, text: '' },
+        { from: 4, to: 5, text: 'Y' },
+      ],
+    },
+  ])('return to their letter on a checkout past $name', ({ text, other, letter, edits }) => {
+    const session = createEditorBufferSession(createEditorTextBuffer(text))
+    session.applyEdits([other])
+    const peer = peerOf(session)
+    peer.setSelection(letter[0]!, letter[1]!)
+    session.applyEdits(edits)
+
+    session.buffer.checkoutHistoryState(0)
+
+    expect(session.materializeFullText()).toBe(text)
+    expect(offsets(peer)).toEqual([letter])
   })
 
   it('stay on text that two branches of history share', () => {

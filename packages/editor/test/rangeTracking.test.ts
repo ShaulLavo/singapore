@@ -203,10 +203,7 @@ describe('tracked document ranges', () => {
 
     it('returns a span to its text when the deletion around it is undone', () => {
       const region = captured.track!([{ start: 6, end: 9 }])
-      const found = captured.track!([{ start: 6, end: 9 }], {
-        startBias: 'right',
-        endBias: 'left',
-      })
+      const found = captured.track!([{ start: 6, end: 9 }], { startBias: 'right', endBias: 'left' })
 
       editor.edit({ from: 5, to: 10, text: '' })
       expect([region.resolve(), found.resolve()]).toEqual([[], []])
@@ -217,6 +214,19 @@ describe('tracked document ranges', () => {
         [{ start: 6, end: 9 }],
         [{ start: 6, end: 9 }],
       ])
+    })
+
+    it('returns a region to its text on a checkout that removes the text behind it', () => {
+      const { buffer } = editor.getBufferSession()!
+      const opened = buffer.getHistoryGraph().currentId
+      editor.edit({ from: 13, to: 13, text: '!' })
+      const region = captured.track!([{ start: 10, end: 13 }])
+      editor.edit({ from: 9, to: 13, text: '' })
+
+      buffer.checkoutHistoryState(opened)
+
+      expect(editor.materializeFullText()).toBe('foo a foo end')
+      expect(region.resolve()).toEqual([{ start: 10, end: 13 }])
     })
 
     it('leaves a point deleted until its text is back', () => {

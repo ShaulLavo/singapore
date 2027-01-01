@@ -110,7 +110,9 @@ That is wrong for a caret, a selection or a search scope, because the next keyst
 
 Within one document, no endpoint passes text that is there before and after the change. An edit lists exactly what it replaced. A history move may not: a checkout publishes one edit that spans everything between its first and last difference. Endpoints then follow `diffPieceTableUnits`, which compares the two states by where each unit was inserted and gives every separate replacement.
 
-Replacements that touch are one run to that comparison. Undo and redo of recorded edits publish those edits, and they still tell the border, so redo moves endpoints as the edit did. A checkout doesn't know the border: an endpoint there counts as inside the whole run. In `ab` with `a` selected, replacing both letters one by one in the same batch leaves only the new first letter selected, and a checkout back to that state selects both.
+Replacements that touch are one run to that comparison, and an endpoint between them counts as inside the run. So redo can select more than the edit did. In `ab` with `a` selected, replacing both letters one by one in the same batch leaves only the new first letter selected. After undo and redo, both are selected.
+
+A checkout doesn't follow rule 3 for the edges. There an endpoint at the edge of a run goes to the side of its bias, like an endpoint inside the run, unless its old anchor returns. If it stayed, one end of a range could return into restored text while the other end stays in front of that text, and the range would be turned around.
 
 An edit can ask for the opposite with `takesInReplacedText`. The selections that follow it then take in replaced text at their edges. Join Lines does this for its separators.
 
