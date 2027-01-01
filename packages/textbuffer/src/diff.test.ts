@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import {
+  applyBatchToPieceTable,
   createPieceTableSnapshot,
   insertIntoPieceTable,
   retainPieceTableSnapshot,
@@ -19,6 +20,24 @@ function minimal(before: string, after: string) {
   )
     suffix++
   return { from, to: before.length - suffix, text: after.slice(from, after.length - suffix) }
+}
+
+function minimalCodePoints(before: string, after: string) {
+  if (before === after) return null
+  const old = Array.from(before)
+  const next = Array.from(after)
+  const shortest = Math.min(old.length, next.length)
+  let prefix = 0
+  while (prefix < shortest && old[prefix] === next[prefix]) prefix++
+  let suffix = 0
+  while (suffix < shortest - prefix && old.at(-suffix - 1) === next.at(-suffix - 1)) suffix++
+  const from = old.slice(0, prefix).join('').length
+  const removed = old.slice(prefix, old.length - suffix).join('')
+  return {
+    from,
+    to: from + removed.length,
+    text: next.slice(prefix, next.length - suffix).join(''),
+  }
 }
 
 test.each([2000, 20_000])(
@@ -63,6 +82,8 @@ test('forked append storage and equal text keep minimal diff semantics', () => {
   expect(diffPieceTableSnapshots(before, after)).toEqual({ from: 2, to: 3, text: 'Q' })
   const equal = insertIntoPieceTable(original, 1, 'XYZ')
   expect(diffPieceTableSnapshots(before, equal)).toBeNull()
+  const loneHalf = createPieceTableSnapshot('a\ud83d')
+  expect(diffPieceTableSnapshots(loneHalf, createPieceTableSnapshot('a\ud83d'))).toBeNull()
 })
 
 test('different tree shapes and sparse edits match the string-diff oracle', () => {
@@ -75,4 +96,38 @@ test('different tree shapes and sparse edits match the string-diff oracle', () =
     )
     before = after
   }
+})
+
+test('an edit beside an emoji leaves the other emoji out of its range', () => {
+  const before = createPieceTableSnapshot('x👍👎y')
+  const after = applyBatchToPieceTable(before, [{ from: 1, to: 3, text: '' }])
+  expect(diffPieceTableSnapshots(before, after)).toEqual({ from: 1, to: 3, text: '' })
+  expect(diffPieceTableSnapshots(after, before)).toEqual({ from: 1, to: 1, text: '👍' })
+})
+
+// Pairs that share a high half, a low half or neither, and lone halves, in every arrangement of up
+// to three. An unchanged lone half stays outside the edit; two that meet are a pair.
+test('edits hold whole code points and no unchanged ones, and replay to the new text', () => {
+  const symbols = ['a', '\u{10000}', '\u{10001}', '\u{10400}', '\ud800', '\udc00']
+  const pairs = symbols.flatMap((left) => symbols.map((right) => left + right))
+  const triples = pairs.flatMap((pair) => symbols.map((symbol) => pair + symbol))
+  const texts = new Set([''].concat(symbols, pairs, triples))
+  const snapshots = Array.from(texts, (text) => ({
+    text,
+    snapshot: createPieceTableSnapshot(text),
+  }))
+  const wrong: string[] = []
+  for (const before of snapshots) {
+    for (const after of snapshots) {
+      const edit = diffPieceTableSnapshots(before.snapshot, after.snapshot)
+      const replayed = applyBatchToPieceTable(before.snapshot, edit ? [edit] : [])
+      const minimal = minimalCodePoints(before.text, after.text)
+      if (
+        JSON.stringify(edit) !== JSON.stringify(minimal) ||
+        materializePieceTableFullText(replayed) !== after.text
+      )
+        wrong.push(`${JSON.stringify([before.text, after.text])}: ${JSON.stringify(edit)}`)
+    }
+  }
+  expect(wrong).toEqual([])
 })

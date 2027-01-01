@@ -1,4 +1,5 @@
 import { normalizeDocumentText } from '@singapore-editor/textbuffer'
+import { splitsPairInText } from '@singapore-editor/textbuffer/internals'
 import type { EditorResolvedSelection } from '../../plugins'
 import {
   type TextReadSnapshot,
@@ -7,11 +8,22 @@ import {
   forEachTextWindowBackward,
 } from '@singapore-editor/core'
 
-/** The one replacement turning `current` into `next`; empty (`from === to`, no text) when equal. */
+/**
+ * The one replacement turning `current` into `next`; empty (`from === to`, no text) when equal.
+ * It never cuts a surrogate pair.
+ */
 export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEdit {
   const next = normalizeDocumentText(rawNext).text
-  const prefixLength = commonPrefixLength(current, next)
-  const suffixLength = commonSuffixLength(current, next, prefixLength)
+  const start = commonPrefixLength(current, next)
+  if (start === current.length && start === next.length) return { from: start, to: start, text: '' }
+  // The same rule as diffPieceTableSnapshots: a half whose pair the match would cut is part of the
+  // edit, and the prefix gives it back before the suffix is measured.
+  const cutsStart = splitsPair(current, start) || splitsPairInText(next, start)
+  const prefixLength = cutsStart ? start - 1 : start
+  const end = commonSuffixLength(current, next, prefixLength)
+  const cutsEnd =
+    splitsPair(current, current.length - end) || splitsPairInText(next, next.length - end)
+  const suffixLength = cutsEnd ? end - 1 : end
   const currentEnd = current.length - suffixLength
   const nextEnd = next.length - suffixLength
 
@@ -20,6 +32,11 @@ export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEd
     to: currentEnd,
     text: next.slice(prefixLength, nextEnd),
   }
+}
+
+function splitsPair(text: TextReadSnapshot, offset: number): boolean {
+  if (offset === 0 || offset === text.length) return false
+  return splitsPairInText(text.readRange(offset - 1, offset + 1), 1)
 }
 
 // A controlled parent can transform the same keystroke at every caret. Keep the
@@ -48,6 +65,7 @@ export function repeatedCaretEdits(
     // Otherwise the edit may be an unrelated rewrite before all the carets.
     if (edits.length > 0 && from < previous + suffix) return
     if (!edit.text.startsWith(text, from + shift)) return
+    if (splitsPair(current, from) || splitsPair(current, to)) return
     if (from !== edit.from && !sameInput(current, edit.from, from, to)) return
     let matches = true
     forEachTextWindow(current, previous, from, (part, offset) => {

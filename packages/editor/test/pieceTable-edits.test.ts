@@ -109,9 +109,9 @@ describe('piece table surrogate pair snapping', () => {
   })
 
   it('leaves an edit alone when its replacement completes the pair it splits', () => {
-    // What syncTextEdit produces for one emoji swapped for another: it diffs by
-    // code unit, so only the low half differs. Widening this to swallow the
-    // high half would delete the character the caller was building.
+    // A diff by code unit swaps one emoji for another by replacing only the
+    // low half. Widening this to swallow the high half would delete the
+    // character the caller was building.
     const snapshot = createPieceTableSnapshot(EMOJI_TEXT)
     const edited = applyBatchToPieceTable(snapshot, [{ from: 2, to: 3, text: '\uDE01' }])
 

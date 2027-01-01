@@ -9,6 +9,10 @@ export const mendsCutAtStart = (text: string): boolean => isLowSurrogate(text.ch
 export const mendsCutAtEnd = (text: string): boolean =>
   isHighSurrogate(text.charCodeAt(text.length - 1))
 
+// The plain-string form of splitsSurrogatePair.
+export const splitsPairInText = (text: string, offset: number): boolean =>
+  isHighSurrogate(text.charCodeAt(offset - 1)) && isLowSurrogate(text.charCodeAt(offset))
+
 const SURROGATE = /[\ud800-\udfff]/
 const SHORT_TEXT = 16
 

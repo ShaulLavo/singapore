@@ -96,6 +96,48 @@ test('review: syncText supports valid emoji replacement', () => {
   expect(room.texts()).toEqual(['😁', '😁'])
 })
 
+const deleteThumbsUp = {
+  edit: (editor: Editor) => editor.edit({ from: 1, to: 3, text: '' }),
+  syncText: (editor: Editor) => editor.syncText('x👎y'),
+  replaceText: (editor: Editor) => editor.replaceText('x👎y'),
+}
+
+test.each(['edit', 'syncText', 'replaceText'] as const)(
+  'deleting one of two neighbouring emoji with %s reaches the peer and keeps its typing',
+  (method) => {
+    room = new EditorRoom(2, 'x👍👎y')
+    deleteThumbsUp[method](room.editors[0]!)
+    room.flush()
+    expect(room.texts()).toEqual(['x👎y', 'x👎y'])
+    room.editors[1]!.edit({ from: 4, to: 4, text: '!' })
+    room.flush()
+    expect(room.texts()).toEqual(['x👎y!', 'x👎y!'])
+  },
+)
+
+test.each([
+  ['a high half before the change', '\ud800a', '\ud800b'],
+  ['a high half after the change', 'a\ud800', 'b\ud800'],
+  ['a low half before the change', '\udc00a', '\udc00b'],
+  ['a low half after the change', 'a\udc00', 'b\udc00'],
+  ['halves on both sides', '\ud800a\udc00', '\ud800b\udc00'],
+  ['a high half before an insertion', '\ud800', '\ud800b'],
+  ['a high half before a deletion', '\ud800a', '\ud800'],
+  ['a low half after an insertion', '\udc00', 'b\udc00'],
+  ['a low half after a deletion', 'a\udc00', '\udc00'],
+  ['a high half between a pair and the change', '👍\ud83da', '👍\ud83db'],
+  ['a low half between the change and a pair', 'a\udc4d👎', 'b\udc4d👎'],
+])('an unchanged lone half stays out of the edit: %s', (_name, before, after) => {
+  for (const method of ['syncText', 'replaceText'] as const) {
+    room = new EditorRoom(2, before)
+    room.editors[0]![method](after)
+    room.flush()
+    expect(room.texts()).toEqual([after, after])
+    room.dispose()
+    room = undefined
+  }
+})
+
 test('review: native undo after detachment publishes matching inverse and preserves remote insertion', () => {
   const editor = mount('seed')
   editor.edit({ from: 4, to: 4, text: 'own' })

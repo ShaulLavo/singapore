@@ -5,7 +5,7 @@ import type {
   PieceTreeNode,
 } from './pieceTableTypes'
 import { bufferSpanAt, bufferStorageIdentity } from './buffers'
-import { readPieceTableTextRange } from './reads'
+import { readPieceTableTextRange, splitsSurrogatePair } from './reads'
 
 type Segment =
   | { readonly kind: 'tree'; readonly node: PieceTreeNode; readonly length: number }
@@ -153,16 +153,28 @@ function commonLength(
   return matched
 }
 
-/** Single minimal effective edit. Shared subtrees and storage ranges skip unchanged text. */
+/**
+ * Single minimal effective edit that never cuts a surrogate pair. Shared subtrees and storage
+ * ranges skip unchanged text.
+ */
 export const diffPieceTableSnapshots = (
   previous: PieceTableTreeSnapshot,
   next: PieceTableTreeSnapshot,
 ): PieceTableEdit | null => {
   if (previous === next) return null
   if (previous.length === next.length && previous.root === next.root) return null
-  const prefix = commonLength(previous, next, false, Math.min(previous.length, next.length))
-  if (prefix === previous.length && prefix === next.length) return null
-  const suffix = commonLength(previous, next, true, Math.min(previous.length, next.length) - prefix)
+  const shortest = Math.min(previous.length, next.length)
+  const start = commonLength(previous, next, false, shortest)
+  if (start === previous.length && start === next.length) return null
+  // Two emoji can share one half, so the texts can agree up to the middle of a pair. That half
+  // belongs to the edit. The prefix gives it back first, so the suffix can reach a whole pair.
+  const cutsStart = splitsSurrogatePair(previous, start) || splitsSurrogatePair(next, start)
+  const prefix = cutsStart ? start - 1 : start
+  const end = commonLength(previous, next, true, shortest - prefix)
+  const cutsEnd =
+    splitsSurrogatePair(previous, previous.length - end) ||
+    splitsSurrogatePair(next, next.length - end)
+  const suffix = cutsEnd ? end - 1 : end
   return {
     from: prefix,
     to: previous.length - suffix,

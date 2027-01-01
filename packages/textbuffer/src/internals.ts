@@ -52,6 +52,7 @@ export {
   reverseIndexSlot,
 } from './reverseIndex'
 export { createNormalizedSnapshot, createSnapshot } from './snapshot'
+export { splitsPairInText } from './surrogates'
 export { TextPage, TextPageOwner, TextPageRegistry } from './textPages'
 export { diffPieceTableUnits, type UnitReplacement } from './unitDiff'
 export {
