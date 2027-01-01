@@ -61,7 +61,7 @@ the server you supply.
 
 - **ts-rust** runs one persistent compiler in the worker. It accepts edits to open files
   and does not require WebAssembly JavaScript Promise Integration (JSPI).
-- **[tsrs](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.6)** runs a WASI
+- **[tsrs](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.7)** runs a WASI
   language server. It needs [JSPI](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Suspending)
   and reports a startup error through `onError` if the browser lacks it. Verify the vendored
   module with `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.
