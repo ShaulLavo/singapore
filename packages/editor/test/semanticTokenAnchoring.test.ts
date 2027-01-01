@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor'
-import type { EditorPlugin, EditorViewContributionContext } from '../src/plugins'
+import type {
+  EditorPlugin,
+  EditorTrackedRanges,
+  EditorViewContributionContext,
+} from '../src/plugins'
 import { createSemanticTokenLayer, type SemanticTokenLayer } from '../src/semanticTokenLayer'
 import type { SemanticTokenSpan } from '@singapore-editor/core'
 import { resetEditorInstanceCount } from '../src/public/testing'
@@ -24,6 +28,8 @@ const LINE_LENGTH = 'const value = 1'.length + 1
 type Harness = {
   readonly layer: SemanticTokenLayer
   readonly groups: Map<string, readonly { readonly start: number; readonly end: number }[]>
+  /** The tracked sets that nobody has released. */
+  readonly followed: ReadonlySet<EditorTrackedRanges>
   readonly resyncs: string[]
   /** Everything painted, flattened and sorted, which is what the reader actually sees. */
   paintedRanges(): readonly { readonly start: number; readonly end: number }[]
@@ -38,6 +44,7 @@ function harness(): Harness {
   const container = document.createElement('div')
   document.body.appendChild(container)
 
+  const followed = new Set<EditorTrackedRanges>()
   const groups = new Map<string, readonly { start: number; end: number }[]>()
   const resyncs: string[] = []
   // Held on an object: both are assigned inside a callback, and a bare local would be narrowed to
@@ -56,7 +63,8 @@ function harness(): Harness {
       pluginContext.registerViewContribution({
         createContribution: (contributionContext) => {
           created.context = contributionContext
-          const layer = createSemanticTokenLayer(paintingContext(contributionContext, groups), {
+          const context = paintingContext(contributionContext, groups, followed)
+          const layer = createSemanticTokenLayer(context, {
             name: 'semantic',
             onResyncRequired: (reason) => resyncs.push(reason),
           })
@@ -77,6 +85,7 @@ function harness(): Harness {
   return {
     layer,
     groups,
+    followed,
     resyncs,
     paintedRanges: () =>
       Array.from(groups.values())
@@ -100,11 +109,23 @@ function harness(): Harness {
 function paintingContext(
   context: EditorViewContributionContext,
   groups: Map<string, readonly { start: number; end: number }[]>,
+  followed: Set<EditorTrackedRanges>,
 ): EditorViewContributionContext {
   return {
     ...context,
     getSnapshot: () => context.getSnapshot(),
-    trackRanges: (ranges, bias) => context.trackRanges(ranges, bias),
+    trackRanges: (ranges, bias) => {
+      const { resolve, dispose } = context.trackRanges(ranges, bias)
+      const tracked = {
+        resolve,
+        dispose: () => {
+          followed.delete(tracked)
+          dispose()
+        },
+      }
+      followed.add(tracked)
+      return tracked
+    },
     setRangeHighlight: (name, ranges) => {
       groups.set(
         name,
@@ -193,6 +214,14 @@ describe('holding painted spans across edits', () => {
     test.edit([{ from: 6, to: 11, text: '' }])
 
     expect(test.paintedRanges()).toEqual([{ start: LINE_LENGTH + 1, end: LINE_LENGTH + 6 }])
+  })
+
+  it('follows only the spans of the last payload', () => {
+    for (const spans of [[span(6, 11)], [span(6, 11), span(12, 15, 'function')], [span(6, 11)]])
+      pushAtCurrentVersion(spans)
+    expect(test.followed.size).toBe(1)
+    test.layer.clear()
+    expect(test.followed.size).toBe(0)
   })
 
   /**

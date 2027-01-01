@@ -5,7 +5,7 @@ tsrs-lsp.wasm is a single-threaded WASI build of tsrs. The fork adds a
 command that reads LSP messages on standard input and writes replies on
 standard output. It runs background work and timers on the same thread.
 https://github.com/ShaulLavo/tsrs
-https://github.com/oxc-project/tsrs/tree/f9f15b26005586ed23f0f0f0064a990d43c2dfa9
+https://github.com/oxc-project/tsrs/tree/8bad3c2bfb05bdd398aae9dca0fe64df1cdbb2e6
 
 The command embeds 116 unchanged TypeScript 7.1.2 library declarations.
 Copyright (c) Microsoft Corporation. All rights reserved.
@@ -59,13 +59,14 @@ regex 1.13.2 · MIT OR Apache-2.0 · The Rust Project Developers, Andrew Gallant
 regex-automata 0.4.19 · MIT OR Apache-2.0 · The Rust Project Developers, Andrew Gallant
 regex-syntax 0.8.12 · MIT OR Apache-2.0 · The Rust Project Developers, Andrew Gallant
 rustc-hash 2.1.5 · Apache-2.0 OR MIT · The Rust Project Developers
-rustix 1.1.6 · Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT · Dan Gohman, Jakub Konka
+rustix 1.1.7 · Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT · Dan Gohman, Jakub Konka
 serde 1.0.230 · MIT OR Apache-2.0 · Erick Tryzelaar, David Tolnay
 serde_core 1.0.230 · MIT OR Apache-2.0 · Erick Tryzelaar, David Tolnay
 serde_json 1.0.157 · MIT OR Apache-2.0
 simdutf8 0.1.5 · MIT OR Apache-2.0 · Hans Kratz
 smallbitvec 2.6.1 · MIT OR Apache-2.0 · Matt Brubeck
 smallvec 1.16.7 · MIT OR Apache-2.0 · The Servo Project Developers
+smallvec 2.0.0 · MIT · Alejandro Vaz, Gaurav Pawar, The Servo Project Developers
 stable_deref_trait 1.2.1 · MIT OR Apache-2.0 · Robert Grosse
 tinystr 0.8.5 · Unicode-3.0 · The ICU4X Project Developers
 unicode-id-start 1.1.2 · (MIT OR Apache-2.0) AND Unicode-DFS-2016 · David Tolnay, Boshen
@@ -187,13 +188,41 @@ It is a derivative work of TypeScript, Copyright (c) Microsoft Corporation, whic
 License, Version 2.0 (see LICENSE); the bundled lib.*.d.ts files and the structure of the code come from that
 project. The tsrs binary embeds those lib.*.d.ts files.
 
-The walk from a type's few members to a long list of properties (`pick_properties` in
-crates/tsrs_checker/src/relater_1.rs) follows the design of ts-rattle (https://github.com/pingdotgg/ts-rattle), which
-is under this license:
+Two parts of crates/tsrs_checker/src follow the design of ts-rattle (https://github.com/pingdotgg/ts-rattle): the walk
+from a type's few members to a long list of properties (`pick_properties` in relater_1.rs), and the table of what a type
+mapper has instantiated (`MapperCache` in mappercache.rs). ts-rattle is under this license:
 
 MIT License
 
 Copyright (c) 2026 T3 Tools Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Three parts of crates/tsrs_checker/src follow the design of FTL TS (https://github.com/rysana-os/ftlc): inline links
+beside checker-owned symbols (`ValueLinkStore` and `LinksRoom` in links.rs), single-constituent intersection property
+reuse (`get_properties_of_union_or_intersection_type` and `has_plain_member_table` in checker_09.rs), and direct
+intersection property never-reduction (`property_reduces_to_never_direct` and `some_property_reduces_to_never` in
+checker_11.rs). FTL TS is under this license:
+
+MIT License
+
+Copyright (c) 2026 Rysana, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -948,7 +977,7 @@ rayon-core 1.13.0 · LICENSE-APACHE
 regex 1.13.2 · LICENSE-APACHE
 regex-automata 0.4.19 · LICENSE-APACHE
 regex-syntax 0.8.12 · LICENSE-APACHE
-rustix 1.1.6 · LICENSE-APACHE
+rustix 1.1.7 · LICENSE-APACHE
 smallbitvec 2.6.1 · LICENSE-APACHE
 smallvec 1.16.7 · LICENSE-APACHE
 stable_deref_trait 1.2.1 · LICENSE-APACHE
@@ -1297,7 +1326,7 @@ itoa 1.0.18 · LICENSE-MIT
 proc-macro2 1.0.107 · LICENSE-MIT
 quote 1.0.47 · LICENSE-MIT
 rustc-hash 2.1.5 · LICENSE-MIT
-rustix 1.1.6 · LICENSE-MIT
+rustix 1.1.7 · LICENSE-MIT
 serde 1.0.230 · LICENSE-MIT
 serde_core 1.0.230 · LICENSE-MIT
 serde_derive 1.0.230 · LICENSE-MIT
@@ -2131,7 +2160,7 @@ use or other dealings in these Data Files or Software without prior
 written authorization of the copyright holder.
 
 ============================================================================
-rustix 1.1.6 · COPYRIGHT
+rustix 1.1.7 · COPYRIGHT
 
 Short version for non-lawyers:
 
@@ -2164,7 +2193,7 @@ is licensed under:
 at your option.
 
 ============================================================================
-rustix 1.1.6 · LICENSE-Apache-2.0_WITH_LLVM-exception
+rustix 1.1.7 · LICENSE-Apache-2.0_WITH_LLVM-exception
 wasi-libc · LICENSE-APACHE-LLVM
 
                                  Apache License
@@ -2645,6 +2674,7 @@ DEALINGS IN THE SOFTWARE.
 
 ============================================================================
 smallvec 1.16.7 · LICENSE-MIT
+smallvec 2.0.0 · LICENSE
 
 Copyright (c) 2018 The Servo Project Developers
 
@@ -4485,14 +4515,14 @@ Third-party notices for the ts-rust TypeScript 7 engine
 
 The ts-rust engine uses ts_rust.wasm and the browser host from ts-rust-wasm.
 The fork adds a persistent language service and workspace updates.
-https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.1
+https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.2
 https://github.com/pingdotgg/ts-rust/tree/8ff1f8db21d4bd6d0aea28e3b28da1c7883b3fe5
 
 The build uses the modified Rust 1.100.1 standard library and the WASI C
 library. See the Rust 1.101.0 in-tree notices and license texts above,
 the Rust supplemental notices, and the wasi-libc and emmalloc sections.
 https://github.com/rust-lang/rust/tree/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
-https://github.com/ShaulLavo/ts-rust/blob/wasm-lsp-v0.1.1/scripts/wasm/std.patch
+https://github.com/ShaulLavo/ts-rust/blob/wasm-lsp-v0.1.2/scripts/wasm/std.patch
 
 Each entry lists the version used here. The indented references point to
 matching license texts and notices earlier in this file.

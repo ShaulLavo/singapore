@@ -1,6 +1,7 @@
 export {
   BUFFER_CHUNK_SIZE,
   appendChunksToBuffers,
+  bufferBranch,
   bufferSpanAt,
   bufferStorageIdentity,
   bufferStoreExtent,
@@ -12,6 +13,8 @@ export {
   extendTailChunk,
   getBufferText,
   pieceLineBreakOffsets,
+  sharedBufferLimits,
+  type BufferBranch,
 } from './buffers'
 
 export { compactTombstones, type TombstoneCompactionResult } from './compaction'
@@ -42,10 +45,16 @@ export {
   reclaimSnapshotStorage,
   type TextReclamationResult,
 } from './reclamation'
-export { buildReverseIndex, reverseIndexEntries, reverseIndexSlot } from './reverseIndex'
+export {
+  anchoredUnit,
+  buildReverseIndex,
+  reverseIndexEntries,
+  reverseIndexSlot,
+} from './reverseIndex'
 export { createNormalizedSnapshot, createSnapshot } from './snapshot'
 export { splitsPairInText } from './surrogates'
 export { TextPage, TextPageOwner, TextPageRegistry } from './textPages'
+export { diffPieceTableUnits, type UnitReplacement } from './unitDiff'
 export {
   collectTextInRange,
   findOriginalPiece,

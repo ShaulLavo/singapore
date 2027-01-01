@@ -3,7 +3,6 @@ import type { PieceTableAnchor, PieceTableSnapshot } from '@singapore-editor/tex
 import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
-  DocumentSessionChangeKind,
   DocumentSessionReconcileOptions,
   DocumentSessionSelectionOptions,
   DocumentSessionSelectionRange,
@@ -15,6 +14,8 @@ import type {
   EditorViewSession,
 } from './model/documentSession'
 import type { DocumentTextSnapshot } from './model/documentTextSnapshot'
+import { DocumentSessionChangeKind } from './model/documentSessionChangeKind'
+import { createAnchorFollower, followSelections } from './model/livePositions'
 import { reconcileSelections } from './model/reconciliation'
 import {
   createAnchorSelection,
@@ -382,6 +383,23 @@ export function mapViewSelections(
   }
 }
 
+/** Moves the views that did not make a change through it, before anyone hears about it. */
+export function followViewSelections(
+  buffer: EditorTextBuffer,
+  sourceView: EditorViewSession | null | undefined,
+  before: PieceTableSnapshot,
+  change: DocumentSessionChange,
+): void {
+  const follow = createAnchorFollower(before, change)
+  if (!follow) return
+  for (const view of liveBufferViews(buffer)) {
+    if (view === sourceView) continue
+    const current = view.getSelections()
+    const next = followSelections(current, follow)
+    if (next !== current) view.acceptBufferSelections(next)
+  }
+}
+
 export function capturePublishedViewSelections(
   buffer: EditorTextBuffer,
   change: DocumentSessionChange,
@@ -424,14 +442,21 @@ export function createInitialSelectionSet(
 }
 
 export function selectionsAfterProgrammaticEdit(
+  before: PieceTableSnapshot,
   snapshot: PieceTableSnapshot,
+  edits: readonly TextEdit[],
   current: SelectionSet<PieceTableAnchor>,
   { selection, selections }: Pick<DocumentSessionApplyEditsOptions, 'selection' | 'selections'>,
 ): SelectionSet<PieceTableAnchor> {
   if (selections) return createNormalizedSelectionSetForSnapshot(snapshot, selections, {})
   if (selection) return createNormalizedSelectionSetForSnapshot(snapshot, [selection], {})
   if (current.normalizedFor === snapshot) return current
-  return markSelectionSetDirty(current)
+  const follow = createAnchorFollower(before, {
+    kind: DocumentSessionChangeKind.edit,
+    edits,
+    snapshot,
+  })
+  return markSelectionSetDirty(follow ? followSelections(current, follow) : current)
 }
 
 export function createNormalizedSelectionSetForSnapshot(

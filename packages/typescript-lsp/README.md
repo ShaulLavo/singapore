@@ -43,7 +43,7 @@ configuration files it extends. TypeScript 6 uses the nearest matching project a
 
 ## Choose a version
 
-TypeScript 7 uses [ts-rust](https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.1) by default.
+TypeScript 7 uses [ts-rust](https://github.com/ShaulLavo/ts-rust/releases/tag/wasm-lsp-v0.1.2) by default.
 Select TypeScript 6 for cross-project renames, missing code actions or a custom library loader.
 
 ```ts
@@ -61,7 +61,7 @@ the server you supply.
 
 - **ts-rust** runs one persistent compiler in the worker. It accepts edits to open files
   and does not require WebAssembly JavaScript Promise Integration (JSPI).
-- **[tsrs](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.5)** runs a WASI
+- **[tsrs](https://github.com/ShaulLavo/tsrs/releases/tag/wasi-lsp-v0.1.6)** runs a WASI
   language server. It needs [JSPI](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Suspending)
   and reports a startup error through `onError` if the browser lacks it. Verify the vendored
   module with `sha256sum -c tsrs-lsp.wasm.sha256` inside `packages/typescript-lsp/assets`.

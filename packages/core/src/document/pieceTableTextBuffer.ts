@@ -92,6 +92,7 @@ import {
   captureReconciledViewSelections,
   capturePublishedViewSelections,
   createInitialSelectionSet,
+  followViewSelections,
   selectionsAfterProgrammaticEdit,
   mapViewSelections,
 } from './viewSession'
@@ -115,6 +116,7 @@ type BufferTransition = {
   readonly revision?: Omit<DocumentEditChainRecord, 'revisionBefore' | 'revisionAfter'>
   readonly createChange: () => DocumentSessionChange
   readonly sourceView?: EditorViewSession | null
+  /** The source view takes the change's selections, and every other view follows its edits. */
   readonly updateSelections?: boolean
   readonly origin?: EditorTextBufferChange['origin']
   readonly author?: unknown
@@ -338,7 +340,13 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       return appendTiming(this.createChange('none', []), 'session.applyEdits', start)
     }
 
-    const nextSelections = selectionsAfterProgrammaticEdit(nextSnapshot, selections, options)
+    const nextSelections = selectionsAfterProgrammaticEdit(
+      this.history.current,
+      nextSnapshot,
+      effectiveEdits,
+      selections,
+      options,
+    )
     return appendTiming(
       this.commitEdit(nextSnapshot, nextSelections, effectiveEdits, {
         history: options.history ?? 'record',
@@ -657,6 +665,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     this.settleAuthoredHistory(snapshot)
     this.typingRun = null
     mapViewSelections(this, previous.current, snapshot, edits)
+    sourceView?.acceptBufferSelections(this.history.selections)
     const transaction: DocumentTransaction = {
       edits,
       inverseEdits: invertTextEdits(previous.current, edits),
@@ -675,7 +684,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       },
       createChange: () => this.createChange(kind, edits, transaction),
       sourceView,
-      updateSelections: true,
       origin: kind === DocumentSessionChangeKind.checkout ? 'undo' : kind,
     })
   }
@@ -935,8 +943,10 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       })
     }
     const change = transition.createChange()
-    if (transition.updateSelections)
+    if (transition.updateSelections) {
       transition.sourceView?.acceptBufferSelections(change.selections)
+      followViewSelections(this, transition.sourceView, textSnapshotBefore.snapshot, change)
+    }
     if (this.subscribers > 0) capturePublishedViewSelections(this, change)
     const syncPointAfter = this.editChain.point
     const event: EditorTextBufferChange = {

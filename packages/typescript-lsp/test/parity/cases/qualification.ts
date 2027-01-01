@@ -4,6 +4,7 @@ import { hasSemanticTokens, records } from '../validators'
 import { ALIAS_CASES } from './aliases'
 import { answer, change, close, Code, documentAt, errorCodes, Method } from './checks'
 import { CORE_CASES } from './core'
+import { MARKED_CASES } from './marked'
 import { DISCOVERY_CASES, MEMBERSHIP_CASES } from './membership'
 import { applyAction } from './navigation'
 import { PACKAGE_CASES } from './packages'
@@ -33,7 +34,10 @@ const repair = answer(
 // spelling fix, deferred code actions or Extract for these examples.
 const extract = 'extract-refactor'
 const sixOnly = new Set([Method.action, 'codeAction/resolve', extract])
-export const SMOKE_CASES = CORE_CASES.filter((row) => !sixOnly.has(row.id)).concat(repair)
+export const SMOKE_CASES = CORE_CASES.filter((row) => !sixOnly.has(row.id)).concat(
+  repair,
+  MARKED_CASES,
+)
 
 const spelling = answer(
   'applied preferred spelling fix',
@@ -122,4 +126,5 @@ export const QUALIFICATION_CASES = CORE_CASES.concat(
   PATH_CASES,
   PACKAGE_CASES,
   ALIAS_CASES,
+  MARKED_CASES,
 )

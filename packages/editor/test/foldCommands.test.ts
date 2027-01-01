@@ -296,6 +296,20 @@ describe('fold commands', () => {
     expect(visibleText()).not.toContain('    inner()')
   })
 
+  it.each(['!', '\n'])('folds the last block after %j is deleted behind it', (tail) => {
+    const text = `if a:\n  one\n  two${tail}`
+    editor.setText(text)
+    editor.setSelection(text.length)
+    editor.dispatchCommand('deleteBackward')
+    editor.dispatchCommand('undo')
+    editor.dispatchCommand('redo')
+
+    editor.fold(0)
+    expect(visibleText()).toContain('if a:')
+    expect(visibleText()).not.toContain('one')
+    expect(visibleText()).not.toContain('two')
+  })
+
   it('folds and unfolds the region at the caret from the keyboard', async () => {
     await openTree(2)
 

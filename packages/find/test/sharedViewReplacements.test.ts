@@ -3,6 +3,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
+  createPieceTableSnapshot,
   type EditorCommandId,
 } from '@singapore-editor/core'
 import { Editor, type EditorOptions, setHighlightRegistry } from '@singapore-editor/dom'
@@ -242,4 +243,84 @@ test('a selection listener edit carries the current match onto the committed tex
   )
   expect(editor.materializeFullText()).toBe('PREFIXfoo foo abc')
   expect(currentMatches).toEqual(['foo'])
+})
+
+const removeLetter = { from: 4, to: 5, text: '' }
+
+test.each([
+  ['this editor', (editor: Editor) => void editor.edit(removeLetter)],
+  [
+    'another view',
+    (editor: Editor) =>
+      void createEditorBufferSession(editor.getBufferSession()!.buffer).applyEdits([removeLetter]),
+  ],
+  [
+    'a reconciled edit',
+    (editor: Editor) =>
+      editor.reconcile(createPieceTableSnapshot('foo  foo end'), [], { edits: [removeLetter] }),
+  ],
+])('Replace All stays in its scope after %s deletes the letter beside it', (_name, remove) => {
+  const editor = mount({
+    defaultText: 'a foo end',
+    plugins: [find({ seedSearchStringFromSelection: 'never' })],
+  })
+  editor.setSelection(0)
+  editor.insertText('foo ')
+  editor.setSelection(5, 9)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  remove(editor)
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe('foo  BAR end')
+})
+
+test('Replace All stays in its scope after a checkout over two separate deletions', () => {
+  const editor = mount({ defaultText: 'a foo x foo end', plugins: [find()] })
+  const { buffer } = editor.getBufferSession()!
+  const old = buffer.getHistoryGraph().currentId
+  editor.edit({ from: 6, to: 7, text: '' })
+  editor.edit({ from: 11, to: 12, text: '' })
+  const latest = buffer.getHistoryGraph().currentId
+  buffer.checkoutHistoryState(old)
+  editor.setSelection(0, 6)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  buffer.checkoutHistoryState(latest)
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe('a BAR  foo nd')
+})
+
+test('Replace All stays in its scope after an undo past a reconcile', () => {
+  const lines = Array.from({ length: 40 }, (_, index) => `foo ${index}\n`).join('')
+  const editor = mount({ defaultText: `const a = 1\n${lines}end\n`, plugins: [find()] })
+  const end = editor.materializeFullText().indexOf('end')
+  editor.edit({ from: end, to: end + 3, text: 'END!' })
+  editor
+    .getBufferSession()!
+    .reconcile(
+      createPieceTableSnapshot(editor.materializeFullText().replace('a = 1', 'b = 2')),
+      [],
+      { edits: [{ from: 6, to: 11, text: 'b = 2' }] },
+    )
+  const scope = editor.materializeFullText().indexOf('foo 20')
+  editor.setSelection(scope, scope + 7)
+  editor.get(find)?.openReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  setInput(editor, 'Find', 'foo')
+  setInput(editor, 'Replace', 'BAR')
+
+  editor.dispatchCommand('undo')
+  editor.get(find)?.replaceAll()
+
+  expect(editor.materializeFullText()).toBe(
+    `const a = 1\n${lines.replace('foo 20', 'BAR 20')}end\n`,
+  )
 })

@@ -1,5 +1,16 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.28
+
+### Patch Changes
+
+- c7bd752: Rename and find references at the right place in files that start with a byte order mark, with the default `ts-rust` engine.
+- Updated dependencies [a8e2e6c]
+- Updated dependencies [6c05810]
+  - @singapore-editor/dom@0.2.25
+  - @singapore-editor/core@0.2.21
+  - @singapore-editor/lsp@0.2.23
+
 ## 0.2.27
 
 ### Patch Changes

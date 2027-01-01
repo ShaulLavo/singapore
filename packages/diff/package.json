@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/diff",
-  "version": "0.2.25",
+  "version": "0.2.26",
   "description": "Stacked and split diffs with inline changes for the Singapore editor.",
   "keywords": [
     "browser",
