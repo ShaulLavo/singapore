@@ -1,5 +1,12 @@
 # @singapore-editor/collab
 
+## 0.0.10
+
+### Patch Changes
+
+- Updated dependencies [fb70a53]
+  - @singapore-editor/textbuffer@0.2.13
+
 ## 0.0.9
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.29
+
+### Patch Changes
+
+- c14fc49: Update the TypeScript 7 tsrs worker to tsrs 0.1.7. It keeps running when files, folders or configs of connected projects are deleted and in projects with many folders, and it offers imports from files that were added together with a `tsconfig.json` change.
+- efdb340: Update the TypeScript 7 tsrs worker to tsrs 0.1.6. Files that start with a byte order mark now get correct columns on their first line before they are opened, and formatting keeps the mark.
+- Updated dependencies [fb70a53]
+  - @singapore-editor/core@0.2.22
+  - @singapore-editor/dom@0.2.26
+  - @singapore-editor/lsp@0.2.24
+
 ## 0.2.28
 
 ### Patch Changes
