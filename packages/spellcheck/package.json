@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/spellcheck",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "description": "Worker-based English spellchecking for the Singapore editor and standalone text.",
   "keywords": [
     "browser",

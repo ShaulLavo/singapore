@@ -1,5 +1,11 @@
 # @singapore-editor/textbuffer
 
+## 0.2.14
+
+### Patch Changes
+
+- bc6b78f: Keep collaborators, workers and synced text correct when a change deletes or replaces an emoji next to a similar one.
+
 ## 0.2.13
 
 ### Patch Changes
