@@ -102,13 +102,17 @@ That is wrong for a caret, a selection or a search scope, because the next keyst
 
 1. An endpoint whose unit survives keeps its anchor. Only the unit on its bias side counts, because that side decides the offset.
 2. An endpoint whose unit was deleted takes its offset from before the change, maps it through the change, and is anchored again there. The caret above stays at 1.
-3. An endpoint at the edge of a replaced range stays at that edge. With `a` selected in `axb`, replacing `x` with `y` leaves only `a` selected. An endpoint inside the replaced range goes before the new text with left bias and after it with right bias.
+3. An endpoint at the edge of a replaced range stays at that edge. With `a` selected in `axb`, replacing `x` with `y` leaves only `a` selected. An endpoint inside the replaced range goes before the new text with left bias and after it with right bias. It doesn't pass a second range that touches the first, so endpoints never change their order.
 4. A range that is held by its own first and last unit, such as a coloured word, shrinks past the new text when it loses one of them.
 5. At its own end of the document, a left endpoint becomes `min` and a right endpoint becomes `max`.
 6. When undo, redo or checkout brings back a unit that the endpoint held before, right beside it, its old anchor returns, so a selection reopens around restored text.
 7. When history reaches a branch or a document that doesn't share the anchor's buffer ids, the endpoint is mapped by its offset.
 
 Within one document, no endpoint passes text that is there before and after the change. An edit lists exactly what it replaced. A history move may not: a checkout publishes one edit that spans everything between its first and last difference. Endpoints then follow `diffPieceTableUnits`, which compares the two states by where each unit was inserted and gives every separate replacement.
+
+Replacements that touch are one run to that comparison. Undo and redo of recorded edits publish those edits, and they still tell the border, so redo moves endpoints as the edit did. A checkout doesn't know the border: an endpoint there counts as inside the whole run. In `ab` with `a` selected, replacing both letters one by one in the same batch leaves only the new first letter selected, and a checkout back to that state selects both.
+
+An edit can ask for the opposite with `takesInReplacedText`. The selections that follow it then take in replaced text at their edges. Join Lines does this for its separators.
 
 A reconcile starts another document, and units of two documents can't be compared. When undo, redo or checkout goes past a reconcile, an endpoint in the one published edit keeps its distance from the start of that edit, as far as the new text goes. That keeps a selection from spreading over the edit, but its ends can still pass text that stayed.
 

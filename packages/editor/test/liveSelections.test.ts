@@ -141,3 +141,22 @@ describe('an endpoint at the edge of a replaced range', () => {
     expect(editor.materializeFullText()).toBe(typed)
   })
 })
+
+describe('Join Lines', () => {
+  it('keeps every caret across blank lines', () => {
+    const editor = mount('a\n\n\nb')
+    editor.setSelections([1, 2, 3, 4].map((anchor) => ({ anchor })))
+    editor.dispatchCommand('editor.action.joinLines')
+    editor.insertText('!')
+    expect(editor.materializeFullText()).toBe('a! !b')
+  })
+
+  it('keeps a caret behind the letter that was just typed', () => {
+    const editor = mount('a\nb')
+    editor.setSelection(1)
+    editor.insertText('k')
+    editor.dispatchCommand('editor.action.joinLines')
+    editor.insertText('!')
+    expect(editor.materializeFullText()).toBe('ak! b')
+  })
+})

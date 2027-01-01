@@ -228,6 +228,24 @@ describe('tracked document ranges', () => {
     })
   })
 
+  it('moves ordered ranges as it moves each alone after replacements that touch', () => {
+    editor.setText('abcdefghijklmnop')
+    const ranges = Array.from({ length: 16 }, (_, index) => ({ start: 0, end: index + 1 }))
+    const together = captured.track!(ranges)
+    const alone = ranges.map((range) => captured.track!([range]))
+
+    editor.edit({ from: 4, to: 4, text: '!' })
+    editor.edit([
+      { from: 0, to: 2, text: 'X' },
+      { from: 2, to: 3, text: 'YZ' },
+    ])
+    editor.edit({ from: 3, to: 4, text: 'Q' })
+
+    expect(editor.materializeFullText()).toBe('XYZQ!efghijklmnop')
+    expect(together.resolve()).toEqual(alone.flatMap((tracked) => tracked.resolve()))
+    expect(together.resolve()[0]).toEqual({ start: 0, end: 1 })
+  })
+
   it('moves ordered ranges as it moves the same ranges in any order', () => {
     const letters = 'abcdefghijklmnopqrstuvwxyz'
     let seed = 16

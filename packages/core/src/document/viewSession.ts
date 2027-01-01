@@ -15,9 +15,10 @@ import type {
 } from './model/documentSession'
 import type { DocumentTextSnapshot } from './model/documentTextSnapshot'
 import { DocumentSessionChangeKind } from './model/documentSessionChangeKind'
-import { createAnchorFollower, followSelections } from './model/livePositions'
+import { createAnchorFollower, followSelections, type AnchorFollower } from './model/livePositions'
 import { reconcileSelections } from './model/reconciliation'
 import {
+  anchorBias,
   createAnchorSelection,
   createSelectionIdFactory,
   createSelectionSet,
@@ -446,7 +447,11 @@ export function selectionsAfterProgrammaticEdit(
   snapshot: PieceTableSnapshot,
   edits: readonly TextEdit[],
   current: SelectionSet<PieceTableAnchor>,
-  { selection, selections }: Pick<DocumentSessionApplyEditsOptions, 'selection' | 'selections'>,
+  {
+    selection,
+    selections,
+    takesInReplacedText,
+  }: Pick<DocumentSessionApplyEditsOptions, 'selection' | 'selections' | 'takesInReplacedText'>,
 ): SelectionSet<PieceTableAnchor> {
   if (selections) return createNormalizedSelectionSetForSnapshot(snapshot, selections, {})
   if (selection) return createNormalizedSelectionSetForSnapshot(snapshot, [selection], {})
@@ -456,7 +461,9 @@ export function selectionsAfterProgrammaticEdit(
     edits,
     snapshot,
   })
-  return markSelectionSetDirty(follow ? followSelections(current, follow) : current)
+  if (!follow) return markSelectionSetDirty(current)
+  const takeIn: AnchorFollower = (anchor) => follow(anchor, anchorBias(anchor))
+  return markSelectionSetDirty(followSelections(current, takesInReplacedText ? takeIn : follow))
 }
 
 export function createNormalizedSelectionSetForSnapshot(

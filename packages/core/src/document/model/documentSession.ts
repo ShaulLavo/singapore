@@ -359,6 +359,8 @@ export type DocumentSessionApplyEditsOptions = {
   readonly history?: DocumentSessionEditHistoryMode
   readonly selection?: DocumentSessionEditSelection
   readonly selections?: readonly DocumentSessionEditSelection[]
+  /** Selections that follow the edit take in replaced text they touch, and don't stay at its edge. */
+  readonly takesInReplacedText?: boolean
 }
 
 export type DocumentTransactionMetadata = {

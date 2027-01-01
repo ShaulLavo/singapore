@@ -226,6 +226,38 @@ describe('selections in another view', () => {
     },
   )
 
+  it.each([
+    {
+      name: 'two letters that are replaced apart',
+      selection: [0, 1],
+      edits: [
+        { from: 0, to: 1, text: 'X' },
+        { from: 1, to: 2, text: 'Y' },
+      ],
+      moved: [[0, 1]],
+    },
+    {
+      name: 'an insertion and the letter behind it',
+      selection: [1, 1],
+      edits: [
+        { from: 1, to: 1, text: 'x' },
+        { from: 1, to: 2, text: 'Y' },
+      ],
+      moved: [[2, 2]],
+    },
+  ])('move on redo as they did with the edit: $name', ({ selection, edits, moved }) => {
+    const session = createEditorBufferSession(createEditorTextBuffer('ab'))
+    const peer = peerOf(session)
+    peer.setSelection(selection[0]!, selection[1]!)
+
+    session.applyEdits(edits)
+    expect(offsets(peer)).toEqual(moved)
+    session.undo()
+    expect(offsets(peer)).toEqual([selection])
+    session.redo()
+    expect(offsets(peer)).toEqual(moved)
+  })
+
   it('ignore text typed on another branch of history', () => {
     const session = createEditorBufferSession(createEditorTextBuffer('one two'))
     const peer = peerOf(session)

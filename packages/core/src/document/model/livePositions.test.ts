@@ -38,8 +38,12 @@ const POSITIONS = Array.from(TEXT, (_, unit) => [
 
 type Position = (typeof POSITIONS)[number]
 
-const covers = (edits: readonly TextEdit[], offset: number): boolean =>
-  edits.some((edit) => edit.from < offset && offset < edit.to)
+/** An offset inside replaced text goes to the edge on its bias side. */
+function edgeOf(edits: readonly TextEdit[], { offset, bias }: Position): Position {
+  const replaced = edits.find((edit) => edit.from < offset && offset < edit.to)
+  if (!replaced) return { offset, bias }
+  return { offset: bias === AnchorBias.left ? replaced.from : replaced.to, bias }
+}
 
 /** Applies only what the batch does before the offset. Right bias lets an insertion at it go first. */
 function endOfTextBefore(edits: readonly TextEdit[], { offset, bias }: Position): number {
@@ -50,8 +54,8 @@ function endOfTextBefore(edits: readonly TextEdit[], { offset, bias }: Position)
 }
 
 // Text that was opened whole has nothing newer beside it, so its anchors already answer what a
-// position inside a deletion should do. At the edge of a deletion only a unit of the range itself
-// takes its offset along. Otherwise the offset stays behind the text that was before it.
+// position that is held by a deleted unit of its own range should do. Any other offset stays behind
+// the text that was before it, so two offsets never change their order.
 it.each([
   { range: 'no range', inward: undefined },
   { range: 'the range behind it', inward: AnchorBias.right },
@@ -66,9 +70,9 @@ it.each([
     for (const position of POSITIONS) {
       const { offset, bias } = position
       const expected =
-        bias === inward || covers(edits, offset)
+        bias === inward
           ? resolveAnchor(after, anchorAt(fresh, offset, bias)).offset
-          : endOfTextBefore(edits, position)
+          : endOfTextBefore(edits, edgeOf(edits, position))
       const actual = map(offset, bias, inward)
       compared++
       if (actual !== expected) failures.push({ edits, bias, offset, actual, expected })

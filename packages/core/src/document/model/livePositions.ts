@@ -92,9 +92,12 @@ function mapRight({ edits, shifts }: PreparedBatch, offset: number, inward?: Anc
   if (edit.from === offset && inward !== AnchorBias.right) return mapped
   mapped += edit.length
   for (let at = index + 1; edits[at]?.from === edit.to; at += 1) {
+    const replacesNext = removesText(edits[at]!)
+    // An offset between the two stays there, and one before it can't pass it.
+    if (replacesNext && inward !== AnchorBias.right) break
     mapped += edits[at]!.length
     // A second deletion starts its own gap.
-    if (removesText(edits[at]!)) break
+    if (replacesNext) break
   }
   return mapped
 }
@@ -225,13 +228,34 @@ export function createAnchorFollower(
 /**
  * A history move can publish one edit for several changes, and that edit spans text that never
  * changed. Positions follow the separate changes, which the two states still tell apart.
+ *
+ * Changes that touch are one run to that comparison. Edits that fill a run know the borders in it.
  */
 function followedReplacements(
   before: PieceTableSnapshot,
   { kind, edits, snapshot }: FollowedChange,
 ): readonly UnitReplacement[] {
-  const separate = movesHistory(kind) ? diffPieceTableUnits(before, snapshot) : null
-  return separate ?? unitReplacements(edits)
+  const published = unitReplacements(edits)
+  const runs = movesHistory(kind) ? diffPieceTableUnits(before, snapshot) : null
+  if (!runs) return published
+  let next = 0
+  return runs.flatMap((run) => {
+    const first = next
+    while (next < published.length && published[next]!.from <= run.to) next += 1
+    const parts = published.slice(first, next)
+    return fillRun(parts, run) ? parts : [run]
+  })
+}
+
+function fillRun(parts: readonly UnitReplacement[], run: UnitReplacement): boolean {
+  if (parts[0]?.from !== run.from || parts.at(-1)!.to !== run.to) return false
+  let removed = 0
+  let inserted = 0
+  for (const { from, to, length } of parts) {
+    removed += to - from
+    inserted += length
+  }
+  return removed === run.to - run.from && inserted === run.length
 }
 
 /** Only history reaches another document without the exact edits. A reconcile is given them. */

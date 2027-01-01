@@ -981,6 +981,7 @@ export class InputEditing {
           action.edits,
           command === 'editor.action.insertLineAfter' ? 'end' : 'start',
         ),
+      takesInReplacedText: action.takesInReplacedText,
     })
     this.applyChange(mergeChangeTimings(change, selectionChange), action.timingName, start, {
       revealOffset:
