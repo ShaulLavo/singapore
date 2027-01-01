@@ -65,6 +65,7 @@ export function repeatedCaretEdits(
     // Otherwise the edit may be an unrelated rewrite before all the carets.
     if (edits.length > 0 && from < previous + suffix) return
     if (!edit.text.startsWith(text, from + shift)) return
+    if (splitsPair(current, from) || splitsPair(current, to)) return
     if (from !== edit.from && !sameInput(current, edit.from, from, to)) return
     let matches = true
     forEachTextWindow(current, previous, from, (part, offset) => {

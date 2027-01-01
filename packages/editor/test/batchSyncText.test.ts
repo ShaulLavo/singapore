@@ -86,6 +86,17 @@ test('a parent transformation keeps the local caret and the other view’s selec
   expect(second.getText()).toBe('ASSBC')
 })
 
+test.each([
+  { text: '👎\ud83dab', synced: '👍\udc4e👍ab' },
+  { text: '👎\ud83da', synced: '👍\udc4e👍a' },
+])('sync keeps the whole text when repeated changes would cut an emoji: $text', (example) => {
+  const [editor, other] = sharedEditors(example.text)
+  editor.setSelections([{ anchor: 2 }, { anchor: 4 }])
+  editor.syncText(example.synced)
+  expect(editor.getText()).toBe(example.synced)
+  expect(other.getText()).toBe(example.synced)
+})
+
 const replaceSteps = {
   syncText: (editor: Editor, text: string) => editor.syncText(text),
   replaceText: (editor: Editor, text: string) => editor.replaceText(text),
