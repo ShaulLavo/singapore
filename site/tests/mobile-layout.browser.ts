@@ -156,7 +156,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
               example.locator('.example-prepared .editor-virtualized'),
               staticRows,
             )
-            await page.screenshot({ path: join(evidence, `${label}.png`), fullPage: true })
             const geometry = await example.evaluate((element) => {
               const frame = element.querySelector<HTMLElement>('.example-prepared')!
               const editor = element.querySelector<HTMLElement>('.editor-virtualized')!

@@ -128,10 +128,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             expect(await page.locator('#doc p').count()).toBeGreaterThan(0)
             const first = page.locator('[data-example]').first()
             await expect.poll(() => first.getAttribute('data-example-ready')).toBe('')
-            await page.screenshot({
-              path: join(evidence, `${engine}-${width}-static.png`),
-              fullPage: true,
-            })
             const preparedGeometry = await geometry(page)
             expect(preparedGeometry.examples).toEqual(staticGeometry.examples)
             expect(
@@ -387,12 +383,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
               expect(
                 frames.filter((frame) => frame.roots > 0).every((frame) => frame.missing === 0),
               ).toBe(true)
-              await page.screenshot({
-                path: join(
-                  evidence,
-                  `${engine}-${path === '/' ? 'home' : 'docs'}-reload-${reload}.png`,
-                ),
-              })
             }
           } finally {
             await context.close()
@@ -440,10 +430,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             )
             expect((await geometry(page)).document).toBeLessThanOrEqual(width)
             expect(await page.getByRole('button', { name: /Edit/ }).count()).toBe(0)
-            await page.screenshot({
-              path: join(evidence, `${engine}-${width}-no-js.png`),
-              fullPage: true,
-            })
           } finally {
             await context.close()
           }
