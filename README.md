@@ -2,6 +2,8 @@
 
 Singapore is a code editor for the browser. You can add syntax highlighting, search or a minimap to an open editor without losing the selection or undo history.
 
+It also has a [Markdown editor](packages/markdown/README.md), [diff views](packages/diff/README.md), [live collaboration](packages/collaboration/README.md) and components for React and Solid.
+
 [Live demo](https://singapore.shaulavo.dev/demo/) · [Quick start](https://singapore.shaulavo.dev/docs/start-here/quick-start/) · [Plugin examples](packages/singapore/README.md)
 
 ## Start with plain text
