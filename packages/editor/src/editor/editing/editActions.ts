@@ -42,6 +42,7 @@ import {
   type RowRange,
 } from '../lineMap'
 import { rangeInRowWindow } from '../view/rowWindow'
+import { lowerBound } from '../../virtualization/viewport/rowHeightIndex'
 import { HorizontalDirection } from '../../text/horizontalDirection'
 
 export type EditorEditActionCommandId =
@@ -473,7 +474,30 @@ function joinLinesAction(
     }
   }
 
-  return { edits, timingName: 'editor.joinLines' }
+  return {
+    edits,
+    selections: selectionsAfterJoins(selections, edits),
+    timingName: 'editor.joinLines',
+  }
+}
+
+/** A selection takes in the separators it touches, and a caret goes behind its separator. */
+function selectionsAfterJoins(
+  selections: readonly ResolvedSelection[],
+  joins: readonly TextEdit[],
+): readonly DocumentSessionEditSelection[] {
+  const shifts = [0]
+  for (const { from, to, text } of joins) shifts.push(shifts.at(-1)! + text.length - (to - from))
+
+  return selections.map((selection) => {
+    let index = lowerBound(joins.length, (join) => joins[join]!.to, selection.startOffset)
+    const start = Math.min(selection.startOffset, joins[index]?.from ?? Infinity) + shifts[index]!
+    let end = selection.endOffset
+    for (; joins[index] && joins[index]!.from <= end; index += 1)
+      end = Math.max(end, joins[index]!.to)
+    end += shifts[index]!
+    return selectionRangeWithAffinity(selection, selection.collapsed ? end : start, end)
+  })
 }
 
 /** Duplicates the selected text, or the whole line when the caret is collapsed. */

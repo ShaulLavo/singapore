@@ -24,7 +24,11 @@ export type FollowedChange = {
   readonly snapshot: PieceTableSnapshot
 }
 
-type OffsetMapper = (offset: number, bias: AnchorBias) => number
+/**
+ * `inward` is the bias that points into the offset's own range. With that bias the offset holds a
+ * unit of the range, as at the end of a coloured word. A caret or a selection never does.
+ */
+type OffsetMapper = (offset: number, bias: AnchorBias, inward?: AnchorBias) => number
 
 type PreparedBatch = {
   readonly edits: readonly UnitReplacement[]
@@ -35,16 +39,22 @@ type PreparedBatch = {
 /**
  * Where an offset in the text before one batch lands in the text after it.
  *
- * An offset whose unit is replaced goes before the new text with left bias and after it with right
- * bias.
+ * An offset inside replaced text goes before the new text with left bias and after it with right
+ * bias. At the edge of replaced text it stays at that edge, but a range that loses the unit it is
+ * held by shrinks past the new text.
  */
 export function createOffsetMapper(edits: readonly UnitReplacement[]): OffsetMapper {
   const batch = prepareBatch(edits)
-  return (offset, bias) => mapOffset(batch, offset, bias)
+  return (offset, bias, inward) => mapOffset(batch, offset, bias, inward)
 }
 
-const mapOffset = (batch: PreparedBatch, offset: number, bias: AnchorBias): number =>
-  bias === AnchorBias.left ? mapLeft(batch, offset) : mapRight(batch, offset)
+const mapOffset = (
+  batch: PreparedBatch,
+  offset: number,
+  bias: AnchorBias,
+  inward?: AnchorBias,
+): number =>
+  bias === AnchorBias.left ? mapLeft(batch, offset, inward) : mapRight(batch, offset, inward)
 
 export const unitReplacements = (edits: readonly TextEdit[]): readonly UnitReplacement[] =>
   edits.map(({ from, to, text }) => ({ from, to, length: text.length }))
@@ -61,23 +71,26 @@ function prepareBatch(edits: readonly UnitReplacement[]): PreparedBatch {
 }
 
 /** Left bias holds the unit before the offset. */
-function mapLeft({ edits, shifts }: PreparedBatch, offset: number): number {
+function mapLeft({ edits, shifts }: PreparedBatch, offset: number, inward?: AnchorBias): number {
   const index = firstEditReaching(edits, offset)
   const edit = edits[index]
   if (!edit || edit.from >= offset) return offset + shifts[index]!
 
   let mapped = edit.from + shifts[index]!
+  if (edit.to === offset && inward !== AnchorBias.left) return mapped + edit.length
   for (let at = index - 1; edits[at]?.from === edit.from; at -= 1) mapped -= edits[at]!.length
   return mapped
 }
 
 /** Right bias holds the unit after the offset. */
-function mapRight({ edits, shifts }: PreparedBatch, offset: number): number {
+function mapRight({ edits, shifts }: PreparedBatch, offset: number, inward?: AnchorBias): number {
   const index = firstEditReaching(edits, offset + 1)
   const edit = edits[index]
   if (!edit || edit.from > offset) return offset + shifts[index]!
 
-  let mapped = edit.from + shifts[index]! + edit.length
+  let mapped = edit.from + shifts[index]!
+  if (edit.from === offset && inward !== AnchorBias.right) return mapped
+  mapped += edit.length
   for (let at = index + 1; edits[at]?.from === edit.to; at += 1) {
     mapped += edits[at]!.length
     // A second deletion starts its own gap.
@@ -119,7 +132,7 @@ function firstEditReaching(edits: readonly UnitReplacement[], offset: number): n
 
 export const removesText = ({ from, to }: Pick<TextEdit, 'from' | 'to'>): boolean => to > from
 
-export type AnchorFollower = (anchor: PieceTableAnchor) => PieceTableAnchor
+export type AnchorFollower = (anchor: PieceTableAnchor, inward?: AnchorBias) => PieceTableAnchor
 
 /** The text an anchor's buffer ids belong to. Outside it they can name other text. */
 type AnchorSpace = {
@@ -195,14 +208,14 @@ export function createAnchorFollower(
     return replaced.find((earlier) => returnsBeside(offset, earlier))?.anchor
   }
 
-  return (anchor) => {
+  return (anchor, inward) => {
     const replaced = replacedAnchors.get(anchor) ?? []
     const earlier = restored(anchor, replaced)
     if (earlier) return earlier
     if (survives(anchor, from)) return anchor
 
     const bias = anchorBias(anchor)
-    const offset = map(batch(), resolveAnchor(before, anchor).offset, bias)
+    const offset = map(batch(), resolveAnchor(before, anchor).offset, bias, inward)
     const next = livePositionAt(after, offset, bias)
     replacedAnchors.set(next, remember(replaced, { anchor, space: from }))
     return next

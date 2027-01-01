@@ -1,4 +1,5 @@
 import {
+  AnchorBias,
   anchorAt,
   resolveAnchor,
   type PieceTableAnchor,
@@ -100,8 +101,8 @@ function moveAll(ranges: readonly TrackedRange[], follow: AnchorFollower): boole
 
 function moveRange(range: TrackedRange, follow: AnchorFollower): boolean {
   const { start, end } = range
-  range.start = follow(start)
-  range.end = follow(end)
+  range.start = follow(start, AnchorBias.right)
+  range.end = follow(end, AnchorBias.left)
   return range.start !== start || range.end !== end
 }
 

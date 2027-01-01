@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createPieceTableSnapshot } from '@singapore-editor/core'
+import {
+  createEditorBufferSession,
+  createPieceTableSnapshot,
+  type TextEdit,
+} from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 
 const editors: Editor[] = []
@@ -82,5 +86,58 @@ describe('a selection through a history move that nobody claims', () => {
     editor.insertText('!')
 
     expect(editor.materializeFullText()).toBe(file.replace('step(500)\n', '!'))
+  })
+})
+
+describe('an endpoint at the edge of a replaced range', () => {
+  const routes: Record<string, (editor: Editor, edit: TextEdit) => void> = {
+    syncText: (editor, { from, to, text }) => {
+      const current = editor.materializeFullText()
+      editor.syncText(current.slice(0, from) + text + current.slice(to))
+    },
+    replaceText: (editor, { from, to, text }) => {
+      const current = editor.materializeFullText()
+      editor.replaceText(current.slice(0, from) + text + current.slice(to))
+    },
+    edit: (editor, edit) => editor.edit(edit),
+    'another view': (editor, edit) =>
+      void createEditorBufferSession(bufferOf(editor)).applyEdits([edit]),
+    'a reconciled edit': (editor, edit) => {
+      const { from, to, text } = edit
+      const current = editor.materializeFullText()
+      const next = createPieceTableSnapshot(current.slice(0, from) + text + current.slice(to))
+      editor.reconcile(next, [], { edits: [edit] })
+    },
+  }
+  const letter = { text: 'axb', edit: { from: 1, to: 2, text: 'y' } }
+  const emoji = { text: 'a👎b', edit: { from: 1, to: 3, text: '👍' } }
+  const cases = [
+    { name: 'a selection before a letter', ...letter, selection: [0, 1], typed: '!yb' },
+    { name: 'a selection behind a letter', ...letter, selection: [2, 3], typed: 'ay!' },
+    { name: 'a caret before a letter', ...letter, selection: [1, 1], typed: 'a!yb' },
+    { name: 'a caret behind a letter', ...letter, selection: [2, 2], typed: 'ay!b' },
+    { name: 'a selection before an emoji', ...emoji, selection: [0, 1], typed: '!👍b' },
+    { name: 'a selection behind an emoji', ...emoji, selection: [3, 4], typed: 'a👍!' },
+    { name: 'a caret before an emoji', ...emoji, selection: [1, 1], typed: 'a!👍b' },
+    { name: 'a caret behind an emoji', ...emoji, selection: [3, 3], typed: 'a👍!b' },
+  ]
+  const grown = {
+    name: 'a caret before an emoji that gets another one',
+    text: 'aUV👎XYb',
+    edit: { from: 3, to: 5, text: '👍👎' },
+    selection: [3, 3],
+    typed: 'aUV!👍👎XYb',
+  }
+
+  it.each(
+    Object.keys(routes)
+      .flatMap((route) => cases.map((example) => ({ route, ...example })))
+      .concat({ route: 'edit', ...grown }),
+  )('stays there: $name, replaced by $route', ({ route, text, edit, selection, typed }) => {
+    const editor = mount(text)
+    editor.setSelection(selection[0]!, selection[1]!)
+    routes[route]!(editor, edit)
+    editor.insertText('!')
+    expect(editor.materializeFullText()).toBe(typed)
   })
 })

@@ -36,18 +36,40 @@ const POSITIONS = Array.from(TEXT, (_, unit) => [
   { offset: unit, bias: AnchorBias.right },
 ]).flat()
 
-// Text that was opened whole has nothing newer beside it, so its anchors already
-// answer what a position beside a deletion should do.
-it('maps an offset to where an anchor in freshly opened text would resolve', () => {
+type Position = (typeof POSITIONS)[number]
+
+const covers = (edits: readonly TextEdit[], offset: number): boolean =>
+  edits.some((edit) => edit.from < offset && offset < edit.to)
+
+/** Applies only what the batch does before the offset. Right bias lets an insertion at it go first. */
+function endOfTextBefore(edits: readonly TextEdit[], { offset, bias }: Position): number {
+  const before = edits.filter(
+    (edit) => edit.to <= offset && (edit.from < offset || bias === AnchorBias.right),
+  )
+  return applyBatchToPieceTable(createPieceTableSnapshot(TEXT.slice(0, offset)), before).length
+}
+
+// Text that was opened whole has nothing newer beside it, so its anchors already answer what a
+// position inside a deletion should do. At the edge of a deletion only a unit of the range itself
+// takes its offset along. Otherwise the offset stays behind the text that was before it.
+it.each([
+  { range: 'no range', inward: undefined },
+  { range: 'the range behind it', inward: AnchorBias.right },
+  { range: 'the range before it', inward: AnchorBias.left },
+])('maps an offset that belongs to $range', ({ inward }) => {
   const fresh = createPieceTableSnapshot(TEXT)
   const failures: unknown[] = []
   let compared = 0
   for (const edits of batches()) {
     const after = applyBatchToPieceTable(fresh, edits)
     const map = createOffsetMapper(unitReplacements(edits))
-    for (const { offset, bias } of POSITIONS) {
-      const expected = resolveAnchor(after, anchorAt(fresh, offset, bias)).offset
-      const actual = map(offset, bias)
+    for (const position of POSITIONS) {
+      const { offset, bias } = position
+      const expected =
+        bias === inward || covers(edits, offset)
+          ? resolveAnchor(after, anchorAt(fresh, offset, bias)).offset
+          : endOfTextBefore(edits, position)
+      const actual = map(offset, bias, inward)
       compared++
       if (actual !== expected) failures.push({ edits, bias, offset, actual, expected })
     }

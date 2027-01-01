@@ -106,6 +106,19 @@ describe('tracked document ranges', () => {
     expect(found.resolve()).toEqual([])
   })
 
+  it('leaves text replaced beside a region out of it', () => {
+    const word = captured.track!([{ start: 6, end: 11 }])
+    const empty = captured.track!([{ start: 6, end: 6 }])
+
+    editor.edit({ from: 5, to: 6, text: '--' })
+    editor.edit({ from: 12, to: 13, text: '--' })
+    expect(word.resolve()).toEqual([{ start: 7, end: 12 }])
+
+    editor.edit({ from: 7, to: 8, text: 'WW' })
+    expect(word.resolve()).toEqual([{ start: 7, end: 13 }])
+    expect(empty.resolve()).toEqual([])
+  })
+
   it('absorbs text typed at the edges of a region but not at the edges of a find', () => {
     const region = captured.track!([{ start: 6, end: 11 }])
     const found = captured.track!([{ start: 6, end: 11 }], { startBias: 'right', endBias: 'left' })
@@ -190,7 +203,10 @@ describe('tracked document ranges', () => {
 
     it('returns a span to its text when the deletion around it is undone', () => {
       const region = captured.track!([{ start: 6, end: 9 }])
-      const found = captured.track!([{ start: 6, end: 9 }], { startBias: 'right', endBias: 'left' })
+      const found = captured.track!([{ start: 6, end: 9 }], {
+        startBias: 'right',
+        endBias: 'left',
+      })
 
       editor.edit({ from: 5, to: 10, text: '' })
       expect([region.resolve(), found.resolve()]).toEqual([[], []])

@@ -102,10 +102,11 @@ That is wrong for a caret, a selection or a search scope, because the next keyst
 
 1. An endpoint whose unit survives keeps its anchor. Only the unit on its bias side counts, because that side decides the offset.
 2. An endpoint whose unit was deleted takes its offset from before the change, maps it through the change, and is anchored again there. The caret above stays at 1.
-3. When the unit was replaced, a left endpoint goes before the new text and a right endpoint goes after it, as a stored anchor would.
-4. At its own end of the document, a left endpoint becomes `min` and a right endpoint becomes `max`.
-5. When undo, redo or checkout brings back a unit that the endpoint held before, right beside it, its old anchor returns, so a selection reopens around restored text.
-6. When history reaches a branch or a document that doesn't share the anchor's buffer ids, the endpoint is mapped by its offset.
+3. An endpoint at the edge of a replaced range stays at that edge. With `a` selected in `axb`, replacing `x` with `y` leaves only `a` selected. An endpoint inside the replaced range goes before the new text with left bias and after it with right bias.
+4. A range that is held by its own first and last unit, such as a coloured word, shrinks past the new text when it loses one of them.
+5. At its own end of the document, a left endpoint becomes `min` and a right endpoint becomes `max`.
+6. When undo, redo or checkout brings back a unit that the endpoint held before, right beside it, its old anchor returns, so a selection reopens around restored text.
+7. When history reaches a branch or a document that doesn't share the anchor's buffer ids, the endpoint is mapped by its offset.
 
 Within one document, no endpoint passes text that is there before and after the change. An edit lists exactly what it replaced. A history move may not: a checkout publishes one edit that spans everything between its first and last difference. Endpoints then follow `diffPieceTableUnits`, which compares the two states by where each unit was inserted and gives every separate replacement.
 
@@ -115,7 +116,7 @@ History branches reuse buffer ids. Each branch of the append log records where i
 
 A plain insertion deletes nothing, so typing does none of this work. An edit with few deletions bisects a set of tracked ranges that is in document order, and only the ranges that touch a deletion move. An edit with many deletions and a history move look at every range. A set is followed until its owner calls `dispose()` or it is garbage collected.
 
-Selections that a caller passes in and selections that history restores are used as they are. Reconciling maps offsets by the same rules. In an authored document it uses character identities instead.
+Selections that a caller passes in and selections that history restores are used as they are. Reconciling maps offsets by the same rules. In an authored document it uses character identities instead, and there a caret right before a replaced character goes behind the new one.
 
 A tracked point isn't moved. It reports its deletion, and only undo brings it back.
 

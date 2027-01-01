@@ -322,12 +322,12 @@ it.each(['transaction', 'change'])(
     ])
     const change = observed[0]!.change
     const saved = publishedSelectionForView(change, peer)
-    // The replaced character held the peer's start, which now stays before the replacement.
-    // The listener moves the peer later, and that doesn't reach this change.
+    // The replaced character held the peer's start. The peer selected only the text after it, so the
+    // start stays there. The listener moves the peer later, and that doesn't reach this change.
     expect(saved.selections[0]!.id).toBe(peerBefore.selections[0]!.id)
     expect(resolveSelection(change.snapshot, saved.selections[0]!)).toMatchObject({
       anchorOffset: 3,
-      headOffset: 0,
+      headOffset: 1,
     })
     expect(
       observed[0]!.changesSinceDocumentSyncPoint(before.expectedSyncPoint, scope),
