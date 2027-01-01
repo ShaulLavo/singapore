@@ -1,16 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { webkit, type Browser, type Locator } from 'playwright'
 import { hasChromium, pauseGrammar, startPreview, type Preview } from './preview'
-
-const evidence = join(
-  tmpdir(),
-  'singapore-live-evidence',
-  new Date().toISOString().replaceAll(':', '-'),
-)
 
 async function selection(example: Locator) {
   const input = example.locator('textarea')
@@ -94,8 +85,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
       let preview: Preview
       let browser: Browser
       beforeAll(async () => {
-        await mkdir(evidence, { recursive: true })
-        console.log(`Live example evidence: ${evidence}`)
         preview = await startPreview()
         browser = engine === 'chromium' ? preview.browser : await webkit.launch()
       })
@@ -184,9 +173,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
                       ),
                   )
                 }
-                await example.screenshot({
-                  path: join(evidence, `${engine}-${width}-${action}.png`),
-                })
               } finally {
                 await context.close()
               }
@@ -236,7 +222,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
                 caret.evaluate((node) => node.hasAttribute('data-editor-caret-blink-off')),
               )
               .toBe(true)
-            await example.screenshot({ path: join(evidence, `${engine}-${width}-bracket.png`) })
           } finally {
             await context.close()
           }

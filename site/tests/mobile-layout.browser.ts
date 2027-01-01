@@ -156,31 +156,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
               example.locator('.example-prepared .editor-virtualized'),
               staticRows,
             )
-            const geometry = await example.evaluate((element) => {
-              const frame = element.querySelector<HTMLElement>('.example-prepared')!
-              const editor = element.querySelector<HTMLElement>('.editor-virtualized')!
-              const extent = element.querySelector<HTMLElement>('.editor-virtualized-extent')!
-              return {
-                frame: frame.clientWidth,
-                editor: editor.clientWidth,
-                content: editor.scrollWidth,
-                extent: extent.getBoundingClientRect().width,
-                height: editor.clientHeight,
-                contentHeight: editor.scrollHeight,
-              }
-            })
-            await writeFile(
-              join(evidence, `${label}.json`),
-              JSON.stringify({ staticWidth, staticRows, geometry }, null, 2),
-            )
-            expect(geometry).toEqual({
-              frame: staticWidth,
-              editor: staticWidth,
-              content: staticWidth,
-              extent: staticWidth,
-              height: geometry.contentHeight,
-              contentHeight: geometry.contentHeight,
-            })
+            await expectExampleGeometry(example, staticWidth, staticRows, label)
           } finally {
             await context.close()
           }
@@ -203,6 +179,52 @@ async function renderedFrame(page: Page): Promise<void> {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       ),
   )
+}
+
+async function expectExampleGeometry(
+  example: Locator,
+  staticWidth: number,
+  staticRows: readonly string[],
+  label: string,
+): Promise<void> {
+  let geometry: Awaited<ReturnType<typeof exampleGeometry>> | undefined
+  try {
+    // The final rows can be mounted before the overlay updates for the last scroll.
+    await expect
+      .poll(async () => {
+        geometry = await exampleGeometry(example)
+        const { height, contentHeight, ...widths } = geometry
+        return { ...widths, overflow: contentHeight - height }
+      })
+      .toEqual({
+        frame: staticWidth,
+        editor: staticWidth,
+        content: staticWidth,
+        extent: staticWidth,
+        overflow: 0,
+      })
+  } finally {
+    await writeFile(
+      join(evidence, `${label}.json`),
+      JSON.stringify({ staticWidth, staticRows, geometry }, null, 2),
+    )
+  }
+}
+
+function exampleGeometry(example: Locator) {
+  return example.evaluate((element) => {
+    const frame = element.querySelector<HTMLElement>('.example-prepared')!
+    const editor = element.querySelector<HTMLElement>('.editor-virtualized')!
+    const extent = element.querySelector<HTMLElement>('.editor-virtualized-extent')!
+    return {
+      frame: frame.clientWidth,
+      editor: editor.clientWidth,
+      content: editor.scrollWidth,
+      extent: extent.getBoundingClientRect().width,
+      height: editor.clientHeight,
+      contentHeight: editor.scrollHeight,
+    }
+  })
 }
 
 async function expectExampleWrapping(editor: Locator, expected: readonly string[]): Promise<void> {
