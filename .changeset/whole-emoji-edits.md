@@ -1,4 +1,5 @@
 ---
+'@singapore-editor/core': patch
 '@singapore-editor/textbuffer': patch
 '@singapore-editor/dom': patch
 ---

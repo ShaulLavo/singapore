@@ -255,6 +255,20 @@ describe('selections in another view', () => {
     expect(offsets(peer)).toEqual([[4, 7]])
   })
 
+  it('stay behind an emoji that undo past a reconcile swaps for one with the same low half', () => {
+    const session = createEditorBufferSession(createEditorTextBuffer('0 🤖b'))
+    const peer = peerOf(session)
+    session.applyEdits([{ from: 2, to: 4, text: '🔖' }])
+    session.reconcile(createPieceTableSnapshot('🔖b'), [], {
+      edits: [{ from: 0, to: 2, text: '' }],
+    })
+    peer.setSelection(2, 3)
+
+    session.undo()
+    expect(session.materializeFullText()).toBe('0 🤖b')
+    expect(offsets(peer)).toEqual([[4, 5]])
+  })
+
   it('follow a history checkout', () => {
     const session = typedBetween()
     const typed = session.buffer.getHistoryGraph().currentId
