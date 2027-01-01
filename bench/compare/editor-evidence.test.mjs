@@ -112,3 +112,76 @@ test('saved bundle sizes include every emitted asset in the minimal builds', asy
       )
   }
 })
+
+const current = new URL('../full-editor-2027-01-01/', reports)
+
+test('each TypeScript pair shows real foregrounds and a settled result on the opening row', async () => {
+  const run = await saved('typescript', current)
+  assert.equal(verify(run), '160 samples retained; 160 usable')
+  assert.deepEqual(run.config.editors, ['singapore', 'preview', 'lexer', 'codemirror'])
+  assert.deepEqual(
+    run.fixtures.map(({ bytes }) => bytes),
+    [10_000, 200_000, 2 ** 20, 10 * 2 ** 20, 100 * 2 ** 20],
+  )
+  for (const [index, row] of run.samples.entries()) {
+    const { open, editor } = row
+    assert.equal(editor, order(row.repetition, run.config.editors)[index % 4])
+    assert.ok(open.firstFrameMs <= open.highlightedFrameMs)
+    assert.ok(open.highlightedFrameMs <= open.finalFrameMs)
+    assert.equal(open.finalColor.final, true)
+    if (editor !== 'singapore') assert.equal(open.firstFrameMs, open.highlightedFrameMs)
+    assert.equal(row.scroll.rendering.samplesMs.length, run.config.frames)
+    assert.equal(row.scroll.top, run.config.frames * 200)
+    for (const { token } of [open.firstColor, open.finalColor]) {
+      assert.equal(token.text, 'export')
+      assert.notEqual(token.color, token.base)
+      assert.ok(token.x >= 0 && token.x < open.geometry.width)
+      assert.ok(token.y >= 0 && token.y < 20)
+    }
+    if (editor === 'preview') {
+      assert.equal(open.firstColor.status, 'loading')
+      assert.equal(open.finalColor.status, 'painted')
+    }
+    if (editor === 'lexer') assert.equal(row.heapAfter.workers.length, 0)
+  }
+})
+
+test('TypeScript bundles separate startup assets and exclude parser code from the lexer', async () => {
+  const run = await saved('typescript', current)
+  for (const name of ['aa', 'aa-ac']) {
+    const control = await saved(name, current)
+    assert.equal(verify(control), '16 samples retained; 16 usable')
+    assert.deepEqual(control.builds, run.builds)
+    assert.deepEqual(control.bundles, run.bundles)
+  }
+  const lexer = run.bundles.find(({ id }) => id === 'lexer-typescript')
+  assert.ok(!lexer.files.some(({ file }) => /worker|wasm/i.test(file)))
+  for (const { files, initial, totals } of run.bundles) {
+    assert.ok(files.some(({ file, initial }) => initial && file === 'entry.js'))
+    for (const metric of ['bytes', 'gzip', 'brotli']) {
+      const sum = (total, file) => total + file[metric]
+      assert.equal(initial[metric], files.filter((file) => file.initial).reduce(sum, 0))
+      assert.equal(totals[metric], files.reduce(sum, 0))
+    }
+  }
+})
+
+test('profiles distinguish a worker handoff from standalone lexer colors', async () => {
+  const opens = await saved('open-profile', current)
+  assert.equal(verifyOpenProfiles(opens), '36 open profiles retained; 36 completed')
+  for (const { editor, openProfile } of opens.samples) {
+    const parser = editor === 'singapore' || editor === 'preview'
+    assert.equal(
+      openProfile.assets.some((asset) => asset.endsWith('.wasm')),
+      parser,
+    )
+    assert.equal(
+      openProfile.requests.some((request) => request.type === 'queryRange'),
+      parser,
+    )
+  }
+  const edits = await saved('edit-profile', current)
+  for (const row of edits.samples.filter((sample) => sample.editor === 'preview')) {
+    assert.ok(row.typing.end.raw[0].diagnostics.some((event) => event.name === 'session.applyText'))
+  }
+})

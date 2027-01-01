@@ -38,6 +38,25 @@ No account, provider or external network service participates in a run.
 
 ## Options
 
+### Compare TypeScript highlighting
+
+The default build includes three Singapore configurations. Select `singapore`
+for Tree-sitter, `preview` for a TypeScript lexer followed by Tree-sitter, or
+`lexer` for the TypeScript scanner alone. The two lexical entries use
+`createLexicalHighlighter([typescript])`. A four-way run reverses the list
+on alternate rounds so each Singapore setup goes before CodeMirror in half
+of its pairs. See the [January results](../../docs/performance/full-editor-2027-01-01/README.md).
+
+```sh
+bun run bench --editors singapore,preview,lexer,codemirror --sizes 10KB,200KB,1,10,100 \
+  --repetitions 8 --keys 8 --scroll-frames 10 --output ./results/colors
+node summarize.mjs ./results/colors/experiment.json
+```
+
+`10KB` and `200KB` mean 10,000 and 200,000 ASCII bytes. Bare numbers are
+MiB. A run including 10 KB defaults to ten 200 px steps, the most that fit
+without hitting the end. Use the repeated fixture for those scroll runs.
+
 ### Browser API bundle sizes
 
 Build the workspace packages and run the size comparison from the repository root.
@@ -157,7 +176,7 @@ Earlier runs without recorded served-build hashes cannot resume. Completed
 failures remain recorded and are never silently replaced. The largest successful size is a bound on
 this scan, not an absolute limit for an editor.
 
-The selected editors rotate through all positions. Use multiples of two
+Lists of two or three editors rotate through all positions. Use multiples of two
 repetitions for a pair or three for the full set. Each sample gets a fresh
 browser context. Module loading and fixture generation finish before the open
 clock starts. The browser uses the same pure fixture module as the Node-side
@@ -184,7 +203,8 @@ still interrupt trace collection and fails profile verification.
 The trace includes main-thread work, frame markers and V8 CPU samples. An
 opt-in page probe records Singapore's existing worker phase timings, request
 round trips, initial source chunk size and synchronous `postMessage` time.
-It also enables the existing editor performance diagnostics. The probe keeps
+It records requested asset paths and enables the editor performance diagnostics.
+Omit `--open-only` to also save diagnostics for each key in the raw typing records. The probe keeps
 message metadata and preserves worker send arguments. It distinguishes the
 opening prefix from a full reset. `sourcePostMs` sums observed reset posts,
 `sourcePostMaxMs` is the largest single post, and `sourceResetMs` stays
@@ -218,10 +238,9 @@ before reporting diagnostic median differences. Failed groups retain null timing
   computed visible-text font metrics, host dimensions, the actual scroll viewport
   and a bounded rendered-row pool. The flex-column host gives Singapore's flex
   child a definite height. Singapore imports its
-  public base stylesheet. Singapore uses its default dark palette; Monaco and
-  CodeMirror use their default light palettes. The fixture repeats
+  public base stylesheet. Each editor uses its default palette. The fixture repeats
   short TypeScript declarations. Its exact byte count, line count and SHA-256
-  are in the output. Sizes mean MiB, or 1,048,576 bytes.
+  are in the output. The JSON records sizes in MiB, including fractional MiB for the KB fixtures.
 - Singapore uses its `typeScript()` Tree-sitter plugin and CSS Custom
   Highlights. Monaco uses its TypeScript Monarch tokenizer. CodeMirror uses
   `basicSetup` and its Lezer TypeScript language mode. Language servers,
@@ -232,17 +251,19 @@ before reporting diagnostic median differences. Failed groups retain null timing
   CodeMirror's `basicSetup` retains its other default features, with the
   gutters hidden by CSS. Singapore keeps its core defaults and has no gutter
   plugin. The editors therefore have different supporting feature sets.
-- Open records constructor/model creation to two animation-frame callbacks,
-  then visible syntax readiness to another two callbacks. The first number
-  is a frame opportunity after mount. The second includes visible syntax
-  startup. Readiness checks one nonempty token CSS Highlight collection in
-  Singapore, one colored token span in Monaco and one classed line span in
-  CodeMirror. This fixture uses language spans for the CodeMirror check.
-  Whole-viewport coverage and token correctness require separate checks.
-  Monaco and CodeMirror can satisfy the detector before whole-document
-  analysis. Singapore can show syntax for the initial viewport before
-  completing the full parse.
-  Parser throughput and whole-document completion need separate measurements.
+- The open clock starts before construction. `mountedMs` ends after synchronous
+  setup. The first callback checks for color before paint. The next callback
+  timestamps the preceding frame opportunity. A color present on the first
+  pass shares `firstFrameMs`. `highlightedFrameMs` records first color and
+  `finalFrameMs` records the settled viewport. Singapore must report
+  `initialHighlightStatus === 'painted'` for settlement. While the worker
+  loads, the lexer can supply colors that change later. CodeMirror uses the
+  first visible Lezer token for both clocks.
+- In Singapore and CodeMirror the probe intersects a nonblank text range
+  with the editor viewport and compares its computed foreground with the
+  underlying row text. It reads CSS Custom Highlights for Singapore and
+  language spans for CodeMirror. Monaco uses its token class check. No clock
+  verifies every row, physical presentation or a whole-document parse.
 - Typing sends trusted Playwright `q` presses at the end and `z` presses in the middle. A capture
   listener reads the key event timestamp for the clock; a MutationObserver waits for document length
   to grow; two subsequent animation-frame callbacks end it. Each sample
@@ -271,6 +292,8 @@ before reporting diagnostic median differences. Failed groups retain null timing
   `basicSetup` and `javascript({ typescript: true })`. Monaco mounts
   `editor.api`, an editor worker and, for TypeScript, its lexical tokenizer.
   Vite emits production ES2023 code with no source maps or inline assets.
+  The `initial` column follows static imports and their styles from the minimal
+  entry. It excludes lazy chunks, even if opening TypeScript requests them.
   The totals sum each emitted asset compressed independently with gzip
   level 9 or Brotli's default quality 11. CSS, workers, fonts, grammar WASM
   and lazy chunks all count. This is the complete emitted deployment, which

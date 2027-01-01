@@ -81,6 +81,39 @@ const settleMutation = async (mutate) => {
   return outputProof()
 }
 
+// Observe before paint and stamp the following callback. A synchronous
+// color and text can share the same frame, including on the first pass.
+async function openingFrames(start) {
+  const mountedMs = performance.now() - start
+  let firstFrameMs
+  let highlightedFrameMs = null
+  let firstColor
+  await frame()
+  while (performance.now() - start < 30000) {
+    const color = HIGHLIGHTED ? editor.highlighted() : undefined
+    if (color && !firstColor) {
+      firstColor = color
+      performance.mark('compare-open-visible')
+    }
+    await frame()
+    const elapsed = performance.now() - start
+    if (firstFrameMs === undefined) performance.mark('compare-open-first-frame')
+    firstFrameMs ??= elapsed
+    if (color) highlightedFrameMs ??= elapsed
+    if (HIGHLIGHTED && !color?.final) continue
+    performance.mark('compare-open-settled')
+    return {
+      mountedMs,
+      firstFrameMs,
+      highlightedFrameMs,
+      finalFrameMs: color ? elapsed : null,
+      firstColor,
+      finalColor: color,
+    }
+  }
+  throw new RangeError('No settled visible token within 30 seconds')
+}
+
 window.bench = {
   geometry,
   prepare(mib) {
@@ -115,23 +148,9 @@ window.bench = {
     performance.mark('compare-open-mounted')
     if (new URLSearchParams(location.search).get('fullDocument') === 'true')
       await editor.fullHighlight?.()
-    await painted()
-    const firstFrameMs = performance.now() - start
-    performance.mark('compare-open-first-frame')
-    if (HIGHLIGHTED) {
-      while (!editor.highlighted()) {
-        if (performance.now() - start > 30000)
-          throw new RangeError('Highlighting did not become visible in 30 seconds')
-        await frame()
-      }
-    }
-    performance.mark('compare-open-visible')
-    await painted()
-    const highlightedFrameMs = performance.now() - start
-    performance.mark('compare-open-settled')
+    const clocks = await openingFrames(start)
     return {
-      firstFrameMs,
-      highlightedFrameMs: HIGHLIGHTED ? highlightedFrameMs : null,
+      ...clocks,
       geometry: geometry(),
       facts: editor.facts(),
       length: editor.length(),

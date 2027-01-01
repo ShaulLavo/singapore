@@ -6,6 +6,7 @@ import { buildTargets } from './protocol.mjs'
 export async function sourceIdentity(root) {
   const files = []
   for (const path of [
+    '../../packages/lexical/src',
     '../../packages/core/src',
     '../../packages/editor/src',
     '../../packages/editor/bench/fixedRows',
@@ -28,6 +29,7 @@ export async function sourceIdentity(root) {
     'full-document.mjs',
     'output-proof.mjs',
     'page.js',
+    'colors.ts',
     'page.html',
     'fixture.mjs',
     '../vscode-theme-fixture.mjs',

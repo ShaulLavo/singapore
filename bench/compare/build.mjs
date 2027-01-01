@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync, brotliCompressSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { build } from 'vite'
-import { buildTargets } from './protocol.mjs'
+import { buildTargets, lexicalEditors, lexicalMode } from './protocol.mjs'
 import { fullDocumentTransform } from './full-document.mjs'
 import { sourceIdentity } from './provenance.mjs'
 
@@ -13,7 +13,14 @@ export const output = resolve(root, 'dist')
 
 async function aliases() {
   const result = []
-  for (const folder of ['core', 'editor', 'textbuffer', 'tree-sitter', 'tree-sitter-languages']) {
+  for (const folder of [
+    'core',
+    'editor',
+    'lexical',
+    'textbuffer',
+    'tree-sitter',
+    'tree-sitter-languages',
+  ]) {
     const directory = resolve(root, '../../packages', folder)
     const manifest = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
     for (const [key, target] of Object.entries(manifest.exports)) {
@@ -42,6 +49,51 @@ async function aliases() {
   return result.sort((a, b) => b.find.source.length - a.find.source.length)
 }
 
+function syntaxModule(editor, highlighted, fullDocument) {
+  if (!highlighted) return 'export const plugins = () => []'
+  const lexer = `import { createLexicalHighlighter, typescript } from '@singapore-editor/lexical/languages'
+    const lexer = createLexicalHighlighter([typescript])`
+  if (editor === lexicalMode.standalone)
+    return lexer + '\nexport const plugins = () => [lexer.plugin()]'
+  const preview = editor === lexicalMode.preview
+  const languages = fullDocument
+    ? `
+    import { html } from '@singapore-editor/tree-sitter-languages/html'
+    import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
+    const languagePlugin = { typescript: typeScript, html, markdown }`
+    : ''
+  return `import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+    ${preview ? lexer : ''}
+    ${languages}
+    export const plugins = (language, options) => [
+      ${preview ? "lexer.plugin({ mode: 'preview' })," : ''}
+      ${fullDocument ? 'languagePlugin[language]' : 'typeScript'}(options)
+    ]`
+}
+
+function initialFiles(chunks) {
+  const byName = new Map(chunks.map((file) => [file.fileName, file]))
+  const files = new Set()
+  function visit(name) {
+    if (files.has(name)) return
+    files.add(name)
+    const chunk = byName.get(name)
+    for (const child of chunk?.imports ?? []) visit(child)
+    for (const css of chunk?.viteMetadata?.importedCss ?? []) files.add(css)
+  }
+  visit('entry.js')
+  return files
+}
+
+function totals(files) {
+  return Object.fromEntries(
+    ['bytes', 'gzip', 'brotli'].map((key) => [
+      key,
+      files.reduce((sum, file) => sum + file[key], 0),
+    ]),
+  )
+}
+
 function minimalEntry(editor, variant) {
   const highlighted = variant === 'typescript'
   if (variant === 'base' || variant === 'setup') {
@@ -56,8 +108,8 @@ function minimalEntry(editor, variant) {
   }
   const entries = {
     singapore: `import { Editor } from '@singapore-editor/dom';
-      ${highlighted ? "import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript';" : ''}
-      const editor = new Editor(document.body, { ${highlighted ? 'plugins: [typeScript()]' : ''} });
+      import { plugins } from 'virtual:syntax'
+      const editor = new Editor(document.body, { plugins: plugins('typescript') });
       ${highlighted ? "editor.setText('', { languageId: 'typescript' });" : ''}`,
     codemirror: `import { EditorView } from '@codemirror/view'; import { EditorState } from '@codemirror/state';
       ${highlighted ? "import { basicSetup } from 'codemirror'; import { javascript } from '@codemirror/lang-javascript';" : ''}
@@ -68,7 +120,7 @@ function minimalEntry(editor, variant) {
       self.MonacoEnvironment = { getWorker: () => new Worker() };
       monaco.editor.create(document.body, { language: '${highlighted ? 'typescript' : 'plaintext'}' });`,
   }
-  return entries[editor]
+  return entries[lexicalEditors.includes(editor) ? 'singapore' : editor]
 }
 
 export async function buildAll({ fullDocument = false, modular = false } = {}) {
@@ -80,12 +132,14 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
   for (const { editor, variant } of buildTargets(modular)) {
     const highlighted = variant === 'typescript'
     const configured = variant === 'setup'
-    const actor = editor === 'singapore' && modular ? 'singapore-base' : editor
+    const baseActor = lexicalEditors.includes(editor) ? 'singapore' : editor
+    const actor = editor === 'singapore' && modular ? 'singapore-base' : baseActor
+    let initial
     const id = `${editor}-${variant}`
     const outDir = resolve(output, id)
     for (const minimal of [true, false]) {
       const destination = minimal ? resolve(output, `bundle-${id}`) : outDir
-      await build({
+      const result = await build({
         root,
         configFile: false,
         logLevel: 'warn',
@@ -102,9 +156,11 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
             name: 'compare-entry',
             enforce: 'pre',
             resolveId(id) {
+              if (id === 'virtual:syntax') return '\0syntax'
               if (id === 'virtual:compare') return '\0compare'
             },
             load(id) {
+              if (id === '\0syntax') return syntaxModule(editor, highlighted, fullDocument)
               if (id === '\0compare')
                 return (minimal ? minimalEntry(editor, variant) : page)
                   .replace("'ACTOR'", JSON.stringify(resolve(root, `${actor}.js`)))
@@ -113,6 +169,7 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
                     "'./output-proof.mjs'",
                     JSON.stringify(resolve(root, 'output-proof.mjs')),
                   )
+                  .replace("'./retention.mjs'", JSON.stringify(resolve(root, 'retention.mjs')))
                   .replaceAll('HIGHLIGHTED', JSON.stringify(highlighted))
             },
             transform(code, id) {
@@ -120,14 +177,8 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
                 const transformed = fullDocumentTransform(code, id)
                 if (transformed !== undefined) return transformed
               }
-              if (highlighted || modular || editor === 'codemirror' || !id.endsWith(`${actor}.js`))
-                return
-              return code
-                .replace(
-                  /^import.*(?:tree-sitter-languages|typescript.contribution|typescript\/register).*\n/gm,
-                  '',
-                )
-                .replace(/\[typeScript\(\)\]/g, '[]')
+              if (highlighted || editor !== 'monaco' || !id.endsWith('monaco.js')) return
+              return code.replace(/^import .*typescript\/register.*\n/gm, '')
             },
           },
         ],
@@ -152,6 +203,7 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
               : [],
         },
       })
+      if (minimal) initial = initialFiles(result.output)
     }
     const files = []
     for (const file of (
@@ -162,6 +214,7 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
       const bytes = await readFile(resolve(output, `bundle-${id}`, file))
       files.push({
         file,
+        initial: initial.has(file),
         kind: file.split('.').at(-1),
         bytes: bytes.length,
         gzip: gzipSync(bytes, { level: 9 }).length,
@@ -180,12 +233,8 @@ export async function buildAll({ fullDocument = false, modular = false } = {}) {
     sizes.push({
       id,
       files,
-      totals: Object.fromEntries(
-        ['bytes', 'gzip', 'brotli'].map((key) => [
-          key,
-          files.reduce((sum, file) => sum + file[key], 0),
-        ]),
-      ),
+      initial: totals(files.filter((file) => file.initial)),
+      totals: totals(files),
     })
   }
   if (sourceSha256 !== (await sourceIdentity(root)))

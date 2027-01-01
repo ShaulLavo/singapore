@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { intersects } from './colors.ts'
 import { fixture } from './fixture.mjs'
 import {
   buildTargets,
   comparisonMode,
   fixtureIdentity,
+  kilobytes,
   order,
   summarize,
   scrollCosts,
@@ -18,7 +20,7 @@ test('keeps stock, modular and configured builds distinct', () => {
   assert.equal(comparisonMode({}).variant, 'typescript')
   assert.deepEqual(comparisonMode({ core: true }).selected, editors)
   assert.throws(() => comparisonMode({ core: true, setup: true }), /one editor variant/)
-  assert.throws(() => comparisonMode({ base: true, editors: 'monaco' }), /Modular runs/)
+  assert.throws(() => comparisonMode({ base: true, editors: 'monaco' }), /base variant/)
 })
 
 function expectPair(variant) {
@@ -102,7 +104,7 @@ test('core comparisons report first frames and key mutations without a highlight
   assert.equal(result.variant, 'core')
   const [row] = result.rows
   assert.equal(row.openMs, null)
-  assert.equal(row.firstFrameMs, 22)
+  assert.equal(row.firstFrameMs.p50, 22)
   assert.equal(row.middleMutationMs.p50, 2)
   assert.equal(row.endMs.p50, 32)
 })
@@ -291,9 +293,7 @@ test('resume rejects changed served editor assets with unchanged source provenan
   const { resolve } = await import('node:path')
   const directory = await mkdtemp(resolve(tmpdir(), 'singapore-build-provenance-'))
   try {
-    const ids = editors.flatMap((editor) =>
-      ['core', 'typescript'].map((mode) => `${editor}-${mode}`),
-    )
+    const ids = buildTargets().map(({ editor, variant }) => `${editor}-${variant}`)
     for (const id of ids) {
       await mkdir(resolve(directory, id, 'assets'), { recursive: true })
       for (const file of ['index.html', 'entry.js', 'assets/worker.js', 'assets/style.css'])
@@ -311,6 +311,8 @@ test('resume rejects changed served editor assets with unchanged source provenan
     for (const file of [
       'singapore-typescript/assets/worker.js',
       'monaco-typescript/entry.js',
+      'lexer-typescript/entry.js',
+      'preview-typescript/entry.js',
       'codemirror-typescript/index.html',
       'singapore-core/assets/style.css',
     ]) {
@@ -374,4 +376,24 @@ test('positive control rejects missing, failed, unmatched and nonfinite observat
     samples: control.samples.map((row) => ({ ...row, status: 'failed' })),
   }
   assert.throws(() => verifyControl(baseline, failedControl), /control observations/)
+})
+
+test('rejects empty, offscreen and edge-touching text even in mounted rows', () => {
+  const view = { left: 20, right: 100, top: 10, bottom: 70 }
+  assert.ok(intersects({ left: 18, right: 23, top: 0, bottom: 15 }, view))
+  assert.ok(!intersects({ ...view, left: 100, right: 110 }, view))
+  assert.ok(!intersects({ ...view, top: 70, bottom: 80 }, view))
+  assert.ok(!intersects({ ...view, bottom: 10 }, view))
+})
+
+test('small files use decimal KB and every setup swaps sides with the control', () => {
+  const editors = ['singapore', 'preview', 'lexer', 'codemirror']
+  const selected = comparisonMode({ editors: editors.join(',') }).selected
+  assert.deepEqual(order(0, selected), editors)
+  assert.deepEqual(order(1, selected), editors.toReversed())
+  assert.deepEqual(order(2, selected), editors)
+  assert.throws(() => comparisonMode({ core: true, editors: 'lexer' }))
+  assert.throws(() => comparisonMode({ 'full-document': true, editors: 'preview' }))
+  assert.equal(fixtureIdentity(kilobytes['10KB']).bytes, 10_000)
+  assert.equal(fixtureIdentity(kilobytes['200KB']).bytes, 200_000)
 })

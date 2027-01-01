@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
-import { comparisonEditors, summarize, percentile, verifyGeometry } from './protocol.mjs'
+import { comparisonEditors, summarize, verifyGeometry } from './protocol.mjs'
 
 export function summary(result) {
   if (result.config.profileOpen)
@@ -16,43 +16,43 @@ export function summary(result) {
       const successful = samples.filter((row) => row.status === 'ok')
       const typing = (where, metric = 'inputToFrameMs') =>
         summarize(successful.flatMap((row) => row.typing[where].raw.map((key) => key[metric])))
+      const work = successful.flatMap((row) => row.scroll.rendering.samplesMs)
       rows.push({
         editor,
         mib,
         successful: successful.length,
         attempted: samples.length,
+        mountedMs: summarize(successful.map((row) => row.open.mountedMs).filter(Number.isFinite)),
         openMs:
-          variant !== 'typescript'
-            ? null
-            : percentile(
-                successful.map((row) => row.open.highlightedFrameMs),
-                0.5,
-              ),
-        firstFrameMs: percentile(
-          successful.map((row) => row.open.firstFrameMs),
-          0.5,
+          variant === 'typescript'
+            ? summarize(successful.map((row) => row.open.highlightedFrameMs))
+            : null,
+        firstFrameMs: summarize(successful.map((row) => row.open.firstFrameMs)),
+        finalFrameMs: summarize(
+          successful.map((row) => row.open.finalFrameMs).filter(Number.isFinite),
         ),
         endMs: typing('end'),
         middleMs: typing('middle'),
         endMutationMs: typing('end', 'mutationMs'),
         middleMutationMs: typing('middle', 'mutationMs'),
-        scrollRenderingMs: summarize(successful.flatMap((row) => row.scroll.rendering.samplesMs)),
+        scrollRenderingMs: summarize(work),
+        meanScrollMs: work.length
+          ? work.reduce((sum, value) => sum + value, 0) / work.length
+          : null,
         scrollIntervalMs: summarize(successful.flatMap((row) => row.scroll.rawIntervalsMs)),
-        heapMiB: percentile(
-          successful.map((row) => row.heapAfterBytes / 1024 / 1024),
-          0.5,
-        ),
-        backingMiB: percentile(
-          successful.map((row) => row.heapAfter.backingStorageSize / 1024 / 1024),
-          0.5,
-        ),
+        heapMiB: summarize(successful.map((row) => row.heapAfterBytes / 2 ** 20)),
+        backingMiB: summarize(successful.map((row) => row.heapAfter.backingStorageSize / 2 ** 20)),
         failures: samples
           .filter((row) => row.status !== 'ok')
           .map((row) => ({ repetition: row.repetition, status: row.status, errors: row.errors })),
       })
     }
   }
-  return { variant, rows, bundles: result.bundles.map(({ id, totals }) => ({ id, ...totals })) }
+  return {
+    variant,
+    rows,
+    bundles: result.bundles.map(({ id, initial, totals }) => ({ id, initial, ...totals })),
+  }
 }
 
 export function verify(result) {
