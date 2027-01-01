@@ -11,7 +11,7 @@ import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.openDocument({ documentId: '/notes/todo.txt', text: 'Ship the docs\n' })
-const savedText = editor.materializeFullText()
+const savedText = editor.getText()
 console.log(savedText)
 ```
 
@@ -19,7 +19,7 @@ console.log(savedText)
 
 Read the text when your application's save action runs. The editor's document ID supplies identity. Your application owns disk, network and persistence policy.
 
-In the checkout, `getText()` is the short name for `materializeFullText()`. Use `replaceText(next)` for an undoable replacement in the same buffer, or `syncText(next)` to apply an authoritative value without adding undo history. Calling `setText(next)` opens a different document. Peers keep their existing buffer.
+`getText()` copies the whole document. Use `replaceText(next)` for an undoable replacement in the same buffer, or `syncText(next)` to apply an authoritative value without adding undo history. Calling `setText(next)` opens a different document. Peers keep their existing buffer.
 
 ## 3. Share deliberately
 

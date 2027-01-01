@@ -12,22 +12,20 @@ npm install @singapore-editor/dom @singapore-editor/tree-sitter-languages
 
 ## Usage
 
-The workspace build ships each grammar's WebAssembly and query files. Only the build needs the upstream grammar packages. Import one language at a time to limit which assets the application bundles.
+The package includes each grammar's WebAssembly and query files. Import only the languages you need.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
-import { css } from '@singapore-editor/tree-sitter-languages/css'
-import { html } from '@singapore-editor/tree-sitter-languages/html'
-import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
 const host = document.createElement('div')
 host.style.height = '400px'
 document.body.append(host)
 
 const editor = new Editor(host, {
-  plugins: [typeScript(), html(), css()],
+  plugins: [typescript()],
 })
-editor.setText('const value = 1\n', { languageId: 'typescript' })
+editor.setText('const value = 1\n')
 ```
 
 ## Requirements
@@ -36,7 +34,7 @@ Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 2
 
 ## API highlights
 
-- In the checkout, `typescript()` and `typeScript()` refer to the same factory. A single installed grammar selects the language for unnamed text. With several installed grammars, supply a filename or call `editor.setLanguage('typescript')`. Pass `null` for plain text and `undefined` to resume inference.
+- If you install one grammar, the editor uses it for unnamed text. With several installed grammars, supply a filename or call `editor.setLanguage('typescript')`. Pass `null` for plain text and `undefined` to resume inference.
 - Each language has its own entry point (`/typescript`, `/tsx`, `/javascript`, `/html`, `/css`, `/json`, `/markdown`), so an app's build holds only the grammars it uses.
 - `TREE_SITTER_LANGUAGE_CONTRIBUTIONS`, from `@singapore-editor/tree-sitter-languages/catalog`, contains the bundled language set.
 - The `/metadata` entry lists language IDs and file extensions.
@@ -45,7 +43,7 @@ Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 2
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. This optional package adds language grammars. Choose the other plugins your app needs.
+`@singapore-editor/dom` owns the editor view. This optional package adds language grammars. Choose the other plugins your app needs.
 Use a bundler that serves the package worker and data assets. See the [hosting guide](https://singapore.shaulavo.dev/docs/guides/bundling/).
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)

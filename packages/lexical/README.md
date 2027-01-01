@@ -6,7 +6,9 @@ The default import includes TypeScript, TSX, JavaScript with JSX, Rust, Python, 
 
 ## Install
 
-Not on npm yet. Build it from source with the [development guide](../../docs/development.md). Use the same release of `@singapore-editor/core` and `@singapore-editor/dom`.
+```sh
+npm install @singapore-editor/dom @singapore-editor/lexical
+```
 
 ## Usage
 
@@ -20,7 +22,7 @@ const editor = new Editor(document.getElementById('editor')!, {
 editor.setText('const greeting = "Hello"')
 ```
 
-To preview colors before Tree-sitter, put both plugins on the same editor.
+To preview colors while Tree-sitter loads, install `@singapore-editor/highlighting` and add both plugins to the editor.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'

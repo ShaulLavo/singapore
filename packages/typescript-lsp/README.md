@@ -79,7 +79,7 @@ still report errors and a stricter child project may need to open before its err
 ## API highlights
 
 - `createTypeScriptLspPlugin()` connects the worker language service.
-- In the checkout, use `typescriptLsp({ uri })` in a plugin list. The URI is a fallback for plain text. A document's `documentUri` takes precedence unless you supply a custom `documentSync.uriForDocument` resolver.
+- Use `typescriptLsp({ uri })` in a plugin list. The URI is a fallback for plain text. A document's `documentUri` takes precedence unless you supply a custom `documentSync.uriForDocument` resolver.
 - Recreating equivalent compiler options or changing a diagnostics listener keeps the same worker. Changing compiler settings starts a new connection. Supply a `TypeScriptLspWorkspace` to share files across views.
 - `setWorkspaceFiles()` supplies imported files.
 - `upsertWorkspaceFiles()` updates those files.

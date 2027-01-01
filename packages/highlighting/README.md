@@ -8,7 +8,9 @@ Tree-sitter is the default highlighting engine for both editor palettes and VS C
 
 ## Install
 
-Not on npm yet. Build it from source with the [development guide](https://github.com/ShaulLavo/singapore/blob/main/docs/development.md#set-up).
+```sh
+npm install @singapore-editor/highlighting
+```
 
 ## Usage
 

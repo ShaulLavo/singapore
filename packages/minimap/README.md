@@ -14,22 +14,21 @@ npm install @singapore-editor/dom @singapore-editor/minimap
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
-import { createMinimapPlugin } from '@singapore-editor/minimap'
+import { minimap } from '@singapore-editor/minimap'
 
 const host = document.createElement('div')
 host.style.height = '400px'
 document.body.append(host)
 
 const editor = new Editor(host, {
-  plugins: [createMinimapPlugin({ side: 'right', showSlider: 'always' })],
+  plugins: [minimap({ side: 'right', showSlider: 'always' })],
 })
 editor.setText('const value = 1\n')
 ```
 
 ## API highlights
 
-- `createMinimapPlugin()` adds the overview.
-- In the checkout, `minimap()` creates a reusable request for a plugin list. Each editor gets its own overview.
+- Reuse `minimap()` across plugin lists. Each editor gets its own overview.
 - `side` chooses its edge. Updating a `minimap()` request from right to left keeps the same canvas, worker and markers.
 - `showSlider` controls the viewport marker.
 

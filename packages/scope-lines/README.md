@@ -41,8 +41,7 @@ editor.setText('function run() {\n' + '  step()\n'.repeat(60) + '}')
 ## In the Singapore family
 
 `@singapore-editor/dom` owns the browser view. Bracket pair colors need a syntax plugin.
-Indent guides and sticky headers can use indentation alone. In the [workspace build](../../docs/development.md#set-up),
-the two readers share ranges without enabling fold commands or displaying a gutter.
+Indent guides and sticky headers share indentation ranges. Neither requires fold commands or a gutter.
 Add `folding()` from `@singapore-editor/gutters` if you also want fold controls.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)

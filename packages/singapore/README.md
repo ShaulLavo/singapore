@@ -5,7 +5,7 @@ Singapore's browser editor and its React and Solid bindings.
 ## Install
 
 ```sh
-bun add @singapore-editor/singapore
+npm install @singapore-editor/singapore
 ```
 
 ## Use
@@ -16,14 +16,14 @@ Give the host a height and mount the view in the browser. The entry imports its 
 import { Editor } from '@singapore-editor/singapore'
 
 const host = document.getElementById('editor')!
-const editor = new Editor(host, { defaultText: '', wordWrap: true })
+const editor = new Editor(host)
 ```
 
-Keep `defaultText: ''` for an empty editor on npm version 0.0.7. In this checkout, `new Editor(host)` accepts typing, paste and composition immediately. Open different text with `editor.setText('hello')`. Call `editor.dispose()` when removing the view.
+The editor starts empty and accepts input immediately. To open text, call `editor.setText('hello')`. Call `editor.dispose()` when removing the view.
 
-## Live settings and plugins in the checkout
+## Live settings and plugins
 
-These examples use the [workspace build](../../docs/development.md#set-up). Version 0.0.7 on npm predates `update`, `add` and the `lineNumbers` export.
+Pass settings and plugins to the constructor or change them later with `editor.update`. Use `editor.add` to manage a group of plugins separately.
 
 ### Use a preset or add a plugin
 
@@ -58,7 +58,7 @@ To combine presets, spread their settings and explicitly group their plugin arra
 
 ### TypeScript with diagnostics and a minimap
 
-Install `@singapore-editor/tree-sitter-languages`, `@singapore-editor/typescript-lsp` and `@singapore-editor/minimap` from the same checkout. The grammar supplies colors. The language service reports the deliberate type error on `"42"`. Remove the quotes to clear it.
+Install `@singapore-editor/tree-sitter-languages`, `@singapore-editor/typescript-lsp` and `@singapore-editor/minimap`. The grammar supplies colors. The language service reports the deliberate type error on `"42"`. Remove the quotes to clear it.
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'
@@ -228,7 +228,7 @@ to edit formatted text with markers hidden. The default, `reveal`, shows markup 
 selection. Choose `source` for raw Markdown or `preview` for a read-only article.
 See the [Markdown guide](../markdown/README.md).
 
-Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The checkout exposes a single browser editor. The [migration guide](../../docs/base-editor.md#migrating-the-experimental-base-entry) covers the experimental subpaths.
+Install `@singapore-editor/tree-sitter-languages` for the TypeScript example and `@singapore-editor/find` for the toolbar. The [migration guide](../../docs/base-editor.md#migrating-the-experimental-base-entry) covers the experimental subpaths.
 
 ### Migrate from kits
 
@@ -238,7 +238,7 @@ Replace `setPlugins(list)` with `update({ plugins: list })` and `addPlugin(plugi
 
 The composer delivers `onSubmit(text, context)`. Read the submit intent from `context.intent`. A snapshot diff accepts `diff({ original, modified })` and the explicit `source` form. Add `diffPlugin({ source: { kind: 'live', original } })` to a plugin list for a live comparison.
 
-## Write a plugin in the checkout
+## Write a plugin
 
 Define the factory once. Each editor owns its subscriptions, so the same plugin can serve two views.
 

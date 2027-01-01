@@ -6,7 +6,9 @@ Tree-sitter is the default highlighting engine in `@singapore-editor/tree-sitter
 
 ## Install
 
-Not on npm yet. Build it from source with the [development guide](https://github.com/ShaulLavo/singapore/blob/main/docs/development.md#set-up).
+```sh
+npm install @singapore-editor/dom @singapore-editor/shiki
+```
 
 ## Usage
 

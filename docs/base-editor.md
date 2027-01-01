@@ -1,9 +1,8 @@
 # Start with one editor
 
-The checkout has one browser editor. Both `@singapore-editor/singapore` and
-`@singapore-editor/dom` export the same constructor and plugin type. For an app,
-start with the umbrella import. Give the host a height and mount it on the client.
-The browser entry loads the stylesheet.
+Install `@singapore-editor/singapore` for a browser app. It exports the same
+`Editor` constructor and plugin type as `@singapore-editor/dom`. Give the host
+a height and mount it on the client. The browser entry loads the stylesheet.
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'
@@ -12,9 +11,6 @@ const host = document.getElementById('editor')!
 const editor = new Editor(host, { wordWrap: true })
 editor.setText('function greet() {\n  return "hello"\n}\n')
 ```
-
-These examples use the [workspace build](development.md#set-up). The
-[repository README](../README.md) also has a quick start for npm version 0.0.7.
 
 For a blank editor, `new Editor(host)` is enough. The first keystroke, paste or
 IME commit creates the first undo entry. You can also load text first with
@@ -221,12 +217,12 @@ the replacement waits until composition ends. Repeating it keeps it queued.
 
 ## Migrating the experimental base entry
 
-The two experimental `/base` subpaths have been removed from this checkout.
-Import from the root. Supply a shared session with `attachSession(session)`.
+Import `Editor` from `@singapore-editor/singapore` or `@singapore-editor/dom`.
+Supply a shared session with `attachSession(session)`.
 Use `editor.update({ plugins })` for a complete list or `editor.add(plugin)` for
 a separately owned group. Use `editor.fold()` or `editor.dispatchCommand('editor.fold')`
 for folding. Set `keymap.bindings` for a host shortcut and use
-[definePlugin](../packages/singapore/README.md#write-a-plugin-in-the-checkout) for
+[definePlugin](../packages/singapore/README.md#write-a-plugin) for
 per-view behavior. Set the initial selection explicitly if a file should open at a
 particular offset.
 
