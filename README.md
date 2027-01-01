@@ -42,18 +42,4 @@ const editor = new Editor(host, {
 })
 ```
 
-## Time to first TypeScript colors
-
-These are median times for the full editors in headless Chromium on December 26, 2026. The clock stops at the first frame that can show syntax colors. Parsing can continue afterward.
-
-| Input   | Singapore | CodeMirror 6 |
-| ------- | --------: | -----------: |
-| 1 MiB   |  208.0 ms |      86.0 ms |
-| 10 MiB  |  207.9 ms |      97.2 ms |
-| 50 MiB  |  228.8 ms |     158.0 ms |
-| 100 MiB |  251.5 ms |     234.8 ms |
-| 200 MiB |  312.1 ms |     438.3 ms |
-
-CodeMirror showed colors sooner in five of eight runs at 100 MiB. Singapore did so in all eight at 200 MiB. CodeMirror used less JavaScript heap at every size. Including the parser and lazy assets, the gzipped files totaled 660.4 KiB for Singapore and 160.3 KiB for CodeMirror. See the [full comparison and raw samples](docs/performance/full-editor-2026-12-26/README.md).
-
 [Documentation](https://singapore.shaulavo.dev/) · [Benchmark reports](docs/performance/README.md) · [Development](docs/development.md) · [License](LICENSE)
