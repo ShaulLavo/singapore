@@ -148,7 +148,10 @@ export function createSemanticTokenLayer(
   }
 
   const clearPainted = (): void => {
-    for (const group of painted.values()) context.clearRangeHighlight(group.name)
+    for (const group of painted.values()) {
+      context.clearRangeHighlight(group.name)
+      group.tracked?.dispose()
+    }
     painted = new Map()
     paintedDocumentId = null
   }
@@ -313,6 +316,7 @@ export function createSemanticTokenLayer(
     // set of ranges is not the same message as "leave what is there".
     for (const [styleKey, group] of painted) {
       if (!groups.has(styleKey)) context.clearRangeHighlight(group.name)
+      group.tracked?.dispose()
     }
     for (const group of groups.values()) {
       context.setRangeHighlight(group.name, group.ranges, group.style)

@@ -322,9 +322,9 @@ it.each(['transaction', 'change'])(
     ])
     const change = observed[0]!.change
     const saved = publishedSelectionForView(change, peer)
-    // The peer's left-biased start is attached to the replaced character.
-    // It resolves before the replacement even after the listener moves the peer.
-    expect(saved).toBe(peerBefore)
+    // The replaced character held the peer's start, which now stays before the replacement.
+    // The listener moves the peer later, and that doesn't reach this change.
+    expect(saved.selections[0]!.id).toBe(peerBefore.selections[0]!.id)
     expect(resolveSelection(change.snapshot, saved.selections[0]!)).toMatchObject({
       anchorOffset: 3,
       headOffset: 0,

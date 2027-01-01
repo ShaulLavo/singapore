@@ -77,7 +77,13 @@ function prepareEdit(target: TextBufferEditTarget, seen: Set<EditorTextBuffer>):
     throw new RangeError('A text change needs at least one logical revision')
   const selectionBefore = sourceView?.getSelections() ?? history.selections
   if (selections) checkSelections(snapshot, sourceView, selections)
-  const selectionAfter = selectionsAfterProgrammaticEdit(snapshot, selectionBefore, { selections })
+  const selectionAfter = selectionsAfterProgrammaticEdit(
+    expectedSnapshot,
+    snapshot,
+    edits,
+    selectionBefore,
+    { selections },
+  )
   const transaction = createDocumentTransaction(
     expectedSnapshot,
     snapshot,

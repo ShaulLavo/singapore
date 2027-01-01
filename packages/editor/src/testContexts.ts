@@ -151,7 +151,7 @@ export function createTestViewContributionContext(
     textOffsetFromPoint: () => null,
     getRangeClientRect: () => null,
     // Nothing edits a test double's document, so tracked spans stay where they were given.
-    trackRanges: (ranges) => ({ resolve: () => ranges }),
+    trackRanges: (ranges) => ({ resolve: () => ranges, dispose: () => undefined }),
     trackPoint: (anchor) => ({ resolve: () => ({ kind: 'live', offset: anchor.offset }) }),
     setRangeHighlight: () => undefined,
     clearRangeHighlight: () => undefined,

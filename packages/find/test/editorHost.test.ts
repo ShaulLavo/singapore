@@ -196,6 +196,7 @@ describe('find inside a real editor', () => {
     const probe = editorProbe(LONG_TEXT)
     const carried: number[] = []
     let resolved = 0
+    let released = 0
     const find = attachFind({
       ...probe.context,
       trackRanges: (ranges) => {
@@ -205,6 +206,10 @@ describe('find inside a real editor', () => {
           resolve: () => {
             resolved += ranges.length
             return tracked.resolve()
+          },
+          dispose: () => {
+            released += 1
+            tracked.dispose()
           },
         }
       },
@@ -216,6 +221,8 @@ describe('find inside a real editor', () => {
     // A view holding every match would leave the bound unobservable.
     expect(onScreen).toBeLessThan(MATCH_LINES)
     expect(carried).toEqual([onScreen, onScreen, onScreen])
+    // Each search releases the set of the one before it.
+    expect(released).toBe(2)
 
     // Typed on the second line, so the matches behind it move and the one the
     // caret sits on does not.

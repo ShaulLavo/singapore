@@ -1,3 +1,4 @@
+import { createEditorBufferSession, createPieceTableSnapshot } from '@singapore-editor/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor'
@@ -91,6 +92,20 @@ describe('tracked document ranges', () => {
     expect(tracked.resolve()).toEqual([])
   })
 
+  it('keeps replaced text in a region and drops it from a find', () => {
+    const inward = { startBias: 'right', endBias: 'left' } as const
+    const region = captured.track!([{ start: 6, end: 11 }])
+    const found = captured.track!([{ start: 6, end: 11 }], inward)
+
+    editor.edit({ from: 6, to: 7, text: 'W' })
+    expect(region.resolve()).toEqual([{ start: 6, end: 11 }])
+    expect(found.resolve()).toEqual([{ start: 7, end: 11 }])
+
+    editor.edit({ from: 6, to: 11, text: 'earth' })
+    expect(region.resolve()).toEqual([{ start: 6, end: 11 }])
+    expect(found.resolve()).toEqual([])
+  })
+
   it('absorbs text typed at the edges of a region but not at the edges of a find', () => {
     const region = captured.track!([{ start: 6, end: 11 }])
     const found = captured.track!([{ start: 6, end: 11 }], { startBias: 'right', endBias: 'left' })
@@ -122,6 +137,119 @@ describe('tracked document ranges', () => {
 
     expect(left.resolve()).toEqual({ kind: 'deleted' })
     expect(right.resolve()).toEqual({ kind: 'deleted' })
+  })
+
+  describe('beside a deletion in text that was typed around', () => {
+    const removeLetter = { from: 4, to: 5, text: '' }
+
+    beforeEach(() => {
+      editor.setText('a foo end')
+      editor.edit({ from: 0, to: 0, text: 'foo ' })
+    })
+
+    it.each([
+      ['this editor', () => void editor.edit(removeLetter)],
+      [
+        'another view',
+        () =>
+          void createEditorBufferSession(editor.getBufferSession()!.buffer).applyEdits([
+            removeLetter,
+          ]),
+      ],
+      [
+        'a reconciled edit',
+        () =>
+          editor.reconcile(createPieceTableSnapshot('foo  foo end'), [], {
+            edits: [removeLetter],
+          }),
+      ],
+    ])('keeps a region on its text after an edit by %s', (_name, remove) => {
+      const tracked = captured.track!([{ start: 5, end: 9 }])
+
+      remove()
+
+      expect(editor.materializeFullText()).toBe('foo  foo end')
+      expect(tracked.resolve()).toEqual([{ start: 4, end: 8 }])
+    })
+
+    it('answers for the committed text while an earlier edit is still being published', () => {
+      const tracked = captured.track!([{ start: 5, end: 9 }])
+      const resolved: unknown[] = []
+      const { buffer } = editor.getBufferSession()!
+      const stop = buffer.subscribe(() => {
+        stop()
+        createEditorBufferSession(buffer).applyEdits([removeLetter])
+        resolved.push(tracked.resolve())
+      })
+
+      editor.edit({ from: 13, to: 13, text: '!' })
+
+      expect(editor.materializeFullText()).toBe('foo  foo end!')
+      expect(resolved).toEqual([[{ start: 4, end: 8 }]])
+    })
+
+    it('returns a span to its text when the deletion around it is undone', () => {
+      const region = captured.track!([{ start: 6, end: 9 }])
+      const found = captured.track!([{ start: 6, end: 9 }], { startBias: 'right', endBias: 'left' })
+
+      editor.edit({ from: 5, to: 10, text: '' })
+      expect([region.resolve(), found.resolve()]).toEqual([[], []])
+
+      editor.dispatchCommand('undo')
+      expect(editor.materializeFullText()).toBe('foo a foo end')
+      expect([region.resolve(), found.resolve()]).toEqual([
+        [{ start: 6, end: 9 }],
+        [{ start: 6, end: 9 }],
+      ])
+    })
+
+    it('leaves a point deleted until its text is back', () => {
+      const point = captured.trackPoint!({ kind: 'point', offset: 5, bias: 'left' })
+      editor.edit(removeLetter)
+      expect(point.resolve()).toEqual({ kind: 'deleted' })
+      editor.dispatchCommand('undo')
+      expect(point.resolve()).toEqual({ kind: 'live', offset: 5 })
+    })
+  })
+
+  it('moves ordered ranges as it moves the same ranges in any order', () => {
+    const letters = 'abcdefghijklmnopqrstuvwxyz'
+    let seed = 16
+    const random = (limit: number) => {
+      seed = (seed * 48_271) % 2_147_483_647
+      return seed % limit
+    }
+    // Few deletions are searched for, and more of them visit every range.
+    const batch = (length: number) => {
+      const edits: { from: number; to: number; text: string }[] = []
+      for (let from = random(length); from < length && edits.length < 5; from += random(30)) {
+        const to = Math.min(length, from + random(6))
+        edits.push({ from, to, text: letters.slice(0, random(7)) })
+        from = to + 1
+      }
+      return edits
+    }
+    editor.setText(letters.repeat(8))
+    const { buffer } = editor.getBufferSession()!
+    const ranges = Array.from({ length: 52 }, (_, index) => ({
+      start: index * 4,
+      end: index * 4 + 3,
+    }))
+    const biases = [
+      { startBias: 'left', endBias: 'right' },
+      { startBias: 'right', endBias: 'left' },
+    ] as const
+    const pairs = biases.map((bias) => ({
+      ordered: captured.track!(ranges, bias),
+      shuffled: captured.track!(ranges.toReversed(), bias),
+    }))
+
+    for (let step = 0; step < 200; step++) {
+      if (random(4) === 0) buffer.checkoutHistoryState(random(step + 1))
+      else editor.edit(batch(editor.materializeFullText().length))
+      for (const { ordered, shuffled } of pairs)
+        expect(ordered.resolve()).toEqual(shuffled.resolve().toReversed())
+    }
   })
 
   it('returns null when a point is tracked without an active document', () => {

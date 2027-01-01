@@ -482,10 +482,11 @@ describe('public API facade', () => {
     // A find shipped outside this package holds a scope and a batch of painted matches across edits
     // it never sees, and the two want opposite things at their edges, so the accessor, the bias it
     // takes and the handle it returns are all in that plugin's build.
-    const region: EditorTrackedRanges = { resolve: () => [{ start: 0, end: 4 }] }
+    const dispose = () => undefined
+    const region: EditorTrackedRanges = { resolve: () => [{ start: 0, end: 4 }], dispose }
     const throughRoot: dom.EditorTrackedRanges = region
     const track: NonNullable<EditorViewContributionContext['trackRanges']> = (ranges, bias) =>
-      bias ? { resolve: () => ranges } : throughRoot
+      bias ? { resolve: () => ranges, dispose } : throughRoot
 
     expect(track([{ start: 1, end: 3 }]).resolve()).toEqual([{ start: 0, end: 4 }])
     expect(

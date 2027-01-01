@@ -1,6 +1,6 @@
 import {
   anchorAt,
-  type AnchorBias,
+  AnchorBias,
   type AnchorLiveness,
   type PieceTableAnchor,
   type PieceTableSnapshot,
@@ -306,11 +306,15 @@ const selectionFromResolved = (
     affinity: resolved.affinity,
   })
 
+export function anchorBias(anchor: PieceTableAnchor): AnchorBias {
+  if (anchor.kind === 'anchor') return anchor.bias
+  return anchor.kind === 'min' ? AnchorBias.left : AnchorBias.right
+}
+
 const cursorBiasFromResolved = (resolved: ResolvedSelectionWithSource): AnchorBias | undefined => {
   if (!resolved.collapsed) return undefined
   if (resolved.source.start !== resolved.source.end) return undefined
-  if (resolved.source.start.kind !== 'anchor') return undefined
-  return resolved.source.start.bias
+  return anchorBias(resolved.source.start)
 }
 
 const normalizeResolvedSelection = (

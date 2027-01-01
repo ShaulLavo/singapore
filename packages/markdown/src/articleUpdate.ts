@@ -276,8 +276,10 @@ export class ArticleUpdate {
     element.dataset.revision = String(this.revision)
     const start = Number(element.dataset.start)
     const end = Number(element.dataset.end)
-    const existing = this.tracks.get(element)?.resolve()[0]
+    const track = this.tracks.get(element)
+    const existing = track?.resolve()[0]
     if (existing?.start === start && existing.end === end) return
+    track?.dispose()
     this.tracks.set(
       element,
       this.view.trackRanges([{ start, end }], { startBias: 'right', endBias: 'left' }),

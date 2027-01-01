@@ -272,6 +272,7 @@ class EditorFixture {
               const shift = this.text.length - insertedAtTracking
               return { start: range.start + shift, end: range.end + shift }
             }),
+          dispose: () => undefined,
         }
       },
       setRangeHighlight: (name, ranges, style) => {
