@@ -1,5 +1,13 @@
 # @singapore-editor/textbuffer
 
+## 0.2.13
+
+### Patch Changes
+
+- fb70a53: Keep carets, selections and tracked ranges on their own text when text next to them is deleted, so typing and Replace All in a selection no longer reach text that was typed later.
+
+  `EditorTrackedRanges` has a `dispose()` method for the owner that replaces a set of ranges.
+
 ## 0.2.12
 
 ### Patch Changes

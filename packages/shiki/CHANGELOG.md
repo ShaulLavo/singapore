@@ -1,5 +1,13 @@
 # @singapore-editor/shiki
 
+## 0.1.12
+
+### Patch Changes
+
+- Updated dependencies [fb70a53]
+  - @singapore-editor/core@0.2.22
+  - @singapore-editor/dom@0.2.26
+
 ## 0.1.11
 
 ### Patch Changes
