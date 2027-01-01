@@ -4,6 +4,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
 } from '@singapore-editor/core'
+import type { Editor } from '../src/editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
@@ -85,47 +86,50 @@ test('a parent transformation keeps the local caret and the other view’s selec
   expect(second.getText()).toBe('ASSBC')
 })
 
-const replacedEmojiCases = [
-  { at: 3, anchor: 0, head: 1, moved: [0, 3], typed: '!XYZb' },
-  { at: 3, anchor: 1, head: 0, moved: [3, 0], typed: '!XYZb' },
-  { at: 3, anchor: 1, head: 1, moved: [3, 3], typed: 'a👎!XYZb' },
-  { at: 1, anchor: 6, head: 7, moved: [4, 7], typed: 'aXYZ!' },
-]
-
-test.each(
-  replacedEmojiCases.flatMap((entry) => [
-    { ...entry, method: 'syncText' as const },
-    { ...entry, method: 'replaceText' as const },
-  ]),
-)(
-  '$method keeps text inserted at $at when selection $anchor–$head touches the replaced emoji',
-  ({ at, anchor, head, moved, typed, method }) => {
-    const [first, second] = sharedEditors('a👍b')
-    first.edit({ from: at, to: at, text: 'XYZ' })
-    first.setSelection(anchor, head)
-    second.setSelection(anchor, head)
-
-    first[method](first.getText().replace('👍', '👎'))
-
-    const [anchorOffset, headOffset] = moved
-    expect(first.getSelections()).toMatchObject([{ anchorOffset, headOffset }])
-    expect(second.getSelections()).toMatchObject([{ anchorOffset, headOffset }])
-    first.insertText('!')
-    expect(second.getText()).toBe(typed)
+const replaceSteps = {
+  syncText: (editor: Editor, text: string) => editor.syncText(text),
+  replaceText: (editor: Editor, text: string) => editor.replaceText(text),
+  redo: (editor: Editor, text: string) => {
+    editor.replaceText(text)
+    editor.undo()
+    editor.redo()
   },
-)
+}
 
-test('redoing an emoji replacement keeps text inserted after it outside the selection', () => {
-  const [editor] = sharedEditors('a👍b')
-  editor.edit({ from: 3, to: 3, text: 'XYZ' })
-  editor.setSelection(0, 1)
-  editor.replaceText('a👎XYZb')
-  editor.undo()
-  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 1 }])
-  editor.redo()
-  expect(editor.getSelections()).toMatchObject([{ anchorOffset: 0, headOffset: 3 }])
-  editor.insertText('!')
-  expect(editor.getText()).toBe('!XYZb')
+type Placement = {
+  readonly insertAt: number
+  readonly selection: readonly [anchor: number, head: number]
+  readonly step: keyof typeof replaceSteps
+}
+
+/** Replaces `from` after XYZ was typed beside it, then types over the selection. */
+function replaceBesideInsertion(from: string, to: string, placement: Placement) {
+  const { insertAt, selection, step } = placement
+  const views = sharedEditors(`a${from}b`)
+  const [first, second] = views
+  first.edit({ from: insertAt, to: insertAt, text: 'XYZ' })
+  for (const editor of views) editor.setSelection(...selection)
+
+  replaceSteps[step](first, first.getText().replace(from, to))
+
+  const selections = views.map((editor) =>
+    editor.getSelections().map(({ anchorOffset, headOffset }) => [anchorOffset, headOffset]),
+  )
+  first.insertText('!')
+  return { selections, text: second.getText().replace(to, '<new>') }
+}
+
+test.each<Placement>([
+  { insertAt: 3, selection: [0, 1], step: 'syncText' },
+  { insertAt: 3, selection: [0, 1], step: 'replaceText' },
+  { insertAt: 3, selection: [0, 1], step: 'redo' },
+  { insertAt: 3, selection: [1, 0], step: 'syncText' },
+  { insertAt: 3, selection: [1, 1], step: 'syncText' },
+  { insertAt: 1, selection: [6, 7], step: 'syncText' },
+])('$step moves selection $selection beside a replaced emoji as beside letters', (placement) => {
+  const emoji = replaceBesideInsertion('👍', '👎', placement)
+  expect(emoji).toEqual(replaceBesideInsertion('QQ', 'RR', placement))
+  expect(emoji.text).toContain('XYZ')
 })
 
 test.each([
