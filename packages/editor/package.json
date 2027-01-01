@@ -87,7 +87,7 @@
     "@vitest/browser-playwright": "5.0.2",
     "diff": "^9.0.0",
     "happy-dom": "^20.14.5",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#282e95207f6764e762a27b307156c6e81d635341",
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#69ee34750f79da9ae8f0d078f5fd0355ba3031f9",
     "typescript": "7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
     "vite": "8.3.1",
