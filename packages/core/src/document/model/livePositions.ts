@@ -8,9 +8,7 @@ import {
 import {
   anchoredUnit,
   bufferBranch,
-  codeUnitAt,
   diffPieceTableUnits,
-  isLowSurrogate,
   sharedBufferLimits,
   type BufferBranch,
   type UnitReplacement,
@@ -219,24 +217,8 @@ function followedReplacements(
   before: PieceTableSnapshot,
   { kind, edits, snapshot }: FollowedChange,
 ): readonly UnitReplacement[] {
-  if (!movesHistory(kind)) return unitReplacements(edits)
-  const separate = diffPieceTableUnits(before, snapshot)
-  return separate ?? edits.map((edit) => withoutKeptHalf(before, edit))
-}
-
-/**
- * A published edit holds whole emoji, and two emoji can share their low half. That half stays, so a
- * position behind it is behind the edit.
- */
-function withoutKeptHalf(
-  before: PieceTableSnapshot,
-  { from, to, text }: TextEdit,
-): UnitReplacement {
-  const last = text.charCodeAt(text.length - 1)
-  const keepsHalf =
-    to > from && isLowSurrogate(last) && codeUnitAt(before.root, before.buffers, to - 1) === last
-  const kept = keepsHalf ? 1 : 0
-  return { from, to: to - kept, length: text.length - kept }
+  const separate = movesHistory(kind) ? diffPieceTableUnits(before, snapshot) : null
+  return separate ?? unitReplacements(edits)
 }
 
 /** Only history reaches another document without the exact edits. A reconcile is given them. */
