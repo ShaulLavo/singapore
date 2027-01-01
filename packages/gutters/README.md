@@ -7,7 +7,7 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 ## Install
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/gutters
+npm install @singapore-editor/dom @singapore-editor/gutters
 ```
 
 ## Usage
@@ -30,7 +30,7 @@ editor.setText('const value = 1\n')
 
 - `createLineGutterPlugin()` adds line numbers.
 - `createFoldGutterPlugin()` adds fold controls.
-- The checkout also exports `lineNumbers()` and `folding()`. Use these in composable lists to share a gutter across owners.
+- Use `lineNumbers()` and `folding()` to share a gutter across plugin lists.
 - `folding()` enables syntax, manual and indentation folds. Use `folding({ gutter: false })` for commands without the gutter. Removing the last folding plugin shows all rows and preserves the view's saved collapses.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/gutters/overview/)
@@ -50,7 +50,7 @@ Use `'fixed'` to keep gutters at the left edge.
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. Add these plugins for line numbers and fold controls.
+`@singapore-editor/dom` owns the editor view. Add these plugins for line numbers and fold controls.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

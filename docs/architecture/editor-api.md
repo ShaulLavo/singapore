@@ -932,7 +932,7 @@ An author can also export a separate `createEditorCapabilityToken<T>(id)`.
 Register the implementation with `scope.provideCapability(token, api)`. Read it
 through `editor.get(token)` from an app or `scope.get(token)` from another plugin.
 Lookup returns `null` when the capability is absent. See the
-[timestamp example](../../packages/singapore/README.md#write-a-plugin-in-the-checkout).
+[timestamp example](../../packages/singapore/README.md#write-a-plugin).
 
 State that outlives a view belongs to the caller. Create a
 [`TypeScriptLspWorkspace`](../../packages/typescript-lsp/src/workspace.ts), pass

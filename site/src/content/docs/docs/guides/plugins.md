@@ -2,9 +2,9 @@
 
 Use a plugin when behavior belongs to a view and should stop when you remove it. Configure the editor's own settings, such as font size or wrapping, directly on the editor.
 
-## Write a reusable plugin in the checkout
+## Display a character count
 
-The following example requires the unreleased workspace packages. Define the factory once and call it with the options for each view. This example displays a UTF-16 length without copying the document into a string.
+Define the plugin once and give each view its own output element. This counter reads the length in UTF-16 code units without copying the text.
 
 ```ts
 import { Editor, definePlugin, textInput } from '@singapore-editor/singapore'

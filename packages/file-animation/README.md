@@ -6,7 +6,9 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 
 ## Install
 
-Not on npm yet. Build it from source with the [development guide](https://github.com/ShaulLavo/singapore/blob/main/docs/development.md#set-up).
+```sh
+npm install @singapore-editor/dom @singapore-editor/file-animation
+```
 
 ## Usage
 
@@ -36,7 +38,7 @@ editor.openDocument({
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. Add these plugins to animate opened files and edits.
+`@singapore-editor/dom` owns the editor view. Add these plugins to animate opened files and edits.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

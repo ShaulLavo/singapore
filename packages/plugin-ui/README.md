@@ -6,11 +6,8 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 
 ## Install
 
-Run these commands from a Singapore checkout.
-
 ```sh
-bun install --frozen-lockfile
-bun run build
+npm install @singapore-editor/plugin-ui
 ```
 
 ## Usage

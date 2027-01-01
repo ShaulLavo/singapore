@@ -12,24 +12,7 @@ npm install @singapore-editor/core @singapore-editor/dom @singapore-editor/find
 
 ## Usage
 
-```ts
-import { Editor } from '@singapore-editor/dom'
-import { createEditorFindPlugin } from '@singapore-editor/find'
-
-const host = document.createElement('div')
-host.style.height = '400px'
-document.body.append(host)
-
-const editor = new Editor(host, {
-  plugins: [createEditorFindPlugin()],
-})
-editor.setText('const value = 1\n')
-```
-
-## API highlights
-
-The published `createEditorFindPlugin()` adds the search widget. The following
-shorter setup uses the [workspace build](../../docs/development.md#set-up).
+Give the `#editor` element a height before mounting the editor.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
@@ -41,6 +24,8 @@ const editor = new Editor(document.getElementById('editor')!, {
 })
 editor.get(find)?.open()
 ```
+
+## API highlights
 
 Call `find()` when installing the plugin. Pass `find` to `editor.get` for that
 view's controls. The result is `null` if the plugin is absent. Look it up when

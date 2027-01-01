@@ -244,7 +244,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             '3. Mount it',
             'Choose individual editing features',
             'Add TypeScript highlighting',
-            'Change the setup in the checkout',
             'Open a named document',
             'If it doesn’t work',
             'The editor has no visible rows',

@@ -26,7 +26,7 @@ window.addEventListener('pagehide', (event) => {
 })
 ```
 
-You should see one line of text and be able to move the caret, select text and type. Undo returns to an earlier edit. Use `defaultText: ''` for an empty editor on version 0.0.7. To save, call `editor.materializeFullText()` once. It copies the whole document. If nothing shows, see [If it doesn't work](#if-it-doesnt-work).
+Click the text, type a few letters and undo the edit. To start with a blank document, use `new Editor(element)`. Call `editor.getText()` when you save. It copies the whole document.
 
 Choose Make live under a code example to try editing it. Changes stay in this browser tab.
 
@@ -36,47 +36,42 @@ Use `wordWrap` for wrapping and `plugins` for optional behavior. The same editor
 
 ### Add TypeScript highlighting
 
-Install `@singapore-editor/tree-sitter-languages`. Import the individual grammar and give the editor the language ID. The example below works with the published 0.0.7 editor.
+Install the grammar package.
 
-```ts
-import { Editor } from '@singapore-editor/singapore'
-import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
-
-const element = document.querySelector<HTMLElement>('#editor')!
-const editor = new Editor(element, { plugins: [typeScript()] })
-editor.setText('const answer: number = 42', { languageId: 'typescript' })
+```sh
+npm install @singapore-editor/tree-sitter-languages
 ```
 
-Serve the worker and grammar assets with the application. See [bundling](../guides/bundling.md) for deployment details.
-
-### Change the setup in the checkout
-
-The following example requires the unreleased workspace packages. It adds a grammar and line numbers to an existing view, then changes the font size without opening the text again.
+Replace `main.ts` with this example. It adds line numbers and syntax colors to an open editor. With one grammar installed, the editor uses it for unnamed text.
 
 ```ts
 import { Editor, lineNumbers } from '@singapore-editor/singapore'
 import { typescript } from '@singapore-editor/tree-sitter-languages/typescript'
 
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, { wordWrap: true })
-editor.setText('const answer: number = 42')
+const element = document.querySelector<HTMLElement>('#editor')!
+const editor = new Editor(element, {
+  defaultText: 'const answer: number = 42',
+  wordWrap: true,
+})
 editor.update({ plugins: [lineNumbers(), typescript()] })
 editor.update({ fontSize: 16 })
 ```
 
-Use `editor.update({ plugins: [] })` to go back to plain text. `editor.inspect().diagnostics` explains setup problems. `editor.getText()` copies the whole document for saving. See [writing a plugin](../guides/plugins.md) for a reusable example.
+The font change keeps both plugins and the text in place. Use `editor.update({ plugins: [] })` to remove both plugins. See [writing a plugin](../guides/plugins.md) to add your own.
+
+Serve the worker and grammar assets with the application. See [bundling](../guides/bundling.md) for deployment details.
 
 ## Open a named document
 
 Use a document ID for stable identity in a tab. Pass `documentUri` when a language server needs a URI. Use `setText` for unnamed text.
 
 ```ts
-import { Editor } from '@singapore-editor/dom'
+import { Editor } from '@singapore-editor/singapore'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.openDocument({
   documentId: 'example.ts',
   text: 'const value = 1\n',
-  languageId: 'typescript',
 })
 ```
 
@@ -88,7 +83,7 @@ Check the container's height and flex layout, and make sure your bundler handles
 
 ### Highlighting is absent
 
-Follow the [languages and Tree-sitter guide](../guides/languages.md) to add a language package.
+Check `editor.inspect().diagnostics` for setup problems. Follow the [languages and Tree-sitter guide](../guides/languages.md) to add a language package.
 
 ### A server-rendered page fails to load
 
